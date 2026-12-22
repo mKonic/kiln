@@ -46,7 +46,7 @@ namespace kiln::material3 {
             b.maxLines = o.maxLines;
             b.minLines = o.minLines;
             b.inlineContent = o.inlineContent;
-            b.color = o.colorProducer;
+            b.colorProducer = o.colorProducer;
             b.autoSize = o.autoSize;
             return b;
         }

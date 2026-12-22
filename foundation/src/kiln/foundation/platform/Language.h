@@ -1,7 +1,7 @@
 #pragma once
 
-// Text, numbers and dates in the user's language, for languages other than C++ (kiln_platform.h,
-// kpp::platform, kiln::platform). C++ apps use text/Locale.h, text/LocaleFormat.h, text/CaseMapping.h and
+// Text, numbers and dates in the user's language, for languages other than C++ (kiln_platform.h).
+// C++ apps use text/Locale.h, text/LocaleFormat.h, text/CaseMapping.h and
 // text/DateFormat.h. A language is a tag such as "en-US"; an empty one is the user's.
 
 #include "kiln/Internal.h"
@@ -41,8 +41,8 @@ namespace kiln::foundation::platform {
     std::string Capitalize(const std::string& text, const std::string& language = {});
     std::string Decapitalize(const std::string& text, const std::string& language = {});
     // With its separators: 1,234,567.
-    std::string FormatNumber(std::int64_t number, const std::string& language = {});
-    std::string FormatReal(double number, int decimals = 2, const std::string& language = {});
+    std::string FormatI64(std::int64_t number, const std::string& language = {});
+    std::string FormatF64(double number, int decimals = 2, const std::string& language = {});
     std::string DecimalSeparator(const std::string& language = {});
     std::string GroupingSeparator(const std::string& language = {});
 

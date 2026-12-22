@@ -46,8 +46,8 @@ namespace {
         };
         kpp::column().content([=] {
             const char* const at[] = { "main", "side", "extra" };
-            label(std::to_string(p.columns()) + " columns, at " + at[p.current()] + ", main " + state(KILN_ADAPTIVE_PANE_MAIN) + ", side " + state(KILN_ADAPTIVE_PANE_SIDE) + ", extra " +
-                  state(KILN_ADAPTIVE_PANE_EXTRA) + ", anchor " + std::to_string(p.current_anchor()), "now");
+            label(std::to_string(p.columns()) + " columns, at " + at[p.pane()] + ", main " + state(KILN_ADAPTIVE_PANE_MAIN) + ", side " + state(KILN_ADAPTIVE_PANE_SIDE) + ", extra " +
+                  state(KILN_ADAPTIVE_PANE_EXTRA) + ", anchor " + std::to_string(p.anchor()), "now");
             button("open 7", [=] { p.go(KILN_ADAPTIVE_PANE_MAIN, "7"); });
             button("half", [=] { p.move_to_anchor(1); });
             button("more", [=] { p.go(KILN_ADAPTIVE_PANE_EXTRA); });

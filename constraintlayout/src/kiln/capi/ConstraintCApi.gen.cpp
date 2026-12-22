@@ -8,10 +8,10 @@
 #include <optional>
 #include <type_traits>
 
+struct kiln_constraint : kiln::capi::Handle<kiln::constraintlayout::plain::Constraints> {};
 struct kiln_constraint_item : kiln::capi::Handle<kiln::constraintlayout::plain::Item> {};
 struct kiln_constraint_motion : kiln::capi::Handle<kiln::constraintlayout::plain::Motion> {};
 struct kiln_constraint_scene : kiln::capi::Handle<kiln::constraintlayout::plain::Scene> {};
-struct kiln_constraint_scope : kiln::capi::Handle<kiln::constraintlayout::plain::Constraints> {};
 struct kiln_constraint_set : kiln::capi::Handle<kiln::constraintlayout::plain::Set> {};
 
 namespace {
@@ -37,16 +37,16 @@ namespace {
 [[maybe_unused]] kiln::constraintlayout::plain::Size ToCpp(const kiln_constraint_size* c);
 [[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_size* FromCppTransient(const kiln::constraintlayout::plain::Size& v);
-[[maybe_unused]] kiln::Function<void (kiln::constraintlayout::plain::Constraints &)> ToCpp_kiln_constraint_fn_scope(kiln_constraint_fn_scope f);
+[[maybe_unused]] kiln::Function<void (kiln::constraintlayout::plain::Constraints &)> ToCpp_kiln_constraint_fn_constraint(kiln_constraint_fn_constraint f);
 [[maybe_unused]] kiln::Function<void (const kiln::constraintlayout::plain::Motion &)> ToCpp_kiln_constraint_fn_motion(kiln_constraint_fn_motion f);
 [[maybe_unused]] kiln::Function<void (kiln::constraintlayout::plain::Item &)> ToCpp_kiln_constraint_fn_item(kiln_constraint_fn_item f);
 
-kiln::Function<void (kiln::constraintlayout::plain::Constraints &)> ToCpp_kiln_constraint_fn_scope(kiln_constraint_fn_scope f) {
+kiln::Function<void (kiln::constraintlayout::plain::Constraints &)> ToCpp_kiln_constraint_fn_constraint(kiln_constraint_fn_constraint f) {
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](kiln::constraintlayout::plain::Constraints & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h0 = kiln::capi::HandleTo<kiln_constraint_scope>(x0);
+        auto* h0 = kiln::capi::HandleTo<kiln_constraint>(x0);
         o->f.call(o->f.user, h0);
     };
 }
@@ -83,7 +83,7 @@ void FromCpp(const kiln::constraintlayout::plain::LayoutOptions& v, kiln_constra
     if (!out) return;
     kiln_constraint_layout_options c{};
     c.size = sizeof(c);
-    c.animation = kiln::capi::TransientSpec(v.animation);
+    if (!defaults) { c.animation = kiln::capi::TransientSpec(v.animation); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -111,9 +111,9 @@ void FromCpp(const kiln::constraintlayout::MotionCarouselOptions& v, kiln_motion
     if (!out) return;
     kiln_motion_carousel_options c{};
     c.size = sizeof(c);
-    c.backward_transition = kiln::capi::TransientString(std::string(v.backwardTransition));
-    c.forward_transition = kiln::capi::TransientString(std::string(v.forwardTransition));
-    c.slot_prefix = kiln::capi::TransientString(std::string(v.slotPrefix));
+    if (!defaults) { c.backward_transition = kiln::capi::TransientString(std::string(v.backwardTransition)); }
+    if (!defaults) { c.forward_transition = kiln::capi::TransientString(std::string(v.forwardTransition)); }
+    if (!defaults) { c.slot_prefix = kiln::capi::TransientString(std::string(v.slotPrefix)); }
     c.show_slots = bool(v.showSlots);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -144,7 +144,7 @@ void FromCpp(const kiln::constraintlayout::plain::ChainItem& v, kiln_constraint_
     if (!out) return;
     kiln_constraint_chain_item c{};
     c.size = sizeof(c);
-    c.id = kiln::capi::TransientString(std::string(v.id));
+    if (!defaults) { c.id = kiln::capi::TransientString(std::string(v.id)); }
     c.before = (v.before).value;
     c.after = (v.after).value;
     c.before_gone = (v.beforeGone).value;
@@ -352,9 +352,9 @@ KILN_API void kiln_constraint_size_init(kiln_constraint_size* s) {
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::Size{}, s, true); } KILN_CAPI_CATCH()
 }
 
-KILN_API kiln_constraint_set* kiln_constraint_remember_set(kiln_key key, kiln_constraint_fn_scope describe, kiln_key input) {
+KILN_API kiln_constraint_set* kiln_constraint_remember_set(kiln_key key, kiln_constraint_fn_constraint describe, kiln_key input) {
     KILN_CAPI_TRY {
-        auto&& a0 = ToCpp_kiln_constraint_fn_scope(describe);
+        auto&& a0 = ToCpp_kiln_constraint_fn_constraint(describe);
         auto&& a1 = kiln::capi::ToKey(input);
         std::remove_reference_t<decltype(kiln::constraintlayout::plain::RememberConstraints(a0, a1, kiln::capi::ToKey(key)))>* r = nullptr;
         kiln_constraint_set* out_handle = nullptr;
@@ -391,7 +391,7 @@ KILN_API kiln_constraint_set* kiln_constraint_remember_json_set(kiln_key key, co
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_constraint_layout(kiln_key key, kiln_constraint_set* constraints, const kiln_modifier* modifier, kiln_fn content, const kiln_constraint_layout_options* options) {
+KILN_API void kiln_constraint_layout(kiln_key key, kiln_constraint_set* constraints, const kiln_modifier* modifier, const kiln_constraint_layout_options* options, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = *constraints->ptr;
         auto&& a1 = kiln::capi::ToModifier(modifier);
@@ -461,7 +461,7 @@ KILN_API void kiln_constraint_carousel(kiln_key key, kiln_constraint_scene* scen
         kiln::constraintlayout::plain::Carousel(a0, a1, a2, a3, a4, a5, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_constrain(kiln_constraint_scope* self, const char* id, kiln_constraint_fn_item block) {
+KILN_API void kiln_constraint_constrain(kiln_constraint* self, const char* id, kiln_constraint_fn_item block) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(id);
@@ -469,7 +469,7 @@ KILN_API void kiln_constraint_scope_constrain(kiln_constraint_scope* self, const
         self->ptr->Constrain(a0, a1);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_guideline(kiln_constraint_scope* self, const char* name, kiln_constraint_edge from, float offset) {
+KILN_API void kiln_constraint_guideline(kiln_constraint* self, const char* name, kiln_constraint_edge from, float offset) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -478,7 +478,7 @@ KILN_API void kiln_constraint_scope_guideline(kiln_constraint_scope* self, const
         self->ptr->Guideline(a0, a1, a2);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_guideline_at(kiln_constraint_scope* self, const char* name, kiln_constraint_edge from, float fraction) {
+KILN_API void kiln_constraint_guideline_at(kiln_constraint* self, const char* name, kiln_constraint_edge from, float fraction) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -487,7 +487,7 @@ KILN_API void kiln_constraint_scope_guideline_at(kiln_constraint_scope* self, co
         self->ptr->GuidelineAt(a0, a1, a2);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_barrier(kiln_constraint_scope* self, const char* name, kiln_constraint_edge side, const char* const* elements, size_t elements_count, float margin) {
+KILN_API void kiln_constraint_barrier(kiln_constraint* self, const char* name, kiln_constraint_edge side, const char* const* elements, size_t elements_count, float margin) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -498,7 +498,7 @@ KILN_API void kiln_constraint_scope_barrier(kiln_constraint_scope* self, const c
         self->ptr->Barrier(a0, a1, std::move(a2), a3);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_horizontal_chain(kiln_constraint_scope* self, const char* name, const kiln_constraint_chain_item* elements, size_t elements_count, kiln_constraint_spread style, float bias) {
+KILN_API void kiln_constraint_horizontal_chain(kiln_constraint* self, const char* name, const kiln_constraint_chain_item* elements, size_t elements_count, kiln_constraint_spread style, float bias) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -509,7 +509,7 @@ KILN_API void kiln_constraint_scope_horizontal_chain(kiln_constraint_scope* self
         self->ptr->HorizontalChain(a0, std::move(a1), a2, a3);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_vertical_chain(kiln_constraint_scope* self, const char* name, const kiln_constraint_chain_item* elements, size_t elements_count, kiln_constraint_spread style, float bias) {
+KILN_API void kiln_constraint_vertical_chain(kiln_constraint* self, const char* name, const kiln_constraint_chain_item* elements, size_t elements_count, kiln_constraint_spread style, float bias) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -520,7 +520,7 @@ KILN_API void kiln_constraint_scope_vertical_chain(kiln_constraint_scope* self, 
         self->ptr->VerticalChain(a0, std::move(a1), a2, a3);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_link_chain(kiln_constraint_scope* self, const char* name, kiln_constraint_edge edge, const char* to, kiln_constraint_edge to_edge, float margin, float gone_margin) {
+KILN_API void kiln_constraint_link_chain(kiln_constraint* self, const char* name, kiln_constraint_edge edge, const char* to, kiln_constraint_edge to_edge, float margin, float gone_margin) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -532,7 +532,7 @@ KILN_API void kiln_constraint_scope_link_chain(kiln_constraint_scope* self, cons
         self->ptr->LinkChain(a0, a1, a2, a3, a4, a5);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_flow(kiln_constraint_scope* self, const char* name, const char* const* elements, size_t elements_count, const kiln_constraint_flow_options* options) {
+KILN_API void kiln_constraint_flow(kiln_constraint* self, const char* name, const char* const* elements, size_t elements_count, const kiln_constraint_flow_options* options) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -542,7 +542,7 @@ KILN_API void kiln_constraint_scope_flow(kiln_constraint_scope* self, const char
         self->ptr->Flow(a0, std::move(a1), a2);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_row(kiln_constraint_scope* self, const char* name, const char* const* elements, size_t elements_count, float gap, const float* weights, size_t weights_count) {
+KILN_API void kiln_constraint_row(kiln_constraint* self, const char* name, const char* const* elements, size_t elements_count, float gap, const float* weights, size_t weights_count) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -554,7 +554,7 @@ KILN_API void kiln_constraint_scope_row(kiln_constraint_scope* self, const char*
         self->ptr->Row(a0, std::move(a1), a2, std::move(a3));
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_column(kiln_constraint_scope* self, const char* name, const char* const* elements, size_t elements_count, float gap, const float* weights, size_t weights_count) {
+KILN_API void kiln_constraint_column(kiln_constraint* self, const char* name, const char* const* elements, size_t elements_count, float gap, const float* weights, size_t weights_count) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);
@@ -566,7 +566,7 @@ KILN_API void kiln_constraint_scope_column(kiln_constraint_scope* self, const ch
         self->ptr->Column(a0, std::move(a1), a2, std::move(a3));
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_scope_grid(kiln_constraint_scope* self, const char* name, const char* const* elements, size_t elements_count, int32_t rows, int32_t columns, const kiln_constraint_grid_options* options) {
+KILN_API void kiln_constraint_grid(kiln_constraint* self, const char* name, const char* const* elements, size_t elements_count, int32_t rows, int32_t columns, const kiln_constraint_grid_options* options) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(name);

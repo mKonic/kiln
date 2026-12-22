@@ -29,7 +29,7 @@ macro_rules! shared { ($($(#[$doc:meta])* $name:ident $c:ident $keep:ident $free
     }
     impl Clone for $name { fn clone(&self) -> Self { $name(unsafe { sys::$keep(self.0) }) } }
     impl Drop for $name { fn drop(&mut self) { unsafe { sys::$free(self.0) } } }
-    impl crate::elements::Answer<*const sys::$c> for $name { type Kept = Self; fn answer(self) -> (*const sys::$c, Self) { (self.0, self) } }
+    impl crate::elements::Answer<*const sys::$c> for $name { type Kept = Self; fn __answer(self) -> (*const sys::$c, Self) { (self.0, self) } }
     impl Handle<sys::$c> for $name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { let p = self.0; keep.put(self); p } }
     impl Handle<sys::$c> for &$name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { self.clone().hold(keep) } }
 )* } }
@@ -80,15 +80,15 @@ pub enum Easing { FastOutSlowIn, LinearOutSlowIn, FastOutLinearIn, Linear }
 /// `f32::NAN` for the usual.
 pub fn spring(damping_ratio: f32, stiffness: f32) -> AnimSpec { AnimSpec(crate::lent!(kiln_anim_spec_keep, sys::kiln_anim_spring(damping_ratio, stiffness))) }
 /// So many milliseconds.
-pub fn tween(millis: i32) -> AnimSpec { tween_with(millis, 0, Easing::FastOutSlowIn) }
+pub fn tween(duration_ms: i32) -> AnimSpec { tween_with(duration_ms, 0, Easing::FastOutSlowIn) }
 /// The same, after a delay and with an easing of your own.
-pub fn tween_with(millis: i32, delay_millis: i32, easing: Easing) -> AnimSpec {
+pub fn tween_with(duration_ms: i32, delay_ms: i32, easing: Easing) -> AnimSpec {
     use sys::kiln_easing::*;
     let e = match easing {
         Easing::FastOutSlowIn => KILN_EASING_FAST_OUT_SLOW_IN, Easing::LinearOutSlowIn => KILN_EASING_LINEAR_OUT_SLOW_IN,
         Easing::FastOutLinearIn => KILN_EASING_FAST_OUT_LINEAR_IN, Easing::Linear => KILN_EASING_LINEAR,
     };
-    AnimSpec(crate::lent!(kiln_anim_spec_keep, sys::kiln_anim_tween(millis, delay_millis, e)))
+    AnimSpec(crate::lent!(kiln_anim_spec_keep, sys::kiln_anim_tween(duration_ms, delay_ms, e)))
 }
 
 impl ImageBitmap {
@@ -172,7 +172,7 @@ impl WindowInsets {
     /// The larger of the two on each side.
     pub fn union(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_union(self.0, other.0))) }
     /// The two together on each side.
-    pub fn plus(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_add(self.0, other.0))) }
+    pub fn add(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_add(self.0, other.0))) }
     /// What is left of this after `other`.
     pub fn exclude(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_exclude(self.0, other.0))) }
     /// Only some [`sides`].
@@ -184,6 +184,6 @@ impl Shape {
     pub fn polygon(polygon: impl Handle<sys::kiln_rounded_polygon>, turned: i32) -> Self {
         let mut keep = Keep::default();
         let p = polygon.hold(&mut keep);
-        Shape(crate::lent!(kiln_shape_keep, sys::kiln_shape_from_polygon(p, turned)))
+        Shape(crate::lent!(kiln_shape_keep, sys::kiln_shape_polygon(p, turned)))
     }
 }

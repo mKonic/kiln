@@ -1,7 +1,7 @@
 #pragma once
 
-// Other apps, as values and callbacks, for languages other than C++ (kiln_platform.h, kpp::platform,
-// kiln::platform): starting them, what comes back, pickers, permissions, sharing. C++ apps use
+// Other apps, as values and callbacks, for languages other than C++ (kiln_platform.h):
+// starting them, what comes back, pickers, permissions, sharing. C++ apps use
 // foundation/activity/ActivityResult.h and ui/Share.h.
 
 #include <kiln/Function.h>
@@ -28,15 +28,15 @@ namespace kiln::foundation::platform {
         std::string name;
         std::optional<std::string> text;
         std::vector<std::string> texts;
-        std::optional<bool> flag;
-        std::optional<int> number;
-        std::optional<std::int64_t> longNumber;
+        std::optional<bool> boolValue;
+        std::optional<int> intValue;
+        std::optional<std::int64_t> i64;
         std::optional<std::string> uri;          // a URI, which is not the same as a text to Android
         std::vector<std::string> uris;
         std::vector<std::uint8_t> bytes;
-        std::vector<std::int64_t> numbers;
-        std::optional<double> real;              // of a work; an intent has none
-        std::vector<double> reals;
+        std::vector<std::int64_t> i64s;
+        std::optional<double> f64;              // of a work; an intent has none
+        std::vector<double> f64s;
     };
     KILN_INTERNAL ui::Bundle ToBundle(const std::vector<Extra>& extras);
     // Named values another app gave.
@@ -46,9 +46,9 @@ namespace kiln::foundation::platform {
         std::vector<std::string> Names() const;
         // A text, or a URI.
         std::optional<std::string> Text(const std::string& name) const;
-        std::int64_t Number(const std::string& name, std::int64_t otherwise = 0) const;
-        std::vector<std::int64_t> Numbers(const std::string& name) const;
-        bool Flag(const std::string& name, bool otherwise = false) const;
+        std::int64_t I64(const std::string& name, std::int64_t otherwise = 0) const;
+        std::vector<std::int64_t> I64s(const std::string& name) const;
+        bool Bool(const std::string& name, bool otherwise = false) const;
         std::vector<std::string> Texts(const std::string& name) const;
         std::vector<std::uint8_t> Bytes(const std::string& name) const;
         // Values inside one of them.
@@ -101,7 +101,7 @@ namespace kiln::foundation::platform {
         // Pictures and videos: `request` says which, and how many at most (0: one).
         bool PickMedia(const contracts::PickVisualMediaRequest& request = {});
         // From any app: "image/*".
-        bool GetContent(const std::string& mimeType, bool several = false);
+        bool PickContent(const std::string& mimeType, bool several = false);
         // Documents that can be kept (content_take_persistable) and written to.
         bool OpenDocument(const std::vector<std::string>& mimeTypes, bool several = false);
         // A folder; DocumentAt reads it.
@@ -148,9 +148,9 @@ namespace kiln::foundation::platform {
     bool ShareContent(const ui::ShareContent& content, std::optional<std::string> title = std::nullopt);
 
     // What another app shared with this one.
-    class SharedWithApp {
+    class ReceivedShare {
     public:
-        explicit SharedWithApp(ui::ReceivedShare share) : m_Share(std::move(share)) {}
+        explicit ReceivedShare(ui::ReceivedShare share) : m_Share(std::move(share)) {}
         std::string MimeType() const { return m_Share.type; }
         std::optional<std::string> Text() const { return m_Share.text; }
         std::optional<std::string> HtmlText() const { return m_Share.htmlText; }
@@ -166,7 +166,7 @@ namespace kiln::foundation::platform {
         ui::ReceivedShare m_Share;
     };
     // Nothing when `intent` is not a share.
-    std::optional<SharedWithApp> ReadShare(const ui::Intent& intent);
+    std::optional<ReceivedShare> ReadShare(const ui::Intent& intent);
 
     // An app's name on this device.
     std::optional<std::string> ApplicationLabel(const std::string& packageName);

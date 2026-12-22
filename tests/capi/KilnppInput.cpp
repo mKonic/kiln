@@ -12,12 +12,12 @@ namespace {
         const auto taken = kpp::remember_state(0.0f);
         const auto said = kpp::remember_state(std::string());
         const auto scroller = kpp::remember_nested_scroller();
-        kpp::stack().nested_scroll_by(kpp::NestedScrolling().on_pre_scroll([=](kiln_offset available, kiln_nested_scroll_source) {
+        kpp::stack().nested_scroll(kpp::NestedScrolling().on_pre_scroll([=](kiln_offset available, kiln_nested_scroll_source) {
             const float y = std::max(available.y, float(-30 - taken.get()));
             taken.set(taken.get() + y);
             return kiln_offset{ 0, y };
         })).content([=] {
-            kpp::text("Scroll").test_tag("scroll").nested_scroll_with(kpp::NestedScrolling(), scroller).on_click([=] {
+            kpp::text("Scroll").test_tag("scroll").nested_scroll_by_scroller(kpp::NestedScrolling(), scroller).on_click([=] {
                 const auto first = scroller.pre_scroll({ 0, -20 });
                 const auto second = scroller.pre_scroll({ 0, -20 });
                 scroller.post_scroll(second, { 0, -20 - second.y });
@@ -52,19 +52,19 @@ namespace {
         kpp::on_interactions(source, [=](kiln_interaction_kind, kiln_interaction_phase phase, kiln_offset at) {
             heard.set(phase == KILN_INTERACTION_PHASE_START ? "start " + whole(at.x) : heard.get() + " end");
         });
-        kpp::spacer().size(20, 20).indication(source, kpp::indication_of([=](kpp::DrawScope d, const kiln_indication_state* s) {
+        kpp::spacer().size(20, 20).indication(source, kpp::indication_of([=](kpp::Draw d, const kiln_indication_state* s) {
             d.draw_content();
             if (s->pressed) drawn.set("pressed at " + whole(s->position.x));
         }));
         kpp::text("Press").test_tag("press").on_click([=] {
             if (press.get()) {
-                kpp::interaction_end(source, KILN_INTERACTION_KIND_PRESS, uint64_t(press.get()));
+                kpp::interaction_source_end(source, KILN_INTERACTION_KIND_PRESS, uint64_t(press.get()));
                 press.set(0);
             } else {
-                press.set(int64_t(kpp::interaction_start(source, KILN_INTERACTION_KIND_PRESS, { 3, 4 })));
+                press.set(int64_t(kpp::interaction_source_start(source, KILN_INTERACTION_KIND_PRESS, { 3, 4 })));
             }
         });
-        kpp::text(kpp::is_interacting(source, KILN_INTERACTION_KIND_PRESS) ? "down" : "up").test_tag("pressed");
+        kpp::text(kpp::interaction_source_has(source, KILN_INTERACTION_KIND_PRESS) ? "down" : "up").test_tag("pressed");
         kpp::text(drawn.get()).test_tag("drawn");
         kpp::text(heard.get()).test_tag("heard");
     }
@@ -88,14 +88,14 @@ namespace {
         const auto said = kpp::remember_state(std::string());
         kpp::spacer().size(20, 20).focus_requester(focus)
             .on_indirect_pointer_events([=](kiln_indirect_pointer_event_type, const kiln_pointer_sample_list* pad) {
-                if (pad->items[0].pad_axis == KILN_INDIRECT_POINTER_EVENT_PRIMARY_DIRECTIONAL_MOTION_AXIS_Y) events.set(events.get() + 1);
+                if (pad->items[0].pad_axis == KILN_TOUCH_PAD_AXIS_Y) events.set(events.get() + 1);
                 return false;
             })
             .detect_indirect_drags(kpp::IndirectDragGestures()
                 .on_drag_start([=](kiln_offset) { said.set("start"); })
                 .on_drag_end([=](kiln_offset) { said.set(said.get() + " end"); }))
             .focusable();
-        kpp::text("Focus").test_tag("focus").on_click([=] { focus.request_focus(); });
+        kpp::text("Focus").test_tag("focus").on_click([=] { focus.request(); });
         kpp::text(said.get() + ", events " + std::to_string(events.get())).test_tag("padded");
     }
 

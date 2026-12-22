@@ -22,15 +22,15 @@ namespace kpp {
         R background_brush(const kiln_brush* brush, ShapeArg shape = nullptr, float alpha = 1.0f) const { return on(kiln_mod_background_brush(m(), brush, shape.get(), alpha)); }
         R graphics_layer(Built<kiln_graphics_layer_params> p) const { return on(kiln_mod_graphics_layer(m(), p.get())); }
         R graphics_layer_scoped(Callback<kiln_fn_graphics_layer_params> block) const { return on(kiln_mod_graphics_layer_scoped(m(), block.release())); }
-        R shadow_with(float elevation, ShapeArg shape, Maybe<kiln_opt_bool> clip, kiln_color ambient_color, kiln_color spot_color) const { return on(kiln_mod_shadow_with(m(), elevation, shape.get(), clip, ambient_color, spot_color)); }
+        R colored_shadow(float elevation, ShapeArg shape = nullptr, Maybe<kiln_opt_bool> clip = {}, kiln_color ambient_color = {}, kiln_color spot_color = {}) const { return on(kiln_mod_colored_shadow(m(), elevation, shape.get(), clip, ambient_color, spot_color)); }
         R blur_xy(float radius_x, float radius_y, Built<kiln_blurred_edge_treatment> edge_treatment = {}) const { return on(kiln_mod_blur_xy(m(), radius_x, radius_y, edge_treatment.get())); }
         R blur_by(Built<kiln_blur_radius_spec> spec, Built<kiln_blurred_edge_treatment> edge_treatment = {}, float alpha = 1.0f, float grain_intensity = 0.0f) const { return on(kiln_mod_blur_by(m(), spec.get(), edge_treatment.get(), alpha, grain_intensity)); }
-        R blur_scoped(Callback<kiln_fn_blur_scope> block) const { return on(kiln_mod_blur_scoped(m(), block.release())); }
+        R blur_scoped(Callback<kiln_fn_blur> block) const { return on(kiln_mod_blur_scoped(m(), block.release())); }
         R blur(float radius, Built<kiln_blurred_edge_treatment> edge_treatment = {}) const { return on(kiln_mod_blur(m(), radius, edge_treatment.get())); }
         R backdrop_blur_xy(float radius_x, float radius_y, Built<kiln_blurred_edge_treatment> edge_treatment = {}) const { return on(kiln_mod_backdrop_blur_xy(m(), radius_x, radius_y, edge_treatment.get())); }
         R backdrop_blur(float radius, Built<kiln_blurred_edge_treatment> edge_treatment = {}) const { return on(kiln_mod_backdrop_blur(m(), radius, edge_treatment.get())); }
         R backdrop_blur_by(Built<kiln_blur_radius_spec> spec, Built<kiln_blurred_edge_treatment> edge_treatment = {}, float grain_intensity = 0.0f) const { return on(kiln_mod_backdrop_blur_by(m(), spec.get(), edge_treatment.get(), grain_intensity)); }
-        R backdrop_blur_scoped(Callback<kiln_fn_backdrop_blur_scope> block) const { return on(kiln_mod_backdrop_blur_scoped(m(), block.release())); }
+        R backdrop_blur_scoped(Callback<kiln_fn_backdrop_blur> block) const { return on(kiln_mod_backdrop_blur_scoped(m(), block.release())); }
         R clip_to_bounds() const { return on(kiln_mod_clip_to_bounds(m())); }
         R animate_content_size(const kiln_anim_spec* spec = {}, Alignment alignment = kpp::Alignment::TopStart, Callback<kiln_fn_int_size_int_size> finished_listener = {}) const { return on(kiln_mod_animate_content_size(m(), spec, alignment, finished_listener.release())); }
         R paint(kiln_painter* painter, bool size_to_intrinsics = true, Alignment alignment = kpp::Alignment::Center, Built<kiln_content_scaling> content_scale = {}, float alpha = 1.0f, Built<kiln_color_filter> color_filter = {}) const { return on(kiln_mod_paint(m(), painter, size_to_intrinsics, alignment, content_scale.get(), alpha, color_filter.get())); }
@@ -41,15 +41,16 @@ namespace kpp {
         R particles(kiln_particles* particles, kiln_texture_atlas* atlas, Built<kiln_particle_rules> rules) const { return on(kiln_mod_particles(m(), particles, atlas, rules.get())); }
         R simulate_particles(kiln_particles* particles, Built<kiln_particle_rules> rules) const { return on(kiln_mod_simulate_particles(m(), particles, rules.get())); }
         R combined_clickable(Callback<kiln_fn> on_click, Built<kiln_clickable_options> options, Key key = {}) const { return on(kiln_mod_combined_clickable(key, m(), on_click.release(), options.get())); }
-        R toggleable_with(bool value, Callback<kiln_fn_bool> on_value_change, Built<kiln_clickable_options> options, Key key = {}) const { return on(kiln_mod_toggleable_with(key, m(), value, on_value_change.release(), options.get())); }
+        R toggleable(bool value, Callback<kiln_fn_bool> on_value_change, Built<kiln_clickable_options> options = {}, Key key = {}) const { return on(kiln_mod_toggleable(key, m(), value, on_value_change.release(), options.get())); }
         R tri_state_toggleable(int32_t state, Callback<kiln_fn> on_click, Built<kiln_clickable_options> options = {}, Key key = {}) const { return on(kiln_mod_tri_state_toggleable(key, m(), state, on_click.release(), options.get())); }
-        R selectable_with(bool selected, Callback<kiln_fn> on_click, Built<kiln_clickable_options> options, Key key = {}) const { return on(kiln_mod_selectable_with(key, m(), selected, on_click.release(), options.get())); }
+        R selectable(bool selected, Callback<kiln_fn> on_click, Built<kiln_clickable_options> options = {}, Key key = {}) const { return on(kiln_mod_selectable(key, m(), selected, on_click.release(), options.get())); }
         R selectable_group() const { return on(kiln_mod_selectable_group(m())); }
         R draggable(kiln_draggable_state* state, kiln_orientation orientation, Built<kiln_draggable_options> options = {}, Key key = {}) const { return on(kiln_mod_draggable(key, m(), state, orientation, options.get())); }
         R draggable_2d(kiln_draggable_2d_state* state, Built<kiln_draggable_2d_options> options = {}, Key key = {}) const { return on(kiln_mod_draggable_2d(key, m(), state, options.get())); }
         R scrollable(kiln_scrollable_state* state, kiln_orientation orientation, Built<kiln_scrollable_options> options = {}, Key key = {}) const { return on(kiln_mod_scrollable(key, m(), state, orientation, options.get())); }
         R scrollable_area(kiln_scrollable_state* state, kiln_orientation orientation, Built<kiln_scrollable_area_options> options = {}, Key key = {}) const { return on(kiln_mod_scrollable_area(key, m(), state, orientation, options.get())); }
         R clip_scrollable_container(kiln_orientation orientation) const { return on(kiln_mod_clip_scrollable_container(m(), orientation)); }
+        R transformable(kiln_transformable_state* state, Callback<kiln_fn_offset_to_bool> can_pan = {}, bool lock_rotation_on_zoom_pan = false, bool enabled = true, Key key = {}) const { return on(kiln_mod_transformable(key, m(), state, can_pan.release(), lock_rotation_on_zoom_pan, enabled)); }
         R detect_taps(Built<kiln_tap_gestures> gestures, Key key = {}) const { return on(kiln_mod_detect_taps(key, m(), gestures.get())); }
         R detect_drags(Built<kiln_drag_gestures> gestures, Key key = {}) const { return on(kiln_mod_detect_drags(key, m(), gestures.get())); }
         R detect_transforms(Callback<kiln_fn_transform_gesture> on_gesture, bool pan_zoom_lock = false, Key key = {}) const { return on(kiln_mod_detect_transforms(key, m(), on_gesture.release(), pan_zoom_lock)); }
@@ -58,8 +59,8 @@ namespace kpp {
         R drags_out(Callback<kiln_fn_to_drag_source> data, Key key = {}) const { return on(kiln_mod_drags_out(key, m(), data.release())); }
         R semantics(Built<kiln_semantics_properties> properties) const { return on(kiln_mod_semantics(m(), properties.get())); }
         R anchored_draggable(kiln_anchored_drag_state* state, kiln_orientation orientation, Built<kiln_anchored_drag_options> options = {}) const { return on(kiln_mod_anchored_draggable(m(), state, orientation, options.get())); }
-        R nested_scroll_by(Built<kiln_nested_scrolling> scrolling) const { return on(kiln_mod_nested_scroll_by(m(), scrolling.get())); }
-        R nested_scroll_with(Built<kiln_nested_scrolling> scrolling, kiln_nested_scroller* scroller) const { return on(kiln_mod_nested_scroll_with(m(), scrolling.get(), scroller)); }
+        R nested_scroll(Built<kiln_nested_scrolling> scrolling) const { return on(kiln_mod_nested_scroll(m(), scrolling.get())); }
+        R nested_scroll_by_scroller(Built<kiln_nested_scrolling> scrolling, kiln_nested_scroller* scroller) const { return on(kiln_mod_nested_scroll_by_scroller(m(), scrolling.get(), scroller)); }
         R receive_content(Built<kiln_content_receiving> receiving) const { return on(kiln_mod_receive_content(m(), receiving.get())); }
         R indication(kiln_interaction_source* source, kiln_indication* indication) const { return on(kiln_mod_indication(m(), source, indication)); }
         R detect_indirect_drags(Built<kiln_indirect_drag_gestures> gestures) const { return on(kiln_mod_detect_indirect_drags(m(), gestures.get())); }
@@ -75,18 +76,18 @@ namespace kpp {
         R fill_parent_max_size(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_size(m(), fraction)); }
         R fill_parent_max_width(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_width(m(), fraction)); }
         R fill_parent_max_height(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_height(m(), fraction)); }
-        R layout_number(Words name, float value) const { return on(kiln_mod_layout_number(m(), name.c_str(), value)); }
+        R layout_float(Words name, float value) const { return on(kiln_mod_layout_float(m(), name.c_str(), value)); }
         R align_by_position(Callback<kiln_fn_placeable_to_int> position) const { return on(kiln_mod_align_by_position(m(), position.release())); }
         R approach_layout(kiln_lookahead_area* area, Built<kiln_approach> approach) const { return on(kiln_mod_approach_layout(m(), area, approach.get())); }
         R animate_bounds_in_lookahead(kiln_lookahead_area* area, const kiln_modifier* inner = nullptr, Callback<kiln_fn_rect_rect_to_animation_spec> bounds_transform = {}, bool animate_motion_frame_of_reference = false) const { return on(kiln_mod_animate_bounds_in_lookahead(m(), area, inner, bounds_transform.release(), animate_motion_frame_of_reference)); }
-        R on_rect_changed(Callback<kiln_fn_rect_on_screen> callback, int64_t throttle_millis = 0, int64_t debounce_millis = 64) const { return on(kiln_mod_on_rect_changed(m(), callback.release(), throttle_millis, debounce_millis)); }
+        R on_rect_changed(Callback<kiln_fn_rect_on_screen> callback, int64_t throttle_ms = 0, int64_t debounce_ms = 64) const { return on(kiln_mod_on_rect_changed(m(), callback.release(), throttle_ms, debounce_ms)); }
         R stands_for(kiln_viewport* viewport) const { return on(kiln_mod_stands_for(m(), viewport)); }
-        R on_visible_within(kiln_viewport* viewport, Callback<kiln_fn_bool> callback, int64_t min_duration_millis = 0, float min_fraction = 1.0f) const { return on(kiln_mod_on_visible_within(m(), viewport, callback.release(), min_duration_millis, min_fraction)); }
+        R on_visible_within(kiln_viewport* viewport, Callback<kiln_fn_bool> callback, int64_t min_duration_ms = 0, float min_fraction = 1.0f) const { return on(kiln_mod_on_visible_within(m(), viewport, callback.release(), min_duration_ms, min_fraction)); }
         R brings_into_view(Callback<kiln_fn_rect> bring, Callback<kiln_fn_rect_to_rect> place_after = {}) const { return on(kiln_mod_brings_into_view(m(), bring.release(), place_after.release())); }
         R styled_by(kiln_resolved_style* style) const { return on(kiln_mod_styled_by(m(), style)); }
-        R placement(Callback<kiln_fn_bounds_scope> block) const { return on(kiln_mod_placement(m(), block.release())); }
-        R appearance(Callback<kiln_fn_appearance_scope> block) const { return on(kiln_mod_appearance(m(), block.release())); }
-        R text_menu_items(Callback<kiln_fn_text_menu_scope> items) const { return on(kiln_mod_text_menu_items(m(), items.release())); }
+        R placement(Callback<kiln_fn_bounds> block) const { return on(kiln_mod_placement(m(), block.release())); }
+        R appearance(Callback<kiln_fn_appearance> block) const { return on(kiln_mod_appearance(m(), block.release())); }
+        R text_menu_items(Callback<kiln_fn_text_menu> items) const { return on(kiln_mod_text_menu_items(m(), items.release())); }
         R filter_text_menu(Callback<kiln_fn_text_menu_filter> filter) const { return on(kiln_mod_filter_text_menu(m(), filter.release())); }
         R consume_window_insets(const kiln_window_insets* insets) const { return on(kiln_mod_consume_window_insets(m(), insets)); }
         R consume_window_insets_padding(kiln_padding padding) const { return on(kiln_mod_consume_window_insets_padding(m(), padding)); }
@@ -108,9 +109,9 @@ namespace kpp {
         R window_insets_end_width(const kiln_window_insets* insets) const { return on(kiln_mod_window_insets_end_width(m(), insets)); }
         R scrollable_2d(kiln_scrollable_2d_state* state, Built<kiln_scrollable_2d_options> options = {}, Key key = {}) const { return on(kiln_mod_scrollable_2d(key, m(), state, options.get())); }
         R illuminate(BuiltList<kiln_light> lights, Built<kiln_surface_material> surface_material, Built<kiln_surface_geometry_spec> surface_geometry_spec, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) const { return on(kiln_mod_illuminate(m(), lights.data(), lights.size(), surface_material.get(), surface_geometry_spec.get(), blend_mode)); }
-        R illuminate_scoped(Callback<kiln_fn_illumination_scope> block, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) const { return on(kiln_mod_illuminate_scoped(m(), block.release(), blend_mode)); }
+        R illuminate_scoped(Callback<kiln_fn_illumination> block, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) const { return on(kiln_mod_illuminate_scoped(m(), block.release(), blend_mode)); }
         R light_anchor(kiln_light_anchor_state* state) const { return on(kiln_mod_light_anchor(m(), state)); }
-        R flex(Callback<kiln_fn_flex_config_scope> config) const { return on(kiln_mod_flex(m(), config.release())); }
+        R flex(Callback<kiln_fn_flex_config> config) const { return on(kiln_mod_flex(m(), config.release())); }
         R focusable_as(kiln_focusability f = KILN_FOCUSABILITY_ALWAYS, Callback<kiln_fn_focus_state> on_focus_change = {}, kiln_interaction_source* interaction_source = {}) const { return on(kiln_mod_focusable_as(m(), f, on_focus_change.release(), interaction_source)); }
         R focus_properties(Callback<kiln_fn_focus_properties> properties) const { return on(kiln_mod_focus_properties(m(), properties.release())); }
         R focus_restorer(kiln_focus_requester* fallback = {}) const { return on(kiln_mod_focus_restorer(m(), fallback)); }
@@ -139,7 +140,6 @@ namespace kpp {
         R drop_shadow_scoped(ShapeArg shape, Callback<kiln_fn_shadow_scope> block) const { return on(kiln_mod_drop_shadow_scoped(m(), shape.get(), block.release())); }
         R inner_shadow(ShapeArg shape, Built<kiln_shadow> shadow) const { return on(kiln_mod_inner_shadow(m(), shape.get(), shadow.get())); }
         R inner_shadow_scoped(ShapeArg shape, Callback<kiln_fn_shadow_scope> block) const { return on(kiln_mod_inner_shadow_scoped(m(), shape.get(), block.release())); }
-        R transformable(kiln_transformable_state* state, Callback<kiln_fn_offset_to_bool> can_pan = {}, bool lock_rotation_on_zoom_pan = false, bool enabled = true, Key key = {}) const { return on(kiln_mod_transformable(key, m(), state, can_pan.release(), lock_rotation_on_zoom_pan, enabled)); }
         R handwriting_detector(Callback<kiln_fn> callback) const { return on(kiln_mod_handwriting_detector(m(), callback.release())); }
         R handwriting_handler() const { return on(kiln_mod_handwriting_handler(m())); }
     private:

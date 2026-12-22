@@ -31,7 +31,7 @@ impl App {
     /// A text ready to draw, no wider than `width` px.
     pub fn paragraph(&self, text: &str, size_sp: f32, width: f32) -> Paragraph {
         let t = CStrBuf::new(text);
-        Paragraph(unsafe { sys::kiln_text_layout(self.0, t.ptr(), size_sp, width) })
+        Paragraph(unsafe { sys::kiln_paragraph_new(self.0, t.ptr(), size_sp, width) })
     }
 }
 

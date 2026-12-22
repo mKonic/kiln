@@ -8,8 +8,8 @@ impl From<sys::kiln_color> for Paint { fn from(c: sys::kiln_color) -> Self { Pai
 /// A colour for the day and one for the night.
 impl From<(sys::kiln_color, sys::kiln_color)> for Paint { fn from((day, night): (sys::kiln_color, sys::kiln_color)) -> Self { Paint::new().color(day).night(night) } }
 /// A drawable of the app.
-impl From<&str> for Picture { fn from(name: &str) -> Self { Picture::new().drawable(name) } }
+impl From<&str> for Image { fn from(name: &str) -> Self { Image::new().drawable(name) } }
 /// The bytes of a PNG, JPEG or WebP.
-impl From<&[u8]> for Picture { fn from(bytes: &[u8]) -> Self { Picture::new().bytes(bytes) } }
+impl From<&[u8]> for Image { fn from(bytes: &[u8]) -> Self { Image::new().bytes(bytes) } }
 /// What a tap runs: an action by name.
 impl From<&str> for Tap { fn from(action: &str) -> Self { Tap::new().action(action) } }

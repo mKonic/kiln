@@ -28,10 +28,10 @@ pub trait ToSql { fn bind(&self, s: *mut sys::kiln_db_statement, index: i32); }
 macro_rules! to_sql {
     ($($t:ty),* => |$s:ident, $i:ident, $v:ident| $e:expr) => { $(impl ToSql for $t { fn bind(&self, $s: *mut sys::kiln_db_statement, $i: i32) { let $v = self; $e } })* };
 }
-to_sql!(i8, i16, i32, i64, u8, u16, u32, bool => |s, i, v| s.bind_long(i, *v as i64));
-to_sql!(f32, f64 => |s, i, v| s.bind_double(i, *v as f64));
+to_sql!(i8, i16, i32, i64, u8, u16, u32, bool => |s, i, v| s.bind_i64(i, *v as i64));
+to_sql!(f32, f64 => |s, i, v| s.bind_f64(i, *v as f64));
 to_sql!(str, String => |s, i, v| s.bind_text(i, v));
-to_sql!([u8], Vec<u8> => |s, i, v| s.bind_blob(i, v));
+to_sql!([u8], Vec<u8> => |s, i, v| s.bind_bytes(i, v));
 impl<T: ToSql + ?Sized> ToSql for &T { fn bind(&self, s: *mut sys::kiln_db_statement, i: i32) { (**self).bind(s, i) } }
 impl<T: ToSql> ToSql for Option<T> {
     fn bind(&self, s: *mut sys::kiln_db_statement, i: i32) { match self { Some(v) => v.bind(s, i), None => s.bind_null(i) } }
@@ -42,15 +42,15 @@ pub trait FromSql { fn from(row: &Row, column: i32) -> Self; }
 macro_rules! from_sql {
     ($($t:ty),* => |$s:ident, $i:ident| $e:expr) => { $(impl FromSql for $t { fn from(row: &Row, $i: i32) -> Self { let $s = row.0; $e as $t } })* };
 }
-from_sql!(i8, i16, i32, i64, u8, u16, u32 => |s, i| s.get_long(i));
-from_sql!(f32, f64 => |s, i| s.get_double(i));
-impl FromSql for bool { fn from(row: &Row, i: i32) -> Self { row.0.get_long(i) != 0 } }
-impl FromSql for String { fn from(row: &Row, i: i32) -> Self { row.0.get_text(i) } }
+from_sql!(i8, i16, i32, i64, u8, u16, u32 => |s, i| s.i64(i));
+from_sql!(f32, f64 => |s, i| s.f64(i));
+impl FromSql for bool { fn from(row: &Row, i: i32) -> Self { row.0.i64(i) != 0 } }
+impl FromSql for String { fn from(row: &Row, i: i32) -> Self { row.0.text(i) } }
 impl FromSql for Vec<u8> {
     fn from(row: &Row, i: i32) -> Self {
-        let n = unsafe { sys::kiln_db_statement_get_blob(row.0, i, std::ptr::null_mut(), 0) };
+        let n = unsafe { sys::kiln_db_statement_bytes(row.0, i, std::ptr::null_mut(), 0) };
         let mut out = vec![0; n];
-        unsafe { sys::kiln_db_statement_get_blob(row.0, i, out.as_mut_ptr(), n) };
+        unsafe { sys::kiln_db_statement_bytes(row.0, i, out.as_mut_ptr(), n) };
         out
     }
 }

@@ -44,7 +44,7 @@ macro_rules! label { ($($t:ident),* $(,)?) => { $(impl $t {
         self.content(move || crate::m3::text(&words))
     }
 })* } }
-label!(Button, ElevatedButton, FilledTonalButton, OutlinedButton, TextButton, FloatingActionButton, SmallFloatingActionButton, LargeFloatingActionButton);
+label!(Button, ElevatedButton, FilledTonalButton, OutlinedButton, TextButton, Fab, SmallFab, LargeFab);
 
 element! {
     /// An icon in the colour of the text around it, 24 dp unless sized: `m3::icon(icons::SEARCH)`.
@@ -60,7 +60,7 @@ macro_rules! iconed { ($($t:ident),* $(,)?) => { $(impl $t {
     /// An icon as its content; say what it does with `.describe("Close")`.
     pub fn icon(self, i: crate::Icon) -> Self { self.content(move || crate::m3::icon(i)) }
 })* } }
-iconed!(IconButton, FilledIconButton, FilledTonalIconButton, OutlinedIconButton, FloatingActionButton, SmallFloatingActionButton, LargeFloatingActionButton);
+iconed!(IconButton, FilledIconButton, FilledTonalIconButton, OutlinedIconButton, Fab, SmallFab, LargeFab);
 
 impl Text {
     pub fn bold(self) -> Self { let mut w = init(sys::kiln_font_weight_init); w.weight = 700; self.font_weight(w) }

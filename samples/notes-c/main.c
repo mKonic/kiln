@@ -20,13 +20,17 @@ typedef struct Notes {
 
 static Notes g_notes;
 
-static void changed(void) { kiln_state_i64_set(g_notes.revision, kiln_state_i64_get(g_notes.revision) + 1); }
+static void changed(void) { kiln_state_i64_set(g_notes.revision, kiln_state_i64_value(g_notes.revision) + 1); }
 
 static void add_note(void* user) {
     (void)user;
     const char* text = kiln_text_field_state_text(g_notes.field);
     if (!text[0] || g_notes.count == MAX_NOTES) return;
-    g_notes.text[g_notes.count] = strdup(text);
+    const size_t bytes = strlen(text) + 1;
+    char* copy = malloc(bytes);
+    if (!copy) return;
+    memcpy(copy, text, bytes);
+    g_notes.text[g_notes.count] = copy;
     g_notes.id[g_notes.count] = g_notes.next_id++;
     ++g_notes.count;
     kiln_text_field_state_set_text(g_notes.field, "");
@@ -60,14 +64,14 @@ static void note_text(void* user) {
 static void note(void* user, int32_t index) {
     (void)user;
     kiln_modifier* m = kiln_mod_clickable(NULL, true, KILN_FN(remove_note, (void*)(intptr_t)g_notes.id[index]));
-    kiln_m3_list_item(KILN_HERE, KILN_FN(note_text, (void*)(intptr_t)index), m, NULL);
+    kiln_m3_list_item(KILN_HERE, m, NULL, KILN_FN(note_text, (void*)(intptr_t)index));
 }
-static kiln_key note_key(void* user, int32_t index) { (void)user; return kiln_key_int(g_notes.id[index]); }
-static void notes(void* user, kiln_lazy_scope* scope) {
+static kiln_key note_key(void* user, int32_t index) { (void)user; return kiln_key_i64(g_notes.id[index]); }
+static void notes(void* user, kiln_lazy* scope) {
     (void)user;
     kiln_fn_int content = { note, NULL, NULL };
     kiln_fn_item_key key = { note_key, NULL, NULL };
-    kiln_lazy_items(scope, g_notes.count, content, key);
+    kiln_lazy_items(scope, g_notes.count, key, content);
 }
 
 static void input_row(void* user) {
@@ -86,7 +90,7 @@ static void column_content(void* user) {
     row.horizontal_arrangement.spacing = 8;
     row.vertical_alignment = KILN_ALIGN_MIDDLE;
     kiln_row(KILN_HERE, kiln_mod_padding_hv(kiln_mod_fill_max_width(NULL, 1), 16, 0), &row, KILN_FN(input_row, NULL));
-    kiln_state_i64_get(g_notes.revision);   /* the list recomposes when the notes change */
+    kiln_state_i64_value(g_notes.revision);   /* the list recomposes when the notes change */
     kiln_fn_lazy list = { notes, NULL, NULL };
     kiln_lazy_column(KILN_HERE, kiln_mod_weight(kiln_mod_fill_max_width(NULL, 1), 1, true), NULL, NULL, list);
 }

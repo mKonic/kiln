@@ -33,11 +33,13 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import capi_names as naming
 import clang.cindex as ci
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_HEADER = re.sub(r'/\*.*?\*/', '', Path(ROOT, 'include/kiln/kiln.h').read_text(), flags=re.S)
 CORE_NAMES = set(re.findall(r'\bkiln_\w+', CORE_HEADER))
+CORE_FUNCTIONS = set(re.findall(r'^KILN_API [^;(]*?\b(kiln_\w+)\s*\(', CORE_HEADER, re.M))
 
 
 def core_callbacks():
@@ -80,6 +82,11 @@ class Library:
     @property
     def prefix(self):
         return self.pre or self.name + '_'
+
+    @property
+    def at_root(self):
+        """Its names have no prefix of their own: they are in the crate and in kpp themselves."""
+        return self.pre == 'kiln_'
 
     @property
     def depth(self):
@@ -184,7 +191,7 @@ BASE = Library(
         'AnimatedContent': ['animated_content_scoped', 'animated_content'], 'FlexBox': ['flex_box', None], 'Popup': ['popup_at', 'popup', None],
         # The rest.
         'SelectionContainer': ['selection_container', 'selection_container_with_state'],
-        'BasicText': ['basic_annotated_text', 'basic_auto_size_text', None], 'RememberScrollable2DState': 'remember_scrollable_2d_state',
+        'BasicText': ['basic_annotated_text', 'basic_text', None], 'RememberScrollable2DState': 'remember_scrollable_2d_state',
         'RememberAnchoredDrag': 'remember_anchored_drag_state', 'WindowInsets::Fixed': ['of_px', 'fixed'],
         'RememberDraggable2DState': 'remember_draggable_2d_state', 'kUnspecifiedCentroid': 'unspecified_centroid', 'Using': 'with_size_transform',
         'BlurRadiusSpec::VerticalGradient': ['vertical', 'vertical_stops'],
@@ -201,11 +208,11 @@ BASE = Library(
         # Callbacks.
         'fn_particle_moment_particle_data': 'fn_spawn_particle', 'fn_particle_moment_particle_data_to_bool': 'fn_update_particle',
         'fn_look_scope': 'fn_appearance_scope', 'fn_style_values_scope': 'fn_style_scope', 'fn_float_float_float_to_float': 'fn_interpolate',
-        'fn_string_string_to_string': 'fn_text_change', 'fn_text_menu_item_kind_string_to_bool': 'fn_text_menu_filter',
-        'fn_long_long_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
+        'fn_text_text_to_text': 'fn_text_change', 'fn_text_menu_item_kind_text_to_bool': 'fn_text_menu_filter',
+        'fn_i64_i64_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_u64_to_u64': 'fn_content_key',
         'fn_animated_content_transition_scope_to_content_transform': 'fn_content_transition',
-        'fn_pointer_event_type_pointer_sample_list_to_bool': 'fn_pointer_events', 'fn_offset_offset_float_float': 'fn_transform_gesture',
-        'fn_offset_float_offset_float': 'fn_transformation', 'fn_text_auto_size_layout_scope_constraints_annotated_string_to_text_unit': 'fn_choose_text_size', 'fn_int_int_int_int_int_int_to_int': 'fn_snap_position',
+        'fn_pointer_event_type_pointer_sample_list_to_bool': 'fn_pointer_events',
+        'fn_text_auto_size_layout_scope_constraints_annotated_string_to_text_unit': 'fn_choose_text_size',
     },
     # Every value is theirs to choose, though C++ has defaults.
     given=('grid_item', 'grid_item_area', 'toggleable_with', 'selectable_with', 'shadow_with', 'kiln_window_insets_from_function'),
@@ -222,12 +229,45 @@ LIBRARIES = [
     Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3', elements=True),
     Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', cpp='kiln_glass_api', word='glass'),
     Library('The platform', 'kiln_platform', 'kiln::foundation::platform', 'kiln/foundation/platform', 'foundation/src', 'foundation/src/kiln/capi/PlatformCApi', 'platform_api', elements=True,
-            pre='kiln_platform_', rename={'kiln::ui::Shortcut': 'app_shortcut', 'ShareContent': 'share', 'ChannelOf': 'channel', 'Shortcuts': 'shortcuts', 'Document::List': 'files',
-                                             'Is24HourFormat': 'is_24_hour_format', 'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
-    Library('All of the player', 'kiln_playback', 'kiln::foundation::playback', 'kiln/foundation/playback', 'foundation/src', 'foundation/src/kiln/capi/PlaybackCApi', 'playback_api', elements=True,
-            pre='kiln_playback_', rename={'CaptionStyle': 'caption_style'}),
-    Library('All of the camera', 'kiln_capture', 'kiln::foundation::capture', 'kiln/foundation/capture', 'foundation/src', 'foundation/src/kiln/capi/CaptureCApi', 'capture_api', elements=True,
-            pre='kiln_capture_', rename={'kiln::media::CameraViewPort': 'view_port', 'kiln::media::CameraResolutionOutput': 'camera_output'}),
+            pre='kiln_', rename={
+                'fn_int_intent': 'fn_activity_result', 'fn_int_opt_text': 'fn_signed_in', 'Document::List': 'files', 'Is24HourFormat': 'is_24_hour_format',
+                'StartActivity': 'activity_start', 'ShareContent': 'share', 'ReadShare': 'share_read', 'OpenBrowserTab': 'browser_open_tab',
+                'BestLanguage': 'language_best', 'IsSameLanguage': 'language_is_same', 'UpperCase': 'text_upper_case', 'LowerCase': 'text_lower_case', 'Capitalize': 'text_capitalize',
+                'Decapitalize': 'text_decapitalize', 'FormatI64': 'text_format_i64', 'FormatF64': 'text_format_f64', 'FormatDate': 'date_format', 'FormatDateAs': 'date_format_pattern',
+                'ParseDate': 'date_parse', 'ShortDatePattern': 'date_short_pattern', 'FirstDayOfWeek': 'date_first_day_of_week', 'WeekdayNames': 'date_weekday_names', 'Today': 'date_today',
+                'MillisOf': 'date_ms', 'DayOfWeek': 'date_day_of_week', 'DaysInMonth': 'date_days_in_month', 'IsLeapYear': 'date_is_leap_year',
+                'StartHttp': 'http_start', 'StreamHttp': 'http_stream', 'StopHttp': 'http_stop', 'FormBody': 'http_form_body', 'UrlEncode': 'http_url_encode', 'fn_i64_i64': 'fn_progress',
+                'ColorsOf': 'image_colors_of', 'ToHsl': 'color_to_hsl', 'FromHsl': 'color_from_hsl', 'Luminance': 'color_luminance', 'Contrast': 'color_contrast', 'MinimumAlpha': 'color_min_alpha',
+                'Over': 'color_over', 'AddSvgToPath': 'path_add_svg', 'ReversePath': 'path_reverse', 'IsPathClockwise': 'path_is_clockwise', 'StepsOf': 'path_steps_of',
+                'IsWindowFocused': 'window_is_focused', 'KeysHeld': 'current_held_keys', 'IsInMultiWindowMode': 'window_is_in_multi_window_mode', 'fn_rect_text_toolbar_menu': 'fn_show_text_toolbar',
+                'CreateChannel': 'notification_channel_create', 'DeleteChannel': 'notification_channel_delete', 'DeleteOtherChannels': 'notification_channel_delete_others',
+                'ChannelOf': 'notification_channel_find', 'Channels': 'notification_channels', 'CreateChannelGroup': 'notification_channel_group_create',
+                'DeleteChannelGroup': 'notification_channel_group_delete', 'ChannelGroups': 'notification_channel_groups', 'Notify': 'notification_show', 'CancelNotification': 'notification_cancel',
+                'CancelAllNotifications': 'notification_cancel_all', 'InterruptionFilter': 'notification_interruption_filter', 'CanUseFullScreenIntent': 'notification_can_use_full_screen',
+                'CanPostPromotedNotifications': 'notification_can_be_promoted', 'IsPromotable': 'notification_is_promotable', 'NotificationsEnabled': 'notification_is_enabled',
+                'SetShortcuts': 'shortcut_set_all', 'PushShortcut': 'shortcut_push', 'RemoveShortcuts': 'shortcut_remove', 'ClearShortcuts': 'shortcut_clear', 'ReportShortcutUsed': 'shortcut_report_used',
+                'DisableShortcuts': 'shortcut_disable', 'EnableShortcuts': 'shortcut_enable', 'CanPinShortcuts': 'shortcut_can_pin', 'PinShortcut': 'shortcut_pin', 'MaxShortcuts': 'shortcut_max_count',
+                'ShortcutsAreLimited': 'shortcut_is_limited', 'RemoveLongLivedShortcuts': 'shortcut_remove_long_lived',
+                'IsLocationEnabled': 'location_is_enabled', 'LastPosition': 'position_last', 'RequestPosition': 'position_request', 'fn_bool_position': 'fn_found_position',
+                'HasVibrator': 'vibration_is_supported', 'HasAmplitudeControl': 'vibration_has_amplitude', 'VibrateOnce': 'vibration_start', 'VibrateSteps': 'vibration_start_steps',
+                'HasSensor': 'sensor_is_available', 'StartSensor': 'sensor_start', 'StopSensor': 'sensor_stop', 'KeptUris': 'content_kept_uris', 'FolderAt': 'document_folder_at', 'FileOfUri': 'content_file',
+                'EnterPictureInPicture': 'picture_in_picture_enter', 'SetPictureInPicture': 'picture_in_picture_set', 'IsInPictureInPicture': 'picture_in_picture_is_active',
+                'IsPictureInPictureTucked': 'picture_in_picture_is_tucked', 'IsPictureInPictureStarting': 'picture_in_picture_is_starting', 'HasSpeechRecognizer': 'speech_recognizer_is_available',
+                'OpenSettings': 'settings_open', 'OpenTextFile': 'text_file_open', 'OpenSecureStore': 'secure_store_open',
+                'MakeKey': 'secure_key_create', 'DeleteKey': 'secure_key_delete', 'HasKey': 'secure_key_exists', 'PublicKey': 'secure_key_public_bytes',
+                'RegisterWork': 'work_register', 'RegisterWorkMerger': 'work_register_merger', 'BeginWork': 'work_begin_chain', 'StartWork': 'work_start', 'UpdateWork': 'work_update',
+                'CancelWork': 'work_cancel', 'CancelWorkById': 'work_cancel_id', 'CancelWorkByTag': 'work_cancel_tag', 'CancelAllWork': 'work_cancel_all', 'IsWorkScheduled': 'work_is_scheduled',
+                'PruneWork': 'work_prune', 'LastWorkCancelMillis': 'work_last_cancel_ms', 'SetMaxScheduledWorks': 'work_set_max_scheduled', 'SetMaxContentWorks': 'work_set_max_content',
+                'FindWork': 'work_find', 'PendingAlarms': 'alarms', 'OnNotificationAnswer': 'notification_register_handler', 'Place': 'back_destination'}),
+    Library('The player', 'kiln_player', 'kiln::foundation::playback', 'kiln/foundation/playback', 'foundation/src', 'foundation/src/kiln/capi/PlayerCApi', 'player_api', elements=True, pre='kiln_',
+            rename={'OpenOfflineLicenses': 'offline_licenses_open'}),
+    Library('The camera', 'kiln_camera', 'kiln::foundation::capture', 'kiln/foundation/capture', 'foundation/src', 'foundation/src/kiln/capi/CameraCApi', 'camera_api', elements=True, pre='kiln_',
+            rename={'FindCamera': 'camera_find', 'FindAnyCamera': 'camera_find_any', 'HdrProfilesOf': 'camera_hdr_profiles_of', 'ExtensionOf': 'camera_extension_of', 'CanOpen': 'camera_can_open',
+                    'DefaultVideoBitrate': 'recording_default_video_bitrate', 'DefaultAudioBitrate': 'recording_default_audio_bitrate', 'LinearZoomOf': 'camera_linear_zoom_of',
+                    'ZoomRatioOf': 'camera_zoom_ratio_of', 'MustPlayShutterSound': 'camera_must_play_shutter_sound', 'ScreenFlashReady': 'camera_screen_flash_ready',
+                    'SetDefaultOpenRetry': 'camera_set_default_open_retry', 'SetDefaultForceRepeatingStream': 'camera_set_default_force_repeating_stream',
+                    'PauseRecording': 'recording_pause', 'ResumeRecording': 'recording_resume', 'MuteRecording': 'recording_set_muted', 'StopRecording': 'recording_stop',
+                    'IsRecordingActive': 'recording_is_active', 'IsRecordingPersistent': 'recording_is_persistent', 'DetachRecording': 'recording_detach', 'AttachRecording': 'recording_attach'}),
     Library('Home screen widgets', 'kiln_widget', 'kiln::foundation::widgets', 'kiln/foundation/widgets', 'foundation/src', 'foundation/src/kiln/capi/WidgetCApi', 'widget_api', elements=True,
             all_elements=True, pre='kiln_widget_'),
     Library('Layouts that follow the window', 'kiln_adaptive', 'kiln::material3::adaptive::plain', 'kiln/material3/adaptive/plain', 'material3/src', 'material3/src/kiln/capi/AdaptiveCApi', 'adaptive_api',
@@ -259,28 +299,48 @@ POINTER_METHODS = {'add', 'addr', 'align_offset', 'as_mut', 'as_ref', 'byte_add'
                    'is_aligned', 'is_null', 'map_addr', 'offset', 'offset_from', 'read', 'replace', 'sub', 'swap', 'with_addr', 'wrapping_add', 'wrapping_offset',
                    'wrapping_sub', 'write', 'write_bytes'}
 # Elements written by hand in elements.rs and kilnpp_elements.hpp, for their text style's settings.
-BY_HAND = {'kiln_basic_text_field'}
+BY_HAND = {'kiln_basic_text_field', 'kiln_basic_text', 'kiln_basic_annotated_text'}
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
-CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
-# Existing _init functions write the full original C struct, and kiln_font is also
-# passed in arrays whose stride must not change. Expose new fields through a
-# separate API rather than growing these v1 layouts during regeneration.
-ABI_V1_OMITTED_FIELDS = {
+CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_text', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
+# Fields that are set some other way.
+OMITTED_FIELDS = {
     ('kiln::ui::CustomTabsOptions', 'session'): 'BrowserSession::Open sets it',
     ('kiln::ui::CustomTabsOptions', 'colorSchemeParams'): 'given beside the options',
     ('kiln::foundation::AuthTabOptions', 'session'): 'the browser session is for tabs',
     ('kiln::foundation::AuthTabOptions', 'colorSchemeParams'): 'the colours of the options hold for both',
     ('kiln::foundation::BasicTextFieldOptions', 'codepointTransformation'): 'the secure text field sets it',
     ('kiln::foundation::BasicTextFieldOptions', 'isPassword'): 'the secure text field sets it',
-    ('kiln::ui::Configuration', 'displayRotation'): 'requires an additive C API (v1 initializer and layout)',
-    ('kiln::text::Font', 'variation'): 'requires an additive C API (v1 initializer and array stride); variationSettings remains available',
 }
+
+
+# One word for one thing (design/c-api-rules.md), whatever the C++ says.
+WORDS = {'millis': 'ms', 'micros': 'us', 'nanos': 'ns', 'maximum': 'max', 'minimum': 'min', 'milliseconds': 'ms', 'picture': 'image', 'pictures': 'images', 'blob': 'bytes'}
+# Fields asked for something are `x_by`, and what gives it is not a `provider`.
+FIELDS = {'color_producer': 'color_by', 'color_now': 'color_by', 'border_color_now': 'border_color_by', 'offset_velocity_provider': 'offset_velocity', 'shared_element_progress_provider': 'shared_element_progress'}
+LAST_WORDS = {'long': 'i64', 'double': 'f64'}       # as a type, not `long_click`
 
 
 def snake(name):
     s = re.sub(r'([A-Z]+)([A-Z][a-z])', r'\1_\2', name)
-    s = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', s)
-    return s.lower()
+    s = re.sub(r'([a-z0-9])([A-Z])', r'\1_\2', s).lower()
+    s = s.replace('picture_in_picture', 'pip')
+    s = '_'.join(WORDS.get(w, w) for w in s.split('_'))
+    s = re.sub(r'(?:^|(?<=_))(long|double)$', lambda m: LAST_WORDS[m[1]], s)
+    return s.replace('pip', 'picture_in_picture') if 'pip' in s.split('_') else s
+
+
+def enumerator(name, of=''):
+    """What the constant of an enum (`of`: the enum's C name) ends in; the enum's last word is not said again."""
+    n = {'STRING': 'TEXT'}.get(snake(name).upper(), snake(name).upper())
+    return n.removeprefix(of.split('_')[-1].upper() + '_') if of else n
+
+
+def variant(name, of=''):
+    """The same in Rust."""
+    last = of.split('_')[-1].capitalize()
+    if of and re.match(last + '[A-Z]', name):
+        name = name[len(last):]
+    return {'String': 'Text', 'Long': 'I64', 'Double': 'F64'}.get(name, name)
 
 
 def shown(generics):
@@ -299,10 +359,10 @@ def qualname(cursor):
 
 
 # Material's shorter settings, written by hand in kilnpp_m3.hpp: name, parameter, elements.
-CPP_LABELLED = {'Button', 'ElevatedButton', 'FilledTonalButton', 'OutlinedButton', 'TextButton', 'FloatingActionButton', 'SmallFloatingActionButton',
-                'LargeFloatingActionButton'}
-CPP_ICONED = {'IconButton', 'FilledIconButton', 'FilledTonalIconButton', 'OutlinedIconButton', 'FloatingActionButton', 'SmallFloatingActionButton',
-              'LargeFloatingActionButton'}
+CPP_LABELLED = {'Button', 'ElevatedButton', 'FilledTonalButton', 'OutlinedButton', 'TextButton', 'Fab', 'SmallFab',
+                'LargeFab'}
+CPP_ICONED = {'IconButton', 'FilledIconButton', 'FilledTonalIconButton', 'OutlinedIconButton', 'Fab', 'SmallFab',
+              'LargeFab'}
 CPP_M3_EXTRAS = [('label', 'kpp::Words text', CPP_LABELLED), ('icon', 'const char* icon', CPP_ICONED), ('bold', '', {'Text'})]
 # What pointers already have.
 RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'replace', 'swap', 'cast', 'addr', 'as_ref'}
@@ -310,12 +370,10 @@ RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'rep
 RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', 'ScrollState', 'FocusRequester', 'TransitionState', 'TextStyle'}
 # Taken as the Rust types of handles.rs and scrolling.rs, or as raw pointers.
 # The core's own Rust types for what C gives a callback, or takes from it.
-RUST_RETURNED = {'kiln_camera*': 'crate::Camera', 'kiln_recording*': 'crate::Recording'}
-CPP_RETURNED = {'kiln_camera*': 'kpp::Camera', 'kiln_recording*': 'kpp::Camera::Recording'}
-RUST_GIVEN = {'kiln_draw_scope*': 'crate::DrawScope', 'kiln_measure_scope*': 'crate::MeasureScope', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
-              'kiln_placement_scope*': 'crate::PlacementScope', 'kiln_measure_result*': 'crate::MeasureResult', 'const kiln_intent*': 'crate::Intent'}
+RUST_GIVEN = {'kiln_draw*': 'crate::Draw', 'kiln_measure*': 'crate::Measure', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
+              'kiln_placement*': 'crate::Placement', 'kiln_measure_result*': 'crate::MeasureResult', 'const kiln_intent*': 'crate::Intent'}
 RUST_HANDLES = {'kiln_anim_spec', 'kiln_window_insets', 'kiln_image_bitmap', 'kiln_image_vector', 'kiln_rounded_polygon', 'kiln_annotated_string',
-                'kiln_interaction_source', 'kiln_lazy_list_state', 'kiln_lazy_grid_state', 'kiln_lazy_staggered_grid_state', 'kiln_pager_state',
+                'kiln_interaction_source', 'kiln_lazy_list_state', 'kiln_lazy_grid_state', 'kiln_staggered_grid_state', 'kiln_pager_state',
                 'kiln_scrollable_state', 'kiln_scroll_indicator_state', 'kiln_nested_scroll_connection'}
 RUST_RESERVED = {'as', 'break', 'const', 'continue', 'crate', 'else', 'enum', 'extern', 'false', 'fn', 'for', 'if', 'impl', 'in',
                  'let', 'loop', 'match', 'mod', 'move', 'mut', 'pub', 'ref', 'return', 'self', 'Self', 'static', 'struct', 'super',
@@ -341,12 +399,17 @@ VAR_IDS = itertools.count()
 
 # What may be a number or a bool: its C type, and what it is in Rust and in C++.
 OPTS = {'kiln_opt_bool': ('bool', 'bool'), 'kiln_opt_int': ('i32', 'int32_t'), 'kiln_opt_float': ('f32', 'float'), 'kiln_opt_i64': ('i64', 'int64_t'),
-        'kiln_opt_double': ('f64', 'double')}
+        'kiln_opt_f64': ('f64', 'double')}
 
 
 def field_name(n):
-    f = snake(n)
+    f = FIELDS.get(snake(n), snake(n))
     return f + '_value' if f == 'size' else f
+
+
+def plain(params):
+    """In a header a parameter's name needs no `_` to be apart from the wrappers' own names."""
+    return [re.sub(r'\b(scope|key|c)_$', r'\1', p) for p in params]
 
 
 def has_default(param):
@@ -477,7 +540,8 @@ class Generator:
         self.skipped = []
         self.header_funcs = []
         self.glue_funcs = []
-        self.names = set()
+        self.names = set()      # as made from the C++ names
+        self.final = {}         # the names functions get, and what has them
         self.struct_order = []
         self.opt_structs = {}   # C name -> pointer type of its value
         self.list_structs = {}  # C name -> item struct (lists handed to callbacks)
@@ -485,6 +549,7 @@ class Generator:
         self.base_sig = {}      # C name -> (param, C type) of its first overload
         self.returned_callbacks = set()
         self.optional_strings = {}   # C function -> its string parameters that may be NULL
+        self.filled_in = {}     # a function that fills in a struct of Material's values -> the struct
         self.overload = {}      # C++ function with names for its overloads -> how many it had
         self.defaults = {}      # C function -> {parameter: its C++ default}
         self.optional_handles = set()    # C functions whose handle may be NULL
@@ -583,6 +648,9 @@ class Generator:
     # --- names -------------------------------------------------------------------------------
 
     def c_name_for(self, qual):
+        return naming.type_name(self.raw_name_for(qual))
+
+    def raw_name_for(self, qual):
         parts = qual.split('::')
         if '::'.join(parts[:LIB.depth]) == LIB.space:
             named = LIB.rename.get('::'.join(parts[LIB.depth:]))
@@ -632,7 +700,7 @@ class Generator:
         s = Struct(q, self.c_name_for(q), cur)
         self.structs[q] = s     # before the fields: they may refer back
         for f in self.public_fields(cur):
-            omitted = ABI_V1_OMITTED_FIELDS.get((q, f.spelling))
+            omitted = OMITTED_FIELDS.get((q, f.spelling))
             if omitted:
                 s.omitted.append((f.spelling, omitted))
                 continue
@@ -670,6 +738,7 @@ class Generator:
     def register_callback(self, key, cb):
         if LIB.pre:
             cb.c = LIB.prefix + LIB.rename.get(cb.c[len(LIB.prefix):], cb.c[len(LIB.prefix):])
+        cb.c = naming.type_name(cb.c)
         # C++ qualifiers can change the adapter without changing the public C call
         # signature. Share the C type (and Rust impl), but not the adapter.
         base = cb.c
@@ -697,8 +766,8 @@ class Generator:
             'kiln::Function<void (bool)>': 'kiln_fn_bool',
             'kiln::Function<void (int)>': 'kiln_fn_int',
             'kiln::Function<void (float)>': 'kiln_fn_float',
-            'kiln::Function<void (std::basic_string<char>)>': 'kiln_fn_str',
-            'kiln::Function<void (const std::basic_string<char> &)>': 'kiln_fn_str',
+            'kiln::Function<void (std::basic_string<char>)>': 'kiln_fn_text',
+            'kiln::Function<void (const std::basic_string<char> &)>': 'kiln_fn_text',
             'kiln::Function<void (const kiln::text::TextLayoutResult &)>': 'kiln_fn_text_layout',
             'kiln::Function<void (kiln::ui::DrawScope &)>': 'kiln_fn_draw',
         }
@@ -788,7 +857,7 @@ class Generator:
             return self.handle_mapping(q, 'shared_const' if const else 'shared')
         c = 'kiln_' + snake(q.split('::')[-1])
         if c in CORE_NAMES or q.startswith(LIB.space + '::'):
-            c = self.c_name_for(q) if q.startswith(LIB.space + '::') else 'kiln_' + '_'.join(snake(p) for p in q.split('::')[1:])
+            c = self.c_name_for(q) if q.startswith(LIB.space + '::') else naming.type_name('kiln_' + '_'.join(snake(p) for p in q.split('::')[1:]))
         self.opaques[c] = q
         cpp = f'std::shared_ptr<{"const " if const else ""}{q}>'
         return Mapping(f'{c}*', lambda e, cpp=cpp, q=q: f'({e} ? std::const_pointer_cast<{"const " if const else ""}{q}>(std::static_pointer_cast<const {q}>({e}->p)) : {cpp}{{}})',
@@ -828,9 +897,11 @@ class Generator:
         k = re.sub(r'std::optional<(.*)>', r'opt_\1', k)
         lst = re.match(r'std::vector<(.*)>$', k)
         if lst:
-            return snake(lst.group(1).split('::')[-1].replace(' ', '_')) + '_list'
+            item = lst.group(1).split('::')[-1].replace(' ', '_').replace('string', 'text')
+            return {'long': 'i64', 'double': 'f64'}.get(item, snake(item)) + '_list'
         k = k.split('::')[-1].replace(' *', '').replace(' ', '_')
-        return snake(k)
+        k = re.sub(r'(^|_)string$', r'\1text', k)
+        return {'long': 'i64', 'double': 'f64', 'unsigned_long': 'u64'}.get(k) or snake(k)
 
     def map(self, t, name, field_=False, arg_of_callback=False):
         base, is_ref = strip_ref(t)
@@ -972,8 +1043,8 @@ class Generator:
             return Mapping('const kiln_layout_coordinates*', lambda e: f'({e} ? {e}->c : kiln::ui::LayoutCoordinates{{}})',
                            lambda e, o: f'kiln::capi::TransientCoordinates({e})')
         if k == 'kiln::ui::MeasureScope':
-            return Mapping('kiln_measure_scope*', lambda e: f'*reinterpret_cast<kiln::ui::MeasureScope*>({e})',
-                           lambda e, o: f'reinterpret_cast<kiln_measure_scope*>(&({e}))')
+            return Mapping('kiln_measure*', lambda e: f'*reinterpret_cast<kiln::ui::MeasureScope*>({e})',
+                           lambda e, o: f'reinterpret_cast<kiln_measure*>(&({e}))')
         if k == 'kiln::ui::Measurable':
             return Mapping('kiln_measurable*', lambda e: f'*reinterpret_cast<kiln::ui::Measurable*>({e})',
                            lambda e, o: f'reinterpret_cast<kiln_measurable*>(&({e}))')
@@ -981,8 +1052,8 @@ class Generator:
             return Mapping('kiln_placeable*', lambda e: f'*reinterpret_cast<kiln::ui::Placeable*>({e})',
                            lambda e, o: f'reinterpret_cast<kiln_placeable*>(&({e}))')
         if k == 'kiln::ui::PlacementScope':
-            return Mapping('kiln_placement_scope*', lambda e: f'*reinterpret_cast<kiln::ui::PlacementScope*>({e})',
-                           lambda e, o: f'reinterpret_cast<kiln_placement_scope*>(&({e}))')
+            return Mapping('kiln_placement*', lambda e: f'*reinterpret_cast<kiln::ui::PlacementScope*>({e})',
+                           lambda e, o: f'reinterpret_cast<kiln_placement*>(&({e}))')
         if k == 'kiln::ui::Constraints':
             return Mapping('kiln_int_constraints', lambda e: f'kiln::capi::ToConstraints({e})', lambda e, o: f'kiln::capi::FromConstraints({e})')
         if k == 'kiln::ui::MeasureResult':
@@ -1001,8 +1072,8 @@ class Generator:
                     return f'{var}l'
                 return Mapping(f'const {lc}*', None, from_list)
         if k in ('kiln::ui::DrawScope', 'kiln::ui::ContentDrawScope'):
-            return Mapping('kiln_draw_scope*', lambda e: f'*reinterpret_cast<kiln::ui::DrawScope*>({e})',
-                           lambda e, o: f'reinterpret_cast<kiln_draw_scope*>(static_cast<kiln::ui::DrawScope*>(&({e})))')
+            return Mapping('kiln_draw*', lambda e: f'*reinterpret_cast<kiln::ui::DrawScope*>({e})',
+                           lambda e, o: f'reinterpret_cast<kiln_draw*>(static_cast<kiln::ui::DrawScope*>(&({e})))')
         if k == 'kiln::ui::Offset':
             return Mapping('kiln_offset', lambda e: f'kiln::ui::Offset{{ {e}.x, {e}.y }}', lambda e, o: f'kiln_offset{{ ({e}).x, ({e}).y }}')
         if k == 'kiln::ui::Size':
@@ -1014,18 +1085,6 @@ class Generator:
             # Lines are compared by address: a C handle is the line's own address.
             return Mapping('const kiln_alignment_line*', lambda e: f'*reinterpret_cast<const kiln::ui::AlignmentLine*>({e})',
                            lambda e, o: f'reinterpret_cast<const kiln_alignment_line*>(&{e})')
-        if k == 'kiln::media::Player':
-            return Mapping('kiln_player*', lambda e: f'*{e}->player', None)
-        if k == 'kiln::media::MediaSession':
-            return Mapping('kiln_media_session*', lambda e: f'*{e}->session', None)
-        if k == 'kiln::foundation::capture::CameraSlot':
-            return Mapping('kiln_camera*', lambda e: f'*{e}', lambda e, o: f'static_cast<kiln_camera*>(&({e}))')
-        if k == 'kiln::media::Recording':       # C's to free, and the callers' of the other languages
-            return Mapping('kiln_recording*', lambda e: f'{e}->recording', lambda e, o: f'new kiln_recording{{ std::move({e}) }}')
-        if k == 'kiln::speech::TextToSpeech':
-            return Mapping('kiln_tts*', lambda e: f'*{e}->tts', None)
-        if k == 'kiln::speech::SpeechRecognizer':
-            return Mapping('kiln_speech_recognizer*', lambda e: f'*{e}->recognizer', None)
         if k == 'kiln::foundation::TextFieldState':
             return Mapping('kiln_text_field_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::ScrollState':
@@ -1035,7 +1094,7 @@ class Generator:
         if k == 'kiln::foundation::LazyListState':
             return Mapping('kiln_lazy_list_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::LazyStaggeredGridState':
-            return Mapping('kiln_lazy_staggered_grid_state*', lambda e: f'*{e}->state', None)
+            return Mapping('kiln_staggered_grid_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::BorderStroke':
             return Mapping('kiln_border_stroke', lambda e: f'kiln::foundation::BorderStroke(kiln::ui::Dp({e}.width), kiln::capi::ToColor({e}.color))',
                            lambda e, o: f'kiln::capi::FromBorderStroke({e})')
@@ -1086,7 +1145,7 @@ class Generator:
             ik = canon(inner)
             opt_scalar = {'bool': ('kiln_opt_bool', 'bool'), 'int': ('kiln_opt_int', 'int32_t'), 'float': ('kiln_opt_float', 'float'),
                           'long': ('kiln_opt_i64', 'int64_t'), 'long long': ('kiln_opt_i64', 'int64_t'),
-                          'double': ('kiln_opt_double', 'double')}
+                          'double': ('kiln_opt_f64', 'double')}
             if ik in opt_scalar:
                 c, _ = opt_scalar[ik]
                 cpp = inner.get_canonical().spelling
@@ -1163,6 +1222,19 @@ class Generator:
 
     # --- functions ---------------------------------------------------------------------------
 
+    def named(self, raw):
+        """The name a function gets, from the one made of its C++ name; None: not taken."""
+        types = {x.c for of in (self.handles, self.structs, self.enums, self.callbacks) for x in of.values()}
+        name = naming.function_name(raw, lambda n: n in self.final or n in types)
+        if name is None:
+            return None
+        if name in types:
+            raise SystemExit(f'{raw}: {name} is a type')
+        if name in self.final:
+            raise SystemExit(f'{raw}: {name} is taken by {self.final[name]}')
+        self.final[name] = raw
+        return name
+
     def unique(self, name, params, ctypes=None):
         """A C name for a function; overloads get a suffix that tells them apart: a parameter
         the first one lacks, else the type of the first parameter that differs."""
@@ -1219,6 +1291,8 @@ class Generator:
                 self.skipped.append(f'{qual}: parameter {pname}: {e}')
                 return
             cname = snake(pname)
+            if cname == 'done':
+                cname = 'on_done'
             if cname in C_RESERVED:
                 cname += '_'
             if m.c == 'const char*' and canon(strip_ref(p.type)[0]).startswith('std::optional<'):
@@ -1300,8 +1374,10 @@ class Generator:
                 base = LIB.prefix + 'mod_' + snake(cur.spelling)
             head = LIB.prefix + ('mod_' if setting else '')
         else:
-            base = f'{owner.c}_{snake(cur.spelling)}'
-            ns, head = [owner.qual.split('::')[-1]], owner.c + '_'
+            # C++ says Get where a type has the name; C and the others have no such trouble.
+            raw_owner = self.raw_name_for(owner.qual)
+            base = f'{raw_owner}_{snake(re.sub("^Get(?=[A-Z])", "", cur.spelling))}'
+            ns, head = [owner.qual.split('::')[-1]], raw_owner + '_'
         named = LIB.rename.get('::'.join([*ns, cur.spelling]))
         if named is not None:
             if isinstance(named, list):
@@ -1313,7 +1389,18 @@ class Generator:
                 if named is None:
                     return
             base = (base if owner is None and ns else head) + named
-        cname = self.unique(base, names, [c.rsplit(' ', 1)[0] for c in c_params])
+        ctypes = [c.rsplit(' ', 1)[0] for c in c_params]
+        if owner is None and ns and ns[-1].endswith('Defaults') and retm is not None and retm.by_out:
+            # Material's colours with some of them given: in C the others are filled in, and the app changes what it likes.
+            first = self.filled_in.setdefault(base, None if c_params else retm.struct.c)
+            fields = {x for n, _, _ in retm.struct.fields for x in naming.short_forms(field_name(n))} | {'overrides'}
+            if first == retm.struct.c and c_params and {snake(n) for n in names} - {'key'} <= fields:
+                return
+        cname = self.named(self.unique(base, names, ctypes))
+        if cname is None:
+            return
+        # What is inside comes last.
+        c_params.sort(key=lambda c: c.startswith('kiln_fn') and c.endswith(' content'))
         # Signature.
         sig_params = []
         in_group = owner is None and key_param is None
@@ -1343,7 +1430,7 @@ class Generator:
             sig_params.append(f'{item_c}* items')
             sig_params.append('size_t capacity')
             c_ret = 'size_t'
-        self.header_funcs.append((owner.c if owner else self.group_of(cur), f'KILN_API {c_ret} {cname}({", ".join(sig_params) or "void"});', cur))
+        self.header_funcs.append((owner.c if owner else self.group_of(cur), f'KILN_API {c_ret} {cname}({", ".join(plain(sig_params)) or "void"});', cur))
         self.optional_strings[cname] = optional_strings
         if retm is not None and retm.c == 'const char*' and canon(ret_base).startswith('std::optional<'):
             self.optional_results.add(cname)
@@ -1470,8 +1557,10 @@ class Generator:
         base = LIB.prefix + LIB.join(ns + [cur.spelling])
         group = self.group_of(cur)
         if m.from_cpp is not None:
-            name = self.unique(base + '_current', [])
-            if m.by_out:
+            name = self.named(self.unique(base + '_current', []))
+            if name is None:
+                pass
+            elif m.by_out:
                 sig = ['kiln_key key', f'{m.struct.c}* out']
                 ret = 'void'
                 body = [f'FromCpp(kiln::capi::CurrentComposition().Read({expr}), out);']
@@ -1481,14 +1570,15 @@ class Generator:
                 lines = []
                 e = m.from_cpp(f'kiln::capi::CurrentComposition().Read({expr})', lines)
                 body = lines + [f'return {e};']
-            body.insert(0, '(void)key;')
-            self.header_funcs.append((group, f'KILN_API {ret} {name}({", ".join(sig)});', cur))
-            self.glue_funcs.append((name, ret, sig, body))
-        name = self.unique(base + '_provide', [])
+            if name is not None:
+                body.insert(0, '(void)key;')
+                self.header_funcs.append((group, f'KILN_API {ret} {name}({", ".join(plain(sig))});', cur))
+                self.glue_funcs.append((name, ret, sig, body))
+        name = self.named(self.unique(base + '_provide', []))
         sig = ['kiln_key key', f'{m.c} value', 'kiln_fn content']
         body = [f'auto fn = kiln::capi::Fn(content);',
                 f'kiln::capi::CurrentComposition().Provide({expr}, {t.get_canonical().spelling}({m.to_cpp("value")}), fn ? fn : [] {{}}, kiln::capi::ToKey(key));']
-        self.header_funcs.append((group, f'KILN_API void {name}({", ".join(sig)});', cur))
+        self.header_funcs.append((group, f'KILN_API void {name}({", ".join(plain(sig))});', cur))
         self.glue_funcs.append((name, 'void', sig, body))
 
     def emit_constant(self, cur):
@@ -1503,14 +1593,16 @@ class Generator:
             self.skipped.append(f'{qual}: constant cannot be returned')
             return
         ns = qual.split('::')[LIB.depth:-1]
-        name = self.unique(LIB.prefix + LIB.rename.get(cur.spelling, LIB.join(ns + [cur.spelling])), [])
+        name = self.named(self.unique(LIB.prefix + LIB.rename.get(cur.spelling, LIB.join(ns + [cur.spelling])), []))
+        if name is None:
+            return
         if m.by_out:
             sig, ret, body = [f'{m.struct.c}* out'], 'void', [f'FromCpp({qual}, out);']
         else:
             lines = []
             e = m.from_cpp(qual, lines)
             sig, ret, body = ['void'], m.c, lines + [f'return {e};']
-        self.header_funcs.append((self.group_of(cur), f'KILN_API {ret} {name}({", ".join(sig)});', cur))
+        self.header_funcs.append((self.group_of(cur), f'KILN_API {ret} {name}({", ".join(plain(sig))});', cur))
         self.glue_funcs.append((name, ret, [] if sig == ['void'] else sig, body))
 
     def reserve_type_names(self):
@@ -1523,6 +1615,7 @@ class Generator:
             self.names.add(e.c)
         for cb in self.callbacks.values():
             self.names.add(cb.c)
+        self.final = {n: 'a type' for n in self.names - CORE_NAMES} | {n: 'kiln.h' for n in CORE_NAMES if n in CORE_FUNCTIONS}
 
     def emit_methods(self, h):
         if h.cursor is None or LIB.headers and os.path.relpath(os.path.abspath(h.cursor.location.file.name), LIB.dir) not in LIB.headers:
@@ -1608,8 +1701,8 @@ class Generator:
     def header(self):
         guard = LIB.name.upper() + '_H'
         out = [f'/* {LIB.title} over the kiln C ABI. Generated by tools/gen-capi from the {LIB.space.split("::")[-1]} headers: do not',
-               ' * edit. See kiln.h for the rules; in short, every function takes a kiln_key first and runs in',
-               ' * its own group, structs pass by pointer (NULL: the defaults) and come back through `out`',
+               ' * edit. See kiln.h for the rules; in short, composable calls take a kiln_key first and run in',
+               ' * their own group, structs pass by pointer (NULL: the defaults) and come back through `out`',
                ' * pointers whose `size` the caller set (use the _init functions), and handles returned by',
                f' * {LIB.prefix}remember_* live as long as their call stays in the composition. */',
                f'#ifndef {guard}', f'#define {guard}', '', '#include <kiln/kiln.h>' if LIB is BASE else '#include <kiln/kiln_base.h>', '',
@@ -1633,9 +1726,15 @@ class Generator:
         out.append('')
         out.append('/* Enums */')
         for e in sorted((e for e in self.enums.values() if e.c not in Shared.types), key=lambda e: e.c):
-            out.append(f'typedef enum {e.c} {{')
+            if e.c == 'kiln_extension_mode':
+                # Android vendors define additional modes. In C++ a cast outside an unfixed
+                # enum's range would be undefined even if the value fits in an int.
+                out += ['/* Device-specific extension numbers are valid too. */', 'typedef enum kiln_extension_mode',
+                        '#ifdef __cplusplus', '    : uint32_t', '#endif', '{']
+            else:
+                out.append(f'typedef enum {e.c} {{')
             for n, v in e.values:
-                out.append(f'    {e.c.upper()}_{snake(n).upper()} = {v},')
+                out.append(f'    {e.c.upper()}_{enumerator(n, e.c)} = {v},')
             out.append(f'}} {e.c};')
         out.append('')
         out.append('/* Lists handed to callbacks (valid during the call) */')
@@ -1709,7 +1808,7 @@ class Generator:
         def ident(n):
             if n in ('self', 'Self', 'super', 'crate'):
                 return 'this' if n == 'self' else n + '_'
-            return f'r#{n}' if n in RUST_RESERVED else n
+            return n + '_' if n in RUST_RESERVED else n      # as bindgen has it
 
         def parse(decl):
             m = re.match(r'KILN_API (.+?) (\w+)\((.*)\);$', decl)
@@ -1749,7 +1848,7 @@ class Generator:
                 r = 'kept ' + r
             out.append(f'crate::__kiln_callback!(sys::{cb.c}, ({args}) -> {r});')
         core = (Path(ROOT) / 'bindings/rust/kiln/src/lib.rs').read_text()
-        self.closures = {'kiln_fn_str': ('&str', '()')} | Shared.closures
+        self.closures = {'kiln_fn_text': ('&str', '()')} | Shared.closures
         for name, args, r in re.findall(r'^(?:crate::)?__kiln_callback!\(sys::(\w+), \((.*?)\) -> (.*)\);$', core + '\n'.join(out), re.M):
             self.closures[name] = (', '.join(a.split(': ', 1)[1] for a in args.split(', ') if a), r)
         if LIB is BASE:
@@ -1780,18 +1879,27 @@ class Generator:
                         rt, e = value(t)
                         e = e.replace('{x}', 'v').replace('{keep}', 'self.1')
                         slot = f + '_' if f in RUST_RESERVED else f     # as bindgen names it
-                        put = f'put(&mut self.0.{slot}, {e});' if t in cbs else f'self.0.{slot} = {e};'
+                        field = f + '_' if re.fullmatch(r'bool|str|[iuf]\d+', f) else slot
+                        put = f'put(&mut self.0.{field}, {e});' if t in cbs else f'self.0.{field} = {e};'
                         gs, (rt,) = self.as_closures([rt])
                         out.append(f'    pub fn {slot}{shown(gs)}(mut self, v: {rt}) -> Self {{ {put} self }}')
                 out.append('}')
         for e in sorted((e for e in self.enums.values() if e.c not in Shared.types), key=lambda e: e.c):
             n = self.rust_name(e.c)
-            out += ['#[derive(Clone, Copy, Debug, PartialEq, Eq)]', f'pub enum {n} {{ {", ".join(v for v, _ in e.values)} }}',
-                    f'impl From<{n}> for sys::{e.c} {{ fn from(v: {n}) -> Self {{ match v {{ '
-                    + ', '.join(f'{n}::{v} => Self::{e.c.upper()}_{snake(v).upper()}' for v, _ in e.values) + ' } } }',
+            variants = [variant(v, e.c) for v, _ in e.values]
+            pairs = [(f'{n}::{variant(v, e.c)}', f'{e.c.upper()}_{enumerator(v, e.c)}') for v, _ in e.values]
+            to_c = [f'{v} => Self::{c}' for v, c in pairs]
+            if e.c == 'kiln_extension_mode':
+                variants.append('Vendor(u32)')
+                to_c.append(f'{n}::Vendor(code) => Self(code)')
+                fallback = f'{n}::Vendor(v.0)'
+            else:
+                fallback = pairs.pop(0)[0]
+            out += ['#[derive(Clone, Copy, Debug, PartialEq, Eq)]', f'pub enum {n} {{ {", ".join(variants)} }}',
+                    f'impl From<{n}> for sys::{e.c} {{ fn from(v: {n}) -> Self {{ match v {{ ' + ', '.join(to_c) + ' } } }',
                     f'impl PartialEq<{n}> for sys::{e.c} {{ fn eq(&self, other: &{n}) -> bool {{ *self == sys::{e.c}::from(*other) }} }}',
                     f'impl From<sys::{e.c}> for {n} {{ fn from(v: sys::{e.c}) -> Self {{ match v {{ '
-                    + ''.join(f'sys::{e.c}::{e.c.upper()}_{snake(v).upper()} => {n}::{v}, ' for v, _ in e.values[1:]) + f'_ => {n}::{e.values[0][0]} }} }} }}']
+                    + ''.join(f'sys::{e.c}::{c} => {v}, ' for v, c in pairs) + f'_ => {fallback} }} }} }}']
 
         def write(name, rname, ret, params, kind):
             """A function (kind ''), setting or method with Rust values. Where C++ has defaults for
@@ -1878,9 +1986,6 @@ class Generator:
                         of = RUST_GIVEN.get(ret, 'crate::AlignmentLine')
                         body[-1] = f'{of}({body[-1]})'
                         rt = f' -> {of}'
-                    elif ret in RUST_RETURNED:
-                        body[-1] = f'{RUST_RETURNED[ret]}({body[-1]})'
-                        rt = f' -> {RUST_RETURNED[ret]}'
                     elif ret == 'const kiln_layout_coordinates*':
                         body[-1] = f'crate::LayoutCoordinates::given({body[-1]})'
                         rt = ' -> Option<crate::LayoutCoordinates>'
@@ -1909,10 +2014,10 @@ class Generator:
                 n = name[len(f[0]) + 1:]
                 n = 'get_' + n if n in RUST_POINTER_METHODS else ident(n)
                 methods.setdefault(f[0], []).extend(write(name, n, ret, params[1:], 'method'))
-            elif params and params[0][0] == 'kiln_draw_scope*' and LIB.pre and not params[0][1] == 'self':
+            elif params and params[0][0] == 'kiln_draw*' and LIB.pre and not params[0][1] == 'self':
                 drawing += ['pub ' + m.replace('(self, ', '(self, ').replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name[len(LIB.prefix):]), ret, params[1:], 'method')]
-            elif name.startswith('kiln_placement_scope_'):     # methods of lib.rs's PlacementScope
-                placing += ['pub ' + m.replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name.removeprefix('kiln_placement_scope_')), ret, params[1:], 'method')]
+            elif name.startswith('kiln_placement_'):     # methods of lib.rs's PlacementScope
+                placing += ['pub ' + m.replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name.removeprefix('kiln_placement_')), ret, params[1:], 'method')]
             elif name.startswith('kiln_text_field_state_'):     # methods of lib.rs's TextFieldState
                 fields += ['pub ' + m.replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name.removeprefix('kiln_text_field_state_')), ret, params[1:], 'method')]
             elif name.startswith('kiln_mod_') and LIB.pre:
@@ -1926,9 +2031,9 @@ class Generator:
         if fields:
             out += ['impl crate::TextFieldState {', *('    ' + m for m in fields), '}', '']
         if placing:
-            out += ['impl crate::PlacementScope {', *('    ' + m for m in placing), '}', '']
+            out += ['impl crate::Placement {', *('    ' + m for m in placing), '}', '']
         if drawing:
-            out += ['/// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.', 'impl crate::DrawScope {', *('    ' + m for m in drawing), '}', '']
+            out += ['/// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.', 'impl crate::Draw {', *('    ' + m for m in drawing), '}', '']
         out += [f'crate::__kiln_kept! {{ sys::{c}, {c}_keep, {c}_free }}' for c in self.kept()]
         for h, ms in methods.items():
             hidden = {m.group(1) for m in (re.match(r'(?:#\[[^\n]*\]\s*)?fn (\w+)', x) for x in ms) if m} & POINTER_METHODS
@@ -1969,8 +2074,8 @@ class Generator:
                 elif t in cbs:
                     decls.append(f'{rn}: impl IntoCallback<sys::{t}>')
                     args.append(f'{rn}.into_callback()')
-                elif t in ('const kiln_alignment_line*', 'kiln_draw_scope*'):
-                    decls.append(f'{rn}: crate::{"DrawScope" if t == "kiln_draw_scope*" else "AlignmentLine"}')
+                elif t in ('const kiln_alignment_line*', 'kiln_draw*'):
+                    decls.append(f'{rn}: crate::{"Draw" if t == "kiln_draw*" else "AlignmentLine"}')
                     args.append(f'{rn}.0')
                 elif t == 'const kiln_modifier*':
                     decls.append(f'{rn}: Modifier')
@@ -2025,7 +2130,7 @@ class Generator:
         return own | Shared.structs
 
     def rust_path(self, c):
-        return f'crate::{self.rust_name(c)}' if c in Shared.types or LIB is BASE else f'crate::{LIB.rust}::{self.rust_name(c)}'
+        return f'crate::{self.rust_name(c)}' if c in Shared.types or LIB.at_root else f'crate::{LIB.rust}::{self.rust_name(c)}'
 
     @staticmethod
     def rust_name(c):
@@ -2040,7 +2145,7 @@ class Generator:
         d = d.replace(' ', '')
         if t.endswith('*'):
             return ('null()' if t.startswith('const ') else 'null_mut()'), '{}'
-        if t in self.cbs() or t == 'kiln_color' or t.startswith('kiln_opt_') or t == 'kiln_key' and d == '{}' and LIB.name == 'kiln_capture':
+        if t in self.cbs() or t == 'kiln_color' or t.startswith('kiln_opt_') or t == 'kiln_key' and d == '{}' and LIB.name == 'kiln_camera':
             return 'Default::default()', '{}'
         if t == 'bool':
             return (d, d) if d in ('true', 'false') else None
@@ -2064,13 +2169,13 @@ class Generator:
         if d == 'Arrangement::Start()' and t == 'kiln_arrangement':
             return 'crate::Arrange::Start.c()', 'kpp::Arrange::Start'
         m = re.match(r'(?:\w+::)*(\w+)$', d)
-        if m and f'{t.upper()}_{snake(m.group(1)).upper()}' in self.enumerators():
-            e = f'{t.upper()}_{snake(m.group(1)).upper()}'
+        if m and f'{t.upper()}_{enumerator(m.group(1), t)}' in self.enumerators():
+            e = f'{t.upper()}_{enumerator(m.group(1), t)}'
             return f'sys::{t}::{e}', e
         return None
 
     def enumerators(self):
-        return {f'{e.c.upper()}_{snake(n).upper()}' for e in self.enums.values() for n, _ in e.values} | set(re.findall(r'\bKILN_\w+', CORE_HEADER))
+        return {f'{e.c.upper()}_{enumerator(n, e.c)}' for e in self.enums.values() for n, _ in e.values} | set(re.findall(r'\bKILN_\w+', CORE_HEADER))
 
     def struct_fields(self):
         """The fields of kiln.h's and the library's C structs, as (type, name)."""
@@ -2129,8 +2234,7 @@ class Generator:
     def rust_value(self, rty, cbs):
         """(C type) -> how Rust gives such a value: its type, and the C value made of it ({x}), which {keep} may hold."""
         structs = self.struct_fields()
-        handles = {'kiln_player*': 'crate::Player', 'kiln_media_session*': 'crate::MediaSession', 'kiln_camera*': 'crate::Camera', 'kiln_recording*': '&crate::Recording',
-                   'kiln_tts*': 'crate::TextToSpeech', 'kiln_speech_recognizer*': 'crate::SpeechRecognizer', 'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
+        handles = {'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
                    'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', **RUST_GIVEN,
                    'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path', 'const kiln_layout_coordinates*': '&crate::LayoutCoordinates'}
@@ -2393,9 +2497,7 @@ class Generator:
         handles = {h.c: h for h in self.handles.values()}
 
         def cls(h):
-            if LIB.pre or h.c in Shared.types:
-                return self.rust_name(h.c)
-            return ''.join(p.removeprefix(LIB.word.capitalize()) or p for p in h.qual.split('::')[LIB.depth:])
+            return self.rust_name(h.c)      # the C name's
 
         def ident(n):
             return n + '_' if n in CPP_RESERVED else n
@@ -2515,7 +2617,7 @@ class Generator:
                *(['// What shows something is an element, its settings chained (kilnpp_elements.hpp).'] if LIB.elements else []),
                '// Callbacks take callables, the key comes last (the call site by default), structs come back',
                '// by value, handles are small classes with their methods.',
-               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', *(['#include <kiln/kilnpp_widget.hpp>'] if LIB.name == 'kiln_widget' else []), '', 'namespace kpp {' if LIB is BASE else f'namespace kpp::{LIB.hpp[5:]} {{', '']
+               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', *(['#include <kiln/kilnpp_widget.hpp>'] if LIB.name == 'kiln_widget' else []), '', 'namespace kpp {' if LIB.at_root else f'namespace kpp::{LIB.hpp[5:]} {{', '']
         shared = [h for h in handles.values() if h.c in Shared.types]
         if LIB.pre:
             value, fields = self.cpp_value(cbs), self.struct_fields()
@@ -2559,7 +2661,7 @@ class Generator:
             ret, name, params = parse(decl)
             if group in handles and params and params[0][1] == 'self':
                 methods.setdefault(group, []).append((ret, name, params))
-            elif name not in BY_HAND and not name.startswith(('kiln_text_field_state_', 'kiln_placement_scope_')):    # methods of kilnpp's TextFieldState and PlacementScope
+            elif name not in BY_HAND and not name.startswith(('kiln_text_field_state_', 'kiln_placement_')):    # methods of kilnpp's TextFieldState and PlacementScope
                 free.append((ret, name, params))
         self.cpp_settings = []
         for f in [f for f in free if LIB.pre and f[1].startswith('kiln_mod_')]:
@@ -2579,8 +2681,6 @@ class Generator:
                 return 'std::optional<std::string>', f'kpp::detail::Opt({expr})'
             if r == 'const char*':
                 return 'std::string', f'std::string({expr} ? {expr} : "")'.replace(f'{expr} ? {expr}', f'kpp::detail::Nz({expr})').replace(' : "")', ')')
-            if r in CPP_RETURNED:
-                return CPP_RETURNED[r], f'{CPP_RETURNED[r]}({expr})'
             if r == 'const kiln_image_bitmap*':
                 return 'kpp::ImageBitmap', f'kpp::ImageBitmap::made([&] {{ return {expr}; }})'
             if r == 'const kiln_annotated_string*':
@@ -2824,11 +2924,15 @@ class Generator:
                     if expr.startswith('FromCpp_'):
                         out.append(f'    if (!defaults) c.{f} = Lend_{expr[8:]};')
                     continue
-                for l in lines:
-                    out.append('    ' + l)
-                out.append(f'    c.{f} = {expr};')
+                # An initialized options struct can outlive this callback. Leave pointers null:
+                # ToCpp starts from the C++ defaults and only overrides a non-null field.
                 if m.list_fixed:
-                    out.append(f'    c.{f}_count = {m.list_fixed};')
+                    lines.append(f'c.{f}_count = {m.list_fixed};')
+                lines.append(f'c.{f} = {expr};')
+                if m.c.endswith('*'):
+                    out.append('    if (!defaults) { ' + ' '.join(lines) + ' }')
+                else:
+                    out.extend('    ' + line for line in lines)
             out.append('    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));')
             out.append('    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));')
             out.append('    out->size = n;')
@@ -2885,6 +2989,20 @@ def compile_flags(db):
     return flags + ['-x', 'c++', '-std=c++23', '-resource-dir', resource, '-I', os.path.join(ROOT, LIB.source)]
 
 
+DECLARED = {}       # C name -> the library whose header has it
+
+
+def declare(header):
+    """Notes the header's names; two headers with one name cannot be included together."""
+    names, core = ({*re.findall(r'^KILN_API [^;(]*?\b(kiln_\w+)\(', h, re.M), *re.findall(r'^typedef (?:struct|enum) (kiln_\w+)', h, re.M)} for h in (header, CORE_HEADER))
+    twice = [f'{n} (also in {DECLARED[n]}.h)' for n in sorted(names) if DECLARED.get(n, LIB.name) != LIB.name] + [f'{n} (also in kiln.h)' for n in sorted(names & core)]
+    kinds = [set(re.findall(k, header, re.M)) for k in (r'^KILN_API [^;(]*?\b(kiln_\w+)\(', r'^typedef (?:struct|enum) (kiln_\w+)')]
+    twice += [f'{n} (a function and a type)' for n in sorted(kinds[0] & kinds[1])]
+    if twice:
+        raise SystemExit(f'{LIB.name}.h has names that are taken: give them others in rename, or declare what is shared in kiln.h:\n' + '\n'.join(twice))
+    DECLARED.update({n: LIB.name for n in names})
+
+
 def generate(library, db):
     """The library's files as {path: text}, and a line about them."""
     global LIB, VAR_IDS
@@ -2911,6 +3029,7 @@ def generate(library, db):
         f'{LIB.glue}.gen.cpp': g.glue(headers),
         f'{LIB.glue}.skipped.txt': '\n'.join(skipped) + '\n',
     }
+    declare(outputs[f'include/kiln/{LIB.name}.h'])
     if LIB is BASE:
         outputs[f'include/kiln/{LIB.hpp}_settings.hpp'] = g.cpp_settings_header()
         Shared.types = {s.c for s in g.structs.values()} | {e.c for e in g.enums.values()} | {h.c for h in g.handles.values()} \
@@ -2926,16 +3045,7 @@ def generate(library, db):
 
 
 # Functions a binding has no use for: another call it has does the same and more.
-COVERED_BY = {
-    'Rust': {
-        'kiln_player_set_media_items': 'kiln_player_set_media_items_with_drm', 'kiln_player_add_media_items': 'kiln_player_add_media_items_with_drm',
-        'kiln_remember_configured_camera': 'kiln_remember_camera_with_view_port', 'kiln_remember_camera_with_constraints': 'kiln_remember_camera_with_view_port',
-        'kiln_remember_camera_with_resolutions': 'kiln_remember_camera_with_view_port',
-        'kiln_remember_video_camera_with_constraints': 'kiln_remember_video_camera_with_view_port',
-        'kiln_camera_take_picture_to': 'kiln_camera_take_picture_to_with_metadata',
-    },
-    'kiln++': {},
-}
+COVERED_BY = {'Rust': {}, 'kiln++': {}}
 
 
 def missing_languages():
@@ -3029,7 +3139,7 @@ def main():
             if args.check:
                 if not path.is_file() or path.read_bytes() != data:
                     stale.append(name)
-            else:
+            elif not path.is_file() or path.read_bytes() != data:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
         print(line)

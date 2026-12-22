@@ -139,7 +139,7 @@ void FromCpp(const kiln::glass::GlassStyle& v, kiln_glass_style* out, bool defau
     if (!out) return;
     kiln_glass_style c{};
     c.size = sizeof(c);
-    c.look = ([&]() -> const kiln_glass_look* { if (!(v.look)) return nullptr;  return FromCppTransient((*(v.look))); }());
+    if (!defaults) { c.look = ([&]() -> const kiln_glass_look* { if (!(v.look)) return nullptr;  return FromCppTransient((*(v.look))); }()); }
     c.tint = kiln::capi::FromColor(v.tint);
     c.interactive = bool(v.interactive);
     c.visible = bool(v.visible);
@@ -203,10 +203,10 @@ void FromCpp(const kiln::glass::GlassButtonOptions& v, kiln_glass_button_options
     if (!out) return;
     kiln_glass_button_options c{};
     c.size = sizeof(c);
-    c.style = FromCppTransient(v.style);
-    c.shape = FromCppTransient(v.shape);
+    if (!defaults) { c.style = FromCppTransient(v.style); }
+    if (!defaults) { c.shape = FromCppTransient(v.shape); }
     c.enabled = bool(v.enabled);
-    c.label = kiln::capi::TransientString(std::string(v.label));
+    if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -263,7 +263,7 @@ void FromCpp(const kiln::glass::GlassMenuOptions& v, kiln_glass_menu_options* ou
     if (!out) return;
     kiln_glass_menu_options c{};
     c.size = sizeof(c);
-    c.style = FromCppTransient(v.style);
+    if (!defaults) { c.style = FromCppTransient(v.style); }
     c.width = (v.width).value;
     c.corner = (v.corner).value;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
@@ -292,7 +292,7 @@ void FromCpp(const kiln::glass::GlassSheetOptions& v, kiln_glass_sheet_options* 
     if (!out) return;
     kiln_glass_sheet_options c{};
     c.size = sizeof(c);
-    c.style = FromCppTransient(v.style);
+    if (!defaults) { c.style = FromCppTransient(v.style); }
     c.corner = (v.corner).value;
     c.scrim = float(v.scrim);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
@@ -320,7 +320,7 @@ void FromCpp(const kiln::glass::GlassTab& v, kiln_glass_tab* out, bool defaults)
     if (!out) return;
     kiln_glass_tab c{};
     c.size = sizeof(c);
-    c.label = kiln::capi::TransientString(std::string(v.label));
+    if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
     if (!defaults) c.icon = Lend_kiln_fn_color(v.icon);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -443,7 +443,7 @@ KILN_API kiln_glass_ink* kiln_glass_remember_ink(kiln_key key, const kiln_glass_
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_glass_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape) {
+KILN_API const kiln_modifier* kiln_mod_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = ToCpp(style);
@@ -453,7 +453,7 @@ KILN_API const kiln_modifier* kiln_glass_glass(kiln_key key, const kiln_modifier
         return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_glass_glass_source(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink) {
+KILN_API const kiln_modifier* kiln_mod_interactive_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = ToCpp(style);
@@ -465,7 +465,7 @@ KILN_API const kiln_modifier* kiln_glass_glass_source(kiln_key key, const kiln_m
         return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_glass_group(kiln_key key, const kiln_modifier* m, float spacing) {
+KILN_API const kiln_modifier* kiln_mod_glass_group(kiln_key key, const kiln_modifier* m, float spacing) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = kiln::capi::ToDp(spacing);
@@ -483,7 +483,7 @@ KILN_API void kiln_glass_text(kiln_key key, const char* text, float size, bool b
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassText(a0, a1, a2, a3); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_button(kiln_key key, kiln_fn on_click, kiln_fn content, const kiln_modifier* m, const kiln_glass_button_options* options) {
+KILN_API void kiln_glass_button(kiln_key key, kiln_fn on_click, const kiln_modifier* m, const kiln_glass_button_options* options, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::Fn(on_click);
         auto&& a1 = kiln::capi::Fn(content);
@@ -492,7 +492,7 @@ KILN_API void kiln_glass_button(kiln_key key, kiln_fn on_click, kiln_fn content,
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassButton(a0, a1, a2, a3); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_button_group(kiln_key key, kiln_fn content, const kiln_modifier* m, const kiln_glass_style* style) {
+KILN_API void kiln_glass_button_group(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::Fn(content);
         auto&& a1 = kiln::capi::ToModifier(m);
@@ -500,7 +500,7 @@ KILN_API void kiln_glass_button_group(kiln_key key, kiln_fn content, const kiln_
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassButtonGroup(a0, a1, a2); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_toolbar(kiln_key key, kiln_fn content, const kiln_modifier* m, kiln_arrangement arrangement) {
+KILN_API void kiln_glass_toolbar(kiln_key key, const kiln_modifier* m, kiln_arrangement arrangement, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::Fn(content);
         auto&& a1 = kiln::capi::ToModifier(m);
@@ -537,7 +537,7 @@ KILN_API void kiln_glass_slider(kiln_key key, float value, kiln_fn_float on_valu
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassSlider(a0, a1, a2, a3); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_request, kiln_fn anchor, kiln_fn content, const kiln_modifier* m, const kiln_glass_menu_options* options) {
+KILN_API void kiln_glass_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_request, kiln_fn anchor, const kiln_modifier* m, const kiln_glass_menu_options* options, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = expanded;
         auto&& a1 = kiln::capi::Fn(on_dismiss_request);
@@ -558,7 +558,7 @@ KILN_API void kiln_glass_menu_item(kiln_key key, const char* text, kiln_fn on_cl
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassMenuItem(a0, a1, a2, a3, a4); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_sheet(kiln_key key, bool visible, kiln_fn on_dismiss_request, kiln_fn content, const kiln_glass_sheet_options* options) {
+KILN_API void kiln_glass_sheet(kiln_key key, bool visible, kiln_fn on_dismiss_request, const kiln_glass_sheet_options* options, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = visible;
         auto&& a1 = kiln::capi::Fn(on_dismiss_request);
@@ -567,91 +567,91 @@ KILN_API void kiln_glass_sheet(kiln_key key, bool visible, kiln_fn on_dismiss_re
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassSheet(a0, a1, a2, a3); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_local_look_current(kiln_key key, kiln_glass_look* out) {
+KILN_API void kiln_glass_current_look(kiln_key key, kiln_glass_look* out) {
     KILN_CAPI_TRY {
         (void)key;
         FromCpp(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassLook), out);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_local_look_provide(kiln_key key, const kiln_glass_look* value, kiln_fn content) {
+KILN_API void kiln_glass_with_look(kiln_key key, const kiln_glass_look* value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassLook, kiln::glass::GlassLook(ToCpp(value)), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API float kiln_glass_local_strength_current(kiln_key key) {
+KILN_API float kiln_glass_current_strength(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
         return float(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassStrength));
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_glass_local_strength_provide(kiln_key key, float value, kiln_fn content) {
+KILN_API void kiln_glass_with_strength(kiln_key key, float value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassStrength, float(value), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API kiln_opt_bool kiln_glass_local_dark_current(kiln_key key) {
+KILN_API kiln_opt_bool kiln_glass_current_dark(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
         return kiln_opt_bool{ (kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassDark)).has_value(), (kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassDark)).value_or(bool{}) };
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_glass_local_dark_provide(kiln_key key, kiln_opt_bool value, kiln_fn content) {
+KILN_API void kiln_glass_with_dark(kiln_key key, kiln_opt_bool value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassDark, std::optional<bool>((value.set ? std::optional<bool>(value.value) : std::nullopt)), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API kiln_color kiln_glass_local_accent_current(kiln_key key) {
+KILN_API kiln_color kiln_glass_current_accent(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
         return kiln::capi::FromColor(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassAccent));
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_glass_local_accent_provide(kiln_key key, kiln_color value, kiln_fn content) {
+KILN_API void kiln_glass_with_accent(kiln_key key, kiln_color value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassAccent, kiln::ui::Color(kiln::capi::ToColor(value)), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API kiln_color kiln_glass_local_content_color_current(kiln_key key) {
+KILN_API kiln_color kiln_glass_current_content_color(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
         return kiln::capi::FromColor(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassContentColor));
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_glass_local_content_color_provide(kiln_key key, kiln_color value, kiln_fn content) {
+KILN_API void kiln_glass_with_content_color(kiln_key key, kiln_color value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassContentColor, kiln::ui::Color(kiln::capi::ToColor(value)), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API const kiln_glass_look* kiln_glass_local_panel_look_current(kiln_key key) {
+KILN_API const kiln_glass_look* kiln_glass_current_panel_look(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
         return ([&]() -> const kiln_glass_look* { if (!(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassPanelLook))) return nullptr;  return FromCppTransient((*(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassPanelLook)))); }());
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_glass_local_panel_look_provide(kiln_key key, const kiln_glass_look* value, kiln_fn content) {
+KILN_API void kiln_glass_with_panel_look(kiln_key key, const kiln_glass_look* value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassPanelLook, std::optional<kiln::glass::GlassLook>((value ? std::optional<kiln::glass::GlassLook>(ToCpp(value)) : std::nullopt)), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API const kiln_glass_look* kiln_glass_local_bar_look_current(kiln_key key) {
+KILN_API const kiln_glass_look* kiln_glass_current_bar_look(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
         return ([&]() -> const kiln_glass_look* { if (!(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassBarLook))) return nullptr;  return FromCppTransient((*(kiln::capi::CurrentComposition().Read(kiln::glass::LocalGlassBarLook)))); }());
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_glass_local_bar_look_provide(kiln_key key, const kiln_glass_look* value, kiln_fn content) {
+KILN_API void kiln_glass_with_bar_look(kiln_key key, const kiln_glass_look* value, kiln_fn content) {
     KILN_CAPI_TRY {
         auto fn = kiln::capi::Fn(content);
         kiln::capi::CurrentComposition().Provide(kiln::glass::LocalGlassBarLook, std::optional<kiln::glass::GlassLook>((value ? std::optional<kiln::glass::GlassLook>(ToCpp(value)) : std::nullopt)), fn ? fn : [] {}, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
-KILN_API kiln_color kiln_glass_ink_get(const kiln_glass_ink* self) {
+KILN_API kiln_color kiln_glass_ink_color(const kiln_glass_ink* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Get())>> r;

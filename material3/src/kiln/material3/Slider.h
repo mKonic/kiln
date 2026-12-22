@@ -155,19 +155,19 @@ namespace kiln::material3 {
         bool enableCornerShrinking = false;
     };
 
-    void Slider(SliderState&, kiln::Function<void(float)> onValueChange, const ui::Modifier& = {}, const SliderOptions& = {});
-    void VerticalSlider(SliderState&, kiln::Function<void(float)> onValueChange, const ui::Modifier& = {}, const SliderOptions& = {}, bool topToBottom = true);
-    void RangeSlider(RangeSliderState&, kiln::Function<void(SliderRange)> onValueChange, const ui::Modifier& = {}, const RangeSliderOptions& = {});
+    void Slider(SliderState& state, kiln::Function<void(float)> onValueChange, const ui::Modifier& modifier = {}, const SliderOptions& options = {});
+    void VerticalSlider(SliderState& state, kiln::Function<void(float)> onValueChange, const ui::Modifier& modifier = {}, const SliderOptions& options = {}, bool topToBottom = true);
+    void RangeSlider(RangeSliderState& state, kiln::Function<void(SliderRange)> onValueChange, const ui::Modifier& modifier = {}, const RangeSliderOptions& options = {});
 
     namespace SliderDefaults {
         inline constexpr ui::Dp TrackHeight{ 16 }, ThumbWidth{ 4 }, ThumbHeight{ 44 };
         inline constexpr ui::Dp TrackStopIndicatorSize{ 4 }, TickSize{ 4 };
         SliderColors colors();
         SliderColors colors(const SliderColors& overrides);
-        void Thumb(std::shared_ptr<foundation::MutableInteractionSource>, const ui::Modifier& = {}, const SliderThumbOptions& = {});
-        void Track(SliderState&, const ui::Modifier& = {}, const SliderTrackOptions& = {});
-        void CenteredTrack(SliderState&, const ui::Modifier& = {}, const SliderTrackOptions& = {});
-        void Track(RangeSliderState&, const ui::Modifier& = {}, const SliderTrackOptions& = {});
-        void DrawStopIndicator(ui::DrawScope&, ui::Offset, ui::Dp size, ui::Color);
+        void Thumb(std::shared_ptr<foundation::MutableInteractionSource> interactionSource, const ui::Modifier& modifier = {}, const SliderThumbOptions& options = {});
+        void Track(SliderState& state, const ui::Modifier& modifier = {}, const SliderTrackOptions& options = {});
+        void CenteredTrack(SliderState& state, const ui::Modifier& modifier = {}, const SliderTrackOptions& options = {});
+        void Track(RangeSliderState& state, const ui::Modifier& modifier = {}, const SliderTrackOptions& options = {});
+        void DrawStopIndicator(ui::DrawScope& draw, ui::Offset offset, ui::Dp size, ui::Color color);
     }
 }

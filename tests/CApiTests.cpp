@@ -9,6 +9,9 @@
 #include "FakeText.h"
 
 #include <kiln/kiln_m3.hpp>
+#include <kiln/kiln_camera.hpp>
+#include <kiln/kiln_platform.hpp>
+#include <kiln/kiln_player.hpp>
 
 #include "kiln/foundation/Compose.h"
 #include "kiln/ui/InteropView.h"
@@ -45,12 +48,11 @@ extern "C" {
     void capi_camera(void*);
     void capi_media(void* user);
     extern kiln_player_state capi_playlist_state;
-    extern kiln_track capi_playlist_track;
-    extern size_t capi_playlist_tracks;
+    extern char capi_playlist_tracks[64];
     void capi_playlist(void* user);
     void capi_speech(void* user);
     extern char capi_speech_log[256];
-    extern kiln_tts* capi_tts;
+    extern kiln_text_to_speech* capi_tts;
     extern kiln_speech_recognizer* capi_recognizer;
     extern int capi_live_callbacks, capi_effect_starts, capi_effect_disposals, capi_task_frames, capi_items_composed;
     extern kiln_state_i64* capi_count;
@@ -258,17 +260,22 @@ TEST(CApiHandlesAndOptions) {
     CHECK(capi_handles_ok());
 }
 
-TEST(CApiButtonElevationOverridesOneStateWithoutChangingDefaults) {
-    kiln_m3_button_elevation defaults, custom;
-    kiln_m3_button_elevation_init(&defaults);
-    kiln_m3_button_elevation_init(&custom);
-    kiln_m3_button_defaults_elevated_button_elevation(KILN_HERE, &defaults);
-    kiln_m3_button_defaults_elevated_button_elevation_default_elevation(KILN_HERE, {}, { true, 9 }, {}, {}, {}, &custom);
-    CHECK_EQ(custom.default_elevation, defaults.default_elevation);
-    CHECK_EQ(custom.pressed_elevation, 9.0f);
-    CHECK_EQ(custom.focused_elevation, defaults.focused_elevation);
-    CHECK_EQ(custom.hovered_elevation, defaults.hovered_elevation);
-    CHECK_EQ(custom.disabled_elevation, defaults.disabled_elevation);
+TEST(CApiMaterialElevationsAcceptOneChangedFieldIncludingZero) {
+    Harness h;
+    h.Run([](void*) {
+        // The same value comes back through the output pointer in C and by value in kiln++.
+        kiln_m3_button_elevation button;
+        kiln_m3_button_elevation_init(&button);
+        kiln_m3_elevated_button_elevation(KILN_HERE, &button);
+        const auto defaults = kpp::m3::elevated_button_elevation();
+        button.disabled_elevation = 9;
+        CHECK_EQ(kiln_m3_button_elevation_shadow(KILN_HERE, &button, false, nullptr), 9.0f);
+        CHECK_EQ(kiln_m3_button_elevation_shadow(KILN_HERE, &button, true, nullptr), defaults.default_elevation);
+        auto card = kpp::m3::elevated_card_elevation();
+        CHECK(card.default_elevation > 0);
+        card.default_elevation = 0;
+        CHECK_EQ(kiln_m3_card_elevation_shadow(KILN_HERE, &card, true, nullptr), 0.0f);
+    });
 }
 
 TEST(CApiTextFieldDecoratorsComposeTheInnerFieldAndOwnTheContainer) {
@@ -278,7 +285,7 @@ TEST(CApiTextFieldDecoratorsComposeTheInnerFieldAndOwnTheContainer) {
         kpp::column().content([&] {
             auto* state = kiln_remember_text_field_state(KILN_HERE, "");
             for (bool outlined : { false, true }) {
-                auto factory = outlined ? kiln_m3_outlined_text_field_defaults_decorator : kiln_m3_text_field_defaults_decorator;
+                auto factory = outlined ? kiln_m3_outlined_text_field_decorator : kiln_m3_text_field_decorator;
                 kiln_fn container{
                     [](void*) { kiln_basic_text(KILN_HERE, "Container", nullptr, nullptr, nullptr); },
                     &containerDrops,
@@ -305,11 +312,11 @@ TEST(CApiTextFieldDecoratorsComposeTheInnerFieldAndOwnTheContainer) {
 }
 
 TEST(CApiModalWideNavigationRailDefaultsAreTheExpandedWindowDefaults) {
-    kiln_m3_modal_wide_navigation_rail_properties properties;
-    kiln_m3_modal_wide_navigation_rail_properties_init(&properties);
+    kiln_m3_modal_wide_rail_properties properties;
+    kiln_m3_modal_wide_rail_properties_init(&properties);
     properties.secure_policy = KILN_SECURE_FLAG_POLICY_SECURE_ON;
     properties.should_dismiss_on_back_press = false;
-    kiln_m3_wide_navigation_rail_defaults_modal_expanded_properties(KILN_HERE, &properties);
+    kiln_m3_wide_rail_modal_expanded_properties(KILN_HERE, &properties);
     CHECK_EQ(properties.secure_policy, KILN_SECURE_FLAG_POLICY_INHERIT);
     CHECK(properties.should_dismiss_on_back_press);
 }
@@ -360,7 +367,7 @@ TEST(CApiCarouselScrollStaysProtectedUntilItsFrameStepCompletes) {
     h.composition.SetContent([&] {
         state = kiln_m3_remember_carousel_state(KILN_HERE, 0, { [](void*) -> int32_t { return 5; }, nullptr, nullptr });
         kiln_m3_horizontal_uncontained_carousel(KILN_HERE, state, 100, nullptr, {
-            [](void*, kiln_m3_carousel_item_scope*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
+            [](void*, kiln_m3_carousel_item*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
             nullptr, nullptr,
         }, nullptr);
     });
@@ -371,7 +378,7 @@ TEST(CApiCarouselScrollStaysProtectedUntilItsFrameStepCompletes) {
         CHECK_EQ(kiln_task_scroll_by(t, 20), 20.0f);
         kpp::Task(t).next_frame([&](kpp::Task next, int64_t) { consumed += next.scroll_by(10); });
     }, KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT, [&] { ++done; });
-    CHECK(kiln_m3_carousel_state_is_scroll_in_progress(state));
+    CHECK(kiln_m3_carousel_state_is_scrolling(state));
     kiln_m3_carousel_state_scroll(state, kpp::fn<kiln_fn_task>([&](kiln_task*) { rejectedRan = true; }),
                                   KILN_MUTATE_PRIORITY_DEFAULT, kpp::fn<kiln_fn>([&] { ++rejectedDone; }));
     CHECK(!rejectedRan);
@@ -380,7 +387,7 @@ TEST(CApiCarouselScrollStaysProtectedUntilItsFrameStepCompletes) {
     h.Frames(2);
     CHECK_EQ(consumed, 10.0f);
     CHECK_EQ(done, 1);
-    CHECK(!kiln_m3_carousel_state_is_scroll_in_progress(state));
+    CHECK(!kiln_m3_carousel_state_is_scrolling(state));
 }
 
 TEST(CApiScopedTaskDropsCallbacksForAMissingHandle) {
@@ -388,81 +395,6 @@ TEST(CApiScopedTaskDropsCallbacksForAMissingHandle) {
     kiln_m3_slider_state_drag(nullptr, { [](void*, kiln_task*) { CHECK(false); }, &drops, [](void* p) { ++*static_cast<int*>(p); } },
                               { [](void*) { CHECK(false); }, &drops, [](void* p) { ++*static_cast<int*>(p); } });
     CHECK_EQ(drops, 2);
-}
-
-TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
-    kiln_m3_chip_elevation elevation;
-    kiln_m3_chip_elevation_init(&elevation);
-    kiln_m3_assist_chip_defaults_assist_chip_elevation_elevation(KILN_HERE, { true, 4 }, {}, {}, {}, { true, 0 }, {}, &elevation);
-    CHECK_EQ(elevation.elevation, 4.0f);
-    CHECK_EQ(elevation.pressed_elevation, 4.0f);
-    CHECK_EQ(elevation.focused_elevation, 4.0f);
-    CHECK_EQ(elevation.hovered_elevation, 4.0f);
-    CHECK_EQ(elevation.dragged_elevation, 0.0f);
-    CHECK_EQ(elevation.disabled_elevation, 4.0f);
-}
-
-TEST(CApiSearchAppBarColorDefaultsKeepExplicitTransparent) {
-    Harness h;
-    h.Run([](void*) {
-        kiln_box(KILN_HERE, nullptr, nullptr, { [](void*) {
-            kiln_m3_app_bar_with_search_colors defaults, colors;
-            kiln_m3_app_bar_with_search_colors_init(&defaults);
-            kiln_m3_app_bar_with_search_colors_init(&colors);
-            kiln_m3_search_bar_defaults_app_bar_with_search_colors(KILN_HERE, &defaults);
-            kiln_m3_search_bar_defaults_app_bar_with_search_colors_search_bar_colors(
-                KILN_HERE, nullptr, KILN_COLOR_UNSPECIFIED, KILN_ARGB(0), KILN_COLOR_UNSPECIFIED,
-                KILN_COLOR_UNSPECIFIED, KILN_ARGB(0xff123456), &colors);
-            CHECK_EQ(colors.scrolled_search_bar_container_color, defaults.scrolled_search_bar_container_color);
-            CHECK_EQ(colors.app_bar_container_color, KILN_ARGB(0));
-            CHECK_EQ(colors.scrolled_app_bar_container_color, defaults.scrolled_app_bar_container_color);
-            CHECK_EQ(colors.app_bar_navigation_icon_color, defaults.app_bar_navigation_icon_color);
-            CHECK_EQ(colors.app_bar_action_icon_color, KILN_ARGB(0xff123456));
-        }, nullptr, nullptr });
-    });
-}
-
-TEST(CApiRadioButtonColorOverridesDistinguishTransparentFromUnspecified) {
-    Harness h;
-    h.Run([](void*) {
-        kiln_m3_radio_button_colors defaults, colors;
-        kiln_m3_radio_button_colors_init(&defaults);
-        kiln_m3_radio_button_colors_init(&colors);
-        kiln_m3_radio_button_defaults_colors(KILN_HERE, &defaults);
-        kiln_m3_radio_button_defaults_colors_selected_color(KILN_HERE, KILN_COLOR_UNSPECIFIED, KILN_ARGB(0),
-                                                           KILN_ARGB(0xff2300ab), KILN_COLOR_UNSPECIFIED, &colors);
-        CHECK_EQ(colors.selected_color, defaults.selected_color);
-        CHECK_EQ(colors.unselected_color, KILN_ARGB(0));
-        CHECK_EQ(colors.disabled_selected_color, KILN_ARGB(0xff2300ab));
-        CHECK_EQ(colors.disabled_unselected_color, defaults.disabled_unselected_color);
-    });
-}
-
-TEST(CApiMenuColorOverridesKeepUnspecifiedRoles) {
-    Harness h;
-    h.Run([](void*) {
-        kiln_m3_menu_item_colors defaults, colors;
-        kiln_m3_menu_item_colors_init(&defaults);
-        kiln_m3_menu_item_colors_init(&colors);
-        kiln_m3_menu_defaults_item_colors(KILN_HERE, &defaults);
-        kiln_m3_menu_defaults_item_colors_text_color(KILN_HERE, KILN_ARGB(0xff2300ab), KILN_COLOR_UNSPECIFIED, KILN_ARGB(0), KILN_COLOR_UNSPECIFIED,
-                                                     KILN_COLOR_UNSPECIFIED, KILN_COLOR_UNSPECIFIED, &colors);
-        CHECK_EQ(colors.text_color, KILN_ARGB(0xff2300ab));
-        CHECK_EQ(colors.leading_icon_color, defaults.leading_icon_color);
-        CHECK_EQ(colors.trailing_icon_color, KILN_ARGB(0));
-        CHECK_EQ(colors.disabled_text_color, defaults.disabled_text_color);
-
-        kiln_m3_selectable_menu_item_colors base, overrides, selectable;
-        kiln_m3_selectable_menu_item_colors_init(&base);
-        kiln_m3_selectable_menu_item_colors_init(&overrides);
-        kiln_m3_selectable_menu_item_colors_init(&selectable);
-        kiln_m3_menu_defaults_selectable_item_colors(KILN_HERE, &base);
-        overrides.selected_container_color = KILN_ARGB(0xff00ff00);
-        kiln_m3_menu_defaults_selectable_item_colors_overrides(KILN_HERE, &overrides, &selectable);
-        CHECK_EQ(selectable.selected_container_color, KILN_ARGB(0xff00ff00));
-        CHECK_EQ(selectable.text_color, base.text_color);
-        CHECK_EQ(selectable.disabled_trailing_content_color, base.disabled_trailing_content_color);
-    });
 }
 
 TEST(CApiToggleFabIconProgressLivesUntilTheModifierDetaches) {
@@ -473,7 +405,7 @@ TEST(CApiToggleFabIconProgressLivesUntilTheModifierDetaches) {
     Harness h;
     h.composition.SetContent([&] {
         kiln_box(KILN_HERE, nullptr, nullptr, { [](void* user) {
-            auto* modifier = kiln_m3_toggle_floating_action_button_defaults_animate_icon_progress(
+            auto* modifier = kiln_m3_toggle_fab_animate_icon_by(
                 KILN_HERE, kiln_mod_test_tag(nullptr, "icon"),
                 { [](void* p) { return static_cast<Progress*>(p)->value.Get(); }, user,
                   [](void* p) { ++static_cast<Progress*>(p)->drops; } }, {}, {});
@@ -490,30 +422,6 @@ TEST(CApiToggleFabIconProgressLivesUntilTheModifierDetaches) {
     h.composition.SetContent([] {});
     h.Pump();
     CHECK_EQ(progress.drops, 1);
-}
-
-TEST(CApiFabElevationOverridesPreserveAbsentFieldsAndExplicitZero) {
-    kiln_m3_floating_action_button_elevation elevation;
-    kiln_m3_floating_action_button_elevation_init(&elevation);
-    kiln_m3_floating_action_button_defaults_lowered_elevation_default_elevation(KILN_HERE, {}, {}, { true, 0 }, {}, &elevation);
-    CHECK_EQ(elevation.default_elevation, 1.0f);
-    CHECK_EQ(elevation.pressed_elevation, 1.0f);
-    CHECK_EQ(elevation.focused_elevation, 0.0f);
-    CHECK_EQ(elevation.hovered_elevation, 3.0f);
-}
-
-TEST(CApiCardElevationOverridesOnlyTheRequestedFields) {
-    kiln_m3_card_elevation defaults, elevation;
-    kiln_m3_card_elevation_init(&defaults);
-    kiln_m3_card_elevation_init(&elevation);
-    kiln_m3_card_defaults_outlined_card_elevation(KILN_HERE, &defaults);
-    kiln_m3_card_defaults_outlined_card_elevation_default_elevation(KILN_HERE, { true, 5 }, {}, { true, 0 }, {}, {}, {}, &elevation);
-    CHECK_EQ(elevation.default_elevation, 5.0f);
-    CHECK_EQ(elevation.pressed_elevation, 5.0f);
-    CHECK_EQ(elevation.focused_elevation, 0.0f);
-    CHECK_EQ(elevation.hovered_elevation, 5.0f);
-    CHECK_EQ(elevation.dragged_elevation, defaults.dragged_elevation);
-    CHECK_EQ(elevation.disabled_elevation, defaults.disabled_elevation);
 }
 
 TEST(CApiMaterial3ThemeButtonAndCheckbox) {
@@ -718,8 +626,8 @@ TEST(KilnppVolitionRegistration) {
 
 TEST(CApiAlignmentLinesPadFromABaselineAndAreTheComponentsOwn) {
     CHECK(reinterpret_cast<const void*>(kiln_first_baseline()) == &ui::FirstBaseline);
-    CHECK(reinterpret_cast<const void*>(kiln_m3_minimum_interactive_top_alignment_line()) == &material3::MinimumInteractiveTopAlignmentLine);
-    CHECK(reinterpret_cast<const void*>(kiln_m3_minimum_interactive_left_alignment_line()) == &material3::MinimumInteractiveLeftAlignmentLine);
+    CHECK(reinterpret_cast<const void*>(kiln_m3_min_interactive_top_alignment_line()) == &material3::MinimumInteractiveTopAlignmentLine);
+    CHECK(reinterpret_cast<const void*>(kiln_m3_min_interactive_left_alignment_line()) == &material3::MinimumInteractiveLeftAlignmentLine);
     Harness h;
     h.Run([](void*) {
         kpp::column().content([] {
@@ -760,17 +668,17 @@ TEST(CApiCarouselFlingBehavioursComeFromTheDefaults) {
     made = 0;
     Harness h;
     h.Run([](void*) {
-        if (kiln_m3_carousel_defaults_no_snap_fling_behavior(KILN_HERE)) ++made;
+        if (kiln_m3_carousel_free_fling(KILN_HERE)) ++made;
         kiln_m3_carousel_state* state = kiln_m3_remember_carousel_state(KILN_HERE, 0, kiln_m3_fn_to_int{ [](void*) -> int32_t { return 5; }, nullptr, nullptr });
-        if (kiln_m3_carousel_defaults_single_advance_fling_behavior(KILN_HERE, state)) ++made;
+        if (kiln_m3_carousel_single_advance_fling(KILN_HERE, state)) ++made;
         const auto spec = kpp::tween(64);
-        if (kiln_m3_carousel_defaults_single_advance_fling_behavior_snap_animation_spec(KILN_HERE, state, spec)) ++made;
-        kiln_decay_spec* decay = kiln_m3_top_app_bar_defaults_fling_animation_spec(KILN_HERE);
-        if (kiln_m3_carousel_defaults_multi_browse_fling_behavior_decay_animation_spec(KILN_HERE, state, decay, spec)) ++made;
-        if (kiln_m3_carousel_defaults_targeted_no_snap_fling_behavior(KILN_HERE)) ++made;
+        if (kiln_m3_carousel_single_advance_fling_by_spec(KILN_HERE, state, spec)) ++made;
+        kiln_decay_spec* decay = kiln_m3_top_app_bar_fling_animation_spec(KILN_HERE);
+        if (kiln_m3_carousel_multi_browse_fling_by_spec(KILN_HERE, state, decay, spec)) ++made;
+        if (kiln_m3_carousel_targeted_free_fling(KILN_HERE)) ++made;
     });
     CHECK(made == 5);
-    const auto padding = kiln_m3_carousel_defaults_content_padding();
+    const auto padding = kiln_m3_carousel_content_padding();
     CHECK(padding.start == 0 && padding.top == 0 && padding.end == 0 && padding.bottom == 0);
 }
 
@@ -780,16 +688,16 @@ TEST(CApiCarouselDispatchRawDeltaUpdatesThePagerWithoutStartingAScroll) {
     h.composition.SetContent([&] {
         state = kiln_m3_remember_carousel_state(KILN_HERE, 0, { [](void*) -> int32_t { return 5; }, nullptr, nullptr });
         kiln_m3_horizontal_uncontained_carousel(KILN_HERE, state, 100, nullptr, {
-            [](void*, kiln_m3_carousel_item_scope*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
+            [](void*, kiln_m3_carousel_item*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
             nullptr, nullptr,
         }, nullptr);
     });
     h.Pump();
     if (!state) { CHECK(state != nullptr); return; }
     CHECK_EQ(kiln_m3_carousel_state_dispatch_raw_delta(state, 20), 20.0f);
-    CHECK(!kiln_m3_carousel_state_is_scroll_in_progress(state));
+    CHECK(!kiln_m3_carousel_state_is_scrolling(state));
     h.Pump();
-    CHECK(kiln_pager_state_current_page_offset_fraction(kiln_m3_carousel_state_pager_state(state)) > 0);
+    CHECK(kiln_pager_state_current_page_offset_fraction(kiln_m3_carousel_state_pager(state)) > 0);
 }
 
 TEST(CApiLazyVerticalGridPlacesItemsInColumnsWithFullLineSpans) {
@@ -798,7 +706,7 @@ TEST(CApiLazyVerticalGridPlacesItemsInColumnsWithFullLineSpans) {
     Harness h;
     h.Run([](void*) {
         state = kiln_remember_lazy_grid_state(KILN_HERE, 0, 0);
-        kpp::lazy_grid(kpp::Cells::fixed(4), [](kpp::LazyGridScope s) {
+        kpp::lazy_grid(kpp::Cells::fixed(4), [](kpp::LazyGrid s) {
             s.item(kpp::Key(int64_t(-1)), [](int32_t, int32_t, int32_t maxLineSpan) { return maxLineSpan; },
                    [] { kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_height(NULL, 20), "header"), NULL, KILN_FN(NULL, NULL)); });
             s.items(100, [](int32_t i) {
@@ -818,7 +726,7 @@ TEST(CApiLazyVerticalGridPlacesItemsInColumnsWithFullLineSpans) {
     CHECK(kiln_lazy_grid_state_can_scroll_forward(state));
     kiln_lazy_grid_state_scroll_to_item(state, 41, 0, kiln_fn{});
     h.Pump();
-    CHECK(kiln_lazy_grid_state_first_visible_item_index(state) == 41);
+    CHECK(kiln_lazy_grid_state_first_visible_index(state) == 41);
     CHECK(h.Has("cell40"));
 }
 
@@ -830,13 +738,13 @@ TEST(CApiTransitionStateAnimatesVisibilityAndIsTheTooltipsOwn) {
     Harness h;
     h.Run([](void*) {
         state = kiln_remember_transition_state(KILN_HERE, false);
-        kiln_animated_visibility_state(KILN_HERE, state, NULL,
+        kiln_animated_visibility_by_state(KILN_HERE, state, NULL, NULL, NULL,
                                        KILN_FN([](void*) { kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_size(NULL, 10, 10), "shown"), NULL, KILN_FN(NULL, NULL)); }, NULL));
         kiln_m3_tooltip_state* tip = kiln_m3_remember_tooltip_state(KILN_HERE, true, false, NULL);
         tooltipTransition = kiln_m3_tooltip_state_transition(tip);
         tooltipVisible = kiln_m3_tooltip_state_is_visible(tip);
     });
-    CHECK(state && !kiln_transition_state_current(state) && kiln_transition_state_is_idle(state));
+    CHECK(state && !kiln_transition_state_value(state) && kiln_transition_state_is_idle(state));
     CHECK(!h.Has("shown"));
     kiln_transition_state_set_target(state, true);
     h.Pump();
@@ -844,7 +752,7 @@ TEST(CApiTransitionStateAnimatesVisibilityAndIsTheTooltipsOwn) {
     CHECK(h.Has("shown"));
     CHECK(!kiln_transition_state_is_idle(state));
     h.Frames(60);
-    CHECK(kiln_transition_state_current(state) && kiln_transition_state_is_idle(state));
+    CHECK(kiln_transition_state_value(state) && kiln_transition_state_is_idle(state));
     // A tooltip state's transition is its visibility (TooltipState.transition).
     CHECK(tooltipTransition != nullptr);
     CHECK(kiln_transition_state_target(tooltipTransition) == tooltipVisible);
@@ -866,7 +774,7 @@ TEST(CApiFocusRequesterFocusesItsFocusable) {
     });
     CHECK(second != nullptr);
     CHECK(!secondFocused);
-    CHECK(kiln_focus_requester_request_focus(second));
+    CHECK(kiln_focus_requester_request(second));
     h.Pump();
     CHECK(secondFocused && !firstFocused);
 }
@@ -932,10 +840,10 @@ TEST(CApiDrawScopeDrawsCanvasesAndWrapsContent) {
     Harness h;
     h.Run([](void*) {
         kpp::column().content([] {
-            kiln_canvas(KILN_HERE, kiln_mod_size(NULL, 30, 20), kiln_fn_draw{ [](void*, kiln_draw_scope* d) { canvasSize = kiln_draw_scope_size(d); }, nullptr, nullptr });
+            kiln_canvas(KILN_HERE, kiln_mod_size(NULL, 30, 20), kiln_fn_draw{ [](void*, kiln_draw* d) { canvasSize = kiln_draw_size(d); }, nullptr, nullptr });
             // drawWithContent first: the drawBehind after it is part of its content.
             kiln_modifier* m = kiln_mod_draw_with_content(kiln_mod_size(NULL, 10, 10),
-                kiln_fn_draw{ [](void*, kiln_draw_scope* d) {
+                kiln_fn_draw{ [](void*, kiln_draw* d) {
                     ++outerDraws;
                     kiln_draw_save(d);
                     kiln_draw_translate(d, 2, 2);
@@ -949,9 +857,9 @@ TEST(CApiDrawScopeDrawsCanvasesAndWrapsContent) {
                     kiln_draw_path(d, p, KILN_ARGB(0xff0000ff), &stroke);
                     kiln_path_free(p);
                 }, nullptr, nullptr });
-            m = kiln_mod_draw_behind(m, kiln_fn_draw{ [](void*, kiln_draw_scope* d) {
+            m = kiln_mod_draw_behind(m, kiln_fn_draw{ [](void*, kiln_draw* d) {
                     ++innerDraws;
-                    kiln_draw_rect(d, KILN_ARGB(0xff00ff00), kiln_offset{ 0, 0 }, kiln_draw_scope_size(d), NULL);
+                    kiln_draw_rect(d, KILN_ARGB(0xff00ff00), kiln_offset{ 0, 0 }, kiln_draw_size(d), NULL);
                 }, nullptr, nullptr });
             kiln_box(KILN_HERE, m, NULL, KILN_FN(NULL, NULL));
         });
@@ -975,8 +883,8 @@ TEST(CApiTextLayoutResultDescribesTheLinesAndCanBeKept) {
         Harness h;
         h.Run([](void*) {
             kpp::column().content([] {
-                kiln_text_options o;
-                kiln_text_options_init(&o);
+                kiln_basic_text_options o;
+                kiln_basic_text_options_init(&o);
                 o.on_text_layout = kiln_fn_text_layout{ [](void*, const kiln_text_layout_result* l) {
                     ++layouts;
                     kiln_text_layout_result_free(kept);
@@ -1021,16 +929,16 @@ TEST(CApiInlineContentComposesInItsPlaceholder) {
         icon.width = kiln_text_unit{ 20, KILN_TEXT_UNIT_SP };
         icon.height = kiln_text_unit{ 10, KILN_TEXT_UNIT_SP };
         icon.vertical_align = KILN_PLACEHOLDER_CENTER;
-        icon.content = kiln_fn_str{ [](void*, const char* alt) {
+        icon.content = kiln_fn_text{ [](void*, const char* alt) {
             alternate = alt;
             kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_fill_max_size(NULL, 1), "icon"), NULL, KILN_FN(NULL, NULL));
         }, nullptr, nullptr };
-        kiln_text_options o;
-        kiln_text_options_init(&o);
+        kiln_basic_text_options o;
+        kiln_basic_text_options_init(&o);
         o.inline_content = &icon;
         o.inline_content_count = 1;
         kpp::column().content([t, &o] {
-            kiln_basic_text_annotated(KILN_HERE, t, NULL, NULL, &o);
+            kiln_basic_annotated_text(KILN_HERE, t, NULL, NULL, &o);
         });
     });
     CHECK(alternate == "[icon]");
@@ -1047,11 +955,7 @@ TEST(CApiCustomLayoutMeasuresAndPlacesItsChildren) {
         kpp::column().content([] {
             // A diagonal layout: each child at the previous one's bottom-right corner.
             kiln_layout(KILN_HERE, kiln_mod_test_tag(NULL, "diagonal"),
-                KILN_FN([](void*) {
-                    kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_layout_id(kiln_mod_size(NULL, 10, 20), "a"), "a"), NULL, KILN_FN(NULL, NULL));
-                    kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_layout_id(kiln_mod_size(NULL, 30, 5), "b"), "b"), NULL, KILN_FN(NULL, NULL));
-                }, NULL),
-                kiln_fn_measure{ [](void*, kiln_measure_scope* s, kiln_measurable* const* ms, size_t n, kiln_int_constraints c) -> kiln_measure_result* {
+                kiln_fn_measure{ [](void*, kiln_measure* s, kiln_measurable* const* ms, size_t n, kiln_int_constraints c) -> kiln_measure_result* {
                     static kiln_placeable* placed[8];
                     int w = 0, hgt = 0;
                     const kiln_int_constraints loose{ 0, c.max_width, 0, c.max_height };
@@ -1063,7 +967,7 @@ TEST(CApiCustomLayoutMeasuresAndPlacesItsChildren) {
                     }
                     static size_t count;
                     count = n;
-                    return kiln_measure_scope_layout(s, w, hgt, kiln_fn_place{ [](void*, kiln_placement_scope* ps) {
+                    return kiln_measure_layout(s, w, hgt, kiln_fn_place{ [](void*, kiln_placement* ps) {
                         int x = 0, y = 0;
                         for (size_t i = 0; i < count; ++i) {
                             kiln_place(ps, placed[i], x, y);
@@ -1071,7 +975,11 @@ TEST(CApiCustomLayoutMeasuresAndPlacesItsChildren) {
                             y += kiln_placeable_height(placed[i]);
                         }
                     }, nullptr, nullptr });
-                }, nullptr, nullptr });
+                }, nullptr, nullptr },
+                KILN_FN([](void*) {
+                    kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_layout_id(kiln_mod_size(NULL, 10, 20), "a"), "a"), NULL, KILN_FN(NULL, NULL));
+                    kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_layout_id(kiln_mod_size(NULL, 30, 5), "b"), "b"), NULL, KILN_FN(NULL, NULL));
+                }, NULL));
         });
     });
     CHECK(ids == "ab");
@@ -1089,15 +997,15 @@ TEST(CApiLayoutModifierWrapsWhatItModifies) {
         kpp::column().content([] {
             // Modifier.layout: 8 px of space on each side, the content placed inside it.
             kiln_modifier* m = kiln_mod_layout(kiln_mod_test_tag(NULL, "padded"),
-                kiln_fn_layout_modifier{ [](void*, kiln_measure_scope* s, kiln_measurable* meas, kiln_int_constraints c) -> kiln_measure_result* {
+                kiln_fn_layout_modifier{ [](void*, kiln_measure* s, kiln_measurable* meas, kiln_int_constraints c) -> kiln_measure_result* {
                     kiln_int_constraints inner = c;
                     if (inner.max_width != INT32_MAX) inner.max_width -= 16;
                     if (inner.max_height != INT32_MAX) inner.max_height -= 16;
                     inner.min_width = inner.min_height = 0;
                     static kiln_placeable* p;
                     p = kiln_measurable_measure(meas, inner);
-                    return kiln_measure_scope_layout(s, kiln_placeable_width(p) + 16, kiln_placeable_height(p) + 16,
-                        kiln_fn_place{ [](void*, kiln_placement_scope* ps) { kiln_place(ps, p, 8, 8); }, nullptr, nullptr });
+                    return kiln_measure_layout(s, kiln_placeable_width(p) + 16, kiln_placeable_height(p) + 16,
+                        kiln_fn_place{ [](void*, kiln_placement* ps) { kiln_place(ps, p, 8, 8); }, nullptr, nullptr });
                 }, nullptr, nullptr });
             kiln_box(KILN_HERE, kiln_mod_size(m, 20, 10), NULL, KILN_FN(NULL, NULL));
         });
@@ -1123,10 +1031,10 @@ TEST(CApiIntentsLaunchAndNew) {
             const kiln_intent* i = kiln_activity_intent();
             if (i) {
                 action = kiln_intent_action(i);
-                type = kiln_intent_type(i);
-                stream = kiln_intent_extra_string(i, "android.intent.extra.STREAM");
-                text = kiln_intent_extra_string(i, "android.intent.extra.TEXT");
-                clip = kiln_intent_clip_uri_count(i) == 1 ? kiln_intent_clip_uri(i, 0) : "";
+                type = kiln_intent_mime_type(i);
+                stream = kiln_intent_extra_text(i, "android.intent.extra.STREAM");
+                text = kiln_intent_extra_text(i, "android.intent.extra.TEXT");
+                clip = kiln_intent_clip_uri_count(i) == 1 ? kiln_intent_clip_uri_at(i, 0) : "";
             }
             kiln_on_new_intent(KILN_HERE, kiln_fn_intent{ [](void*, const kiln_intent* n) { gotData = kiln_intent_data(n) ? kiln_intent_data(n) : ""; }, nullptr, nullptr });
         });
@@ -1205,35 +1113,35 @@ TEST(CApiTextFieldKeyboardActionGetsTheDefaultToCall) {
     CHECK_EQ(defaults, 1);
 }
 
-TEST(CApiDirectoriesAndPreferences) {
+TEST(CApiDirectoriesAndSettings) {
     CHECK(std::string(kiln_files_dir()) == ui::FilesDir() && std::string(kiln_cache_dir()) == ui::CacheDir());
     const std::string dir = test::MakeTempDir("kiln-capi-prefs-");
     CHECK(!dir.empty());
     ui::SetAppDirectories(dir + "/f", dir + "/c", dir + "/n");
-    static kiln_preferences* prefs;
+    static kiln_settings* prefs;
     static std::string name;
     static int64_t count;
     static bool dark;
-    prefs = kiln_preferences_open("capi");
-    CHECK(prefs && kiln_preferences_open("capi") == prefs);
+    prefs = kiln_settings_open("capi");
+    CHECK(prefs && kiln_settings_open("capi") == prefs);
     {
         Harness h;
         auto compose = [](void*) {
-            name = kiln_preferences_str(KILN_HERE, prefs, "name", "none");
-            count = kiln_preferences_i64(KILN_HERE, prefs, "count", -1);
-            dark = kiln_preferences_bool(KILN_HERE, prefs, "dark", false);
+            name = kiln_settings_has(prefs, "name") ? kiln_settings_text(prefs, "name") : "none";
+            count = kiln_settings_i64(prefs, "count", -1);
+            dark = kiln_settings_bool(prefs, "dark", false);
         };
         h.Run(compose);
         CHECK(name == "none" && count == -1 && !dark);
-        kiln_preferences_set_str(prefs, "name", "Ada");
-        kiln_preferences_set_i64(prefs, "count", 7);
-        kiln_preferences_set_bool(prefs, "dark", true);
+        kiln_settings_set_text(prefs, "name", "Ada");
+        kiln_settings_set_i64(prefs, "count", 7);
+        kiln_settings_set_bool(prefs, "dark", true);
         for (int i = 0; i < 2000 && !dark; ++i) {
             h.Pump();
             usleep(1000);
         }
         CHECK(name == "Ada" && count == 7 && dark);
-        kiln_preferences_remove(prefs, "name");
+        kiln_settings_remove(prefs, "name");
         for (int i = 0; i < 2000 && name != "none"; ++i) {
             h.Pump();
             usleep(1000);
@@ -1262,14 +1170,19 @@ TEST(CApiHttpFetchCallsBackOnTheMainThread) {
     static int status, calls, dropped;
     static std::string body, header, error;
     status = -1; calls = dropped = 0;
-    kiln_fn_http done{};
-    done.call = [](void*, const kiln_http_response* r) {
+    kiln_fn_http_response done{};
+    done.call = [](void*, kiln_http_response* r) {
         ++calls;
-        status = r->status;
-        body.assign(r->body, r->body_size);
-        const char* h = kiln_http_response_header(r, "x-seen");
-        header = h ? h : "";
-        error = r->error ? r->error : "";
+        status = kiln_http_response_status(r);
+        if (status == 201) CHECK(std::string(kiln_http_response_status_text(r)) == "Created");
+        uint8_t bytes[32];
+        const auto count = kiln_http_response_body_bytes(r, bytes, sizeof bytes);
+        CHECK(count <= sizeof bytes);
+        if (count <= sizeof bytes) body.assign(reinterpret_cast<const char*>(bytes), count);
+        const char* seen = "";
+        kiln_http_response_header(r, "x-seen", &seen, 1);
+        header = seen;
+        error = kiln_http_response_error(r);
     };
     done.drop = [](void*) { ++dropped; };
     auto pump = [](int want) {
@@ -1278,25 +1191,29 @@ TEST(CApiHttpFetchCallsBackOnTheMainThread) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     };
-    const char* headers[] = { "X-Token", "abc" };
-    kiln_http_request request{};
-    request.size = sizeof request;
+    kiln_http_field token;
+    kiln_http_field_init(&token);
+    token.name = "X-Token";
+    token.value = "abc";
+    kiln_http_request request;
+    kiln_http_request_init(&request);
     request.url = "x";
     request.method = "POST";
-    request.headers = headers;
-    request.header_count = 1;
-    request.body = "data";
-    request.body_size = 4;
-    CHECK(kiln_http_fetch(&request, done) != 0);
+    request.headers = &token;
+    request.headers_count = 1;
+    const uint8_t payload[] = { 'd', 0, 't', 'a' };
+    request.body_bytes = payload;
+    request.body_bytes_count = sizeof payload;
+    CHECK(kiln_http_start(&request, done, {}) != 0);
     pump(1);
-    CHECK(calls == 1 && dropped == 1 && status == 201 && body == "POST:data" && header == "abc" && error.empty());
+    CHECK(calls == 1 && dropped == 1 && status == 201 && body == std::string("POST:d\0ta", 9) && header == "abc" && error.empty());
     request.url = "fail";
-    kiln_http_fetch(&request, done);
+    kiln_http_start(&request, done, {});
     pump(2);
     CHECK(calls == 2 && dropped == 2 && status == 0 && error == "refused");
     // Cancelled before it ran: no callback, and the callback is dropped.
     request.url = "x";
-    kiln_http_cancel(kiln_http_fetch(&request, done));
+    kiln_http_stop(kiln_http_start(&request, done, {}));
     for (int i = 0; i < 50; ++i) {
         kiln::rt::Dispatcher::Main().RunPending();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -1392,13 +1309,21 @@ TEST(CApiCameraControlsAndPictures) {
         h.Run(capi_camera);
         h.Pump();
         h.Pump();
-        CHECK(std::string(capi_camera_log) == "Requested zoomRatio 20 is not within valid range [1, 4];picture -1 /tmp/kiln-capi-camera.jpg;");
+        CHECK(std::string(capi_camera_log) == "Requested zoomRatio 20 is not within valid range [1, 4];image -1 /tmp/kiln-capi-camera.jpg;");
     }
     std::remove("/tmp/kiln-capi-camera.jpg");
     media::SetCameraHost({});
 }
 
-TEST(CApiAnalysisOptionsExposeBorrowedPlanesAndDropCallbacksOnce) {
+namespace {
+    // A struct of options with its defaults.
+    template<typename T> T Made(void (*init)(T*)) { T o; init(&o); return o; }
+    // Counts the calls and the drop of a callback.
+    struct Heard { int calls = 0, drops = 0; };
+    void Drop(void* user) { ++static_cast<Heard*>(user)->drops; }
+}
+
+TEST(CApiCameraAnalysisLendsPlanesAndDropsAnalyzersOnce) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks session;
     media::CameraOutputs outputs;
@@ -1413,47 +1338,56 @@ TEST(CApiAnalysisOptionsExposeBorrowedPlanesAndDropCallbacksOnce) {
         .configure = [&](std::uint64_t, const media::CameraOutputs& o, const media::CameraRequest&) { outputs = o; return true; },
         .close = [](std::uint64_t) {},
     });
-    CHECK(kiln_camera_supports_private_analysis("camera") && !kiln_camera_supports_private_analysis("missing"));
-    kiln_camera_analysis_options analysis;
-    kiln_camera_analysis_options_init(&analysis);
-    CHECK(analysis.size == sizeof(analysis) && analysis.format == KILN_CAMERA_ANALYSIS_YUV420 && analysis.queue_depth == 6);
-    analysis.format = KILN_CAMERA_ANALYSIS_NV21;
-    analysis.coordinates = KILN_CAMERA_ANALYSIS_SENSOR;
-    analysis.backpressure = KILN_CAMERA_ANALYSIS_BLOCK_PRODUCER;
+    auto numbers = Made(kiln_camera_numbers_init);
+    kiln_camera_details_numbers(kiln_camera_details_of("camera"), &numbers);
+    CHECK(numbers.private_analysis && !kiln_camera_details_of("missing"));
+    auto analysis = Made(kiln_image_analysis_options_init);
+    CHECK(analysis.size == sizeof(analysis) && analysis.format == KILN_ANALYSIS_FORMAT_YUV420 && analysis.queue_depth == 6);
+    analysis.format = KILN_ANALYSIS_FORMAT_NV21;
+    analysis.coordinates = KILN_ANALYSIS_COORDINATES_SENSOR;
+    analysis.backpressure = KILN_ANALYSIS_BACKPRESSURE_BLOCK_PRODUCER;
     analysis.queue_depth = 2;
-    struct Counts { int frames = 0, drops = 0; } first, second;
-    const auto callback = [](Counts& counts) -> kiln_fn_camera_analyzer {
-        return { [](void* u, const kiln_camera_analysis_frame* f) {
-            ++static_cast<Counts*>(u)->frames;
-            CHECK(f->format == KILN_CAMERA_ANALYSIS_NV21 && f->timestamp_ns == 123 && f->width == 4 && f->height == 2);
-            CHECK(f->plane_count == 3 && f->planes[1].data == f->planes[2].data + 1 && f->planes[2].pixel_stride == 2);
-            CHECK(f->planes[2].size == 4 && f->planes[2].data[0] == 44 && f->planes[2].data[1] == 11);
-            CHECK(f->rotation_degrees == 90 && f->crop_right == 4 && f->has_sensor_to_buffer && f->has_coordinate_transform);
-        }, &counts, [](void* u) { ++static_cast<Counts*>(u)->drops; } };
+    auto options = Made(kiln_camera_options_init);
+    options.analysis = &analysis;
+    Heard first, second;
+    const auto look = [](Heard& heard) -> kiln_fn_camera_frame {
+        return { [](void* user, kiln_camera_frame* f) {
+            ++static_cast<Heard*>(user)->calls;
+            const auto size = kiln_camera_frame_size(f);
+            CHECK(kiln_camera_frame_format(f) == KILN_ANALYSIS_FORMAT_NV21 && kiln_camera_frame_timestamp_ns(f) == 123 && size.width == 4 && size.height == 2);
+            const auto* u = static_cast<const std::uint8_t*>(kiln_camera_frame_plane_data(f, 1));
+            const auto* v = static_cast<const std::uint8_t*>(kiln_camera_frame_plane_data(f, 2));
+            CHECK(kiln_camera_frame_plane_count(f) == 3 && u == v + 1 && kiln_camera_frame_pixel_stride(f, 2) == 2);
+            CHECK(kiln_camera_frame_plane_size(f, 2) == 4 && v[0] == 44 && v[1] == 11);
+            auto crop = Made(kiln_int_rect_init);
+            kiln_camera_frame_crop(f, &crop);
+            CHECK(kiln_camera_frame_rotation_degrees(f) == 90 && crop.right == 4);
+            CHECK(kiln_camera_frame_sensor_to_buffer(f, nullptr, 0) == 9 && kiln_camera_frame_coordinate_transform(f, nullptr, 0) == 9);
+        }, &heard, Drop };
     };
     Harness h;
     kiln_camera* camera = nullptr;
-    h.composition.SetContent([&] { camera = kiln_remember_camera_with_analysis(KILN_HERE, "camera", nullptr, &analysis); });
+    h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "camera", &options, {}); });
     h.Pump();
     CHECK(camera && outputs.analysisFifoDepth == 2 && outputs.analysisSize.width == 640 && !outputs.privateAnalysis);
-    kiln_camera_set_analysis_target_rotation(camera, 270);
-    kiln_camera_set_analyzer(camera, callback(first));
+    kiln_camera_set_analysis_rotation(camera, 270);
+    kiln_camera_set_analyzer(camera, look(first));
     const std::uint8_t y[]{ 1, 2, 3, 4, 5, 6, 7, 8 }, u[]{ 11, 22 }, v[]{ 44, 55 };
     const media::ImageFrame native{ .width = 4, .height = 2,
         .planes = {{{ y, sizeof(y), 4, 1 }, { u, sizeof(u), 2, 1 }, { v, sizeof(v), 2, 1 }}}, .planeCount = 3, .timestampNs = 123 };
     session.onAnalysisFrame(native);
-    CHECK(first.frames == 1 && first.drops == 0);
-    kiln_camera_set_analyzer(camera, callback(second));
+    CHECK(first.calls == 1 && first.drops == 0);
+    kiln_camera_set_analyzer(camera, look(second));
     CHECK(first.drops == 1 && second.drops == 0);
     session.onAnalysisFrame(native);
-    CHECK(second.frames == 1);
+    CHECK(second.calls == 1);
     h.composition.SetContent([] {});
     h.Pump();
     session.onAnalysisFrame(native);
-    CHECK(second.frames == 1 && second.drops == 1);
+    CHECK(second.calls == 1 && second.drops == 1);
 }
 
-TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
+TEST(CApiCameraOpensWithItsFeaturesAndAgainWhenItsInputChanges) {
     struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks callbacks;
     media::CameraRequest request;
@@ -1475,72 +1409,56 @@ TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
         CHECK(parameters.stabilization == media::StabilizationMode::Preview);
         return media::CameraSessionSupport::Supported;
     });
-    kiln_camera_frame_rate_range ranges[]{{},{99,99}};
-    CHECK(kiln_camera_frame_rate_ranges("0", nullptr, 0) == 2);
-    CHECK(kiln_camera_frame_rate_ranges("0", ranges, 1) == 2);
-    CHECK(ranges[0].minimum == 15 && ranges[0].maximum == 15 && ranges[1].minimum == 99);
-    CHECK(kiln_camera_frame_rate_ranges("missing", ranges, 2) == 0);
-    kiln_camera_session_constraints constraints;
-    kiln_camera_session_constraints_init(&constraints);
-    CHECK(constraints.size == sizeof(constraints) && !constraints.required && !constraints.preferred_count);
-    kiln_camera_group_feature required{KILN_CAMERA_GROUP_FRAME_RATE, 15, 15};
-    kiln_camera_group_feature preferred{KILN_CAMERA_GROUP_STABILIZATION, KILN_CAMERA_STABILIZATION_PREVIEW, 0};
-    constraints.required = &required;
-    constraints.required_count = 1;
-    constraints.preferred = &preferred;
-    constraints.preferred_count = 1;
+    auto* details = kiln_camera_details_of("0");
+    auto rates = Made(kiln_frame_rates_init);
+    kiln_camera_details_frame_rate_at(details, 1, &rates);
+    CHECK(kiln_camera_details_frame_rate_count(details) == 2 && rates.min == 30 && rates.max == 30);
+    auto required = Made(kiln_camera_feature_init), preferred = required;
+    required.kind = KILN_CAMERA_FEATURE_KIND_FRAME_RATES;
+    required.min_frame_rate = required.max_frame_rate = 15;
+    preferred.kind = KILN_CAMERA_FEATURE_KIND_STABILIZATION;
+    preferred.stabilization = KILN_STABILIZATION_MODE_PREVIEW;
+    auto options = Made(kiln_camera_options_init);
+    options.required = &required;
+    options.required_count = 1;
+    options.preferred = &preferred;
+    options.preferred_count = 1;
     kiln_camera* camera = nullptr;
     Harness h;
-    const auto content = [&] { camera = kiln_remember_camera_with_constraints(KILN_HERE, "0", nullptr, nullptr, nullptr, &constraints); };
-    h.composition.SetContent(content);
-    h.Pump();
+    const auto content = [&] { camera = kiln_remember_camera(KILN_HERE, "0", &options, kiln_key_i64(required.min_frame_rate + options.preferred_count)); };
+    const auto show = [&] { h.composition.SetContent(content); h.Pump(); };
+    show();
     CHECK((camera && opens == 1 && request.targetFrameRate == std::pair{15,15}));
-    size_t count = 0;
-    kiln_camera_group_feature first{};
-    CHECK(kiln_camera_get_selected_features(camera, &first, 1, &count) && count == 2);
-    CHECK(first.kind == KILN_CAMERA_GROUP_FRAME_RATE && first.value == 15 && first.maximum_fps == 15);
-    struct Counts { int calls = 0, drops = 0; } observed;
-    const kiln_fn_camera_selected_features observer{
-        .call = [](void* p, const kiln_camera_group_feature* features, size_t n) {
-            ++static_cast<Counts*>(p)->calls;
-            CHECK(n == 2 && features[1].kind == KILN_CAMERA_GROUP_STABILIZATION && features[1].value == KILN_CAMERA_STABILIZATION_PREVIEW);
-        },
-        .user = &observed,
-        .drop = [](void* p) { ++static_cast<Counts*>(p)->drops; },
-    };
-    CHECK(kiln_camera_observe_selected_features(camera, observer) && !observed.calls && !observed.drops);
-    h.Pump();
-    CHECK(observed.calls == 1 && observed.drops == 1);
-    CHECK(!kiln_camera_observe_selected_features(nullptr, observer) && observed.calls == 1 && observed.drops == 2);
-    h.composition.SetContent(content);
-    h.Pump();
+    CHECK(kiln_camera_selected_feature_count(camera) == 2);
+    auto feature = Made(kiln_camera_feature_init);
+    kiln_camera_selected_feature_at(camera, 0, &feature);
+    CHECK(feature.kind == KILN_CAMERA_FEATURE_KIND_FRAME_RATES && feature.min_frame_rate == 15 && feature.max_frame_rate == 15);
+    kiln_camera_selected_feature_at(camera, 1, &feature);
+    CHECK(feature.kind == KILN_CAMERA_FEATURE_KIND_STABILIZATION && feature.stabilization == KILN_STABILIZATION_MODE_PREVIEW);
+    auto* const before = camera;
+    show();
     CHECK(opens == 1);
-    required.value = required.maximum_fps = 30;
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK((camera && opens == 2 && closes == 1 && request.targetFrameRate == std::pair{30,30}));
-    constraints.preferred = &required;
-    h.composition.SetContent(content);
-    h.Pump();
-    kiln_camera_state state{};
-    kiln_camera_get_state(camera, &state);
-    CHECK(camera && state.error == int(media::CameraState::Error::StreamConfig) && opens == 2 && closes == 2);
-    constraints.preferred = &preferred;
-    constraints.required = nullptr;
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(!camera && opens == 2);
-    constraints.size = sizeof(size_t);
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(camera && opens == 3 && !request.targetFrameRate && !request.stabilization);
+    required.min_frame_rate = required.max_frame_rate = 30;
+    show();
+    CHECK((camera == before && opens == 2 && closes == 1 && request.targetFrameRate == std::pair{30,30}));
+    // One feature cannot be both.
+    options.preferred = &required;
+    options.preferred_count = 1;
+    required.min_frame_rate = required.max_frame_rate = 15;
+    show();
+    auto state = Made(kiln_camera_state_init);
+    kiln_camera_status(camera, &state);
+    CHECK(state.error == KILN_CAMERA_STATE_ERROR_STREAM_CONFIG && opens == 2 && closes == 2);
+    options.required_count = options.preferred_count = 0;
+    show();
+    CHECK(opens == 3 && !request.targetFrameRate && !request.stabilization);
 }
 
-TEST(CApiCameraResolutionFilterIsOwnedAndReboundOnlyWhenItsRevisionChanges) {
+TEST(CApiCameraSizeRankIsAskedWhenItOpensAndDropped) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     std::optional<media::CameraHost::Callbacks> events;
     media::CameraOutputs outputs;
-    int opens = 0, filters = 0, drops = 0;
+    int opens = 0;
     media::SetCameraHost({
         .cameras = [] { return std::vector<media::CameraInfo>{{ .id = "0", .sensorOrientation = 90,
             .previewSizes = {{640,480}}, .jpegSizes = {{1600,1200},{640,480}} }}; },
@@ -1548,68 +1466,64 @@ TEST(CApiCameraResolutionFilterIsOwnedAndReboundOnlyWhenItsRevisionChanges) {
         .configure = [&](auto, const auto& next, const auto&) { outputs = next; return true; },
         .close = [](auto) {},
     });
-    struct Counts { int& filter; int& drop; } counts{filters, drops};
-    kiln_camera_options camera;
-    kiln_camera_options_init(&camera);
-    camera.image_capture = true;
-    kiln_camera_resolution_selector still{};
-    still.filter = {
-        .call = [](void* user, kiln_int_size* sizes, std::size_t count, std::int32_t rotation) -> std::size_t {
-            ++static_cast<Counts*>(user)->filter;
-            CHECK(count == 2 && rotation == 270);
-            if (!count) return 0;
-            sizes[0] = sizes[count - 1];
-            return 1;
-        },
-        .user = &counts,
-        .drop = [](void* user) { ++static_cast<Counts*>(user)->drop; },
-    };
-    const kiln_camera_resolution_selector defaultPreview{};
-    const kiln_camera_resolution_options resolutions{ .preview = &defaultPreview, .still = &still, .target_rotation_degrees = 180 };
+    Heard heard;
+    auto size = Made(kiln_camera_size_choice_init);
+    size.rank = { [](void* user, kiln_int_size s, std::int32_t rotation) -> std::int32_t {
+        ++static_cast<Heard*>(user)->calls;
+        CHECK(rotation == 270);
+        return 10000 - s.width;
+    }, &heard, Drop };
+    auto images = Made(kiln_image_capture_options_init);
+    images.image_size = &size;
+    auto options = Made(kiln_camera_options_init);
+    // Defaults must not borrow nested values from a callback: these options span recompositions.
+    CHECK(!options.physical_cameras && !options.frame_rates);
+    options.images = &images;
+    options.size_rotation_degrees = 180;
+    std::int64_t input = 0;
     {
         Harness harness;
-        auto content = [&] {
-            CHECK(kiln_remember_camera_with_resolutions(KILN_HERE, "0", &camera, nullptr, nullptr, nullptr, &resolutions));
+        auto show = [&] {
+            harness.composition.SetContent([&] { CHECK(kiln_remember_camera(KILN_HERE, "0", &options, kiln_key_i64(input))); });
+            harness.Pump();
         };
-        harness.composition.SetContent(content);
-        harness.Pump();
+        show();
         if (!events || !events->onOpened) { CHECK(false); return; }
         events->onOpened();
-        CHECK((opens == 1 && filters == 1 && drops == 0 && outputs.jpegSize == ui::IntSize{640,480}));
-        harness.composition.SetContent(content);
-        harness.Pump();
-        CHECK(opens == 1 && filters == 1 && drops == 1);
-        ++still.filter_revision;
-        harness.composition.SetContent(content);
-        harness.Pump();
-        CHECK(opens == 2 && filters == 2 && drops == 2);
+        CHECK((opens == 1 && heard.calls > 0 && heard.drops == 0 && outputs.jpegSize == ui::IntSize{640,480}));
+        const int asked = heard.calls;
+        show();
+        CHECK(opens == 1 && heard.calls == asked && heard.drops == 1);   // the second call's own was not needed
+        ++input;
+        show();
+        CHECK(opens == 2 && heard.calls > asked && heard.drops == 2);
     }
-    CHECK(drops == 3);
+    CHECK(heard.drops == 3);
 }
 
-TEST(CApiStillDestinationsDropOwnedStreamsOnAnInvalidRequest) {
-    struct Results { int writes = 0, drops = 0, final = 0, listenerDrops = 0; } actual;
-    kiln_camera_still_destination stream{
-        .kind = KILN_CAMERA_STILL_STREAM,
-        .write = {
-            .call = [](void* u, const uint8_t*, size_t) { ++static_cast<Results*>(u)->writes; return true; },
-            .user = &actual,
-            .drop = [](void* u) { ++static_cast<Results*>(u)->drops; },
-        },
-    };
-    kiln_camera_still_destination invalid{.kind = KILN_CAMERA_STILL_MEDIA_STORE, .content_value_count = 1};
-    kiln_camera_take_picture_to(nullptr, invalid, stream, 0, {
-        .call = [](void* u, const kiln_camera_picture_event_with_dng* e, int32_t, kiln_camera_picture_crops) {
-            CHECK(e && e->event.kind == KILN_CAMERA_PICTURE_FINISHED && e->event.error == int(media::ImageCaptureResult::Error::FileIo));
-            ++static_cast<Results*>(u)->final;
-        },
-        .user = &actual,
-        .drop = [](void* u) { ++static_cast<Results*>(u)->listenerDrops; },
-    });
-    CHECK(actual.writes == 0 && actual.drops == 1 && actual.final == 1 && actual.listenerDrops == 1);
+TEST(CApiCameraImageThatCannotBeTakenDropsItsCallbacks) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    media::SetCameraHost({ .cameras = [] { return std::vector<media::CameraInfo>{{ .id = "0" }}; } });
+    Heard write, done;
+    auto place = Made(kiln_image_place_init);
+    place.write = { [](void* user, kiln_image_bytes*) { ++static_cast<Heard*>(user)->calls; return true; }, &write, Drop };
+    auto take = Made(kiln_take_image_options_init);
+    take.place = &place;
+    auto events = Made(kiln_take_image_events_init);
+    events.on_done = { [](void* user, kiln_taken_image* image) {
+        ++static_cast<Heard*>(user)->calls;
+        CHECK(!kiln_taken_image_is_ok(image) && kiln_taken_image_error(image) != KILN_IMAGE_CAPTURE_RESULT_ERROR_NONE && *kiln_taken_image_message(image));
+    }, &done, Drop };
+    Harness h;
+    kiln_camera* camera = nullptr;
+    h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "0", nullptr, {}); });
+    h.Pump();
+    kiln_camera_take_image(camera, &take, &events);   // no images were asked for
+    h.Pump();
+    CHECK(write.calls == 0 && write.drops == 1 && done.calls == 1 && done.drops == 1);
 }
 
-TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
+TEST(CApiCameraViewPortCropsTheImage) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks events;
     media::SetCameraHost({
@@ -1623,43 +1537,41 @@ TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
         .encodeJpeg = [](const auto&, int) { return std::vector<std::uint8_t>{}; },
     });
     Harness harness;
-    kiln_camera* handle = nullptr;
-    kiln_camera_options options;
-    kiln_camera_options_init(&options);
-    options.image_capture = true;
-    const kiln_camera_view_port viewport{{1,1},0,KILN_CAMERA_VIEW_PORT_FILL_CENTER,false};
-    harness.composition.SetContent([&] {
-        handle = kiln_remember_camera_with_view_port(KILN_HERE, "0", &options, nullptr, nullptr, nullptr, nullptr, &viewport);
-    });
+    kiln_camera* camera = nullptr;
+    const auto images = Made(kiln_image_capture_options_init);
+    auto port = Made(kiln_camera_view_port_init);
+    port.aspect_ratio = { 1, 1 };
+    port.scale = KILN_VIEW_PORT_SCALE_FILL_CENTER;
+    auto options = Made(kiln_camera_options_init);
+    options.images = &images;
+    options.view_port = &port;
+    harness.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "0", &options, {}); });
     harness.Pump();
-    CHECK(handle && events.onOpened);
-    if (!handle || !events.onOpened) return;
-    kiln_camera_resolution_info info{};
-    CHECK(!kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &info));
-    CHECK(!kiln_camera_get_selected_video_quality(handle, nullptr));
+    CHECK(camera && events.onOpened);
+    if (!camera || !events.onOpened) return;
+    auto out = Made(kiln_camera_output_numbers_init);
+    kiln_camera_output(camera, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &out);
+    CHECK(!out.open && !kiln_camera_video_quality(camera).set);
     events.onOpened();
-    CHECK(kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &info));
-    CHECK(info.size.width == 640 && info.size.height == 480 && info.crop.left == 80 && info.crop.top == 0 &&
-          info.crop.right == 560 && info.crop.bottom == 480 && info.rotation_degrees == 0);
-    CHECK(!kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 45, &info) && !info.crop.right);
-    CHECK(!kiln_camera_set_still_crop_aspect_ratio(nullptr, 4, 5, 0));
-    CHECK(!kiln_camera_set_still_crop_aspect_ratio(handle, 4, 0, 0));
-    CHECK(kiln_camera_set_still_crop_aspect_ratio(handle, 4, 5, 0)); // the bound ViewPort still wins
-    struct Counts { int final = 0, drop = 0; } counts;
-    kiln_camera_take_picture_with_crop(handle, nullptr, nullptr, 0, {
-        .call = [](void* p, const kiln_camera_picture_event_with_dng* result, int32_t, kiln_camera_crop_rect crop) {
-            if (result->event.kind != KILN_CAMERA_PICTURE_FINISHED) return;
-            ++static_cast<Counts*>(p)->final;
-            CHECK(crop.left == 80 && crop.top == 0 && crop.right == 560 && crop.bottom == 480);
-        },
-        .user = &counts,
-        .drop = [](void* p) { ++static_cast<Counts*>(p)->drop; },
-    });
+    kiln_camera_output(camera, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &out);
+    CHECK(out.open && out.buffer_size.width == 640 && out.buffer_size.height == 480 && out.rotation_degrees == 0);
+    CHECK(out.crop && out.crop->left == 80 && out.crop->top == 0 && out.crop->right == 560 && out.crop->bottom == 480);
+    CHECK(!kiln_camera_set_image_shape(camera, { 4, 0 }, 0));
+    CHECK(kiln_camera_set_image_shape(camera, { 4, 5 }, 0));   // the view port still wins
+    Heard heard;
+    auto done = Made(kiln_take_image_events_init);
+    done.on_done = { [](void* user, kiln_taken_image* image) {
+        ++static_cast<Heard*>(user)->calls;
+        auto crop = Made(kiln_int_rect_init);
+        kiln_taken_image_crop(image, &crop);
+        CHECK(crop.left == 80 && crop.top == 0 && crop.right == 560 && crop.bottom == 480);
+    }, &heard, Drop };
+    kiln_camera_take_image(camera, nullptr, &done);
     harness.Pump();
-    CHECK(counts.final == 1 && counts.drop == 1);
+    CHECK(heard.calls == 1 && heard.drops == 1);
 }
 
-TEST(CApiCameraViewPortReturnsSeparateJpegAndRawCrops) {
+TEST(CApiCameraRawImageGivesTheDngAndBothCrops) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks events;
     media::SetCameraHost({
@@ -1669,41 +1581,51 @@ TEST(CApiCameraViewPortReturnsSeparateJpegAndRawCrops) {
         .close = [](auto) {},
         .openRaw = [&](const auto&, auto callbacks) { events = std::move(callbacks); return std::uint64_t(1); },
         .captureRaw = [](auto, const auto&, int, int, auto callbacks) {
+            if (callbacks.onStarted) callbacks.onStarted();
             callbacks.onFinished({'I','I',42,0}, {0xff,0xd8,0xff,0xc0,0,8,8,4,56,7,128,0,0xff,0xd9}, {});
         },
         .encodeJpeg = [](const auto&, int) { return std::vector<std::uint8_t>{}; },
     });
+    auto* details = kiln_camera_details_of("0");
+    auto numbers = Made(kiln_camera_numbers_init);
+    kiln_camera_details_numbers(details, &numbers);
+    kiln_int_size raw{};
+    CHECK(numbers.raw_with_jpeg && kiln_camera_details_sizes(details, KILN_CAMERA_SIZES_OF_RAW, &raw, 1) == 1 && raw.width == 800);
     Harness harness;
-    kiln_camera* handle = nullptr;
-    kiln_camera_options options;
-    kiln_camera_options_init(&options);
-    options.image_capture = true;
-    options.image_capture_format = KILN_CAMERA_CAPTURE_RAW_JPEG;
-    const kiln_camera_view_port viewport{{1,1},0,KILN_CAMERA_VIEW_PORT_FILL_CENTER,false};
-    harness.composition.SetContent([&] {
-        handle = kiln_remember_camera_with_view_port(KILN_HERE, "0", &options, nullptr, nullptr, nullptr, nullptr, &viewport);
-    });
+    kiln_camera* camera = nullptr;
+    auto images = Made(kiln_image_capture_options_init);
+    images.format = KILN_IMAGE_CAPTURE_FORMAT_RAW_JPEG;
+    auto port = Made(kiln_camera_view_port_init);
+    port.aspect_ratio = { 1, 1 };
+    port.scale = KILN_VIEW_PORT_SCALE_FILL_CENTER;
+    auto options = Made(kiln_camera_options_init);
+    options.images = &images;
+    options.view_port = &port;
+    harness.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "0", &options, {}); });
     harness.Pump();
-    CHECK(handle && events.onOpened);
-    if (!handle || !events.onOpened) return;
+    CHECK(camera && events.onOpened);
+    if (!camera || !events.onOpened) return;
     events.onOpened();
-    struct Counts { int final = 0, drop = 0; } counts;
-    kiln_camera_take_picture_with_crops(handle, nullptr, nullptr, 0, {
-        .call = [](void* p, const kiln_camera_picture_event_with_dng* result, int32_t, kiln_camera_picture_crops crops) {
-            if (result->event.kind != KILN_CAMERA_PICTURE_FINISHED) return;
-            ++static_cast<Counts*>(p)->final;
-            CHECK(result->event.error == -1 && result->event.jpeg_size == 14 && result->dng_size == 4);
-            CHECK(crops.jpeg.left == 420 && crops.jpeg.top == 0 && crops.jpeg.right == 1500 && crops.jpeg.bottom == 1080);
-            CHECK(crops.raw.left == 175 && crops.raw.top == 75 && crops.raw.right == 625 && crops.raw.bottom == 525);
-        },
-        .user = &counts,
-        .drop = [](void* p) { ++static_cast<Counts*>(p)->drop; },
-    });
+    Heard started, heard;
+    auto done = Made(kiln_take_image_events_init);
+    done.on_started = { [](void* user) { ++static_cast<Heard*>(user)->calls; }, &started, Drop };
+    done.on_done = { [](void* user, kiln_taken_image* image) {
+        ++static_cast<Heard*>(user)->calls;
+        CHECK(kiln_taken_image_is_ok(image) && kiln_taken_image_format(image) == KILN_IMAGE_CAPTURE_FORMAT_RAW_JPEG);
+        std::uint8_t dng[4]{};
+        CHECK(kiln_taken_image_jpeg(image, nullptr, 0) == 14 && kiln_taken_image_dng(image, dng, 4) == 4 && dng[2] == 42);
+        auto jpeg = Made(kiln_int_rect_init), raw = jpeg;
+        kiln_taken_image_crop(image, &jpeg);
+        kiln_taken_image_raw_crop(image, &raw);
+        CHECK(jpeg.left == 420 && jpeg.top == 0 && jpeg.right == 1500 && jpeg.bottom == 1080);
+        CHECK(raw.left == 175 && raw.top == 75 && raw.right == 625 && raw.bottom == 525);
+    }, &heard, Drop };
+    kiln_camera_take_image(camera, nullptr, &done);
     harness.Pump();
-    CHECK(counts.final == 1 && counts.drop == 1);
+    CHECK(started.calls == 1 && started.drops == 1 && heard.calls == 1 && heard.drops == 1);
 }
 
-TEST(CApiVideoOnlyGroupUsesTheStandaloneEncoderAndDefaultRate) {
+TEST(CApiCameraVideoOnlyUsesTheStandaloneEncoderAndDefaultRate) {
     struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); media::SetCameraHost({}); } } reset;
     int opens = 0, queries = 0;
     media::SetCameraHost({
@@ -1718,35 +1640,32 @@ TEST(CApiVideoOnlyGroupUsesTheStandaloneEncoderAndDefaultRate) {
             streams[0].dynamicRangeProfile == 1 && parameters.targetFps == std::pair{30,30}));
         return media::CameraSessionSupport::Supported;
     });
-    kiln_camera_options options;
-    kiln_camera_options_init(&options);
-    options.video_capture = true;
-    kiln_camera_session_constraints group;
-    kiln_camera_session_constraints_init(&group);
-    kiln_camera_group_feature feature{KILN_CAMERA_GROUP_HLG10, 0, 0};
-    group.required = &feature;
-    group.required_count = 1;
+    const auto video = Made(kiln_video_capture_options_init);
+    auto feature = Made(kiln_camera_feature_init);
+    feature.kind = KILN_CAMERA_FEATURE_KIND_HLG10;
+    auto options = Made(kiln_camera_options_init);
+    options.video = &video;
+    options.video_only = true;
+    options.required = &feature;
+    options.required_count = 1;
     Harness h;
     kiln_camera* camera = nullptr;
-    const auto content = [&] { camera = kiln_remember_video_camera_with_constraints(KILN_HERE, "0", &options, &group); };
-    h.composition.SetContent(content);
-    h.Pump();
-    kiln_camera_state state{};
-    kiln_camera_get_state(camera, &state);
-    CHECK(camera && !queries && !opens && state.error == int(media::CameraState::Error::StreamConfig));
-    group.required_count = 0;
-    group.preferred = &feature;
-    group.preferred_count = 1;
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(camera && queries == 1 && opens == 1);
-    feature.value = 1;
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(!camera && queries == 1 && opens == 1);
+    const auto show = [&] {
+        h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "0", &options, kiln_key_i64(std::int64_t(options.required_count))); });
+        h.Pump();
+    };
+    show();
+    auto state = Made(kiln_camera_state_init);
+    kiln_camera_status(camera, &state);
+    CHECK(!queries && !opens && state.error == KILN_CAMERA_STATE_ERROR_STREAM_CONFIG);
+    options.required_count = 0;
+    options.preferred = &feature;
+    options.preferred_count = 1;
+    show();
+    CHECK(queries == 1 && opens == 1);
 }
 
-TEST(CApiConfiguredCameraKeepsAnalysisAndReportsActualStabilization) {
+TEST(CApiCameraTellsTheStabilizationItReallyHas) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks session;
     media::CameraRequest request;
@@ -1765,70 +1684,49 @@ TEST(CApiConfiguredCameraKeepsAnalysisAndReportsActualStabilization) {
         },
         .close = [&](std::uint64_t) { ++closes; },
     });
-    CHECK(kiln_camera_supports_stabilization("camera", KILN_CAMERA_STABILIZATION_PREVIEW));
-    CHECK(!kiln_camera_supports_stabilization("missing", KILN_CAMERA_STABILIZATION_VIDEO));
-    CHECK(!kiln_camera_supports_stabilization("camera", 123));
-    kiln_camera_options options;
-    kiln_camera_options_init(&options);
-    options.video_capture = true;
-    kiln_camera_analysis_options analysis;
-    kiln_camera_analysis_options_init(&analysis);
-    kiln_camera_session_features features;
-    kiln_camera_session_features_init(&features);
-    CHECK(features.size == sizeof(features) && features.analysis_pixel_shift == KILN_CAMERA_FEATURE_DEFAULT);
-    features.preview_stabilization = KILN_CAMERA_FEATURE_ENABLED;
-    features.video_stabilization = KILN_CAMERA_FEATURE_ENABLED;
-    features.analysis_pixel_shift = KILN_CAMERA_FEATURE_ENABLED;
+    auto numbers = Made(kiln_camera_numbers_init);
+    kiln_camera_details_numbers(kiln_camera_details_of("camera"), &numbers);
+    CHECK(numbers.preview_stabilization && numbers.video_stabilization);
+    auto video = Made(kiln_video_capture_options_init);
+    video.stabilization = { true, true };
+    auto analysis = Made(kiln_image_analysis_options_init);
+    analysis.one_pixel_shift = { true, true };
+    auto options = Made(kiln_camera_options_init);
+    options.video = &video;
+    options.analysis = &analysis;
+    options.preview_stabilization = { true, true };
     Harness h;
     kiln_camera* camera = nullptr;
-    std::vector<int32_t> observed;
-    auto content = [&] {
-        camera = kiln_remember_configured_camera(KILN_HERE, "camera", &options, &analysis, &features);
-        int32_t mode = -1;
-        kiln_camera_get_stabilization(camera, &mode);
-        observed.push_back(mode);
+    std::vector<int> observed;   // -1: not told yet
+    const auto now = [&] {
+        auto state = Made(kiln_camera_state_init);
+        kiln_camera_status(camera, &state);
+        return state.stabilization.set ? int(state.stabilization.value) : -1;
     };
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(camera && opens == 1 && outputs.analysisSize.width == 640 && request.stabilization == media::StabilizationMode::Preview);
-    int32_t actual = -1;
-    CHECK(!kiln_camera_get_stabilization(camera, &actual) && actual == -1);
+    const auto show = [&] {
+        h.composition.SetContent([&] {
+            camera = kiln_remember_camera(KILN_HERE, "camera", &options, kiln_key_i64(video.stabilization.value));
+            observed.push_back(now());
+        });
+        h.Pump();
+    };
+    show();
+    CHECK(opens == 1 && outputs.analysisSize.width == 640 && request.stabilization == media::StabilizationMode::Preview && now() == -1);
     session.onResult({ .stabilization = media::StabilizationMode::Off });
-    CHECK(kiln_camera_get_stabilization(camera, &actual) && actual == KILN_CAMERA_STABILIZATION_OFF);
+    CHECK(now() == KILN_STABILIZATION_MODE_OFF);
     h.Pump();
-    CHECK(observed.back() == KILN_CAMERA_STABILIZATION_OFF);
-    std::uint8_t sample = 0;
-    kiln_camera_set_analyzer(camera, { [](void* out, const kiln_camera_analysis_frame* frame) {
-        *static_cast<std::uint8_t*>(out) = frame->planes[0].data[0];
-    }, &sample, nullptr });
-    const std::uint8_t y[]{ 1, 7 }, u[]{ 2 }, v[]{ 3 };
-    session.onAnalysisFrame({ .width = 2, .height = 1,
-        .planes = {{{ y, sizeof(y), 2, 1 }, { u, sizeof(u), 1, 1 }, { v, sizeof(v), 1, 1 }}}, .planeCount = 3 });
-    CHECK(sample == 7);
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(opens == 1 && closes == 0);
+    CHECK(observed.back() == KILN_STABILIZATION_MODE_OFF);
     const auto old = session;
-    features.video_stabilization = KILN_CAMERA_FEATURE_DISABLED;
+    video.stabilization = { true, false };
     observed.clear();
-    h.composition.SetContent(content);
-    h.Pump();
+    show();
     CHECK(opens == 2 && closes == 1 && request.stabilization == media::StabilizationMode::Off);
-    CHECK(!observed.empty() && std::ranges::all_of(observed, [](int32_t mode) { return mode == -1; }));
+    CHECK(!observed.empty() && std::ranges::all_of(observed, [](int mode) { return mode == -1; }));
     old.onResult({ .stabilization = media::StabilizationMode::Preview });
-    CHECK(!kiln_camera_get_stabilization(camera, nullptr));
-    features.size = sizeof(size_t); // An older options prefix keeps all feature defaults.
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(opens == 3 && closes == 2 && !request.stabilization && outputs.analysisSize.width == 640);
-    features.size = sizeof(features);
-    features.preview_stabilization = 99;
-    h.composition.SetContent(content);
-    h.Pump();
-    CHECK(!camera && opens == 3);
+    CHECK(now() == -1);
 }
 
-TEST(CApiScreenFlashReadinessIsOneShotAndDoesNotRetainReplacedUi) {
+TEST(CApiCameraScreenFlashTicketCountsOnce) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks session;
     media::CameraRequest request;
@@ -1850,110 +1748,44 @@ TEST(CApiScreenFlashReadinessIsOneShotAndDoesNotRetainReplacedUi) {
         .capture = [&](std::uint64_t, const media::CameraRequest&, int, int, auto done) { ++pictures; done({ 0xff, 0xd8 }, {}); },
         .close = [](std::uint64_t) {},
     });
-    struct Light { int applies = 0, clears = 0, drops = 0; std::uint64_t token = 0; } first, second;
-    const auto callback = [](Light& light) -> kiln_fn_camera_screen_flash {
-        return { [](void* user, int32_t event, int64_t deadline, uint64_t token) {
-            auto& light = *static_cast<Light*>(user);
-            if (event == KILN_CAMERA_SCREEN_FLASH_APPLY) {
-                CHECK(deadline > 0 && token != 0);
-                ++light.applies;
-                light.token = token;
-            } else {
-                CHECK(event == KILN_CAMERA_SCREEN_FLASH_CLEAR && !deadline && !token);
-                ++light.clears;
-            }
-        }, &light, [](void* user) { ++static_cast<Light*>(user)->drops; } };
-    };
+    struct Light { int applies = 0, clears = 0, drops = 0; std::uint64_t ticket = 0; } light;
+    const auto dropped = [](void* user) { ++static_cast<Light*>(user)->drops; };
+    auto images = Made(kiln_image_capture_options_init);
+    images.flash_mode = KILN_FLASH_MODE_SCREEN;
+    images.on_screen_flash = { [](void* user, std::int64_t deadline, std::uint64_t ticket) {
+        CHECK(deadline > 0 && ticket != 0);
+        ++static_cast<Light*>(user)->applies;
+        static_cast<Light*>(user)->ticket = ticket;
+    }, &light, dropped };
+    images.on_screen_flash_end = { [](void* user) { ++static_cast<Light*>(user)->clears; }, &light, dropped };
+    auto options = Made(kiln_camera_options_init);
+    options.images = &images;
     Harness h;
     kiln_camera* camera = nullptr;
-    h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "front", true, 1, KILN_CAMERA_FLASH_OFF); });
+    h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "front", &options, {}); });
     h.Pump();
-    kiln_camera_set_screen_flash(camera, callback(first));
-    kiln_camera_set_flash_mode(camera, KILN_CAMERA_FLASH_SCREEN);
-    kiln_camera_take_picture_with_events(camera, nullptr, 0, {});
-    kiln_camera_take_picture_with_events(camera, nullptr, 0, {});
-    CHECK(first.applies == 1 && !first.clears && !triggers);
-    kiln_camera_set_screen_flash(camera, callback(second));
-    CHECK(first.drops == 0 && second.applies == 0);
-    std::thread worker([token = first.token] {
-        kiln_camera_screen_flash_ready(token);
-        kiln_camera_screen_flash_ready(token);
+    kiln_camera_take_image(camera, nullptr, nullptr);
+    kiln_camera_take_image(camera, nullptr, nullptr);
+    CHECK(light.applies == 1 && !light.clears && !triggers);
+    const auto first = light.ticket;
+    std::thread worker([first] {
+        kiln_camera_screen_flash_ready(first);
+        kiln_camera_screen_flash_ready(first);
     });
     worker.join();
     h.Pump();
     CHECK(triggers == 1 && pictures == 0);
     session.onResult({ .aeState = media::kAeStateConverged, .awbState = media::kAwbStateConverged, .requestRevision = request.revision });
-    CHECK(pictures == 1 && first.clears == 1 && first.drops == 1 && second.applies == 1);
-    CHECK(second.token && second.token != first.token);
-    kiln_camera_screen_flash_ready(first.token);
+    CHECK(pictures == 1 && light.clears == 1 && light.applies == 2 && light.ticket != first);
+    kiln_camera_screen_flash_ready(first);
     h.Pump();
-    CHECK(triggers == 1);
-    kiln_camera_set_screen_flash(camera, {});
-    CHECK(second.drops == 0);
+    CHECK(triggers == 1 && light.drops == 0);
     h.composition.SetContent([] {});
     h.Pump();
-    CHECK(second.clears == 1 && second.drops == 1);
-    kiln_camera_screen_flash_ready(second.token);
+    CHECK(light.clears == 2 && light.drops == 2);
+    kiln_camera_screen_flash_ready(light.ticket);
     h.Pump();
     CHECK(triggers == 1 && pictures == 1);
-}
-
-TEST(CApiRawCameraReportsDngWithoutChangingLegacyPictureEvents) {
-    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
-    media::SetCameraHost({
-        .cameras = [] { return std::vector<media::CameraInfo>{ {
-            .id = "raw", .jpegSizes = { { 640, 480 } }, .rawSizes = { { 1800, 1350 } }, .rawJpegAvailable = true,
-        } }; },
-        .configure = [](std::uint64_t, const media::CameraOutputs& outputs, const media::CameraRequest&) {
-            CHECK((outputs.rawSize == ui::IntSize{ 1800, 1350 } && outputs.jpegSize == ui::IntSize{ 640, 480 }));
-            return true;
-        },
-        .close = [](std::uint64_t) {},
-        .openRaw = [](const std::string&, media::CameraHost::Callbacks callbacks) {
-            rt::Dispatcher::Main().Post(std::move(callbacks.onOpened));
-            return std::uint64_t(1);
-        },
-        .captureRaw = [](std::uint64_t, const media::CameraRequest&, int, int, media::CameraHost::RawCallbacks callbacks) {
-            if (callbacks.onStarted) callbacks.onStarted();
-            callbacks.onFinished({ 'I', 'I', 42, 0 }, { 0xFF, 0xD8 }, {});
-        },
-    });
-    int discovered = 0;
-    CHECK(kiln_camera_query_raw_capabilities("raw", { [](void* user, const kiln_camera_raw_capabilities* c) {
-        ++*static_cast<int*>(user);
-        CHECK(c->simultaneous_jpeg && c->raw.count == 1 && c->raw.items && c->raw.items[0].width == 1800);
-    }, &discovered, nullptr }));
-    CHECK(discovered == 1 && !kiln_camera_query_raw_capabilities("missing", {}));
-    Harness h;
-    kiln_camera* camera = nullptr;
-    h.composition.SetContent([&] {
-        kiln_camera_options options;
-        kiln_camera_options_init(&options);
-        options.image_capture = true;
-        options.image_capture_format = KILN_CAMERA_CAPTURE_RAW_JPEG;
-        camera = kiln_remember_camera_with_options(KILN_HERE, "raw", &options);
-    });
-    h.Pump();
-    CHECK(camera != nullptr);
-    struct Events { int starts = 0, finishes = 0, drops = 0; } modern, legacy;
-    kiln_camera_take_picture_with_dng(camera, nullptr, nullptr, 0, { [](void* user, const kiln_camera_picture_event_with_dng* e) {
-        auto& state = *static_cast<Events*>(user);
-        if (e->event.kind == KILN_CAMERA_PICTURE_STARTED) ++state.starts;
-        if (e->event.kind != KILN_CAMERA_PICTURE_FINISHED) return;
-        ++state.finishes;
-        CHECK(e->event.error == -1 && e->event.format == KILN_CAMERA_CAPTURE_RAW_JPEG && state.starts == 1);
-        CHECK(e->event.jpeg_size == 2 && e->event.jpeg && e->event.jpeg[1] == 0xD8);
-        CHECK(e->dng_size == 4 && e->dng && e->dng[2] == 42);
-    }, &modern, [](void* user) { ++static_cast<Events*>(user)->drops; } });
-    kiln_camera_take_picture_with_events(camera, nullptr, 0, { [](void* user, const kiln_camera_picture_event* e) {
-        auto& state = *static_cast<Events*>(user);
-        if (e->kind == KILN_CAMERA_PICTURE_STARTED) ++state.starts;
-        if (e->kind != KILN_CAMERA_PICTURE_FINISHED) return;
-        ++state.finishes;
-        CHECK(e->error == -1 && e->jpeg_size == 2 && e->jpeg && e->jpeg[0] == 0xFF);
-    }, &legacy, [](void* user) { ++static_cast<Events*>(user)->drops; } });
-    CHECK(modern.starts == 1 && modern.finishes == 1 && modern.drops == 1);
-    CHECK(legacy.starts == 1 && legacy.finishes == 1 && legacy.drops == 1);
 }
 
 TEST(CApiCameraRecordingDestinations) {
@@ -1983,7 +1815,11 @@ TEST(CApiCameraRecordingDestinations) {
     {
         Harness h;
         kiln_camera* camera = nullptr;
-        h.composition.SetContent([&] { camera = kiln_remember_video_camera(KILN_HERE, "0", false, true); });
+        const auto video = Made(kiln_video_capture_options_init);
+        auto options = Made(kiln_camera_options_init);
+        options.video = &video;
+        options.video_only = true;
+        h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "0", &options, {}); });
         h.Pump();
         CHECK(camera != nullptr);
         struct Event {
@@ -1991,37 +1827,39 @@ TEST(CApiCameraRecordingDestinations) {
             int error = -1;
             std::string uri;
         } event;
-        kiln_fn_record_event listen{
-            [](void* user, const kiln_record_event* e) {
-                if (e->type != int(media::VideoRecordEvent::Type::Finalize)) return;
+        const kiln_fn_recording_event listen{
+            [](void* user, kiln_recording_event* e) {
+                if (kiln_recording_event_type(e) != KILN_VIDEO_RECORD_EVENT_TYPE_FINALIZE) return;
                 auto& result = *static_cast<Event*>(user);
                 ++result.finalized;
-                result.error = e->error;
-                result.uri = e->uri;
+                result.error = kiln_recording_event_error(e);
+                result.uri = kiln_recording_event_output_uri(e);
             }, &event, [](void* user) { ++static_cast<Event*>(user)->dropped; },
         };
-        kiln_recording_options o;
-        kiln_recording_options_init(&o);
-        CHECK(o.size == sizeof(o) && o.destination == KILN_RECORDING_FILE && o.descriptor == -1);
+        const auto finish = [&](media::VideoRecordEvent::Error error, const char* uri) { callbacks.onFinished(error, {}, uri); callbacks = {}; };
+        auto o = Made(kiln_recording_options_init);
+        CHECK(o.size == sizeof(o) && !o.gallery && !o.descriptor.set);
         char filename[] = "one.mp4";
         std::uint8_t bytes[] = { 1, 2, 3 };
-        const kiln_media_store_value fields[] = {
-            { .column = "_display_name", .kind = KILN_MEDIA_STORE_STRING, .string = filename },
-            { .column = "null", .kind = KILN_MEDIA_STORE_NULL },
-            { .column = "pending", .kind = KILN_MEDIA_STORE_BOOL, .integer = 1 },
-            { .column = "duration", .kind = KILN_MEDIA_STORE_INTEGER, .integer = 99 },
-            { .column = "real", .kind = KILN_MEDIA_STORE_REAL, .real = 2.5 },
-            { .column = "blob", .kind = KILN_MEDIA_STORE_BLOB, .bytes = bytes, .byte_count = sizeof(bytes) },
-        };
-        o.destination = KILN_RECORDING_MEDIA_STORE;
-        o.content_values = fields;
-        o.content_value_count = std::size(fields);
-        o.has_location = o.with_audio = o.initial_muted = true;
-        o.latitude = 9;
-        o.longitude = -18;
-        o.file_size_limit_bytes = 60200;
-        o.duration_limit_ms = 3000;
-        auto* shared = kiln_camera_start_recording_with_options(camera, &o, listen);
+        std::vector<kiln_gallery_value> values(6, Made(kiln_gallery_value_init));
+        values[0].column = "_display_name"; values[0].kind = KILN_GALLERY_VALUE_KIND_TEXT; values[0].text = filename;
+        values[1].column = "null"; values[1].kind = KILN_GALLERY_VALUE_KIND_NULL;
+        values[2].column = "pending"; values[2].kind = KILN_GALLERY_VALUE_KIND_BOOL; values[2].i64 = 1;
+        values[3].column = "duration"; values[3].kind = KILN_GALLERY_VALUE_KIND_I64; values[3].i64 = 99;
+        values[4].column = "real"; values[4].kind = KILN_GALLERY_VALUE_KIND_F64; values[4].f64 = 2.5;
+        values[5].column = "blob"; values[5].kind = KILN_GALLERY_VALUE_KIND_BYTES; values[5].bytes = bytes; values[5].bytes_count = sizeof(bytes);
+        auto gallery = Made(kiln_gallery_entry_init);
+        gallery.values = values.data();
+        gallery.values_count = values.size();
+        auto location = Made(kiln_recording_location_init);
+        location.latitude = 9;
+        location.longitude = -18;
+        o.gallery = &gallery;
+        o.location = &location;
+        o.with_sound = o.muted = true;
+        o.max_bytes = 60200;
+        o.max_duration_ms = 3000;
+        const auto shared = kiln_camera_start_recording(camera, &o, listen);
         filename[0] = 'n';
         bytes[0] = 0;
         CHECK(shared && starts == 1 && config.mediaStore.has_value());
@@ -2037,91 +1875,64 @@ TEST(CApiCameraRecordingDestinations) {
         CHECK(config.fileSizeLimitBytes == 60200 && config.durationLimitMs == 3000);
         kiln_recording_stop(shared);
         CHECK(stops == 1 && event.finalized == 0 && event.dropped == 0);
-        callbacks.onFinished(media::VideoRecordEvent::Error::None, {}, "content://media/external/video/media/1");
-        kiln_recording_free(shared);
-        callbacks = {};
+        finish(media::VideoRecordEvent::Error::None, "content://media/external/video/media/1");
         CHECK(event.finalized == 1 && event.dropped == 1 && event.error == 0 && event.uri == "content://media/external/video/media/1");
+        CHECK(!kiln_recording_is_active(shared));
 
-        kiln_recording_options_init(&o);
-        o.destination = KILN_RECORDING_DESCRIPTOR;
-        o.descriptor = 42;   // borrowed; this host records the options without touching it
-        auto* borrowed = kiln_camera_start_recording_with_options(camera, &o, listen);
-        CHECK(borrowed && starts == 2 && config.fileDescriptor == 42 && !config.location);
-        callbacks.onFinished(media::VideoRecordEvent::Error::DurationLimitReached, {}, {});
-        kiln_recording_free(borrowed);
-        callbacks = {};
-        CHECK(event.finalized == 2 && event.dropped == 2 && event.error == 9 && event.uri.empty());
+        o = Made(kiln_recording_options_init);
+        o.descriptor = { true, 42 };   // borrowed; this host records the options without touching it
+        CHECK(kiln_camera_start_recording(camera, &o, listen) && starts == 2 && config.fileDescriptor == 42 && !config.location);
+        finish(media::VideoRecordEvent::Error::DurationLimitReached, "");
+        CHECK(event.finalized == 2 && event.dropped == 2 && event.error == KILN_VIDEO_RECORD_EVENT_ERROR_DURATION_LIMIT_REACHED && event.uri.empty());
 
-        // Both the existing path-only ABI and malformed-option callback ownership stay intact.
-        auto* old = kiln_camera_start_recording(camera, "legacy.mp4", false, 0, 1000, 0, listen);
-        CHECK(old && starts == 3 && config.file == "legacy.mp4" && config.durationLimitMs == 1000);
-        callbacks.onFinished(media::VideoRecordEvent::Error::None, {}, "legacy.mp4");
-        kiln_recording_free(old);
-        callbacks = {};
-        CHECK(event.finalized == 3 && event.dropped == 3 && event.uri == "legacy.mp4");
-        o.destination = KILN_RECORDING_MEDIA_STORE;
-        o.content_value_count = 1;
-        CHECK(kiln_camera_start_recording_with_options(camera, &o, listen) == nullptr);
-        CHECK(kiln_camera_start_recording_with_options(nullptr, &o, listen) == nullptr);
-        CHECK(event.finalized == 3 && event.dropped == 5 && starts == 3 && stops == 1);
-
-        kiln_recording_options_init(&o);
+        o = Made(kiln_recording_options_init);
         o.file = "retained.mp4";
-        auto* retained = kiln_camera_start_persistent_recording(camera, &o, listen);
-        CHECK(retained && config.persistent && kiln_recording_is_persistent(retained));
-        CHECK(kiln_recording_detach_source(retained));
-        CHECK(kiln_recording_bind_source(retained, camera));
+        o.persistent = true;
+        const auto retained = kiln_camera_start_recording(camera, &o, listen);
+        CHECK(retained && config.file == "retained.mp4" && config.persistent && kiln_recording_is_persistent(retained));
+        CHECK(!*kiln_recording_detach(retained) && !*kiln_recording_attach(retained, camera));
         CHECK((bound == std::vector<std::uint64_t>{ 0, 1 }));
-        callbacks.onFinished(media::VideoRecordEvent::Error::None, {}, "retained.mp4");
-        kiln_recording_free(retained);
-        callbacks = {};
-        CHECK(event.finalized == 4 && event.dropped == 6 && event.uri == "retained.mp4");
+        finish(media::VideoRecordEvent::Error::None, "retained.mp4");
+        CHECK(event.finalized == 3 && event.dropped == 3 && event.uri == "retained.mp4");
     }
     media::SetCameraHost({});
 }
 
 TEST(CApiPlayerPlaylistAndTracks) {
-    {
-        Harness h;
-        h.Run(capi_playlist);
-        h.Pump();
-        const kiln_player_state& s = capi_playlist_state;
-        CHECK(s.media_item_count == 2 && s.current_media_item_index == 0 && std::string(s.current_media_id) == "a" && std::string(s.title) == "First");
-        CHECK(s.repeat_mode == KILN_REPEAT_ALL && s.playback_speed == 1.5f && s.has_next_media_item && std::string(s.cues).empty());
-        CHECK(!s.is_live && !s.is_dynamic && s.live_offset_ms == -1 && s.position_ms == 0);   // a file: not live
-        CHECK(capi_playlist_tracks == 1 && std::string(capi_playlist_track.group_id) == "s0" && capi_playlist_track.type == 3
-              && std::string(capi_playlist_track.language) == "de" && capi_playlist_track.supported);
-    }
+    Harness h;
+    h.Run(capi_playlist);
+    h.Pump();
+    const kiln_player_state& s = capi_playlist_state;
+    CHECK(s.item_count == 2 && s.item_index == 0 && std::string(s.item_id) == "a" && std::string(s.title) == "First");
+    CHECK(s.repeat_mode == KILN_REPEAT_MODE_ALL && s.speed == 1.5f && s.has_next_item && std::string(s.subtitles).empty());
+    CHECK(!s.is_live && !s.is_dynamic && !s.live_offset_ms.set && s.position_ms == 0);   // a file: not live
+    CHECK(std::string(capi_playlist_tracks) == "1: s0 text de supported");
 }
 
 namespace {
-    std::vector<kpp::Player::Track> kppTracks;
+    std::string kppTracks;
     void KppPlaylist(void*) {
-        kpp::Player player;
+        const auto player = kpp::remember_player();
         static bool set = false;
         if (!set) {
             set = true;
-            kiln_subtitle sub{ "a.srt", nullptr, "fr", "Français", 0, 0 };
-            kiln_media_item item;
-            kiln_media_item_init(&item);
-            item.uri = "asset:///a.mp4";
-            item.subtitles = &sub;
-            item.subtitle_count = 1;
-            player.setMediaItems({ item });
-            player.setPlaybackSpeed(2);
-            player.setTrackTypeDisabled(3, true);
+            player.set_items({ kpp::MediaItem().uri("asset:///a.mp4").subtitles({ kpp::MediaItemSubtitleConfiguration().uri("a.srt").language("fr").label("Français") }) }, 0, 0);
+            player.set_speed(2, 1);
+            player.set_track_selection(kpp::TrackSelectionParameters().disabled_track_types({ KILN_TRACK_TYPE_TEXT }));
         }
-        kppTracks = player.tracks();
+        const auto tracks = player.tracks();
+        kppTracks = std::to_string(tracks.count());
+        if (tracks.count() == 1) kppTracks += " " + tracks.format(0, 0).label() + (tracks.is_track_supported(0, 0) ? " supported" : "") + (tracks.is_track_selected(0, 0) ? " selected" : "");
     }
 }
 TEST(KppPlayerTracks) {
     Harness h;
     h.Run(KppPlaylist);
     h.Pump();
-    CHECK(kppTracks.size() == 1 && kppTracks[0].label == "Français" && kppTracks[0].supported && !kppTracks[0].selected);
+    CHECK(kppTracks == "1 Français supported");
 }
 
-TEST(CApiDrmPlaylistCopiesOptionsWithoutChangingLegacyItems) {
+TEST(CApiPlayerItemsKeepTheirLicences) {
     struct Engine final : media::PlayerEngine {
         std::vector<media::EngineLoad>& loads;
         explicit Engine(std::vector<media::EngineLoad>& out) : loads(out) {}
@@ -2137,90 +1948,59 @@ TEST(CApiDrmPlaylistCopiesOptionsWithoutChangingLegacyItems) {
     media::SetPlayerEngineFactory([&] { return std::make_unique<Engine>(loads); });
     Harness h;
     h.Run(+[](void*) {
-        kpp::Player player;
+        auto* player = kiln_remember_player(KILN_HERE);
         static bool set = false;
         if (std::exchange(set, true)) return;
-        kiln_media_item old[2];
-        for (auto& item : old) kiln_media_item_init(&item);
-        old[0].uri = "asset:///legacy-one.mp4";
-        old[1].uri = "asset:///legacy-two.mp4";
-        kiln_player_set_media_items(player.get(), old, 2, true);
-        player.prepare();
-        player.seekTo(1, 0);
-        char uri[] = "https://licenses.example.test/play";
+        char url[] = "https://licenses.example.test/play";
         char value[] = "fixture";
-        const kiln_drm_header header{ "X-Test", value };
-        kiln_media_drm_configuration drm;
-        kiln_media_drm_configuration_init(&drm);
-        std::ranges::copy(media::stream::kClearkeyUuid, drm.scheme_uuid);
-        drm.license_uri = uri;
-        drm.headers = &header;
-        drm.header_count = 1;
-        drm.force_default_license_uri = true;
-        kiln_media_item_with_drm items[2]{};
-        for (auto& item : items) kiln_media_item_init(&item.item);
-        items[0].item.uri = "asset:///encrypted.mp4";
-        items[0].drm = &drm;
-        items[1].item.uri = "asset:///clear.mp4";
-        player.addMediaItemsWithDrm({ items[0], items[1] });
-        uri[0] = value[0] = '?';
-        player.seekTo(2, 0);
-        player.seekTo(3, 0);
-        player.setMediaItemsWithDrm({ items[1] });
-        kiln_media_offline_drm_configuration offline;
-        kiln_media_offline_drm_configuration_init(&offline);
-        std::ranges::copy(media::stream::kClearkeyUuid, offline.base.scheme_uuid);
+        auto header = Made(kiln_license_header_init);
+        header.name = "X-Test";
+        header.value = value;
+        auto license = Made(kiln_license_init);
+        license.scheme = "clearkey";
+        license.url = url;
+        license.headers = &header;
+        license.headers_count = 1;
+        license.force_url = true;
         std::uint8_t keyId[]{ 9, 8, 7 };
-        offline.key_set_id = keyId;
-        offline.key_set_id_size = sizeof(keyId);
-        items[0].item.uri = "asset:///offline.mp4";
-        items[0].drm = &offline.base;
-        player.addMediaItemsWithDrm({ items[0] });
+        auto kept = Made(kiln_license_init);
+        kept.scheme = "clearkey";
+        kept.key_set_id = keyId;
+        kept.key_set_id_count = sizeof(keyId);
+        auto many = license;
+        many.multi_session = true;
+        std::vector<kiln_media_item> items(4, Made(kiln_media_item_init));
+        items[0].uri = "asset:///encrypted.mp4";
+        items[0].license = &license;
+        items[1].uri = "asset:///clear.mp4";
+        items[2].uri = "asset:///offline.mp4";
+        items[2].license = &kept;
+        items[3].uri = "asset:///multi-session.mp4";
+        items[3].license = &many;
+        kiln_player_set_items(player, items.data(), items.size(), 0, 0);
+        url[0] = value[0] = '?';
         keyId[0] = 0;
-        player.seekTo(1, 0);
-        offline.key_set_id = nullptr;
-        items[0].item.uri = "asset:///bad-offline.mp4";
-        player.addMediaItemsWithDrm({ items[0] });
-        player.seekTo(2, 0);
-        CHECK(!player.setMediaItemsWithDrmFlags({ items[0] }, { KILN_DRM_MULTI_SESSION }));
-        CHECK(!player.setMediaItemsWithDrmFlags({ items[1] }, { KILN_DRM_MULTI_SESSION }));
-        CHECK(!player.setMediaItemsWithDrmFlags({ items[1] }, { 256 }));
-        items[0].item.uri = "asset:///multi-session.mp4";
-        items[0].drm = &drm;
-        CHECK(player.addMediaItemsWithDrmFlags({ items[0] }, { KILN_DRM_MULTI_SESSION }));
-        player.seekTo(3, 0);
+        kiln_player_prepare(player);
+        for (int i = 1; i < 4; ++i) kiln_player_seek_to_item(player, i, 0);
     });
     h.Pump();
-    std::erase_if(loads, [](const auto& load) { return load.uri.empty(); });
-    CHECK(loads.size() == 8);
-    if (loads.size() != 8) return;
-    CHECK(loads[7].uri == "asset:///multi-session.mp4" && loads[7].drmConfiguration &&
-        loads[7].drmConfiguration->multiSession && !loads[7].drmConfiguration->offlineLicenseKeySetId);
-    CHECK(loads[5].uri == "asset:///offline.mp4" && loads[5].drmConfiguration);
-    if (auto& drm = loads[5].drmConfiguration)
-        CHECK((drm->offlineLicenseKeySetId == std::vector<std::uint8_t>{ 9, 8, 7 }));
-    CHECK(loads[6].uri == "asset:///bad-offline.mp4" && loads[6].drmConfiguration);
-    if (auto& drm = loads[6].drmConfiguration)
-        CHECK(drm->offlineLicenseKeySetId && drm->offlineLicenseKeySetId->empty());
-    CHECK(loads[0].uri == "asset:///legacy-one.mp4" && loads[1].uri == "asset:///legacy-two.mp4");
-    CHECK(!loads[0].drmConfiguration && !loads[1].drmConfiguration && !loads[3].drmConfiguration && !loads[4].drmConfiguration);
-    CHECK(loads[2].uri == "asset:///encrypted.mp4" && loads[2].drmConfiguration);
-    if (const auto& config = loads[2].drmConfiguration) {
-        CHECK(config->scheme == media::stream::kClearkeyUuid && config->licenseUri == "https://licenses.example.test/play" && config->forceDefaultLicenseUri);
-        CHECK(!config->multiSession);
-        CHECK((config->licenseRequestHeaders == std::vector<std::pair<std::string, std::string>>{ { "X-Test", "fixture" } }));
-    }
+    std::map<std::string, std::optional<media::MediaItem::DrmConfiguration>> by;
+    for (const auto& load : loads) by[load.uri] = load.drmConfiguration;
+    const auto& online = by["asset:///encrypted.mp4"];
+    CHECK(online && online->scheme == media::stream::kClearkeyUuid && online->licenseUri == "https://licenses.example.test/play" && online->forceDefaultLicenseUri);
+    CHECK(online && !online->multiSession && !online->offlineLicenseKeySetId);
+    CHECK((online && online->licenseRequestHeaders == std::vector<std::pair<std::string, std::string>>{ { "X-Test", "fixture" } }));
+    CHECK(by.contains("asset:///clear.mp4") && !by["asset:///clear.mp4"]);
+    CHECK((by["asset:///offline.mp4"] && by["asset:///offline.mp4"]->offlineLicenseKeySetId == std::vector<std::uint8_t>{ 9, 8, 7 }));
+    CHECK(by["asset:///multi-session.mp4"] && by["asset:///multi-session.mp4"]->multiSession);
 }
 
 namespace {
     std::vector<std::string> kppSpeech;
     void KppSpeech(void*) {
-        kpp::TextToSpeech tts;
-        if (tts.status() == 2 && kppSpeech.empty()) kppSpeech.push_back("no engine");
-        tts.setListener([](kiln_tts_event e, const char*, int32_t, int32_t) { kppSpeech.push_back("tts " + std::to_string(int(e))); });
-        tts.setSpeechRate(1.5f);
-        kpp::SpeechRecognizer recognizer;
-        recognizer.setListener([](kiln_recognition_event e, const char* text, float) { kppSpeech.push_back("rec " + std::to_string(int(e)) + " " + text); });
+        const auto speaker = kpp::remember_text_to_speech();
+        const auto recognizer = kpp::remember_speech_recognizer(kpp::SpeechRecognizerEvents().on_error([](kiln_recognition_error e) { kppSpeech.push_back("rec " + std::to_string(int(e))); }), false);
+        if (speaker.status() == KILN_TTS_STATUS_FAILED && kppSpeech.empty()) kppSpeech.push_back("no engine");
         if (kppSpeech.size() == 1) recognizer.start();
     }
 }
@@ -2237,14 +2017,20 @@ TEST(CApiSpeech) {
         Harness h;
         h.Run(capi_speech);
         h.Pump();
-        CHECK(kiln_tts_speak(capi_tts, "hi", true, "u1") && said.empty());
+        auto say = Made(kiln_speech_options_init);
+        say.flush = true;
+        say.id = "u1";
+        CHECK(kiln_text_to_speech_speak(capi_tts, "hi", &say) && said.empty());
         speech::OnTtsStatus(ttsId, true);
         speech::OnTtsUtterance(ttsId, int(speech::TtsEvent::Done), "u1", 0, 0);
         CHECK(said == std::vector<std::string>{ "hi/u1" });
-        kiln_speech_recognizer_start(capi_recognizer, "en-US", true);
+        auto listen = Made(kiln_speech_recognizer_options_init);
+        listen.language = "en-US";
+        listen.partial_results = true;
+        kiln_speech_recognizer_start(capi_recognizer, &listen);
         speech::OnRecognitionEvent(recId, speech::RecognitionEvent::Results, 0, { .candidates = { "hello" } });
-        CHECK(std::string(capi_speech_log) == "tts 5 -;tts 1 u1;rec 5 hello 0;");
-        CHECK(!kiln_speech_recognition_available(false));
+        CHECK_EQ(std::string(capi_speech_log), std::string("tts ready;tts done u1;heard hello;"));
+        CHECK(!kiln_speech_recognizer_is_available(false));
     }
     CHECK(capi_live_callbacks == 0);
     {
@@ -2254,32 +2040,32 @@ TEST(CApiSpeech) {
         Harness h;
         h.Run(KppSpeech);
         h.Pump();
-        CHECK((kppSpeech == std::vector<std::string>{ "no engine", "rec 6 " }) && !kpp::SpeechRecognizer::available());
+        CHECK((kppSpeech == std::vector<std::string>{ "no engine", "rec " + std::to_string(KILN_RECOGNITION_ERROR_NOT_AVAILABLE) }) && !kpp::speech_recognizer_is_available(false));
     }
 }
 
 TEST(CApiGetUriForFile) {
-    const char* u = kiln_get_uri_for_file("/tmp/a.txt", nullptr);
+    const char* u = kiln_file_uri("/tmp/a.txt", nullptr);
     CHECK(u && std::string(u) == "file:///tmp/a.txt");
     ui::SetFileProvider("app.kiln.fileprovider", { { "cache", "/tmp" } });
-    u = kiln_get_uri_for_file("/tmp/x/a.txt", "A");
+    u = kiln_file_uri("/tmp/x/a.txt", "A");
     CHECK(u && std::string(u) == "content://app.kiln.fileprovider/cache/x/a.txt?displayName=A");
-    CHECK(kiln_get_uri_for_file("/etc/passwd", nullptr) == nullptr);
-    CHECK(kpp::get_uri_for_file("/etc/passwd").empty());
+    CHECK(kiln_file_uri("/etc/passwd", nullptr) == nullptr);
+    CHECK(kpp::file_uri("/etc/passwd").empty());
     ui::SetFileProvider({}, {});
 }
 
 TEST(CApiApplicationLocales) {
-    kiln_set_application_locales("fr-CA,fr");
-    CHECK(std::string(kiln_get_application_locales()) == "fr-CA,fr");
-    CHECK(kpp::get_application_locales() == "fr-CA,fr");
-    kpp::set_application_locales("");
-    CHECK(std::string(kiln_get_application_locales()).empty());
+    kiln_application_set_locales("fr-CA,fr");
+    CHECK(std::string(kiln_application_locales()) == "fr-CA,fr");
+    CHECK(kpp::application_locales() == "fr-CA,fr");
+    kpp::application_set_locales("");
+    CHECK(std::string(kiln_application_locales()).empty());
 }
 
 TEST(CApiAlarms) {
     std::vector<std::string> fired;
-    kpp::register_alarm_handler("capi-alarm", [&](const char* name, const char* payload, int64_t) { fired.push_back(std::string(name) + ":" + payload); });
+    kpp::alarm_register_handler("capi-alarm", [&](const char* name, const char* payload, int64_t) { fired.push_back(std::string(name) + ":" + payload); });
     kiln_alarm a{};
     a.name = "capi-alarm";
     a.trigger_at_ms = 0;   // already past: goes off at once
@@ -2288,20 +2074,20 @@ TEST(CApiAlarms) {
     a.payload = "p";
     CHECK(kiln_alarm_can_schedule_exact() && kiln_alarm_schedule(&a));
     kiln::rt::Dispatcher::Main().RunPending();
-    CHECK(fired == std::vector<std::string>{ "capi-alarm:p" } && !kpp::alarm_pending("capi-alarm"));
-    CHECK(kpp::schedule_alarm("capi-alarm", INT64_MAX / 2, "later") && kiln_alarm_is_pending("capi-alarm"));
-    kpp::cancel_alarm("capi-alarm");
+    CHECK(fired == std::vector<std::string>{ "capi-alarm:p" } && !kpp::alarm_is_pending("capi-alarm"));
+    CHECK(kpp::alarm_schedule("capi-alarm", INT64_MAX / 2, "later") && kiln_alarm_is_pending("capi-alarm"));
+    kpp::alarm_cancel("capi-alarm");
     CHECK(!kiln_alarm_is_pending("capi-alarm") && fired.size() == 1);
 }
 
 TEST(CApiSecureStore) {
     kiln_secure_store* s = kiln_secure_store_open("capi-secure");
-    CHECK(s && kiln_secure_store_open("capi-secure") == s && !kiln_secure_store_get(s, "k"));
-    kiln_secure_store_set(s, "k", "v");
-    CHECK(std::string(kiln_secure_store_get(s, "k")) == "v");
-    kpp::SecureStore pp("capi-secure");
-    CHECK(pp.get("k") == std::optional<std::string>("v"));
-    pp.remove("k");
-    CHECK(!pp.get("k"));
+    CHECK(s && kiln_secure_store_open("capi-secure") == s && !kiln_secure_store_text(s, "k"));
+    kiln_secure_store_set_text(s, "k", "v");
+    CHECK(std::string(kiln_secure_store_text(s, "k")) == "v");
+    const auto store = kpp::secure_store_open("capi-secure");
+    CHECK(store.text("k") == std::optional<std::string>("v"));
+    store.remove("k");
+    CHECK(!store.text("k"));
     kiln_secure_store_clear(s);
 }

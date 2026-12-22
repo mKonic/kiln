@@ -5,7 +5,7 @@
 #include "Check.h"
 
 #include "kiln/work/Work.h"
-#include <kiln/kiln.h>
+#include <kiln/kiln_platform.h>
 
 #include <filesystem>
 #include <map>
@@ -672,42 +672,45 @@ TEST(WorkRunsInProcessWithoutAPlatform) {
 
 TEST(WorkFromTheCApi) {
     FakeScheduler sched;
-    struct Seen { std::string name, input; int attempt = -1; kiln_work_done* done = nullptr; } seen;
-    kiln_fn_worker fn{};
-    fn.user = &seen;
-    fn.call = [](void* user, const char* name, const char* input, int32_t attempt, kiln_work_done* done) {
-        auto* s = static_cast<Seen*>(user);
-        *s = { name, input, attempt, done };
-    };
-    kiln_work_register_worker("c", fn);
-    kiln_work_request r{};
-    r.worker = "c";
-    r.input = "from C";
-    r.network = KILN_WORK_NETWORK_UNMETERED;
-    kiln_work_enqueue("cwork", &r, false);
+    struct Seen { std::string name, input; int attempt = -1; kiln_work_run* run = nullptr; } seen;
+    kiln_work_register("c", { [](void* user, kiln_work_run* run) {
+        *static_cast<Seen*>(user) = { kiln_work_run_name(run), kiln_work_values_text(kiln_work_run_input(run), "input"), kiln_work_run_attempt(run), run };
+    }, &seen, nullptr });
+    kiln_extra input;
+    kiln_extra_init(&input);
+    input.name = "input";
+    input.text = "from C";
+    kiln_work w;
+    kiln_work_init(&w);
+    w.worker = "c";
+    w.input = &input;
+    w.input_count = 1;
+    w.network = KILN_NETWORK_TYPE_UNMETERED;
+    kiln_work_start(&w, "cwork", KILN_EXISTING_WORK_POLICY_KEEP);
     CHECK(kiln_work_is_scheduled("cwork"));
     const std::string id = IdOf("cwork");
     const WorkSpec& spec = sched.Job(id);
     CHECK(spec.request.constraints.requiredNetwork == NetworkType::Unmetered && spec.request.backoffDelayMillis == kDefaultBackoffDelayMillis);
     CHECK(spec.request.input.GetString("input") == "from C");
     sched.Start(id);
-    CHECK(seen.name == "cwork" && seen.input == "from C" && seen.attempt == 0 && seen.done && Info(id).state == State::Running);
+    CHECK(seen.name == "cwork" && seen.input == "from C" && seen.attempt == 0 && seen.run && Info(id).state == State::Running);
     // The answer arrives later (another thread may send it); the run finishes on the dispatcher.
-    kiln_work_complete(seen.done, KILN_WORK_RETRY);
+    kiln_work_run_finish(seen.run, KILN_RESULT_KIND_RETRY, nullptr, 0);
     CHECK(Info(id).state == State::Running);
     rt::Dispatcher::Main().RunPending();
     CHECK(Info(id).state == State::Enqueued && sched.Job(id).runAttemptCount == 1);
     sched.now += kDefaultBackoffDelayMillis;
     sched.Start(id);
-    kiln_work_complete(seen.done, KILN_WORK_SUCCESS);
+    kiln_work_run_finish(seen.run, KILN_RESULT_KIND_SUCCESS, nullptr, 0);
     rt::Dispatcher::Main().RunPending();
     CHECK(!kiln_work_is_scheduled("cwork") && seen.attempt == 1);
     // A run stopped before its answer: the late answer is dropped.
-    kiln_work_enqueue("cwork", &r, false);
+    kiln_work_start(&w, "cwork", KILN_EXISTING_WORK_POLICY_KEEP);
     const std::string again = IdOf("cwork");
     sched.Start(again);
     CHECK(StopJob(JobId(again)));
-    kiln_work_complete(seen.done, KILN_WORK_SUCCESS);
+    CHECK(kiln_work_run_is_stopped(seen.run));
+    kiln_work_run_finish(seen.run, KILN_RESULT_KIND_SUCCESS, nullptr, 0);
     rt::Dispatcher::Main().RunPending();
     CHECK(kiln_work_is_scheduled("cwork") && Info(again).state == State::Enqueued);
     kiln_work_cancel("cwork");

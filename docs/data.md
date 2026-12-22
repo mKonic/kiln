@@ -50,8 +50,8 @@ void SettingsScreen() {
   written; a failed write throws.
 * A file that cannot be parsed is read as empty preferences.
 
-From C, `kiln_preferences_open` and the `kiln_preferences_*` getters and setters do the
-same; kiln++ has `kpp::Preferences` and Rust `kiln::Preferences`.
+From C, `kiln_settings_open` and the `kiln_settings_*` getters and setters do the
+same; kiln++ has `kpp::settings_open` and Rust `kiln::settings_open`.
 
 ### A value of your own type
 
@@ -118,8 +118,8 @@ std::optional<std::string> Token() { return kiln::security::SecureStore::Open("s
   does not cost the data.
 * On the desktop there is no key store: values are kept in memory for the process only.
 
-From C, `kiln_secure_store_open` and `kiln_secure_store_get` / `_set` / `_remove` / `_clear`;
-kiln++ has `kpp::SecureStore` and Rust `kiln::SecureStore`.
+From C, `kiln_secure_store_open` and `kiln_secure_store_text` / `_set_text` / `_remove` / `_clear`;
+kiln++ has `kpp::secure_store_open` and Rust `kiln::secure_store_open`.
 
 ## SQLite
 
@@ -412,5 +412,5 @@ rt::Task<> FetchCover(std::string file, rt::State<float>& progress) {
   `rt::CollectAsState(net::Connectivity())`. It needs `ACCESS_NETWORK_STATE`; without the
   permission it always reports a connected network.
 * `net::SetHttpEngine` replaces what performs requests, for tests.
-* From C, `kiln_http_fetch` takes a request and a callback that runs on the main thread;
-  kiln++ has `kpp::http_fetch` and Rust `kiln::http_fetch`.
+* From C, `kiln_http_start` takes a request and a callback that runs on the main thread;
+  kiln++ has `kpp::http_start` and Rust `kiln::http_start`.

@@ -104,7 +104,12 @@ namespace kiln::foundation {
     // A pager's fling onto a page of your choice, from the page it started at and the one it would reach by
     // itself, with the speed and the px a page and the space between them take; for a pager's fling setting.
     // threshold: the part of a page a slow drag must pass to go on.
-    FlingBehavior PagerFlingBy(PagerState& state, kiln::Function<int(int startPage, int suggestedPage, float velocity, int pageSize, int pageSpacing)> targetPage,
+    struct PagerFling {
+        int startPage = 0, suggestedPage = 0;
+        float velocity = 0.f;       // px a second
+        int pageSize = 0, pageSpacing = 0;
+    };
+    FlingBehavior PagerFlingBy(PagerState& state, kiln::Function<int(const PagerFling& fling)> targetPage,
                                DecayPtr decay = {}, anim::SpecPtr snap = {}, float threshold = 0.5f);
     ScrollableState& ScrollableOf(PagerState& state);
     // The page it is on its way to.

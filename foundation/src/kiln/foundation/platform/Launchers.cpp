@@ -9,12 +9,12 @@ namespace kiln::foundation::platform {
         for (const auto& e : extras) {
             if (e.text) b.Put(e.name, *e.text);
             else if (!e.texts.empty()) b.Put(e.name, e.texts);
-            else if (e.flag) b.Put(e.name, *e.flag);
-            else if (e.number) b.Put(e.name, std::int32_t(*e.number));
-            else if (e.longNumber) b.Put(e.name, *e.longNumber);
+            else if (e.boolValue) b.Put(e.name, *e.boolValue);
+            else if (e.intValue) b.Put(e.name, std::int32_t(*e.intValue));
+            else if (e.i64) b.Put(e.name, *e.i64);
             else if (e.uri) b.Put(e.name, ui::BundleUri{ *e.uri });
             else if (!e.uris.empty()) b.Put(e.name, ui::BundleUriList{ e.uris });
-            else if (!e.numbers.empty()) b.Put(e.name, std::vector<std::int32_t>(e.numbers.begin(), e.numbers.end()));
+            else if (!e.i64s.empty()) b.Put(e.name, std::vector<std::int32_t>(e.i64s.begin(), e.i64s.end()));
             else b.Put(e.name, std::optional(e.bytes));
         }
         return b;
@@ -31,19 +31,19 @@ namespace kiln::foundation::platform {
         const auto* s = std::get_if<std::string>(v);
         return s ? std::optional(*s) : std::nullopt;
     }
-    std::int64_t ExtraValues::Number(const std::string& name, std::int64_t otherwise) const {
+    std::int64_t ExtraValues::I64(const std::string& name, std::int64_t otherwise) const {
         const auto* v = m_B.Get(name);
         if (!v) return otherwise;
         if (const auto* n = std::get_if<std::int64_t>(v)) return *n;
         if (const auto* n = std::get_if<std::int32_t>(v)) return *n;
         return otherwise;
     }
-    std::vector<std::int64_t> ExtraValues::Numbers(const std::string& name) const {
+    std::vector<std::int64_t> ExtraValues::I64s(const std::string& name) const {
         const auto* v = m_B.Get(name);
         const auto* all = v ? std::get_if<std::vector<std::int32_t>>(v) : nullptr;
         return all ? std::vector<std::int64_t>(all->begin(), all->end()) : std::vector<std::int64_t>{};
     }
-    bool ExtraValues::Flag(const std::string& name, bool otherwise) const {
+    bool ExtraValues::Bool(const std::string& name, bool otherwise) const {
         const auto* v = m_B.Get(name);
         const auto* b = v ? std::get_if<bool>(v) : nullptr;
         return b ? *b : otherwise;
@@ -114,7 +114,7 @@ namespace kiln::foundation::platform {
     bool Picker::PickMedia(const contracts::PickVisualMediaRequest& request) {
         return Launch(contracts::PickVisualMediaIntent(request, request.maxItems > 1 ? std::optional(request.maxItems) : std::nullopt));
     }
-    bool Picker::GetContent(const std::string& mimeType, bool several) {
+    bool Picker::PickContent(const std::string& mimeType, bool several) {
         return Launch(several ? contracts::GetMultipleContents{}.CreateIntent(mimeType) : contracts::GetContent{}.CreateIntent(mimeType));
     }
     bool Picker::OpenDocument(const std::vector<std::string>& mimeTypes, bool several) {
@@ -154,9 +154,9 @@ namespace kiln::foundation::platform {
     }
 
     bool ShareContent(const ui::ShareContent& content, std::optional<std::string> title) { return ui::Share(content, std::move(title)); }
-    std::optional<SharedWithApp> ReadShare(const ui::Intent& intent) {
+    std::optional<ReceivedShare> ReadShare(const ui::Intent& intent) {
         auto share = ui::ReadShare(intent);
-        return share ? std::optional<SharedWithApp>(std::move(*share)) : std::nullopt;
+        return share ? std::optional<ReceivedShare>(std::move(*share)) : std::nullopt;
     }
     std::optional<std::string> ApplicationLabel(const std::string& packageName) { return ui::GetApplicationLabel(packageName); }
     namespace {

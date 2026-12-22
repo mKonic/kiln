@@ -215,8 +215,8 @@ namespace kiln::material3 {
             });
             po.pageSpacing = options.itemSpacing;
             po.beyondViewportPageCount = maxNonFocalVisibleItemCount;
-            po.snapPosition = SnapPosition::Custom([holder](int, int, int, int, int index, int count) {
-                return kc::SnapPositionOffset(holder->strategy.Peek(), index, count);
+            po.snapPosition = SnapPosition::Custom([holder](const SnapPosition::Item& item) {
+                return kc::SnapPositionOffset(holder->strategy.Peek(), item.index, item.count);
             });
             po.flingBehavior = options.flingBehavior ? options.flingBehavior : std::move(defaultFling);
             po.userScrollEnabled = options.userScrollEnabled;

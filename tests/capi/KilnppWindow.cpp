@@ -4,19 +4,18 @@
 #include <string>
 #include <thread>
 
-namespace platform = kpp::platform;
 
 namespace {
-    platform::WorkRun g_Waiting;       // one run that waits for a click
+    kpp::WorkRun g_Waiting;       // one run that waits for a click
 
     std::string number(double v) { std::string s = std::to_string(v); s.erase(s.find_last_not_of('0') + 1); if (s.back() == '.') s.pop_back(); return s; }
     std::string joined(const std::vector<std::string>& all) { std::string s; for (const auto& a : all) s += (s.empty() ? "" : " ") + a; return s; }
-    std::string state(const platform::WorkList& w, int i) {
+    std::string state(const kpp::WorkList& w, int i) {
         switch (w.state(i)) {
-            case KILN_WORK_INFO_STATE_ENQUEUED: return "enqueued";
-            case KILN_WORK_INFO_STATE_RUNNING: return "running at " + std::to_string(w.progress(i).number("percent"));
-            case KILN_WORK_INFO_STATE_SUCCEEDED: return "succeeded with " + w.output(i).text("file").value_or("nothing");
-            case KILN_WORK_INFO_STATE_BLOCKED: return "blocked";
+            case KILN_WORK_STATE_ENQUEUED: return "enqueued";
+            case KILN_WORK_STATE_RUNNING: return "running at " + std::to_string(w.progress(i).i64("percent"));
+            case KILN_WORK_STATE_SUCCEEDED: return "succeeded with " + w.output(i).text("file").value_or("nothing");
+            case KILN_WORK_STATE_BLOCKED: return "blocked";
             default: return "ended";
         }
     }
@@ -29,24 +28,24 @@ void kpp_window_screen() {
     kpp::text(said.get()).test_tag("said");
 
     kpp::column().content([=] {
-        const auto d = platform::current_device();
+        const auto d = kpp::current_device();
         kpp::text(number(d.font_scale()) + " " + std::to_string(d.density_dpi()) + " " + std::to_string(d.width_dp()) + "x" + std::to_string(d.height_dp()) +
                   (d.is_landscape() ? " landscape" : " portrait") + (d.is_dark() ? " dark" : " light")).test_tag("device");
-        const std::string outside = joined(platform::current_locales());
-        platform::with_locales({ "ja-JP" }).content([=] { kpp::text(outside + ", then " + joined(platform::current_locales())).test_tag("languages"); });
-        platform::with_density().density(kpp::Density().density(3)).content([] {
-            platform::with_layout_direction(KILN_LAYOUT_DIRECTION_RTL).content([] {
-                platform::with_touch_settings().settings(platform::ViewConfiguration().touch_slop(40)).content([] {
-                    kpp::text(number(platform::current_density().density) + " px, " + (platform::current_layout_direction() == KILN_LAYOUT_DIRECTION_RTL ? "right to left" : "left to right") +
-                              ", " + number(platform::current_touch_settings().touch_slop) + " px to drag, " +
-                              (platform::current_surroundings().window_width() > 100 && platform::is_window_focused() && platform::window_size().width > 0 ? "wide" : "narrow") + (platform::keys_held().has_ctrl() ? ", ctrl" : "")).test_tag("inside");
+        const std::string outside = joined(kpp::current_locales());
+        kpp::with_locales({ "ja-JP" }).content([=] { kpp::text(outside + ", then " + joined(kpp::current_locales())).test_tag("languages"); });
+        kpp::with_density().density(kpp::Density().density(3)).content([] {
+            kpp::with_layout_direction(KILN_LAYOUT_DIRECTION_RTL).content([] {
+                kpp::with_touch_settings().settings(kpp::ViewConfiguration().touch_slop(40)).content([] {
+                    kpp::text(number(kpp::current_density().density) + " px, " + (kpp::current_layout_direction() == KILN_LAYOUT_DIRECTION_RTL ? "right to left" : "left to right") +
+                              ", " + number(kpp::current_touch_settings().touch_slop) + " px to drag, " +
+                              (kpp::current_surroundings().window_width() > 100 && kpp::window_is_focused() && kpp::window_size().width > 0 ? "wide" : "narrow") + (kpp::current_held_keys().has_ctrl() ? ", ctrl" : "")).test_tag("inside");
                 });
             });
         });
     });
 
     kpp::column().content([=] {
-        const auto screen = platform::remember_screen();
+        const auto screen = kpp::remember_screen();
         button("copy", [=] {
             screen.copy("hello", "a note");
             const auto clip = screen.paste();
@@ -59,25 +58,25 @@ void kpp_window_screen() {
         button("show bars", [=] { screen.show_system_bars(); });
         button("icons", [=] {
             screen.set_system_bar_icons(true, false);
-            const auto dark = [] { return platform::SystemBarStyle().mode(KILN_SYSTEM_BAR_STYLE_MODE_DARK); };
+            const auto dark = [] { return kpp::SystemBarStyle().mode(KILN_SYSTEM_BAR_STYLE_MODE_DARK); };
             screen.style_system_bars(dark(), dark());
         });
     });
     kpp::column().content([=] {
-        platform::with_links_opened_by([=](const char* uri) { say(std::string("opened ") + uri); }).content([=] {
-            const auto screen = platform::remember_screen();
+        kpp::with_links_opened_by([=](const char* uri) { say(std::string("opened ") + uri); }).content([=] {
+            const auto screen = kpp::remember_screen();
             button("link", [=] { screen.open_uri("https://example.com"); });
         });
         const auto secure = kpp::remember_state(false);
-        platform::secure_window(secure.get());
+        kpp::window_secure(secure.get());
         button("secure", [=] { secure.toggle(); });
         const auto ready = kpp::remember_state(false);
-        platform::report_drawn_when([=] { return ready.get(); });
+        kpp::report_drawn_when([=] { return ready.get(); });
         button("ready", [=] { ready.set(true); });
-        platform::on_trim_memory([=](int32_t level) { say("trim " + std::to_string(level)); });
+        kpp::on_trim_memory([=](int32_t level) { say("trim " + std::to_string(level)); });
 
         const auto typed = kpp::remember_state(std::string());
-        const auto typing = platform::remember_typed_input(platform::TypedInputOptions().keyboard(KILN_KEYBOARD_TYPE_URI).action(KILN_IME_ACTION_GO)
+        const auto typing = kpp::remember_typed_input(kpp::TypedInputOptions().keyboard(KILN_KEYBOARD_TYPE_URI).action(KILN_IME_ACTION_GO)
             .on_text([=](const char* text, int32_t) { typed.set(typed.get() + text); })
             .on_delete([=](int32_t before, int32_t after) { say("less " + std::to_string(before) + " " + std::to_string(after)); })
             .on_action([=](kiln_ime_action a) { say(a == KILN_IME_ACTION_GO ? "go" : "other"); }));
@@ -85,77 +84,77 @@ void kpp_window_screen() {
         kpp::text(typed.get()).test_tag("typed");
         button("type", [=] { typing.is_active() ? typing.stop() : typing.start(); });
 
-        const auto back = platform::remember_back_gesture(platform::BackGestureOptions().on_back([=] { say("went back"); }).on_cancelled([=] { say("stayed"); })
-            .current(platform::Place().title("Note")).before({ platform::Place().title("Notes") }));
+        const auto back = kpp::remember_back_gesture(kpp::BackGestureOptions().on_back([=] { say("went back"); }).on_cancelled([=] { say("stayed"); })
+            .current(kpp::BackDestination().title("Note")).before({ kpp::BackDestination().title("Notes") }));
         kpp::text(back.in_progress() ? number(back.progress()) + (back.edge() == KILN_SWIPE_EDGE_RIGHT ? " from the right at " : " from the left at ") + number(back.touch().x) : "still").test_tag("back");
     });
 
     kpp::column().content([=] {
         const auto saved = kpp::remember_state(false);
-        const auto settings = platform::open_settings("window-kpp");
+        const auto settings = kpp::settings_open("window-kpp");
         std::string s = std::to_string(settings.names().size()) + " names";
         if (settings.has("tags")) {
             s += ", " + joined(settings.texts("tags")) + ",";
             for (const uint8_t b : settings.bytes("bytes")) s += " " + std::to_string(b);
             if (saved.get()) s += ", saved";
-            s += ", " + std::to_string(kpp::Preferences("window-kpp").get("count", 0));
+            s += ", " + std::to_string(kpp::settings_open("window-kpp").i64("count"));
         }
         kpp::text(settings.is_loaded() ? s : "not read").test_tag("settings");
         button("edit", [=] {
-            settings.edit([](platform::SettingsChanges c) {
+            settings.edit([](kpp::SettingsChanges c) {
                 c.set_texts("tags", { "b", "a", "b" });
                 c.set_bytes("bytes", { 7, 8 });
-                c.set_number("count", c.number("count", 1) + 1);
+                c.set_i64("count", c.i64("count", 1) + 1);
                 c.set_text("name", c.text("name").value_or("Ada"));
-                c.set_flag("gone", true);
+                c.set_bool("gone", true);
                 c.remove("gone");
             }, [=](bool ok) { saved.set(ok); });
         });
-        const auto file = platform::open_stored_text("window-kpp.json", "[]");
-        kpp::text(file.text()).test_tag("file").on_click([=] { file.update([](const char* now) { const std::string t = now; return t.substr(0, t.size() - 1) + "x]"; }); });
+        const auto file = kpp::text_file_open("window-kpp.json", "[]");
+        kpp::text(file.content()).test_tag("file").on_click([=] { file.edit([](const char* now) { const std::string t = now; return t.substr(0, t.size() - 1) + "x]"; }); });
         button("key", [=] {
-            std::string k = platform::make_key("notes", platform::KeyGenSpec().algorithm(KILN_KEY_GEN_SPEC_ALGORITHM_EC)) ? "made" : "refused";
-            k += platform::has_key("notes") ? ", there," : ", not there,";
-            for (const uint8_t b : platform::public_key("notes")) k += " " + std::to_string(b);
-            platform::delete_key("notes");
-            say(k + (platform::has_key("notes") ? ", there" : ", gone"));
+            std::string k = kpp::secure_key_create("notes", kpp::KeyGenSpec().algorithm(KILN_KEY_GEN_SPEC_ALGORITHM_EC)) ? "made" : "refused";
+            k += kpp::secure_key_exists("notes") ? ", there," : ", not there,";
+            for (const uint8_t b : kpp::secure_key_public_bytes("notes")) k += " " + std::to_string(b);
+            kpp::secure_key_delete("notes");
+            say(k + (kpp::secure_key_exists("notes") ? ", there" : ", gone"));
         });
     });
 
     kpp::column().content([=] {
         const auto works = kpp::remember_state(std::string());
-        platform::on_work(platform::WorkFilter().tags({ "sync" }), [=](platform::WorkList w) {
+        kpp::on_work(kpp::WorkFilter().tags({ "sync" }), [=](kpp::WorkList w) {
             std::string s = std::to_string(w.count()) + ":";
             for (int i = 0; i < w.count(); ++i) s += " " + state(w, i);
             works.set(s);
         });
         kpp::text(works.get()).test_tag("works");
         button("work", [=] {
-            platform::register_work("window fetch", [=](platform::WorkRun run) {
-                run.set_progress({ platform::Extra().name("percent").number(50) });
+            kpp::work_register("window fetch", [=](kpp::WorkRun run) {
+                run.set_progress({ kpp::Extra().name("percent").i64(50) });
                 g_Waiting = run;
             });
-            platform::register_work("window show", [](platform::WorkRun run) {
-                run.finish(KILN_RESULT_KIND_SUCCESS, { platform::Extra().name("file").text("got " + run.input().text("file").value_or("nothing")) });
+            kpp::work_register("window show", [](kpp::WorkRun run) {
+                run.finish(KILN_RESULT_KIND_SUCCESS, { kpp::Extra().name("file").text("got " + run.input().text("file").value_or("nothing")) });
             });
-            platform::begin_work({ platform::Work().worker("window fetch").tags({ "sync" }).input({ platform::Extra().name("what").text("cat"), platform::Extra().name("times").number(3) }) }, "window")
-                .then({ platform::Work().worker("window show").tags({ "sync" }) }).enqueue();
+            kpp::work_begin_chain({ kpp::Work().worker("window fetch").tags({ "sync" }).input({ kpp::Extra().name("what").text("cat"), kpp::Extra().name("times").i64(3) }) }, "window")
+                .then({ kpp::Work().worker("window show").tags({ "sync" }) }).enqueue();
         });
         button("finish", [=] {
             const auto run = g_Waiting;
-            say("attempt " + std::to_string(run.attempt()) + ", " + run.input().text("what").value_or("") + ", " + std::to_string(run.input().number("times")) + ", " + joined(run.tags()));
+            say("attempt " + std::to_string(run.attempt()) + ", " + run.input().text("what").value_or("") + ", " + std::to_string(run.input().i64("times")) + ", " + joined(run.tags()));
             if (run.attempt() == 0) std::thread([=] { run.finish(KILN_RESULT_KIND_RETRY); }).join();      // from any thread
-            else run.finish(KILN_RESULT_KIND_SUCCESS, { platform::Extra().name("file").text("cat.png") });
+            else run.finish(KILN_RESULT_KIND_SUCCESS, { kpp::Extra().name("file").text("cat.png") });
         });
         button("periodic", [=] {
-            const std::string id = platform::start_work(platform::Work().worker("window show").repeat_interval_millis(3'600'000), "window hourly");
-            const auto find = [&] { return platform::find_work(platform::WorkFilter().ids({ id })); };
-            std::string s = find().state(0) == KILN_WORK_INFO_STATE_ENQUEUED ? "enqueued" : "not there";
-            s += platform::update_work(id, platform::Work().worker("window fetch").repeat_interval_millis(7'200'000)) == KILN_UPDATE_RESULT_APPLIED_IMMEDIATELY ? ", updated" : ", not updated";
-            platform::cancel_work_by_id(id);
-            say(s + (find().state(0) == KILN_WORK_INFO_STATE_CANCELLED ? ", cancelled" : ", still there"));
+            const std::string id = kpp::work_start(kpp::Work().worker("window show").repeat_interval_ms(3'600'000), "window hourly");
+            const auto find = [&] { return kpp::work_find(kpp::WorkFilter().ids({ id })); };
+            std::string s = find().state(0) == KILN_WORK_STATE_ENQUEUED ? "enqueued" : "not there";
+            s += kpp::work_update(id, kpp::Work().worker("window fetch").repeat_interval_ms(7'200'000)) == KILN_UPDATE_RESULT_APPLIED_IMMEDIATELY ? ", updated" : ", not updated";
+            kpp::work_cancel_id(id);
+            say(s + (find().state(0) == KILN_WORK_STATE_CANCELLED ? ", cancelled" : ", still there"));
         });
-        const auto alarms = platform::pending_alarms();
-        kpp::text(std::to_string(alarms.count()) + ": " + alarms.name(0) + " " + std::to_string(alarms.time_millis(0)) + " " + alarms.payload(0) + (alarms.is_exact(0) ? " exact" : "")).test_tag("alarms");
+        const auto alarms = kpp::alarms();
+        kpp::text(std::to_string(alarms.count()) + ": " + alarms.name(0) + " " + std::to_string(alarms.time_ms(0)) + " " + alarms.payload(0) + (alarms.is_exact(0) ? " exact" : "")).test_tag("alarms");
     });
 }

@@ -45,9 +45,9 @@ built! { Options kiln_db_options kiln_db_options_init
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataType { Integer, Float, Text, Blob, Null }
-impl From<DataType> for sys::kiln_data_type { fn from(v: DataType) -> Self { match v { DataType::Integer => Self::KILN_DATA_TYPE_INTEGER, DataType::Float => Self::KILN_DATA_TYPE_FLOAT, DataType::Text => Self::KILN_DATA_TYPE_TEXT, DataType::Blob => Self::KILN_DATA_TYPE_BLOB, DataType::Null => Self::KILN_DATA_TYPE_NULL } } }
+impl From<DataType> for sys::kiln_data_type { fn from(v: DataType) -> Self { match v { DataType::Integer => Self::KILN_DATA_TYPE_INTEGER, DataType::Float => Self::KILN_DATA_TYPE_FLOAT, DataType::Text => Self::KILN_DATA_TYPE_TEXT, DataType::Blob => Self::KILN_DATA_TYPE_BYTES, DataType::Null => Self::KILN_DATA_TYPE_NULL } } }
 impl PartialEq<DataType> for sys::kiln_data_type { fn eq(&self, other: &DataType) -> bool { *self == sys::kiln_data_type::from(*other) } }
-impl From<sys::kiln_data_type> for DataType { fn from(v: sys::kiln_data_type) -> Self { match v { sys::kiln_data_type::KILN_DATA_TYPE_FLOAT => DataType::Float, sys::kiln_data_type::KILN_DATA_TYPE_TEXT => DataType::Text, sys::kiln_data_type::KILN_DATA_TYPE_BLOB => DataType::Blob, sys::kiln_data_type::KILN_DATA_TYPE_NULL => DataType::Null, _ => DataType::Integer } } }
+impl From<sys::kiln_data_type> for DataType { fn from(v: sys::kiln_data_type) -> Self { match v { sys::kiln_data_type::KILN_DATA_TYPE_FLOAT => DataType::Float, sys::kiln_data_type::KILN_DATA_TYPE_TEXT => DataType::Text, sys::kiln_data_type::KILN_DATA_TYPE_BYTES => DataType::Blob, sys::kiln_data_type::KILN_DATA_TYPE_NULL => DataType::Null, _ => DataType::Integer } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JournalMode { WriteAheadLogging, Truncate }
 impl From<JournalMode> for sys::kiln_journal_mode { fn from(v: JournalMode) -> Self { match v { JournalMode::WriteAheadLogging => Self::KILN_JOURNAL_MODE_WRITE_AHEAD_LOGGING, JournalMode::Truncate => Self::KILN_JOURNAL_MODE_TRUNCATE } } }
@@ -81,39 +81,39 @@ impl FileBytesMethods for *mut sys::kiln_db_file_bytes {
 }
 /// What a `*mut sys::kiln_db_database` can do.
 pub trait DatabaseMethods: Copy {
-    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, done_: impl IntoCallback<sys::kiln_fn_str>);
+    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>);
     fn get_read<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static);
-    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, done_: impl IntoCallback<sys::kiln_fn_str>);
+    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>);
     fn get_write<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static);
     fn read_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String>;
     fn write_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String>;
-    fn clear_all_tables_with(self, done_: impl IntoCallback<sys::kiln_fn_str>);
+    fn clear_all_tables_with(self, on_done: impl IntoCallback<sys::kiln_fn_text>);
     fn clear_all_tables(self);
     fn close(self);
 }
 impl DatabaseMethods for *mut sys::kiln_db_database {
-    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, done_: impl IntoCallback<sys::kiln_fn_str>) { unsafe { sys::kiln_db_database_read(self, work.into_callback(), done_.into_callback()) } }
+    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_db_database_read(self, work.into_callback(), on_done.into_callback()) } }
     fn get_read<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) { unsafe { sys::kiln_db_database_read(self, work.into_callback(), Default::default()) } }
-    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, done_: impl IntoCallback<sys::kiln_fn_str>) { unsafe { sys::kiln_db_database_write(self, work.into_callback(), done_.into_callback()) } }
+    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_db_database_write(self, work.into_callback(), on_done.into_callback()) } }
     fn get_write<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) { unsafe { sys::kiln_db_database_write(self, work.into_callback(), Default::default()) } }
     fn read_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_db_database_read_blocking(self, work.into_callback()) }) }
     fn write_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_db_database_write_blocking(self, work.into_callback()) }) }
-    fn clear_all_tables_with(self, done_: impl IntoCallback<sys::kiln_fn_str>) { unsafe { sys::kiln_db_database_clear_all_tables(self, done_.into_callback()) } }
+    fn clear_all_tables_with(self, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_db_database_clear_all_tables(self, on_done.into_callback()) } }
     fn clear_all_tables(self) { unsafe { sys::kiln_db_database_clear_all_tables(self, Default::default()) } }
     fn close(self) { unsafe { sys::kiln_db_database_close(self) } }
 }
 /// What a `*mut sys::kiln_db_statement` can do.
 pub trait StatementMethods: Copy {
     fn bind_text(self, index: i32, value: impl std::fmt::Display);
-    fn bind_long(self, index: i32, value: i64);
-    fn bind_double(self, index: i32, value: f64);
-    fn bind_blob(self, index: i32, value: &[u8]);
+    fn bind_i64(self, index: i32, value: i64);
+    fn bind_f64(self, index: i32, value: f64);
+    fn bind_bytes(self, index: i32, value: &[u8]);
     fn bind_null(self, index: i32);
     fn step(self) -> bool;
-    fn get_text(self, index: i32) -> String;
-    fn get_long(self, index: i32) -> i64;
-    fn get_double(self, index: i32) -> f64;
-    fn get_blob(self, index: i32) -> Vec<u8>;
+    fn text(self, index: i32) -> String;
+    fn i64(self, index: i32) -> i64;
+    fn f64(self, index: i32) -> f64;
+    fn bytes(self, index: i32) -> Vec<u8>;
     fn get_is_null(self, index: i32) -> bool;
     fn column_count(self) -> i32;
     fn column_name(self, index: i32) -> String;
@@ -123,15 +123,15 @@ pub trait StatementMethods: Copy {
 }
 impl StatementMethods for *mut sys::kiln_db_statement {
     fn bind_text(self, index: i32, value: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_db_statement_bind_text(self, index, keep.str(value.to_string())) } }
-    fn bind_long(self, index: i32, value: i64) { unsafe { sys::kiln_db_statement_bind_long(self, index, value) } }
-    fn bind_double(self, index: i32, value: f64) { unsafe { sys::kiln_db_statement_bind_double(self, index, value) } }
-    fn bind_blob(self, index: i32, value: &[u8]) { unsafe { sys::kiln_db_statement_bind_blob(self, index, value.as_ptr(), value.len()) } }
+    fn bind_i64(self, index: i32, value: i64) { unsafe { sys::kiln_db_statement_bind_i64(self, index, value) } }
+    fn bind_f64(self, index: i32, value: f64) { unsafe { sys::kiln_db_statement_bind_f64(self, index, value) } }
+    fn bind_bytes(self, index: i32, value: &[u8]) { unsafe { sys::kiln_db_statement_bind_bytes(self, index, value.as_ptr(), value.len()) } }
     fn bind_null(self, index: i32) { unsafe { sys::kiln_db_statement_bind_null(self, index) } }
     fn step(self) -> bool { unsafe { sys::kiln_db_statement_step(self) } }
-    fn get_text(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_db_statement_get_text(self, index) }) }
-    fn get_long(self, index: i32) -> i64 { unsafe { sys::kiln_db_statement_get_long(self, index) } }
-    fn get_double(self, index: i32) -> f64 { unsafe { sys::kiln_db_statement_get_double(self, index) } }
-    fn get_blob(self, index: i32) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_db_statement_get_blob(self, index, items, capacity) }) }
+    fn text(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_db_statement_text(self, index) }) }
+    fn i64(self, index: i32) -> i64 { unsafe { sys::kiln_db_statement_i64(self, index) } }
+    fn f64(self, index: i32) -> f64 { unsafe { sys::kiln_db_statement_f64(self, index) } }
+    fn bytes(self, index: i32) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_db_statement_bytes(self, index, items, capacity) }) }
     fn get_is_null(self, index: i32) -> bool { unsafe { sys::kiln_db_statement_is_null(self, index) } }
     fn column_count(self) -> i32 { unsafe { sys::kiln_db_statement_column_count(self) } }
     fn column_name(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_db_statement_column_name(self, index) }) }
@@ -140,4 +140,4 @@ impl StatementMethods for *mut sys::kiln_db_statement {
     fn clear_bindings(self) { unsafe { sys::kiln_db_statement_clear_bindings(self) } }
 }
 pub fn open(options: impl Into<crate::db_api::Options>) -> *mut sys::kiln_db_database { let mut keep = Keep::default(); unsafe { sys::kiln_db_open(keep.built(options)) } }
-#[track_caller] pub fn observe<R: crate::elements::Shown, R1: crate::elements::Shown>(database: *mut sys::kiln_db_database, tables: &[&str], input: impl crate::ToKey, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, done_: impl FnMut(&str) -> R1 + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_db_observe(crate::here(), database, keep.strs(tables), tables.len(), input.to_key(), work.into_callback(), done_.into_callback()) } }
+#[track_caller] pub fn observe<R: crate::elements::Shown, R1: crate::elements::Shown>(database: *mut sys::kiln_db_database, tables: &[&str], input: impl crate::ToKey, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl FnMut(&str) -> R1 + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_db_observe(crate::here(), database, keep.strs(tables), tables.len(), input.to_key(), work.into_callback(), on_done.into_callback()) } }

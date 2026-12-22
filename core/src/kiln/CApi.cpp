@@ -44,7 +44,7 @@ KILN_API void kiln_frame_draw_paragraph(kiln_frame* frame, const kiln_paragraph*
     }
 }
 
-KILN_API kiln_paragraph* kiln_text_layout(kiln_app* app, const char* utf8, float sizeSp, float widthPx) {
+KILN_API kiln_paragraph* kiln_paragraph_new(kiln_app* app, const char* utf8, float sizeSp, float widthPx) {
     if (!app || !utf8 || !app->impl->Text()) return nullptr;
     const ui::Density d{ app->impl->Density(), app->impl->FontScale() };
     return new kiln_paragraph{ app->impl->Text()->LayoutPlain(utf8, d.SpToPx(sizeSp), widthPx) };

@@ -5,9 +5,9 @@ use kiln::*;
 pub extern "C" fn rust_text_screen() {
     column().width(400).content(|| {
         let code = remember_text_field_state("");
-        text_field(code).single_line().test_tag("code").input_transformation(input_then(
+        text_field(code).single_line().test_tag("code").input_transformation(input_transformation_then(
             input_all_caps(),
-            input_then(input_by(|e| if e.text().contains(|c: char| c.is_ascii_digit()) { e.revert() }), input_max_length(6)),
+            input_transformation_then(input_by(|e| if e.text().contains(|c: char| c.is_ascii_digit()) { e.revert() }), input_max_length(6)),
         ));
         let at = code.selection();
         text(format!("{}, cursor {} {}", code.text(), at.start, at.end)).test_tag("code is");
@@ -31,7 +31,7 @@ pub extern "C" fn rust_text_screen() {
             e.append(">!");
             e.remove(3..4);
             e.select(1..3);
-            let first = e.change(0);
+            let first = e.change_at(0);
             edited.set(format!("{} was {}, {} changes, 1st {} {}", e.text(), e.original_text(), e.change_count(), first.start, first.end));
         }));
         text(edited.get()).test_tag("edited");
@@ -41,7 +41,7 @@ pub extern "C" fn rust_text_screen() {
 
         let selection = remember_selection_state();
         let shouted = remember_state(String::new());
-        selection_container_with_state(selection).content(|| {
+        selection_container_by_state(selection).content(|| {
             column().content(|| {
                 text("One two");
                 disable_selection().content(|| text("Not this"));

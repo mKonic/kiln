@@ -1,7 +1,7 @@
 #pragma once
 
 // What an app keeps and what it does in the background, as values and callbacks, for languages other than
-// C++ (kiln_platform.h, kpp::platform, kiln::platform). C++ apps use datastore/, security/ and work/.
+// C++ (kiln_platform.h). C++ apps use datastore/, security/ and work/.
 
 #include <kiln/Function.h>
 
@@ -13,6 +13,7 @@
 #include "kiln/runtime/Channel.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/State.h"
+#include "kiln/security/SecureStore.h"
 #include "kiln/security/KeyStore.h"
 #include "kiln/work/Alarm.h"
 #include "kiln/work/Work.h"
@@ -34,13 +35,13 @@ namespace kiln::foundation::platform {
         explicit SettingsChanges(datastore::MutablePreferences& p) : m_P(p) {}
         bool Has(const std::string& name) const { return m_P.AsMap().contains(name); }
         std::optional<std::string> Text(const std::string& name) const { return m_P.Get(datastore::StringKey(name)); }
-        std::int64_t Number(const std::string& name, std::int64_t otherwise = 0) const { return m_P.Get(datastore::LongKey(name)).value_or(otherwise); }
-        double Real(const std::string& name, double otherwise = 0.0) const { return m_P.Get(datastore::DoubleKey(name)).value_or(otherwise); }
-        bool Flag(const std::string& name, bool otherwise = false) const { return m_P.Get(datastore::BoolKey(name)).value_or(otherwise); }
+        std::int64_t I64(const std::string& name, std::int64_t otherwise = 0) const { return m_P.Get(datastore::LongKey(name)).value_or(otherwise); }
+        double F64(const std::string& name, double otherwise = 0.0) const { return m_P.Get(datastore::DoubleKey(name)).value_or(otherwise); }
+        bool Bool(const std::string& name, bool otherwise = false) const { return m_P.Get(datastore::BoolKey(name)).value_or(otherwise); }
         void SetText(const std::string& name, const std::string& value) { m_P.Set(datastore::StringKey(name), value); }
-        void SetNumber(const std::string& name, std::int64_t value) { m_P.Set(datastore::LongKey(name), value); }
-        void SetReal(const std::string& name, double value) { m_P.Set(datastore::DoubleKey(name), value); }
-        void SetFlag(const std::string& name, bool value) { m_P.Set(datastore::BoolKey(name), value); }
+        void SetI64(const std::string& name, std::int64_t value) { m_P.Set(datastore::LongKey(name), value); }
+        void SetF64(const std::string& name, double value) { m_P.Set(datastore::DoubleKey(name), value); }
+        void SetBool(const std::string& name, bool value) { m_P.Set(datastore::BoolKey(name), value); }
         void SetTexts(const std::string& name, const std::vector<std::string>& values);
         void SetBytes(const std::string& name, const std::vector<std::uint8_t>& value) { m_P.Set(datastore::ByteArrayKey(name), value); }
         void Remove(const std::string& name) { m_P.Remove(datastore::StringKey(name)); }
@@ -48,18 +49,30 @@ namespace kiln::foundation::platform {
     private:
         datastore::MutablePreferences& m_P;
     };
-    // The file kiln_preferences_open opens, and what that has no functions for. Content that reads one
-    // runs again when it changes.
+    // Values by name in one file (DataStore). Content that reads one runs again when it changes. Until the
+    // file is read, and for a name without a value, there is `otherwise`. What is set is
+    // there a moment later, once it is written; inside Edit, at once.
     class Settings : public LongLived {
     public:
         // The file has been read: until then nothing is there.
         bool IsLoaded() const { return m_Loaded.Get(); }
         std::vector<std::string> Names() const;
         bool Has(const std::string& name) const { return m_Now.Get().AsMap().contains(name); }
+        std::optional<std::string> Text(const std::string& name) const { return m_Now.Get().Get(datastore::StringKey(name)); }
+        std::int64_t I64(const std::string& name, std::int64_t otherwise = 0) const { return m_Now.Get().Get(datastore::LongKey(name)).value_or(otherwise); }
+        double F64(const std::string& name, double otherwise = 0.0) const { return m_Now.Get().Get(datastore::DoubleKey(name)).value_or(otherwise); }
+        bool Bool(const std::string& name, bool otherwise = false) const { return m_Now.Get().Get(datastore::BoolKey(name)).value_or(otherwise); }
         // Texts of which each is there once, sorted.
         std::vector<std::string> Texts(const std::string& name) const;
         std::vector<std::uint8_t> Bytes(const std::string& name) const { return m_Now.Get().Get(datastore::ByteArrayKey(name)).value_or(std::vector<std::uint8_t>{}); }
-        // `saved` gets whether it is on the disk.
+        // One change, written in the order they were made.
+        void SetText(const std::string& name, const std::string& value) { Edit([=](SettingsChanges& c) { c.SetText(name, value); }); }
+        void SetI64(const std::string& name, std::int64_t value) { Edit([=](SettingsChanges& c) { c.SetI64(name, value); }); }
+        void SetF64(const std::string& name, double value) { Edit([=](SettingsChanges& c) { c.SetF64(name, value); }); }
+        void SetBool(const std::string& name, bool value) { Edit([=](SettingsChanges& c) { c.SetBool(name, value); }); }
+        void Remove(const std::string& name) { Edit([=](SettingsChanges& c) { c.Remove(name); }); }
+        void Clear() { Edit([](SettingsChanges& c) { c.Clear(); }); }
+        // Several at once, from what is there now. `saved` gets whether it is on the disk.
         void Edit(kiln::Function<void(SettingsChanges& changes)> change, kiln::Function<void(bool)> saved = {});
         KILN_INTERNAL explicit Settings(const std::string& name);
     private:
@@ -75,14 +88,14 @@ namespace kiln::foundation::platform {
 
     // One text, such as JSON, that is written whole or not at all. Content that reads it runs again when
     // it changes.
-    class StoredText : public LongLived {
+    class TextFile : public LongLived {
     public:
         // The file has been read: until then the text is the first one.
         bool IsLoaded() const { return m_Loaded.Get(); }
-        std::string Text() const { return m_Now.Get(); }
+        std::string Content() const { return m_Now.Get(); }
         // `change` gets the text and gives the new one. One change waits for the one before it.
-        void Update(kiln::Function<std::string(const std::string& current)> change, kiln::Function<void(bool)> saved = {});
-        KILN_INTERNAL StoredText(const std::string& fileName, const std::string& initial);
+        void Edit(kiln::Function<std::string(const std::string& current)> change, kiln::Function<void(bool)> saved = {});
+        KILN_INTERNAL TextFile(const std::string& fileName, const std::string& initial);
     private:
         std::shared_ptr<datastore::DataStore<std::string>> m_Store;
         rt::State<std::string> m_Now;
@@ -90,14 +103,26 @@ namespace kiln::foundation::platform {
         rt::Job m_Follow;
     };
     // The same one for the same file, which is in the app's private folder.
-    StoredText& OpenStoredText(const std::string& fileName, const std::string& initial = {});
+    TextFile& OpenTextFile(const std::string& fileName, const std::string& initial = {});
 
     // --- Secrets and keys -----------------------------------------------------------------------------
 
-    // What a secure store (kiln_secure_store_open) holds.
-    std::vector<std::string> SecretNames(const std::string& store);
-    // False where the device cannot keep them: they are then lost when the app ends.
-    bool SecretsAreKept(const std::string& store);
+    // Texts encrypted with a key the device's secure hardware keeps, in one file that is left out of backups.
+    class SecureStore : public LongLived {
+    public:
+        std::optional<std::string> Text(const std::string& name) const { return m_Store->Get(name); }
+        void SetText(const std::string& name, const std::string& value) { m_Store->Set(name, value); }
+        void Remove(const std::string& name) { m_Store->Remove(name); }
+        void Clear() { m_Store->Clear(); }
+        std::vector<std::string> Names() const { return m_Store->Keys(); }
+        // False where the device cannot keep them: they are then lost when the app ends.
+        bool IsPersistent() const { return m_Store->Persistent(); }
+        KILN_INTERNAL explicit SecureStore(const std::string& name) : m_Store(security::SecureStore::Open(name)) {}
+    private:
+        std::shared_ptr<security::SecureStore> m_Store;
+    };
+    // The same one for the same name.
+    SecureStore& OpenSecureStore(const std::string& name);
 
     // A key that never leaves the device's secure hardware, for a CryptoObject (Android Keystore). False
     // when the device cannot make it.
@@ -141,13 +166,13 @@ namespace kiln::foundation::platform {
         explicit WorkValues(work::Data d) : m_D(std::move(d)) {}
         std::vector<std::string> Names() const;
         std::optional<std::string> Text(const std::string& name) const { return m_D.GetString(name); }
-        std::int64_t Number(const std::string& name, std::int64_t otherwise = 0) const;
-        double Real(const std::string& name, double otherwise = 0.0) const;
-        bool Flag(const std::string& name, bool otherwise = false) const { return m_D.GetBoolean(name, otherwise); }
+        std::int64_t I64(const std::string& name, std::int64_t otherwise = 0) const;
+        double F64(const std::string& name, double otherwise = 0.0) const;
+        bool Bool(const std::string& name, bool otherwise = false) const { return m_D.GetBoolean(name, otherwise); }
         // Lists; a single value is a list of one.
         std::vector<std::string> Texts(const std::string& name) const;
-        std::vector<std::int64_t> Numbers(const std::string& name) const;
-        std::vector<double> Reals(const std::string& name) const;
+        std::vector<std::int64_t> I64s(const std::string& name) const;
+        std::vector<double> F64s(const std::string& name) const;
         std::vector<std::uint8_t> Bytes(const std::string& name) const;
     private:
         work::Data m_D;
@@ -223,6 +248,10 @@ namespace kiln::foundation::platform {
     work::UpdateResult UpdateWork(const std::string& id, const Work& work);
     void CancelWorkById(const std::string& id);
     void CancelWorkByTag(const std::string& tag);
+    // Of a uniqueName.
+    void CancelWork(const std::string& uniqueName);
+    void CancelAllWork();
+    bool IsWorkScheduled(const std::string& uniqueName);
     // Forgets those that are finished.
     void PruneWork();
     // When all works were last cancelled (ms since 1970); 0: never.

@@ -284,13 +284,13 @@ namespace kiln::foundation {
 
     namespace {
         struct PositionBy final : PopupPositionProvider {
-            kiln::Function<IntOffset(ui::Rect, IntSize, IntSize, bool)> position;
+            kiln::Function<IntOffset(const PopupPlace&)> position;
             IntOffset CalculatePosition(ui::IntRect anchor, IntSize window, ui::LayoutDirection dir, IntSize popup) const override {
-                return position(ui::ToRect(anchor), window, popup, dir == ui::LayoutDirection::Rtl);
+                return position({ ui::ToRect(anchor), window, popup, dir == ui::LayoutDirection::Rtl });
             }
         };
     }
-    std::shared_ptr<const PopupPositionProvider> PopupPositionBy(kiln::Function<IntOffset(ui::Rect, IntSize, IntSize, bool)> position) {
+    std::shared_ptr<const PopupPositionProvider> PopupPositionBy(kiln::Function<IntOffset(const PopupPlace&)> position) {
         if (!position) return std::make_shared<AlignmentOffsetPositionProvider>(Alignment::TopStart(), IntOffset{});
         auto p = std::make_shared<PositionBy>();
         p->position = std::move(position);

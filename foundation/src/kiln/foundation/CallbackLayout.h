@@ -55,7 +55,7 @@ namespace kiln::foundation {
     };
     void LayoutBy(const Modifier& modifier, LayoutRules rules, kiln::Function<void()> content, rt::Key key = {});
 
-    // A number the element's parent reads while measuring, by name (kiln_measurable_layout_number): what a
+    // A number the element's parent reads while measuring, by name (kiln_measurable_layout_float): what a
     // layout of your own lets its children say, as Row does with weight.
     Modifier LayoutNumber(Modifier m, std::string name, float value);
     KILN_INTERNAL std::optional<float> LayoutNumberOf(const Measurable& measurable, const std::string& name);
@@ -230,7 +230,12 @@ namespace kiln::foundation {
     ui::LayoutCoordinates RootOf(const ui::LayoutCoordinates& of);
 
     // Where a popup goes, px in the window: from where what it belongs to is, how big the window and the popup are.
-    std::shared_ptr<const PopupPositionProvider> PopupPositionBy(kiln::Function<IntOffset(ui::Rect anchor, IntSize window, IntSize popup, bool rtl)> position);
+    struct PopupPlace {
+        ui::Rect anchor;
+        IntSize window, popup;
+        bool rtl = false;
+    };
+    std::shared_ptr<const PopupPositionProvider> PopupPositionBy(kiln::Function<IntOffset(const PopupPlace& place)> position);
 
     // --- What a lazy list shows ----------------------------------------------------------------------
 

@@ -22,7 +22,7 @@ pub extern "C" fn rust_drawing_screen() {
             measure.length(), at.x, at.y, m.left, m.top, m.right, m.bottom, j.right - j.left)).test_tag("paths");
 
         let measurer = remember_text_measurer();
-        let hi = measure_text(measurer, "Hi");
+        let hi = text_measurer_measure(measurer, "Hi");
         text(format!("{} line{}", hi.line_count(), if hi.line_count() == 1 { "" } else { "s" })).test_tag("measured");
 
         let painter = remember_color_painter(argb(0xFF00FFFF));
@@ -61,9 +61,9 @@ pub extern "C" fn rust_drawing_screen() {
             p.move_to(0.0, 0.0).line_to(if rtl { s.width } else { s.width / 2.0 }, 0.0).line_to(0.0, s.height).close();
         }));
         let words = TextBuilder::new().text("Read this part").build();
-        annotated_text(&highlighted_text_with(&words, TextHighlight::new().color(argb(0xFF654321)).corner_radius(3), 5, 9)).test_tag("marked");
-        annotated_text(&drawn_text_with(&words, |d, _, r| d.paint_rect((0, 0), (r.end - r.start, 2), DrawPaint::new().color(argb(0xFF765432))), true, 0, -1));
-        platform::with_layout_direction(sys::kiln_layout_direction::KILN_LAYOUT_DIRECTION_RTL).content(|| {
+        annotated_text(&annotated_string_highlighted_with(&words, TextHighlight::new().color(argb(0xFF654321)).corner_radius(3), 5, 9)).test_tag("marked");
+        annotated_text(&annotated_string_drawn_with(&words, |d, _, r| d.paint_rect((0, 0), (r.end - r.start, 2), DrawPaint::new().color(argb(0xFF765432))), true, 0, -1));
+        kiln::with_layout_direction(sys::kiln_layout_direction::KILN_LAYOUT_DIRECTION_RTL).content(|| {
             stack().size(50, 10).align_items(Alignment::AtAbsolute(-1.0, 0.0)).test_tag("around").content(|| { spacer().size(10, 10).test_tag("at the left"); });
         });
         let meter = remember_velocity_meter();
@@ -83,7 +83,7 @@ pub extern "C" fn rust_drawing_screen() {
             left.set(left.get() + 1);
             false
         }));
-        text(format!("{} of {}", shown.get(), particles.max_particles())).test_tag("particles");
+        text(format!("{} of {}", shown.get(), particles.max_count())).test_tag("particles");
         text(format!("{} gone", left.get())).test_tag("gone");
         text("Spawn").test_tag("spawn").on_click(move || {
             particles.spawn(3, |_, p| { p.center_x = 10.0; p.center_y = 10.0; p.width = 4.0; p.height = 4.0; });

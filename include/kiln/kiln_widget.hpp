@@ -18,19 +18,19 @@ namespace kpp::widget {
         Paint& night(kiln_color v) { m_C.night = v; return *this; }
         Paint& resource(kpp::Words v) { m_C.resource = this->keep().str(std::move(v)); return *this; }
     };
-    class Picture : public Builder<kiln_widget_picture, kiln_widget_picture_init> {
+    class Image : public Builder<kiln_widget_image, kiln_widget_image_init> {
     public:
-        Picture& drawable(kpp::Words v) { m_C.drawable = this->keep().str(std::move(v)); return *this; }
-        Picture& uri(kpp::Words v) { m_C.uri = this->keep().str(std::move(v)); return *this; }
-        Picture& bytes(std::vector<uint8_t> v) { m_C.bytes_count = v.size(); m_C.bytes = this->keep().list(std::move(v)); return *this; }
+        Image& drawable(kpp::Words v) { m_C.drawable = this->keep().str(std::move(v)); return *this; }
+        Image& uri(kpp::Words v) { m_C.uri = this->keep().str(std::move(v)); return *this; }
+        Image& bytes(std::vector<uint8_t> v) { m_C.bytes_count = v.size(); m_C.bytes = this->keep().list(std::move(v)); return *this; }
     };
     class TapValue : public Builder<kiln_widget_tap_value, kiln_widget_tap_value_init> {
     public:
         TapValue& name(kpp::Words v) { m_C.name = this->keep().str(std::move(v)); return *this; }
         TapValue& text(kpp::Words v) { m_C.text = this->keep().str(std::move(v)); return *this; }
-        TapValue& number(int64_t v) { m_C.number = kiln_opt_i64{ true, v }; return *this; }
-        TapValue& real(float v) { m_C.real = kiln_opt_float{ true, v }; return *this; }
-        TapValue& flag(bool v) { m_C.flag = kiln_opt_bool{ true, v }; return *this; }
+        TapValue& i64(int64_t v) { m_C.i64 = kiln_opt_i64{ true, v }; return *this; }
+        TapValue& float_value(float v) { m_C.float_value = kiln_opt_float{ true, v }; return *this; }
+        TapValue& bool_value(bool v) { m_C.bool_value = kiln_opt_bool{ true, v }; return *this; }
     };
     class Tap : public Builder<kiln_widget_tap, kiln_widget_tap_init> {
     public:
@@ -65,8 +65,8 @@ namespace kpp::widget {
         LookOptions& padding_bottom_resource(kpp::Words v) { m_C.padding_bottom_resource = this->keep().str(std::move(v)); return *this; }
         LookOptions& left_to_right(bool v) { m_C.left_to_right = v; return *this; }
         LookOptions& background(kpp::Built<kiln_widget_paint> v) { m_C.background = this->keep().put(std::move(v))->get(); return *this; }
-        LookOptions& background_picture(kpp::Built<kiln_widget_picture> v) { m_C.background_picture = this->keep().put(std::move(v))->get(); return *this; }
-        LookOptions& background_scale(kiln_widget_picture_scale v) { m_C.background_scale = v; return *this; }
+        LookOptions& background_image(kpp::Built<kiln_widget_image> v) { m_C.background_image = this->keep().put(std::move(v))->get(); return *this; }
+        LookOptions& background_scale(kiln_widget_image_scale v) { m_C.background_scale = v; return *this; }
         LookOptions& background_tint(kpp::Built<kiln_widget_paint> v) { m_C.background_tint = this->keep().put(std::move(v))->get(); return *this; }
         LookOptions& background_alpha(float v) { m_C.background_alpha = v; return *this; }
         LookOptions& corner_radius(float v) { m_C.corner_radius = v; return *this; }
@@ -95,11 +95,11 @@ namespace kpp::widget {
         TextOptions& font(kpp::Words v) { m_C.font = this->keep().str(std::move(v)); return *this; }
         TextOptions& max_lines(int32_t v) { m_C.max_lines = v; return *this; }
     };
-    class PictureOptions : public Builder<kiln_widget_picture_options, kiln_widget_picture_options_init> {
+    class ImageOptions : public Builder<kiln_widget_image_options, kiln_widget_image_options_init> {
     public:
-        PictureOptions& scale(kiln_widget_picture_scale v) { m_C.scale = v; return *this; }
-        PictureOptions& tint(kpp::Built<kiln_widget_paint> v) { m_C.tint = this->keep().put(std::move(v))->get(); return *this; }
-        PictureOptions& alpha(float v) { m_C.alpha = v; return *this; }
+        ImageOptions& scale(kiln_widget_image_scale v) { m_C.scale = v; return *this; }
+        ImageOptions& tint(kpp::Built<kiln_widget_paint> v) { m_C.tint = this->keep().put(std::move(v))->get(); return *this; }
+        ImageOptions& alpha(float v) { m_C.alpha = v; return *this; }
     };
     class ProgressOptions : public Builder<kiln_widget_progress_options, kiln_widget_progress_options_init> {
     public:
@@ -135,14 +135,14 @@ namespace kpp::widget {
     };
     class LabelOptions : public Builder<kiln_widget_label_options, kiln_widget_label_options_init> {
     public:
-        LabelOptions& icon(kpp::Built<kiln_widget_picture> v) { m_C.icon = this->keep().put(std::move(v))->get(); return *this; }
+        LabelOptions& icon(kpp::Built<kiln_widget_image> v) { m_C.icon = this->keep().put(std::move(v))->get(); return *this; }
         LabelOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
         LabelOptions& max_lines(int32_t v) { m_C.max_lines = v; return *this; }
     };
     class IconButtonOptions : public Builder<kiln_widget_icon_button_options, kiln_widget_icon_button_options_init> {
     public:
         IconButtonOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
-        IconButtonOptions& no_background(bool v) { m_C.no_background = v; return *this; }
+        IconButtonOptions& filled(bool v) { m_C.filled = v; return *this; }
     };
     class ThemeOptions : public Builder<kiln_widget_theme_options, kiln_widget_theme_options_init> {
     public:
@@ -182,7 +182,7 @@ namespace kpp::widget {
         Definition& stateless(bool v) { m_C.stateless = v; return *this; }
         Definition& on_load(kpp::Callback<kiln_widget_fn_loading> v) { detail::put(m_C.on_load, std::move(v)); return *this; }
         Definition& on_delete(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.on_delete, std::move(v)); return *this; }
-        Definition& on_error(kpp::Callback<kiln_fn_str> v) { detail::put(m_C.on_error, std::move(v)); return *this; }
+        Definition& on_error(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_error, std::move(v)); return *this; }
         Definition& error_layout(kpp::Words v) { m_C.error_layout = this->keep().str(std::move(v)); return *this; }
         Definition& preview(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.preview, std::move(v)); return *this; }
         Definition& preview_sizes(kiln_widget_sizes v) { m_C.preview_sizes = v; return *this; }
@@ -205,12 +205,12 @@ namespace kpp::widget {
         operator kiln_widget_action_run*() const { return m_H; }
         kiln_widget_action_run* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        std::string widget() const;
+        std::string target() const;
         int32_t id() const;
         std::optional<std::string> text(Words name) const;
-        std::optional<int64_t> number(Words name) const;
-        std::optional<float> real(Words name) const;
-        std::optional<bool> flag(Words name) const;
+        std::optional<int64_t> i64(Words name) const;
+        std::optional<float> float_(Words name) const;
+        std::optional<bool> bool_(Words name) const;
         std::optional<bool> is_checked() const;
         void change_state(Callback<kiln_widget_fn_stored> change) const;
         void finish_later() const;
@@ -225,9 +225,9 @@ namespace kpp::widget {
         kiln_widget_list* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
         void item(Callback<kiln_fn> content) const;
-        void item_with_id(int64_t id, Callback<kiln_fn> content) const;
+        void item_of_id(int64_t id, Callback<kiln_fn> content) const;
         void items(int32_t count, Callback<kiln_fn_int> content) const;
-        void items_with_ids(int32_t count, Callback<kiln_widget_fn_int_to_long> id, Callback<kiln_fn_int> content) const;
+        void items_of_ids(int32_t count, Callback<kiln_widget_fn_int_to_i64> id, Callback<kiln_fn_int> content) const;
     private:
         kiln_widget_list* m_H;
     };
@@ -251,45 +251,45 @@ namespace kpp::widget {
         explicit operator bool() const { return m_H != nullptr; }
         bool has(Words name) const;
         std::optional<std::string> text(Words name) const;
-        int64_t number(Words name, int64_t otherwise = 0) const;
-        double real(Words name, double otherwise = 0.0) const;
-        bool flag(Words name, bool otherwise = false) const;
+        int64_t i64(Words name, int64_t otherwise = 0) const;
+        double f64(Words name, double otherwise = 0.0) const;
+        bool bool_(Words name, bool otherwise = false) const;
         void set_text(Words name, Words value) const;
-        void set_number(Words name, int64_t value) const;
-        void set_real(Words name, double value) const;
-        void set_flag(Words name, bool value) const;
+        void set_i64(Words name, int64_t value) const;
+        void set_f64(Words name, double value) const;
+        void set_bool(Words name, bool value) const;
         void remove(Words name) const;
         void clear() const;
     private:
         kiln_widget_stored* m_H;
     };
 
-    inline std::string ActionRun::widget() const { return std::string(kpp::detail::Nz(kiln_widget_action_run_widget(m_H))); }
+    inline std::string ActionRun::target() const { return std::string(kpp::detail::Nz(kiln_widget_action_run_target(m_H))); }
     inline int32_t ActionRun::id() const { return kiln_widget_action_run_id(m_H); }
     inline std::optional<std::string> ActionRun::text(Words name) const { return kpp::detail::Opt(kiln_widget_action_run_text(m_H, name.c_str())); }
-    inline std::optional<int64_t> ActionRun::number(Words name) const { return kpp::detail::Given(kiln_widget_action_run_number(m_H, name.c_str())); }
-    inline std::optional<float> ActionRun::real(Words name) const { return kpp::detail::Given(kiln_widget_action_run_real(m_H, name.c_str())); }
-    inline std::optional<bool> ActionRun::flag(Words name) const { return kpp::detail::Given(kiln_widget_action_run_flag(m_H, name.c_str())); }
+    inline std::optional<int64_t> ActionRun::i64(Words name) const { return kpp::detail::Given(kiln_widget_action_run_i64(m_H, name.c_str())); }
+    inline std::optional<float> ActionRun::float_(Words name) const { return kpp::detail::Given(kiln_widget_action_run_float(m_H, name.c_str())); }
+    inline std::optional<bool> ActionRun::bool_(Words name) const { return kpp::detail::Given(kiln_widget_action_run_bool(m_H, name.c_str())); }
     inline std::optional<bool> ActionRun::is_checked() const { return kpp::detail::Given(kiln_widget_action_run_is_checked(m_H)); }
     inline void ActionRun::change_state(Callback<kiln_widget_fn_stored> change) const { kiln_widget_action_run_change_state(m_H, change.release()); }
     inline void ActionRun::finish_later() const { kiln_widget_action_run_finish_later(m_H); }
     inline void ActionRun::finish() const { kiln_widget_action_run_finish(m_H); }
     inline void List::item(Callback<kiln_fn> content) const { kiln_widget_list_item(m_H, content.release()); }
-    inline void List::item_with_id(int64_t id, Callback<kiln_fn> content) const { kiln_widget_list_item_with_id(m_H, id, content.release()); }
+    inline void List::item_of_id(int64_t id, Callback<kiln_fn> content) const { kiln_widget_list_item_of_id(m_H, id, content.release()); }
     inline void List::items(int32_t count, Callback<kiln_fn_int> content) const { kiln_widget_list_items(m_H, count, content.release()); }
-    inline void List::items_with_ids(int32_t count, Callback<kiln_widget_fn_int_to_long> id, Callback<kiln_fn_int> content) const { kiln_widget_list_items_with_ids(m_H, count, id.release(), content.release()); }
+    inline void List::items_of_ids(int32_t count, Callback<kiln_widget_fn_int_to_i64> id, Callback<kiln_fn_int> content) const { kiln_widget_list_items_of_ids(m_H, count, id.release(), content.release()); }
     inline std::string Loading::name() const { return std::string(kpp::detail::Nz(kiln_widget_loading_name(m_H))); }
     inline int32_t Loading::id() const { return kiln_widget_loading_id(m_H); }
     inline void Loading::ready() const { kiln_widget_loading_ready(m_H); }
     inline bool Stored::has(Words name) const { return kiln_widget_stored_has(m_H, name.c_str()); }
     inline std::optional<std::string> Stored::text(Words name) const { return kpp::detail::Opt(kiln_widget_stored_text(m_H, name.c_str())); }
-    inline int64_t Stored::number(Words name, int64_t otherwise) const { return kiln_widget_stored_number(m_H, name.c_str(), otherwise); }
-    inline double Stored::real(Words name, double otherwise) const { return kiln_widget_stored_real(m_H, name.c_str(), otherwise); }
-    inline bool Stored::flag(Words name, bool otherwise) const { return kiln_widget_stored_flag(m_H, name.c_str(), otherwise); }
+    inline int64_t Stored::i64(Words name, int64_t otherwise) const { return kiln_widget_stored_i64(m_H, name.c_str(), otherwise); }
+    inline double Stored::f64(Words name, double otherwise) const { return kiln_widget_stored_f64(m_H, name.c_str(), otherwise); }
+    inline bool Stored::bool_(Words name, bool otherwise) const { return kiln_widget_stored_bool(m_H, name.c_str(), otherwise); }
     inline void Stored::set_text(Words name, Words value) const { kiln_widget_stored_set_text(m_H, name.c_str(), value.c_str()); }
-    inline void Stored::set_number(Words name, int64_t value) const { kiln_widget_stored_set_number(m_H, name.c_str(), value); }
-    inline void Stored::set_real(Words name, double value) const { kiln_widget_stored_set_real(m_H, name.c_str(), value); }
-    inline void Stored::set_flag(Words name, bool value) const { kiln_widget_stored_set_flag(m_H, name.c_str(), value); }
+    inline void Stored::set_i64(Words name, int64_t value) const { kiln_widget_stored_set_i64(m_H, name.c_str(), value); }
+    inline void Stored::set_f64(Words name, double value) const { kiln_widget_stored_set_f64(m_H, name.c_str(), value); }
+    inline void Stored::set_bool(Words name, bool value) const { kiln_widget_stored_set_bool(m_H, name.c_str(), value); }
     inline void Stored::remove(Words name) const { kiln_widget_stored_remove(m_H, name.c_str()); }
     inline void Stored::clear() const { kiln_widget_stored_clear(m_H); }
 
@@ -320,8 +320,8 @@ namespace kpp::widget {
         Stack& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Stack& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Stack& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Stack& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Stack& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Stack& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Stack& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Stack& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Stack& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Stack& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -368,8 +368,8 @@ namespace kpp::widget {
         Row& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Row& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Row& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Row& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Row& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Row& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Row& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Row& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Row& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Row& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -416,8 +416,8 @@ namespace kpp::widget {
         Column& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Column& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Column& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Column& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Column& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Column& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Column& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Column& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Column& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Column& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -464,8 +464,8 @@ namespace kpp::widget {
         Spacer& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Spacer& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Spacer& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Spacer& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Spacer& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Spacer& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Spacer& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Spacer& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Spacer& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Spacer& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -508,8 +508,8 @@ namespace kpp::widget {
         Text& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Text& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Text& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Text& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Text& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Text& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Text& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Text& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Text& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Text& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -539,54 +539,54 @@ namespace kpp::widget {
         kiln_widget_look_options m_look;
         kiln_widget_text_options m_style;
     };
-    template<int = 0> class Image : public kpp::BareElement<Image<>> {
+    template<int = 0> class ShowImage : public kpp::BareElement<ShowImage<>> {
     public:
-        Image(kpp::Built<kiln_widget_picture> picture, const kpp::Key& key) : kpp::BareElement<Image<>>(key) { m_picture = this->m_Keep.put(std::move(picture))->get(); kiln_widget_look_options_init(&m_look); kiln_widget_picture_options_init(&m_options); }
-        ~Image() { kiln_widget_image(this->m_Key, m_picture, &m_look, &m_options); }
-        Image& width(float v) { m_look.width = kiln_opt_float{ true, v }; return *this; }
-        Image& height(float v) { m_look.height = kiln_opt_float{ true, v }; return *this; }
-        Image& width_resource(kpp::Words v) { m_look.width_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& height_resource(kpp::Words v) { m_look.height_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& fill_width(bool v) { m_look.fill_width = v; return *this; }
-        Image& fill_height(bool v) { m_look.fill_height = v; return *this; }
-        Image& expand(bool v) { m_look.expand = v; return *this; }
-        Image& padding(float v) { m_look.padding = v; return *this; }
-        Image& padding_x(float v) { m_look.padding_x = v; return *this; }
-        Image& padding_y(float v) { m_look.padding_y = v; return *this; }
-        Image& padding_start(float v) { m_look.padding_start = v; return *this; }
-        Image& padding_top(float v) { m_look.padding_top = v; return *this; }
-        Image& padding_end(float v) { m_look.padding_end = v; return *this; }
-        Image& padding_bottom(float v) { m_look.padding_bottom = v; return *this; }
-        Image& padding_start_resource(kpp::Words v) { m_look.padding_start_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& padding_top_resource(kpp::Words v) { m_look.padding_top_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& padding_end_resource(kpp::Words v) { m_look.padding_end_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
-        Image& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Image& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Image& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
-        Image& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Image& background_alpha(float v) { m_look.background_alpha = v; return *this; }
-        Image& corner_radius(float v) { m_look.corner_radius = v; return *this; }
-        Image& corner_radius_resource(kpp::Words v) { m_look.corner_radius_resource = this->m_Keep.str(std::move(v)); return *this; }
-        Image& clip_to_outline(bool v) { m_look.clip_to_outline = kiln_opt_bool{ true, v }; return *this; }
-        Image& shown(kiln_widget_shown v) { m_look.shown = v; return *this; }
-        Image& enabled(bool v) { m_look.enabled = kiln_opt_bool{ true, v }; return *this; }
-        Image& description(kpp::Words v) { m_look.description = this->m_Keep.str(std::move(v)); return *this; }
-        Image& test_tag(kpp::Words v) { m_look.test_tag = this->m_Keep.str(std::move(v)); return *this; }
-        Image& widget_background(bool v) { m_look.widget_background = v; return *this; }
-        Image& radio_group(bool v) { m_look.radio_group = v; return *this; }
-        Image& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_look.on_click, std::move(v)); return *this; }
-        Image& click_key(kpp::Words v) { m_look.click_key = this->m_Keep.str(std::move(v)); return *this; }
-        Image& tap(kpp::Built<kiln_widget_tap> v) { m_look.tap = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Image& ripple(kpp::Words v) { m_look.ripple = this->m_Keep.str(std::move(v)); return *this; }
-        Image& scale(kiln_widget_picture_scale v) { m_options.scale = v; return *this; }
-        Image& tint(kpp::Built<kiln_widget_paint> v) { m_options.tint = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Image& alpha(float v) { m_options.alpha = v; return *this; }
+        ShowImage(kpp::Built<kiln_widget_image> image, const kpp::Key& key) : kpp::BareElement<ShowImage<>>(key) { m_image = this->m_Keep.put(std::move(image))->get(); kiln_widget_look_options_init(&m_look); kiln_widget_image_options_init(&m_options); }
+        ~ShowImage() { kiln_widget_show_image(this->m_Key, m_image, &m_look, &m_options); }
+        ShowImage& width(float v) { m_look.width = kiln_opt_float{ true, v }; return *this; }
+        ShowImage& height(float v) { m_look.height = kiln_opt_float{ true, v }; return *this; }
+        ShowImage& width_resource(kpp::Words v) { m_look.width_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& height_resource(kpp::Words v) { m_look.height_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& fill_width(bool v) { m_look.fill_width = v; return *this; }
+        ShowImage& fill_height(bool v) { m_look.fill_height = v; return *this; }
+        ShowImage& expand(bool v) { m_look.expand = v; return *this; }
+        ShowImage& padding(float v) { m_look.padding = v; return *this; }
+        ShowImage& padding_x(float v) { m_look.padding_x = v; return *this; }
+        ShowImage& padding_y(float v) { m_look.padding_y = v; return *this; }
+        ShowImage& padding_start(float v) { m_look.padding_start = v; return *this; }
+        ShowImage& padding_top(float v) { m_look.padding_top = v; return *this; }
+        ShowImage& padding_end(float v) { m_look.padding_end = v; return *this; }
+        ShowImage& padding_bottom(float v) { m_look.padding_bottom = v; return *this; }
+        ShowImage& padding_start_resource(kpp::Words v) { m_look.padding_start_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& padding_top_resource(kpp::Words v) { m_look.padding_top_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& padding_end_resource(kpp::Words v) { m_look.padding_end_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
+        ShowImage& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
+        ShowImage& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        ShowImage& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
+        ShowImage& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
+        ShowImage& background_alpha(float v) { m_look.background_alpha = v; return *this; }
+        ShowImage& corner_radius(float v) { m_look.corner_radius = v; return *this; }
+        ShowImage& corner_radius_resource(kpp::Words v) { m_look.corner_radius_resource = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& clip_to_outline(bool v) { m_look.clip_to_outline = kiln_opt_bool{ true, v }; return *this; }
+        ShowImage& shown(kiln_widget_shown v) { m_look.shown = v; return *this; }
+        ShowImage& enabled(bool v) { m_look.enabled = kiln_opt_bool{ true, v }; return *this; }
+        ShowImage& description(kpp::Words v) { m_look.description = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& test_tag(kpp::Words v) { m_look.test_tag = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& widget_background(bool v) { m_look.widget_background = v; return *this; }
+        ShowImage& radio_group(bool v) { m_look.radio_group = v; return *this; }
+        ShowImage& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_look.on_click, std::move(v)); return *this; }
+        ShowImage& click_key(kpp::Words v) { m_look.click_key = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& tap(kpp::Built<kiln_widget_tap> v) { m_look.tap = this->m_Keep.put(std::move(v))->get(); return *this; }
+        ShowImage& ripple(kpp::Words v) { m_look.ripple = this->m_Keep.str(std::move(v)); return *this; }
+        ShowImage& scale(kiln_widget_image_scale v) { m_options.scale = v; return *this; }
+        ShowImage& tint(kpp::Built<kiln_widget_paint> v) { m_options.tint = this->m_Keep.put(std::move(v))->get(); return *this; }
+        ShowImage& alpha(float v) { m_options.alpha = v; return *this; }
     private:
-        const kiln_widget_picture* m_picture;
+        const kiln_widget_image* m_image;
         kiln_widget_look_options m_look;
-        kiln_widget_picture_options m_options;
+        kiln_widget_image_options m_options;
     };
     template<int = 0> class Button : public kpp::BareElement<Button<>> {
     public:
@@ -612,8 +612,8 @@ namespace kpp::widget {
         Button& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Button& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Button& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Button& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Button& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Button& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Button& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Button& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Button& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Button& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -667,8 +667,8 @@ namespace kpp::widget {
         LinearProgress& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         LinearProgress& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         LinearProgress& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        LinearProgress& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        LinearProgress& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        LinearProgress& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LinearProgress& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         LinearProgress& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         LinearProgress& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         LinearProgress& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -715,8 +715,8 @@ namespace kpp::widget {
         CircularProgress& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         CircularProgress& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         CircularProgress& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CircularProgress& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CircularProgress& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        CircularProgress& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        CircularProgress& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         CircularProgress& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         CircularProgress& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         CircularProgress& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -761,8 +761,8 @@ namespace kpp::widget {
         CheckBox& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         CheckBox& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         CheckBox& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CheckBox& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CheckBox& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        CheckBox& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        CheckBox& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         CheckBox& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         CheckBox& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         CheckBox& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -824,8 +824,8 @@ namespace kpp::widget {
         Switch& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Switch& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Switch& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Switch& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Switch& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Switch& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Switch& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Switch& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Switch& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Switch& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -887,8 +887,8 @@ namespace kpp::widget {
         RadioButton& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         RadioButton& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         RadioButton& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        RadioButton& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        RadioButton& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        RadioButton& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        RadioButton& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         RadioButton& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         RadioButton& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         RadioButton& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -948,8 +948,8 @@ namespace kpp::widget {
         LazyColumn& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         LazyColumn& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         LazyColumn& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        LazyColumn& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        LazyColumn& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        LazyColumn& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LazyColumn& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         LazyColumn& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         LazyColumn& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         LazyColumn& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1001,8 +1001,8 @@ namespace kpp::widget {
         LazyGrid& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         LazyGrid& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         LazyGrid& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        LazyGrid& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        LazyGrid& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        LazyGrid& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LazyGrid& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         LazyGrid& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         LazyGrid& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         LazyGrid& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1055,8 +1055,8 @@ namespace kpp::widget {
         AdaptiveGrid& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         AdaptiveGrid& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         AdaptiveGrid& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        AdaptiveGrid& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        AdaptiveGrid& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        AdaptiveGrid& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        AdaptiveGrid& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         AdaptiveGrid& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         AdaptiveGrid& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         AdaptiveGrid& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1110,8 +1110,8 @@ namespace kpp::widget {
         Layout& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Layout& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Layout& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Layout& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Layout& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Layout& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Layout& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Layout& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Layout& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Layout& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1158,8 +1158,8 @@ namespace kpp::widget {
         Scaffold& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         Scaffold& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         Scaffold& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Scaffold& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Scaffold& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        Scaffold& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Scaffold& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         Scaffold& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         Scaffold& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         Scaffold& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1186,7 +1186,7 @@ namespace kpp::widget {
     };
     template<int = 0> class TitleBar : public kpp::BareElement<TitleBar<>> {
     public:
-        TitleBar(kpp::Built<kiln_widget_picture> icon, kpp::Words title, const kpp::Key& key) : kpp::BareElement<TitleBar<>>(key) { m_icon = this->m_Keep.put(std::move(icon))->get(); m_title = this->m_Keep.str(std::move(title)); kiln_widget_look_options_init(&m_look); kiln_widget_title_options_init(&m_options); }
+        TitleBar(kpp::Built<kiln_widget_image> icon, kpp::Words title, const kpp::Key& key) : kpp::BareElement<TitleBar<>>(key) { m_icon = this->m_Keep.put(std::move(icon))->get(); m_title = this->m_Keep.str(std::move(title)); kiln_widget_look_options_init(&m_look); kiln_widget_title_options_init(&m_options); }
         ~TitleBar() { kiln_widget_title_bar(this->m_Key, m_icon, m_title, &m_look, &m_options, m_content); }
         TitleBar& width(float v) { m_look.width = kiln_opt_float{ true, v }; return *this; }
         TitleBar& height(float v) { m_look.height = kiln_opt_float{ true, v }; return *this; }
@@ -1208,8 +1208,8 @@ namespace kpp::widget {
         TitleBar& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         TitleBar& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         TitleBar& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        TitleBar& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        TitleBar& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        TitleBar& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        TitleBar& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         TitleBar& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         TitleBar& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         TitleBar& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1231,7 +1231,7 @@ namespace kpp::widget {
         TitleBar& font(kpp::Words v) { m_options.font = this->m_Keep.str(std::move(v)); return *this; }
         TitleBar& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
-        const kiln_widget_picture* m_icon;
+        const kiln_widget_image* m_icon;
         const char* m_title;
         kiln_widget_look_options m_look;
         kiln_widget_title_options m_options;
@@ -1261,8 +1261,8 @@ namespace kpp::widget {
         FilledButton& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         FilledButton& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         FilledButton& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        FilledButton& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        FilledButton& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        FilledButton& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        FilledButton& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         FilledButton& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         FilledButton& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         FilledButton& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1278,7 +1278,7 @@ namespace kpp::widget {
         FilledButton& click_key(kpp::Words v) { m_look.click_key = this->m_Keep.str(std::move(v)); return *this; }
         FilledButton& tap(kpp::Built<kiln_widget_tap> v) { m_look.tap = this->m_Keep.put(std::move(v))->get(); return *this; }
         FilledButton& ripple(kpp::Words v) { m_look.ripple = this->m_Keep.str(std::move(v)); return *this; }
-        FilledButton& icon(kpp::Built<kiln_widget_picture> v) { m_label.icon = this->m_Keep.put(std::move(v))->get(); return *this; }
+        FilledButton& icon(kpp::Built<kiln_widget_image> v) { m_label.icon = this->m_Keep.put(std::move(v))->get(); return *this; }
         FilledButton& color(kpp::Built<kiln_widget_paint> v) { m_label.color = this->m_Keep.put(std::move(v))->get(); return *this; }
         FilledButton& max_lines(int32_t v) { m_label.max_lines = v; return *this; }
     private:
@@ -1310,8 +1310,8 @@ namespace kpp::widget {
         OutlineButton& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         OutlineButton& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         OutlineButton& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        OutlineButton& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        OutlineButton& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        OutlineButton& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        OutlineButton& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         OutlineButton& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         OutlineButton& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         OutlineButton& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1327,7 +1327,7 @@ namespace kpp::widget {
         OutlineButton& click_key(kpp::Words v) { m_look.click_key = this->m_Keep.str(std::move(v)); return *this; }
         OutlineButton& tap(kpp::Built<kiln_widget_tap> v) { m_look.tap = this->m_Keep.put(std::move(v))->get(); return *this; }
         OutlineButton& ripple(kpp::Words v) { m_look.ripple = this->m_Keep.str(std::move(v)); return *this; }
-        OutlineButton& icon(kpp::Built<kiln_widget_picture> v) { m_label.icon = this->m_Keep.put(std::move(v))->get(); return *this; }
+        OutlineButton& icon(kpp::Built<kiln_widget_image> v) { m_label.icon = this->m_Keep.put(std::move(v))->get(); return *this; }
         OutlineButton& color(kpp::Built<kiln_widget_paint> v) { m_label.color = this->m_Keep.put(std::move(v))->get(); return *this; }
         OutlineButton& max_lines(int32_t v) { m_label.max_lines = v; return *this; }
     private:
@@ -1337,7 +1337,7 @@ namespace kpp::widget {
     };
     template<int = 0> class SquareIconButton : public kpp::BareElement<SquareIconButton<>> {
     public:
-        SquareIconButton(kpp::Built<kiln_widget_picture> icon, const kpp::Key& key) : kpp::BareElement<SquareIconButton<>>(key) { m_icon = this->m_Keep.put(std::move(icon))->get(); kiln_widget_look_options_init(&m_look); kiln_widget_icon_button_options_init(&m_options); }
+        SquareIconButton(kpp::Built<kiln_widget_image> icon, const kpp::Key& key) : kpp::BareElement<SquareIconButton<>>(key) { m_icon = this->m_Keep.put(std::move(icon))->get(); kiln_widget_look_options_init(&m_look); kiln_widget_icon_button_options_init(&m_options); }
         ~SquareIconButton() { kiln_widget_square_icon_button(this->m_Key, m_icon, &m_look, &m_options); }
         SquareIconButton& width(float v) { m_look.width = kiln_opt_float{ true, v }; return *this; }
         SquareIconButton& height(float v) { m_look.height = kiln_opt_float{ true, v }; return *this; }
@@ -1359,8 +1359,8 @@ namespace kpp::widget {
         SquareIconButton& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         SquareIconButton& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         SquareIconButton& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        SquareIconButton& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        SquareIconButton& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        SquareIconButton& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        SquareIconButton& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         SquareIconButton& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         SquareIconButton& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         SquareIconButton& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1377,15 +1377,15 @@ namespace kpp::widget {
         SquareIconButton& tap(kpp::Built<kiln_widget_tap> v) { m_look.tap = this->m_Keep.put(std::move(v))->get(); return *this; }
         SquareIconButton& ripple(kpp::Words v) { m_look.ripple = this->m_Keep.str(std::move(v)); return *this; }
         SquareIconButton& color(kpp::Built<kiln_widget_paint> v) { m_options.color = this->m_Keep.put(std::move(v))->get(); return *this; }
-        SquareIconButton& no_background(bool v) { m_options.no_background = v; return *this; }
+        SquareIconButton& filled(bool v) { m_options.filled = v; return *this; }
     private:
-        const kiln_widget_picture* m_icon;
+        const kiln_widget_image* m_icon;
         kiln_widget_look_options m_look;
         kiln_widget_icon_button_options m_options;
     };
     template<int = 0> class CircleIconButton : public kpp::BareElement<CircleIconButton<>> {
     public:
-        CircleIconButton(kpp::Built<kiln_widget_picture> icon, const kpp::Key& key) : kpp::BareElement<CircleIconButton<>>(key) { m_icon = this->m_Keep.put(std::move(icon))->get(); kiln_widget_look_options_init(&m_look); kiln_widget_icon_button_options_init(&m_options); }
+        CircleIconButton(kpp::Built<kiln_widget_image> icon, const kpp::Key& key) : kpp::BareElement<CircleIconButton<>>(key) { m_icon = this->m_Keep.put(std::move(icon))->get(); kiln_widget_look_options_init(&m_look); kiln_widget_icon_button_options_init(&m_options); }
         ~CircleIconButton() { kiln_widget_circle_icon_button(this->m_Key, m_icon, &m_look, &m_options); }
         CircleIconButton& width(float v) { m_look.width = kiln_opt_float{ true, v }; return *this; }
         CircleIconButton& height(float v) { m_look.height = kiln_opt_float{ true, v }; return *this; }
@@ -1407,8 +1407,8 @@ namespace kpp::widget {
         CircleIconButton& padding_bottom_resource(kpp::Words v) { m_look.padding_bottom_resource = this->m_Keep.str(std::move(v)); return *this; }
         CircleIconButton& left_to_right(bool v) { m_look.left_to_right = v; return *this; }
         CircleIconButton& background(kpp::Built<kiln_widget_paint> v) { m_look.background = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CircleIconButton& background_picture(kpp::Built<kiln_widget_picture> v) { m_look.background_picture = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CircleIconButton& background_scale(kiln_widget_picture_scale v) { m_look.background_scale = v; return *this; }
+        CircleIconButton& background_image(kpp::Built<kiln_widget_image> v) { m_look.background_image = this->m_Keep.put(std::move(v))->get(); return *this; }
+        CircleIconButton& background_scale(kiln_widget_image_scale v) { m_look.background_scale = v; return *this; }
         CircleIconButton& background_tint(kpp::Built<kiln_widget_paint> v) { m_look.background_tint = this->m_Keep.put(std::move(v))->get(); return *this; }
         CircleIconButton& background_alpha(float v) { m_look.background_alpha = v; return *this; }
         CircleIconButton& corner_radius(float v) { m_look.corner_radius = v; return *this; }
@@ -1425,9 +1425,9 @@ namespace kpp::widget {
         CircleIconButton& tap(kpp::Built<kiln_widget_tap> v) { m_look.tap = this->m_Keep.put(std::move(v))->get(); return *this; }
         CircleIconButton& ripple(kpp::Words v) { m_look.ripple = this->m_Keep.str(std::move(v)); return *this; }
         CircleIconButton& color(kpp::Built<kiln_widget_paint> v) { m_options.color = this->m_Keep.put(std::move(v))->get(); return *this; }
-        CircleIconButton& no_background(bool v) { m_options.no_background = v; return *this; }
+        CircleIconButton& filled(bool v) { m_options.filled = v; return *this; }
     private:
-        const kiln_widget_picture* m_icon;
+        const kiln_widget_image* m_icon;
         kiln_widget_look_options m_look;
         kiln_widget_icon_button_options m_options;
     };
@@ -1475,7 +1475,7 @@ namespace kpp::widget {
     template<int = 0> elements::Column<> column(kpp::Key key = {}) { return elements::Column<>(key); }
     template<int = 0> elements::Spacer<> spacer(kpp::Key key = {}) { return elements::Spacer<>(key); }
     template<int = 0> elements::Text<> text(kpp::Words text, kpp::Key key = {}) { return elements::Text<>(std::move(text), key); }
-    template<int = 0> elements::Image<> image(kpp::Built<kiln_widget_picture> picture, kpp::Key key = {}) { return elements::Image<>(std::move(picture), key); }
+    template<int = 0> elements::ShowImage<> show_image(kpp::Built<kiln_widget_image> image, kpp::Key key = {}) { return elements::ShowImage<>(std::move(image), key); }
     template<int = 0> elements::Button<> button(kpp::Words text, kpp::Key key = {}) { return elements::Button<>(std::move(text), key); }
     template<int = 0> elements::LinearProgress<> linear_progress(kpp::Key key = {}) { return elements::LinearProgress<>(key); }
     template<int = 0> elements::CircularProgress<> circular_progress(kpp::Key key = {}) { return elements::CircularProgress<>(key); }
@@ -1487,11 +1487,11 @@ namespace kpp::widget {
     template<int = 0> elements::AdaptiveGrid<> adaptive_grid(float min_width, kpp::Key key = {}) { return elements::AdaptiveGrid<>(min_width, key); }
     template<int = 0> elements::Layout<> layout(kpp::Words layout, kpp::Key key = {}) { return elements::Layout<>(std::move(layout), key); }
     template<int = 0> elements::Scaffold<> scaffold(kpp::Key key = {}) { return elements::Scaffold<>(key); }
-    template<int = 0> elements::TitleBar<> title_bar(kpp::Built<kiln_widget_picture> icon, kpp::Words title, kpp::Key key = {}) { return elements::TitleBar<>(std::move(icon), std::move(title), key); }
+    template<int = 0> elements::TitleBar<> title_bar(kpp::Built<kiln_widget_image> icon, kpp::Words title, kpp::Key key = {}) { return elements::TitleBar<>(std::move(icon), std::move(title), key); }
     template<int = 0> elements::FilledButton<> filled_button(kpp::Words text, kpp::Key key = {}) { return elements::FilledButton<>(std::move(text), key); }
     template<int = 0> elements::OutlineButton<> outline_button(kpp::Words text, kpp::Key key = {}) { return elements::OutlineButton<>(std::move(text), key); }
-    template<int = 0> elements::SquareIconButton<> square_icon_button(kpp::Built<kiln_widget_picture> icon, kpp::Key key = {}) { return elements::SquareIconButton<>(std::move(icon), key); }
-    template<int = 0> elements::CircleIconButton<> circle_icon_button(kpp::Built<kiln_widget_picture> icon, kpp::Key key = {}) { return elements::CircleIconButton<>(std::move(icon), key); }
+    template<int = 0> elements::SquareIconButton<> square_icon_button(kpp::Built<kiln_widget_image> icon, kpp::Key key = {}) { return elements::SquareIconButton<>(std::move(icon), key); }
+    template<int = 0> elements::CircleIconButton<> circle_icon_button(kpp::Built<kiln_widget_image> icon, kpp::Key key = {}) { return elements::CircleIconButton<>(std::move(icon), key); }
     template<int = 0> elements::Theme<> theme(kpp::Key key = {}) { return elements::Theme<>(key); }
 
     inline std::string name() { return std::string(kpp::detail::Nz(kiln_widget_name())); }
@@ -1499,14 +1499,14 @@ namespace kpp::widget {
     inline float width() { return kiln_widget_width(); }
     inline float height() { return kiln_widget_height(); }
     inline void fail(Words message) { kiln_widget_fail(message.c_str()); }
-    inline std::optional<int64_t> launcher_number(Words name) { return kpp::detail::Given(kiln_widget_launcher_number(name.c_str())); }
+    inline std::optional<int64_t> launcher_i64(Words name) { return kpp::detail::Given(kiln_widget_launcher_i64(name.c_str())); }
     inline std::optional<std::string> state_text(Words name) { return kpp::detail::Opt(kiln_widget_state_text(name.c_str())); }
-    inline std::optional<int64_t> state_number(Words name) { return kpp::detail::Given(kiln_widget_state_number(name.c_str())); }
-    inline std::optional<bool> state_flag(Words name) { return kpp::detail::Given(kiln_widget_state_flag(name.c_str())); }
-    inline double state_real(Words name, double otherwise = 0.0) { return kiln_widget_state_real(name.c_str(), otherwise); }
+    inline std::optional<int64_t> state_i64(Words name) { return kpp::detail::Given(kiln_widget_state_i64(name.c_str())); }
+    inline std::optional<bool> state_bool(Words name) { return kpp::detail::Given(kiln_widget_state_bool(name.c_str())); }
+    inline double state_f64(Words name, double otherwise = 0.0) { return kiln_widget_state_f64(name.c_str(), otherwise); }
     inline void change_state(Words widget, int32_t id, Callback<kiln_widget_fn_stored> change, Callback<kiln_fn_bool> saved = {}) { kiln_widget_change_state(widget.c_str(), id, change.release(), saved.release()); }
     inline void read_state(int32_t id, Callback<kiln_widget_fn_stored> read) { kiln_widget_read_state(id, read.release()); }
-    inline void register_widget(Words name, Callback<kiln_fn> draw, Built<kiln_widget_definition> definition = {}) { kiln_widget_register_widget(name.c_str(), draw.release(), definition.get()); }
+    inline void register_(Words name, Callback<kiln_fn> draw, Built<kiln_widget_definition> definition = {}) { kiln_widget_register(name.c_str(), draw.release(), definition.get()); }
     inline void register_action(Words name, Callback<kiln_widget_fn_action_run> run) { kiln_widget_register_action(name.c_str(), run.release()); }
     inline void update_all(Words widget) { kiln_widget_update_all(widget.c_str()); }
     inline void update(Words widget, int32_t id) { kiln_widget_update(widget.c_str(), id); }

@@ -105,9 +105,9 @@ namespace kiln::foundation::widgets {
             g::MutableActionParameters out;
             for (const TapValue& v : values) {
                 if (v.text) out.Put({ v.name, *v.text });
-                else if (v.number) out.Put({ v.name, *v.number });
-                else if (v.real) out.Put({ v.name, *v.real });
-                else if (v.flag) out.Put({ v.name, *v.flag });
+                else if (v.i64) out.Put({ v.name, *v.i64 });
+                else if (v.floatValue) out.Put({ v.name, *v.floatValue });
+                else if (v.boolValue) out.Put({ v.name, *v.boolValue });
             }
             return out;
         }
@@ -380,7 +380,7 @@ namespace kiln::foundation::widgets {
     }
     void CircleIconButton(const Picture& icon, const LookOptions& look, const IconButtonOptions& options, rt::Key) {
         g::CircleIconButton(ImageOf(icon), DescriptionOf(look), ActionOf(look), ModifierOf(look, { .tap = true, .background = true, .enabled = true, .description = true }),
-                            look.enabled.value_or(true), options.noBackground ? std::nullopt : std::optional(ColorOf(look.background)), ColorOf(options.color));
+                            look.enabled.value_or(true), !options.filled ? std::nullopt : std::optional(ColorOf(look.background)), ColorOf(options.color));
     }
 
     void Theme(const ThemeOptions& t, kiln::Function<void()> content, rt::Key) {

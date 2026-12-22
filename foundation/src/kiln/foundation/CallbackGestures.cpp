@@ -45,14 +45,19 @@ namespace kiln::foundation {
         });
     }
 
-    Modifier DetectTransforms(Modifier m, kiln::Function<void(Offset, Offset, float, float)> onGesture, bool panZoomLock) {
-        struct Gesture { kiln::Function<void(Offset, Offset, float, float)> run; };
+    Modifier DetectTransforms(Modifier m, kiln::Function<void(const TransformGesture&)> onGesture, bool panZoomLock) {
+        struct Gesture { kiln::Function<void(const TransformGesture&)> run; };
         auto box = Latest(Gesture{ std::move(onGesture) });
         return PointerInput(std::move(m), rt::Keys(std::string("transforms"), panZoomLock), [box, panZoomLock](PointerInputScope& s) {
             return DetectTransformGestures(s, panZoomLock, [box](Offset centroid, Offset pan, float zoom, float rotation) {
-                Call(box, &Gesture::run, centroid, pan, zoom, rotation);
+                Call(box, &Gesture::run, TransformGesture{ centroid, pan, zoom, rotation });
             });
         });
+    }
+    TransformableState& RememberTransformable(kiln::Function<void(const TransformGesture&)> onTransformation, rt::Key key) {
+        return RememberTransformableState([f = std::move(onTransformation)](Offset centroid, float zoom, Offset pan, float rotation) {
+            if (f) f({ centroid, pan, zoom, rotation });
+        }, key);
     }
 
     namespace {

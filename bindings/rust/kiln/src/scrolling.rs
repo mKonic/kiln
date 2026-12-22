@@ -41,9 +41,9 @@ macro_rules! lazy_state { ($($(#[$doc:meta])* $name:ident $c:ident $remember:ide
     pub struct $name(pub(crate) *mut sys::$c);
     impl $name {
         pub fn raw(&self) -> *mut sys::$c { self.0 }
-        pub fn first_visible_item_index(&self) -> i32 { unsafe { sys::$index(self.0) } }
+        pub fn first_visible_index(&self) -> i32 { unsafe { sys::$index(self.0) } }
         /// How far that item is scrolled out, px.
-        pub fn first_visible_item_scroll_offset(&self) -> i32 { unsafe { sys::$offset(self.0) } }
+        pub fn first_visible_offset(&self) -> i32 { unsafe { sys::$offset(self.0) } }
         pub fn can_scroll_forward(&self) -> bool { unsafe { sys::$forward(self.0) } }
         pub fn can_scroll_backward(&self) -> bool { unsafe { sys::$backward(self.0) } }
         pub fn scrollable(&self) -> Scrollable { Scrollable(unsafe { sys::$scrollable(self.0) }) }
@@ -65,20 +65,20 @@ macro_rules! lazy_state { ($($(#[$doc:meta])* $name:ident $c:ident $remember:ide
 lazy_state! {
     /// Where a lazy column or row is.
     LazyListState kiln_lazy_list_state remember_lazy_list_state remember_lazy_list_state_at kiln_remember_lazy_list_state
-        kiln_lazy_list_state_first_visible_item_index kiln_lazy_list_state_first_visible_item_scroll_offset
+        kiln_lazy_list_state_first_visible_index kiln_lazy_list_state_first_visible_offset
         kiln_lazy_list_state_can_scroll_forward kiln_lazy_list_state_can_scroll_backward kiln_lazy_list_state_scrollable
         kiln_lazy_list_state_scroll_to_item kiln_lazy_list_state_animate_scroll_to_item;
     /// Where a lazy grid is.
     LazyGridState kiln_lazy_grid_state remember_lazy_grid_state remember_lazy_grid_state_at kiln_remember_lazy_grid_state
-        kiln_lazy_grid_state_first_visible_item_index kiln_lazy_grid_state_first_visible_item_scroll_offset
+        kiln_lazy_grid_state_first_visible_index kiln_lazy_grid_state_first_visible_offset
         kiln_lazy_grid_state_can_scroll_forward kiln_lazy_grid_state_can_scroll_backward kiln_lazy_grid_state_scrollable
         kiln_lazy_grid_state_scroll_to_item kiln_lazy_grid_state_animate_scroll_to_item;
     /// Where a staggered grid is.
-    LazyStaggeredGridState kiln_lazy_staggered_grid_state remember_lazy_staggered_grid_state remember_lazy_staggered_grid_state_at
-        kiln_remember_lazy_staggered_grid_state
-        kiln_lazy_staggered_grid_state_first_visible_item_index kiln_lazy_staggered_grid_state_first_visible_item_scroll_offset
-        kiln_lazy_staggered_grid_state_can_scroll_forward kiln_lazy_staggered_grid_state_can_scroll_backward kiln_lazy_staggered_grid_state_scrollable
-        kiln_lazy_staggered_grid_state_scroll_to_item kiln_lazy_staggered_grid_state_animate_scroll_to_item;
+    StaggeredGridState kiln_staggered_grid_state remember_staggered_grid_state remember_staggered_grid_state_at
+        kiln_remember_staggered_grid_state
+        kiln_staggered_grid_state_first_visible_index kiln_staggered_grid_state_first_visible_offset
+        kiln_staggered_grid_state_can_scroll_forward kiln_staggered_grid_state_can_scroll_backward kiln_staggered_grid_state_scrollable
+        kiln_staggered_grid_state_scroll_to_item kiln_staggered_grid_state_animate_scroll_to_item;
 }
 
 /// Which page a pager is at.
@@ -147,7 +147,7 @@ macro_rules! pager { ($($(#[$doc:meta])* $name:ident $func:ident $c:ident;)*) =>
         /// What happens at the ends, instead of the platform's stretch.
         pub fn overscroll(mut self, effect: impl Handle<sys::kiln_overscroll_effect>) -> Self { self.options.overscroll = effect.hold(&mut self.keep); self }
         /// Nothing happens at the ends.
-        pub fn no_overscroll(mut self) -> Self { self.options.no_overscroll = true; self }
+        pub fn no_overscroll(mut self) -> Self { self.options.overscroll_enabled = false; self }
         /// What scrolls inside a page tells this, instead of what settles the pager first.
         pub fn page_nested_scroll(mut self, connection: impl Handle<sys::kiln_nested_scroll_connection>) -> Self { self.options.nested_scroll = connection.hold(&mut self.keep); self }
     }

@@ -43,7 +43,7 @@ namespace kiln::foundation {
         std::map<std::string, InlineTextContent> inlineContent;
         // ColorProducer: read when drawing, overriding the style's colour when specified (a
         // colour animation redraws without recomposing or a new layout).
-        kiln::Function<ui::Color()> color;
+        kiln::Function<ui::Color()> colorProducer;
         // The font size picked for the constraints (the style's own size is ignored).
         TextAutoSizePtr autoSize;
         // styleProvider (the BasicText(text, styleProvider) overloads): sets the style in place

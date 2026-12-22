@@ -23,7 +23,7 @@ static kiln_state_i64* g_count;
 
 static void add(void* user) {
     (void)user;
-    kiln_state_i64_set(g_count, kiln_state_i64_get(g_count) + 1);
+    kiln_state_i64_set(g_count, kiln_state_i64_value(g_count) + 1);
 }
 
 static void add_label(void* user) {
@@ -34,7 +34,7 @@ static void add_label(void* user) {
 static void column(void* user) {
     (void)user;
     char label[64];
-    snprintf(label, sizeof label, "Pressed %lld times", (long long)kiln_state_i64_get(g_count));
+    snprintf(label, sizeof label, "Pressed %lld times", (long long)kiln_state_i64_value(g_count));
     kiln_m3_text(KILN_HERE, label, NULL, NULL);
     kiln_m3_button(KILN_HERE, KILN_FN(add, NULL), NULL, NULL, KILN_FN(add_label, NULL));
 }
@@ -57,14 +57,20 @@ void kiln_main(kiln_app* a) {
 
 ### Rules
 
+* **Names.** Look for the thing first, then the action or property: `kiln_player_play`,
+  `kiln_player_status`, `kiln_player_set_volume`. A read needs no `get`. A list offers
+  `_count` and `_at`. An event callback starts with `on_`. In kiln++ and Rust the player
+  is the object: `player.play()`. The camera and player headers are `kiln_camera.h` and
+  `kiln_player.h`; Android services are in `kiln_platform.h`.
 * **Keys.** Every composable call takes a `kiln_key` first. `KILN_HERE` makes one from
-  the file and line. In a loop, use `kiln_key_int(id)` so each item keeps its own state.
+  the file and line. In a loop, use `kiln_key_i64(id)` so each item keeps its own state.
 * **Callbacks.** A callback is a `kiln_fn` struct of a function, a user pointer and an
   optional `drop` function. `KILN_FN(fn, user)` makes one. kiln owns a callback from the
   call that takes it and calls `drop(user)` once when it no longer needs it.
 * **Options.** Optional parameters are in options structs. Initialize one with its
   `_init` function, such as `kiln_row_options_init(&o)`, before setting fields. A zeroed
-  struct is not valid. `NULL` means the defaults.
+  struct is not valid. `NULL` means the defaults. Initialize output structs the same way:
+  `size` tells the library how much it can write.
 * **Modifiers.** `kiln_mod_*` functions chain, starting from `NULL`:
   `kiln_mod_padding_all(kiln_mod_fill_max_width(NULL, 1), 16)`.
 * **What a call gives is lent.** Modifiers, shapes, text styles, animation specs, images and
@@ -89,10 +95,10 @@ callback. Coordinates are pixels in the element's own space:
 ```c
 #include <kiln/kiln.h>
 
-static void ring(void* user, kiln_draw_scope* d) {
+static void ring(void* user, kiln_draw* d) {
     (void)user;
-    kiln_size size = kiln_draw_scope_size(d);
-    kiln_draw_style stroke = KILN_STROKE(4 * kiln_draw_scope_density(d));
+    kiln_size size = kiln_draw_size(d);
+    kiln_draw_style stroke = KILN_STROKE(4 * kiln_draw_density(d));
     kiln_offset center = { size.width / 2, size.height / 2 };
     kiln_draw_circle(d, KILN_ARGB(0xff6750a4), center, -1, &stroke);
 }
@@ -106,7 +112,7 @@ static void content(void* user) {
 
 `kiln_layout` measures and places its children itself, as Compose's `Layout`, and
 `kiln_mod_layout` does the same for what a modifier wraps. Measure each measurable once,
-then return `kiln_measure_scope_layout(scope, width, height, place)`, whose `place`
+then return `kiln_measure_layout(scope, width, height, place)`, whose `place`
 callback calls `kiln_place` for each placeable.
 
 ### Volition
@@ -117,8 +123,8 @@ where it can go:
 ```c
 static void state(void* user, kiln_volition_fields* fields) {
     (void)user;
-    kiln_volition_field_string(fields, "screen", "notes");
-    kiln_volition_field_number(fields, "count", 3);
+    kiln_volition_field_text(fields, "screen", "notes");
+    kiln_volition_field_f64(fields, "count", 3);
 }
 
 static kiln_volition_registration* register_volition(void) {
@@ -208,7 +214,7 @@ pub extern "C" fn kiln_main(app: *mut sys::kiln_app) {
   around it is `em(1.2)` (kiln++: `kpp::em(1.2f)`).
 * **Your own.** An element is a function that shows others. To take settings from its caller, let
   it return its outermost element: `fn round(says: &str) -> m3::Button { ... }`.
-* **Keys** come from the line that makes the element. In a loop use `key(key_int(id), || ...)`.
+* **Keys** come from the line that makes the element. In a loop use `key(key_i64(id), || ...)`.
   Mark a function `#[track_caller]` when it is called more than once in the same content.
 
 `kiln create --rust` makes an app that uses them:
@@ -256,12 +262,12 @@ crate include it. The same content in each language:
 static void tapped(void* user, kiln_offset at) { (void)user; (void)at; }
 static void chips(void* user) {
     (void)user;
-    for (int i = 0; i < 5; i++) kiln_spacer(kiln_key_int(i), kiln_mod_size(NULL, 60, 24));
+    for (int i = 0; i < 5; i++) kiln_spacer(kiln_key_i64(i), kiln_mod_size(NULL, 60, 24));
 }
 static void content(void* user) {
     (void)user;
     const kiln_arrangement gap = { .kind = KILN_ARRANGE_SPACED_BY, .spacing = 8, .align_bias = NAN };
-    kiln_flow_row(KILN_HERE, NULL, gap, gap, -1, KILN_FN(chips, NULL), NULL);
+    kiln_flow_row(KILN_HERE, NULL, gap, gap, -1, NULL, KILN_FN(chips, NULL));
 
     const kiln_color colors[] = { KILN_ARGB(0xffd0bcff), KILN_ARGB(0xff6750a4) };
     const kiln_offset from = { 0, 0 }, to = { 0, 300 };
@@ -350,14 +356,14 @@ fn rows() {
 
 void rows() {
     const auto list = kpp::remember_lazy_list_state();
-    kpp::lazy_column([](kpp::LazyScope s) { s.items(1000, [](int32_t i) { kpp::text(i); }); }).state(list).height(300);
+    kpp::lazy_column([](kpp::Lazy s) { s.items(1000, [](int32_t i) { kpp::text(i); }); }).state(list).height(300);
     kpp::text("To the top").on_click([=] { list.animate_scroll_to_item(0); });
 }
 ```
 
 Drawings and layouts of your own are given a scope with methods. In kiln++, name its type in the
-callback: `kpp::canvas([](kpp::DrawScope d) { d.draw_circle(red, 50, 50, 20); })`, and
-`kpp::MeasureScope`, `kpp::Measurable` and `kpp::LayoutCoordinates` for the others. Pictures, icons,
+callback: `kpp::canvas([](kpp::Draw d) { d.draw_circle(red, 50, 50, 20); })`, and
+`kpp::Measure`, `kpp::Measurable` and `kpp::LayoutCoordinates` for the others. Pictures, icons,
 insets and animation specs are `ImageBitmap`, `ImageVector`, `WindowInsets` and `AnimSpec` in both;
 a copy shares what it was made from.
 
@@ -372,7 +378,7 @@ use kiln::*;
 fn card_number() {
     let number = remember_text_field_state("");
     text_field(number).single_line()
-        .input_transformation(input_then(
+        .input_transformation(input_transformation_then(
             input_by_value(|_, typed| typed.chars().filter(|c| c.is_ascii_digit()).collect::<String>()),
             input_max_length(16),
         ))
@@ -392,7 +398,7 @@ fn card_number() {
 void card_number() {
     const auto number = kpp::remember_text_field_state();
     kpp::text_field(number).single_line()
-        .input_transformation(kpp::input_then(
+        .input_transformation(kpp::input_transformation_then(
             kpp::input_by_value([](const char*, const char* typed) {
                 std::string digits;
                 for (; *typed; ++typed) if (*typed >= '0' && *typed <= '9') digits += *typed;
@@ -411,15 +417,15 @@ void card_number() {
 |---|---|
 | Several changes to a field as one | the state's `edit`, given a `TextEdit` |
 | What is selected in a field | the state's `selection`, `select`, `selected_text` |
-| Text the user can select | `selection_container`, `selection_container_with_state`, `disable_selection` |
+| Text the user can select | `selection_container`, `selection_container_by_state`, `disable_selection` |
 | More entries in the menu over selected text, or fewer | the `text_menu_items` and `filter_text_menu` settings |
 | HTML as text | `AnnotatedString::from_html` |
 | Paragraphs, lists and notes in a text | `paragraph`, `bullet` and `annotated` of `TextBuilder` |
-| A rounded highlight behind part of a text, or a drawing of your own there | `highlighted_text`, `drawn_text` |
+| A rounded highlight behind part of a text, or a drawing of your own there | `annotated_string_highlighted`, `annotated_string_drawn` |
 | Fonts, gradients and shadows | the `font_family`, `text_brush` and `text_shadow` settings |
 | Outlined letters, indents, hyphens, line breaks | the `details` setting, with a `TextStyleDetails` |
 
-Places in a text count UTF-16 units, as they do in Compose. In C, `kiln_text_style_with` makes a style
+Places in a text count UTF-16 units, as they do in Compose. In C, `kiln_text_style_add_details` makes a style
 from a `kiln_text_style_details`; the `base` of `kiln_text_style_options` takes it.
 
 ## Animation
@@ -475,7 +481,7 @@ void album() {
 | Several points on the way | `anim_keyframes`, `anim_smooth_keyframes` |
 | A curve of your own | `easing_cubic_bezier`, `easing_by`, `easing_of` |
 | Moving to a new place in the layout | `animate_bounds`, inside a `shared_transition_area` |
-| A value read only where it draws | `remember_animated_number`, `remember_transition_number` |
+| A value read only where it draws | `remember_animated_float`, `remember_transition_float` |
 
 What the `anim_` functions return is lent for the callback that is running. To keep one, use
 `AnimSpec::keep` in Rust and in kiln++. `spring` and `tween` return one that
@@ -511,7 +517,7 @@ fn badge(done: f32) {
 #include <kiln/kilnpp.hpp>
 
 void badge(float done) {
-    kpp::canvas([=](kpp::DrawScope d) {
+    kpp::canvas([=](kpp::Draw d) {
         const auto [w, h] = d.size();
         const float dp = d.density();
         kpp::paint_circle(d, { w / 2, h / 2 }, w * 0.4f, kpp::DrawPaint().color(0x1FF6750A4)
@@ -532,7 +538,7 @@ In Rust a place, size or rectangle is written `(x, y)`, `(width, height)` or
 | For | Function |
 |---|---|
 | Several drawings faded, filtered or blended as one | `paint_together` |
-| Text in a drawing | `remember_text_measurer`, `measure_text`, `draw_text` |
+| Text in a drawing | `remember_text_measurer`, `measure`, `draw_text` |
 | Preparing once what is drawn often | the `draw_with_cache` setting |
 | Recording a drawing to draw it again | `remember_graphics_layer`, `record`, `draw` |
 | Joining, cutting and moving paths | `combine`, `add_path`, `translate`, `transform`, `from_svg` |
@@ -555,23 +561,23 @@ measured and drawn:
 ```rust
 use kiln::*;
 
-fn inset() -> *mut StyleProperty { style_number_property("chip/inset") }
+fn inset() -> *mut StyleProperty { style_float_property("chip/inset") }
 fn fill() -> *mut StyleProperty { style_fill_property("chip/fill") }
 
 fn chip(label: String, on: bool) {
     let source = remember_interaction_source();
     let state = remember_style_state_with(source);
     state.set_selected(on);
-    let style = remember_resolved_style_with_state(style_of(|s| {
-        s.number(inset(), 8);
+    let style = remember_resolved_style_by_state(style_of(|s| {
+        s.float(inset(), 8);
         s.fill(fill(), argb(0xFFEADDFF));
         s.animate(move || {
             s.selected(move || s.fill(fill(), argb(0xFF6750A4)));
-            s.hovered(move || s.number(inset(), 12));
+            s.hovered(move || s.float(inset(), 12));
         });
     }), state);
     stack().styled_by(style).hoverable(source)
-        .placement(move |p| p.left(style.number(inset())))
+        .placement(move |p| p.left(style.float(inset())))
         .appearance(move |a| {
             a.shape(Shape::rounded(8.0));
             a.background(style.fill(fill()));
@@ -583,24 +589,24 @@ fn chip(label: String, on: bool) {
 ```cpp
 #include <kiln/kilnpp.hpp>
 
-kpp::StyleProperty inset() { return kpp::style_number_property("chip/inset"); }
+kpp::StyleProperty inset() { return kpp::style_float_property("chip/inset"); }
 kpp::StyleProperty fill() { return kpp::style_fill_property("chip/fill"); }
 
 void chip(std::string label, bool on) {
     const auto source = kpp::remember_interaction_source();
     const auto state = kpp::remember_style_state(source);
     state.set_selected(on);
-    const auto style = kpp::remember_resolved_style_with_state(kpp::style_of([](kpp::StyleScope s) {
-        s.number(inset(), 8);
+    const auto style = kpp::remember_resolved_style_by_state(kpp::style_of([](kpp::StyleScope s) {
+        s.float_(inset(), 8);
         s.fill(fill(), KILN_ARGB(0xFFEADDFF));
         s.animate([=] {
             s.selected([=] { s.fill(fill(), KILN_ARGB(0xFF6750A4)); });
-            s.hovered([=] { s.number(inset(), 12); });
+            s.hovered([=] { s.float_(inset(), 12); });
         });
     }), state);
     kpp::stack().styled_by(style).hoverable(source)
-        .placement([=](kpp::BoundsScope p) { p.left(style.number(inset())); })
-        .appearance([=](kpp::AppearanceScope a) {
+        .placement([=](kpp::Bounds p) { p.left(style.float_(inset())); })
+        .appearance([=](kpp::Appearance a) {
             a.shape(kpp::shapes::rounded(8));
             a.background(style.fill(fill()));
         })
@@ -610,10 +616,10 @@ void chip(std::string label, bool on) {
 
 | For | Function |
 |---|---|
-| Properties | `style_number_property`, and the same for `color`, `fill`, `shape`, `shadows`, `breadth`, `text`, `flag` |
+| Properties | `style_float_property`, and the same for `color`, `fill`, `shape`, `shadows`, `breadth`, `text`, `bool` |
 | A value the elements below have too | a property made with `inherited` |
 | A style over another | `style_then`; `apply` in a style's block |
-| States of the app's own | the state's `set_on` and `set_number`; `on` and `state_number` in the block |
+| States of the app's own | the state's `set_on` and `set_float`; `on` and `state_float` in the block |
 | A style for the elements inside | `provide_nested`, and `apply_nested` in theirs |
 | Values that win over the states before them | `layer` |
 
@@ -680,20 +686,20 @@ Also here:
 
 ## Layouts and input of your own
 
-`layout_with` takes the rules of a layout: how it measures, and how wide or high it wants to be when a
-parent asks. A child tells it numbers with `layout_number`:
+`layout_by_rules` takes the rules of a layout: how it measures, and how wide or high it wants to be when a
+parent asks. A child tells it numbers with `layout_float`:
 
 ```rust
 use kiln::*;
 
 /// Its elements side by side, as wide as their share.
 fn shares() {
-    layout_with()
+    layout_by_rules()
         .rules(LayoutRules::new().measure(|s, children, c| {
             let children: Vec<_> = (0..children.count()).map(|i| children.at(i)).collect();
-            let all: f32 = children.iter().map(|m| m.layout_number("share", 1)).sum();
+            let all: f32 = children.iter().map(|m| m.layout_float("share", 1)).sum();
             let placed: Vec<_> = children.iter().map(|m| {
-                let width = (c.max_width as f32 * m.layout_number("share", 1) / all) as i32;
+                let width = (c.max_width as f32 * m.layout_float("share", 1) / all) as i32;
                 m.measure(sys::kiln_int_constraints { min_width: width, max_width: width, ..c })
             }).collect();
             let height = placed.iter().map(|p| p.height()).max().unwrap_or(0);
@@ -703,15 +709,15 @@ fn shares() {
             })
         }))
         .content(|| {
-            text("One").layout_number("share", 1);
-            text("Two").layout_number("share", 2);
+            text("One").layout_float("share", 1);
+            text("Two").layout_float("share", 2);
         });
 }
 
 /// The first 100 px of a scroll in it close it.
 fn closing(content: impl FnMut() + 'static) {
     let closed = remember_state(0.0f32);
-    stack().nested_scroll_by(NestedScrolling::new().on_pre_scroll(move |available, _| {
+    stack().nested_scroll(NestedScrolling::new().on_pre_scroll(move |available, _| {
         let y = available.y.max(-100.0 - closed.get()).min(0.0);
         closed.set(closed.get() + y);
         sys::kiln_offset { x: 0.0, y }
@@ -724,11 +730,11 @@ fn closing(content: impl FnMut() + 'static) {
 
 // A line as wide as the title turned out.
 void underlined() {
-    kpp::subcompose_layout([](kpp::MeasureScope s, kpp::SlotScope slots, kiln_int_constraints c) {
+    kpp::subcompose_layout([](kpp::Measure s, kpp::Slot slots, kiln_int_constraints c) {
         const auto title = slots.compose("title", [] { kpp::text("A title"); }).at(0).measure({ 0, c.max_width, 0, c.max_height });
         const auto line = slots.compose("line", [] { kpp::spacer().background(0xff6750a4); }).at(0)
                               .measure({ title.width(), title.width(), 4, 4 });
-        return s.layout(title.width(), title.height() + 4, [=](kpp::PlacementScope p) {
+        return s.layout(title.width(), title.height() + 4, [=](kpp::Placement p) {
             p.place(title, 0, 0);
             p.place(line, 0, title.height());
         });
@@ -750,34 +756,33 @@ Also here:
   align to; `fit_inside` keeps an element between rulers. `lazy_layout` composes only the items its
   measuring asks for. In `lookahead_layout`, `approach_layout` and `animate_bounds_in_lookahead` move an
   element to where it is going, and `on_rect_changed` tells where it is.
-- **Input.** `on_interactions` and `interaction_start` follow and make presses, hovers and drags;
+- **Input.** `on_interactions` and `interaction_source_start` follow and make presses, hovers and drags;
   `indication_of` draws what they look like. `remember_turn` lets one thing at a time change something.
   `detect_indirect_drags` takes drags from a touch pad beside the screen.
 - **Scrolling.** `remember_scroll_animator` scrolls anything by an amount, and `remember_nested_scroller`
-  lets a component of your own scroll with its parents. `shown_in_list` (and `_grid`, `_staggered_grid`,
-  `_pager`) says which items are on the screen and where. `remember_velocity_meter` says how fast a gesture
-  of your own was when it ended.
+  lets a component of your own scroll with its parents. `lazy_list_state_shown_items(list)` shows which
+  items are on screen and where. Grids and pagers have the corresponding `_shown_items` functions.
+  `remember_velocity_meter` says how fast a gesture was when it ended.
 
 ## Other apps and the system
 
-`kiln/kiln_platform.h` (C), `kiln/kiln_platform.hpp` and `kpp::platform` (kiln++), and `kiln::platform`
-(Rust) open other apps and ask Android for things. What gives an answer later is remembered as the
+`kiln/kiln_platform.h` (C), `kiln/kiln_platform.hpp` (kiln++) and the Rust crate open other apps and
+ask Android for things. What gives an answer later is remembered as the
 screen is composed, then started from a click:
 
 ```rust
 use kiln::*;
-use kiln::platform::*;
 
 fn attach(note: State<String>) {
     let picker = remember_picker(move |picked| {
-        if picked.count() > 0 { note.set(picked.uri(0)); }
+        if picked.count() > 0 { note.set(picked.at(0)); }
     });
     text("Add a picture").on_click(move || { picker.pick_media(); });
 
     let permissions = remember_permission_launcher(|answer| {
         if answer.has("android.permission.POST_NOTIFICATIONS") {
-            create_channel(NotificationChannel::new().id("notes").name("Notes"));
-            platform::notify(Notification::new().id(1).channel_id("notes").title("Saved").text("Your note is safe."));
+            notification_channel_create(NotificationChannel::new().id("notes").name("Notes"));
+            notification_show(Notification::new().id(1).channel_id("notes").title("Saved").text("Your note is safe."));
         }
     });
     text("Tell me").on_click(move || permissions.ask(&["android.permission.POST_NOTIFICATIONS"]));
@@ -787,51 +792,47 @@ fn attach(note: State<String>) {
 ```cpp
 #include <kiln/kiln_platform.hpp>
 
-namespace platform = kpp::platform;
-
 void unlock(kpp::State<bool> open) {
-    const auto authenticator = platform::remember_authenticator(platform::AuthenticationEvents()
-        .on_success([=](platform::Authenticated) { open.set(true); }));
+    const auto authenticator = kpp::remember_authenticator(kpp::AuthenticationEvents()
+        .on_success([=](kpp::Authenticated) { open.set(true); }));
     kpp::text("Unlock").on_click([=] {
-        authenticator.authenticate(platform::BiometricPromptInfo().title("Unlock your notes"));
+        authenticator.authenticate(kpp::BiometricPrompt().title("Unlock your notes"));
     });
-    kpp::text("Help").on_click([] { platform::open_browser_tab("https://example.com/help"); });
+    kpp::text("Help").on_click([] { kpp::browser_open_tab("https://example.com/help"); });
 }
 ```
 
 Also here:
 
-- **Other apps.** `start_activity` and `remember_activity_launcher` (with an answer), documents, folders,
-  contacts and the camera app; `share`, and `read_share` for what was shared with this one.
+- **Other apps.** `activity_start` and `remember_activity_launcher` (with an answer), documents, folders,
+  contacts and the camera app; `share`, and `share_read(intent)` for what another app shared.
 - **The browser.** A tab over the app, a session that loads pages ahead, pages to sign in on, and saved
   passwords and passkeys (`remember_credential_manager`).
-- **Notifications and shortcuts.** Channels and what the user made of them (`channels`), replies
-  (`on_notification_answer`), and what is shown now.
+- **Notifications and shortcuts.** Channels and what the user made of them (`notification_channels`), replies
+  (`notification_register_handler`), and what is shown now.
 - **The device.** Where it is (`on_position`), vibration, files and folders the user chose
-  (`document_at`, `folder_at`), other apps' names and icons, and picture in picture.
+  (`document_at`, `document_folder_at`), other apps' names and icons, and picture in picture.
 
 The permissions and manifest entries each needs are the same as from C++ ([Android](android.md)).
 
 ## The screen, stored data and background work
 
-Also in `platform`. `current_device`, `current_surroundings` and the like say what the screen is like, and
+`current_device`, `current_surroundings` and the like say what the screen is like, and
 content that asks runs again when it is otherwise. `remember_screen` gives what a click can use: the
 clipboard, the keyboard, focus, vibration, links, autofill and the system bars.
 
 ```cpp
 #include <kiln/kiln_platform.hpp>
 
-namespace platform = kpp::platform;
-
 void player(kpp::State<bool> full) {
-    const auto screen = platform::remember_screen();
-    kpp::text(platform::current_device().is_landscape() ? "Wide" : "Tall");
+    const auto screen = kpp::remember_screen();
+    kpp::text(kpp::current_device().is_landscape() ? "Wide" : "Tall");
     kpp::text("Full screen").on_click([=] {
         full.toggle();
         full.get() ? screen.hide_system_bars() : screen.show_system_bars();
     });
     kpp::text("Copy the link").on_click([=] { screen.copy("https://example.com/film"); });
-    platform::secure_window();      // not in screenshots while this shows
+    kpp::window_secure();      // not in screenshots while this shows
 }
 ```
 
@@ -839,13 +840,12 @@ Work runs also when the app is closed. Register it as the app starts; each run e
 
 ```rust
 use kiln::*;
-use kiln::platform::*;
 use sys::kiln_result_kind::*;
 
 fn app_starts() {
-    register_work("upload", |run| {
+    work_register("upload", |run| {
         let file = run.input().text("file").unwrap_or_default();
-        run.set_progress([Extra::new().name("percent").number(10)]);
+        run.set_progress([Extra::new().name("percent").i64(10)]);
         println!("sending {file}, attempt {}", run.attempt());
         run.finish(KILN_RESULT_KIND_SUCCESS);
     });
@@ -855,7 +855,7 @@ fn uploads(file: String) {
     let running = remember_state(0);
     on_work(WorkFilter::new().tags(&["upload"]).unfinished_only(true), move |works| running.set(works.count()));
     text(format!("{} left", running.get())).on_click(move || {
-        start_work(Work::new().worker("upload").tags(&["upload"])
+        work_start(Work::new().worker("upload").tags(&["upload"])
             .network(sys::kiln_network_type::KILN_NETWORK_TYPE_CONNECTED)
             .input([Extra::new().name("file").text(&file)]));
     });
@@ -866,52 +866,52 @@ Also here:
 
 - **The content's own settings.** `with_density`, `with_layout_direction`, `with_locales`,
   `with_touch_settings` and `with_links_opened_by` change them for what is inside.
-- **While it shows.** `keep_item`, `on_trim_memory`, `report_drawn_when`, and `remember_back_gesture` for
+- **While it shows.** `lazy_keep_item`, `on_trim_memory`, `report_drawn_when`, and `remember_back_gesture` for
   content that follows the finger.
 - **Typing.** `remember_typed_input` is for what draws its own text, such as a terminal: it says what the
   keyboard wants, and `set_text` tells it what is there now.
-- **Stored data.** `open_settings` adds lists, bytes and several changes at once to `Preferences`;
-  `open_stored_text` is a file of your own format that is written whole or not at all.
-- **Secrets.** Names in a secure store, and `make_key` for keys that stay in the device's hardware.
-- **Work and alarms.** Chains (`begin_work(...).then(...)`), `find_work`, `update_work`, cancelling, and
-  `pending_alarms`.
+- **Stored data.** `settings_open` stores values, including lists and bytes, and can change several at once;
+  `text_file_open` is a file of your own format that is written whole or not at all.
+- **Secrets.** Names in a secure store, and `secure_key_create` for keys that stay in the device's hardware.
+- **Work and alarms.** Chains (`work_begin_chain(...).then(...)`), `work_find`, `work_update`, cancelling, and
+  `alarms`.
 
 ## Words, pictures and the network
 
-Also in `platform`. Numbers, dates and letters follow the user's language, or the one that is given:
+Numbers, dates and letters follow the user's language, or the one that is given:
 
 ```rust
 use kiln::*;
-use kiln::platform::*;
 
 fn summary(notes: i64) {
-    text(format_text("%s has %,d notes", &["Ada".into(), notes.into()]));
-    text(format!("Today is {}", format_date_with(today(), "MMMMEEEEd", "")));
-    let week = weekday_names_with(true, "");
+    text(text_format("%s has %,d notes", &["Ada".into(), notes.into()]));
+    text(format!("Today is {}", date_format_with(date_today(), "MMMMEEEEd", "")));
+    let week = date_weekday_names_with(true, "");
     row().content(move || for day in &week { text(day); });
 }
 ```
 
-`start_streaming` gives an answer from the network in pieces as they arrive, and `start_sensor` what a
-sensor measures until `stop_sensor`.
+`http_stream` gives an answer from the network in pieces as they arrive, and `sensor_start` what a
+sensor measures until `sensor_stop`.
 
-A picture gives colours for what is around it, and a transfer says how far it is:
+For binary HTTP data, use `body_bytes` on the request and response instead of `body`.
+`status_text` gives the response’s reason phrase, if any. `http_stop` cancels a pending request.
+
+A picture gives colours for what is around it, and a request says how far it is:
 
 ```cpp
 #include <kiln/kiln_platform.hpp>
 
-namespace platform = kpp::platform;
-
 void cover(kpp::ImageBitmap picture, kpp::State<int64_t> percent) {
     const auto behind = kpp::remember_state<int64_t>(0);
-    platform::on_picture_colors(picture, {}, [=](platform::PictureColors all) {
-        const int best = all.find(KILN_PLATFORM_TONE_DARK_VIBRANT);
-        if (best >= 0) behind.set(int64_t(all.color(best)));
+    kpp::on_image_colors(picture, {}, [=](kpp::ImageColors all) {
+        const int best = all.find(KILN_IMAGE_TONE_DARK_VIBRANT);
+        if (best >= 0) behind.set(int64_t(all.at(best)));
     });
     kpp::column().background(kiln_color(behind.get())).content([=] {
         kpp::text("Save").on_click([=] {
-            platform::start_transfer(platform::Transfer().url("https://example.com/cover.png").file(kpp::files_dir() + "/cover.png"),
-                [](platform::TransferAnswer answer) { if (!answer.ok()) kpp::log_error("cover", answer.error().c_str()); },
+            kpp::http_start(kpp::HttpRequest().url("https://example.com/cover.png").file(kpp::files_dir() + "/cover.png"),
+                [](kpp::HttpResponse answer) { if (!answer.is_ok()) kpp::log_error("cover", answer.error().c_str()); },
                 [=](int64_t received, int64_t total) { if (total > 0) percent.set(received * 100 / total); });
         });
     });
@@ -920,53 +920,56 @@ void cover(kpp::ImageBitmap picture, kpp::State<int64_t> percent) {
 
 Also here:
 
-- **Languages.** `language_of`, `best_language` for what the app has, `upper_case` and the like;
+- **Languages.** `language_of`, `language_best` for what the app has, `text_upper_case` and the like;
   `change_case` on a styled text keeps its styles.
-- **Dates.** `format_date` takes what to show, `format_date_as` a pattern, and `parse_date` reads one back.
-- **Colours.** `contrast`, `luminance`, `minimum_alpha`, `to_hsl` and `from_hsl`.
-- **Paths.** `path_to_svg` and back, `path_part`, `reverse_path`, `steps_of`, and `remember_path_area` for
+- **Dates.** `date_format` takes what to show, `date_format_pattern` a pattern, and `date_parse` reads one back.
+- **Colours.** `color_contrast`, `color_luminance`, `color_min_alpha`, `color_to_hsl` and `color_from_hsl`.
+- **Paths.** `path_to_svg` and back, `path_part_at`, `path_reverse`, `path_steps_of`, and `remember_path_area` for
   touches on a shape.
-- **The network.** `current_network`, `url_encode` and `form_body`.
+- **The network.** `current_network`, `http_url_encode` and `http_form_body`.
 
 ## Players, pictures from an address and surfaces
 
-`kiln_playback.h`, `kpp::playback` and `kiln::playback` have the rest of the player: playlists with
+`kiln/kiln_player.h` (C), `kiln/kiln_player.hpp` (kiln++) and the Rust crate play sound and video: playlists with
 details, licences and parts of a file, tracks, subtitles, and what happens while it plays.
 
 ```cpp
-#include <kiln/kiln_playback.hpp>
-
-namespace playback = kpp::playback;
+#include <kiln/kiln_player.hpp>
 
 void film() {
-    kpp::Player player;
+    const auto player = kpp::remember_player();
     const auto problem = kpp::remember_state(std::string());
     const auto started = kpp::remember_state(false);
     if (!started.get()) {
         started.set(true);
-        playback::set_items(player, {
-            playback::Item().uri("https://example.com/film.mpd").metadata(playback::MediaMetadata().title("The film"))
-                .license(playback::License().scheme("widevine").url("https://example.com/keys")),
-            playback::Item().uri("https://example.com/extra.mp4").clip(playback::MediaItemClippingConfiguration().start_position_ms(5000)),
+        player.set_items({
+            kpp::MediaItem().uri("https://example.com/film.mpd").metadata(kpp::MediaMetadata().title("The film"))
+                .license(kpp::License().scheme("widevine").url("https://example.com/keys")),
+            kpp::MediaItem().uri("https://example.com/extra.mp4").clip(kpp::MediaItemClippingConfiguration().start_position_ms(5000)),
         });
-        playback::set_track_selection(player, playback::TrackSelectionParameters().preferred_audio_languages({ "ja", "en" }).max_video_height(1080));
+        player.set_track_selection(kpp::TrackSelectionParameters().preferred_audio_languages({ "ja", "en" }).max_video_height(1080));
         player.prepare();
     }
-    playback::while_playing(player, playback::Events().on_error([=](int32_t code, const char*) { problem.set(playback::error_name(code)); }));
+    kpp::on_player_events(player, kpp::PlayerEvents().on_error([=](int32_t code, const char*) { problem.set(kpp::player_error_name(code)); }));
     kpp::stack().content([=] {
-        playback::subtitles(player).fill();
+        kpp::subtitles(player).fill();
         kpp::text(problem.get());
     });
 }
 ```
 
-- **The playlist.** `item_at`, `current_item`, `add_items`, `replace_items`, `set_shuffle_order`,
+- **The playlist.** `item_at(index)`, `item()` for the current one, `add_items`, `replace_items`, `set_shuffle_order`,
   `seek_to_next_item`.
-- **Tracks.** `tracks_of` lists them with their languages, sizes and bit rates. `track_selection_of` gives
+- **Tracks.** `tracks` lists them with their languages, sizes and bit rates. `track_selection` gives
   the settings now, to change one and give back.
-- **Subtitles.** `subtitles` shows the player's, `cue_subtitles` the app's own, and `cues_of` gives the words.
-- **Media sessions.** `set_session_details` for what the notification says, and `answer_requests` when a
-  car, watch or assistant asks for something to play.
+- **Subtitles.** `subtitles` shows the player's, `cue_subtitles` the app's own, and `cues` gives the words.
+- **Protected playback.** Set `license` on each `MediaItem` that needs one. For an offline licence, use
+  `key_set_id` on the licence. Set `protected_playback` on the video surface if the device requires it.
+  `offline_licenses_open` opens a manager. On a worker, run one `acquire`, `query`, `renew` or `release`
+  at a time. Copy the answer’s key-set ID before the answer expires. `cancel` stops the current call;
+  `close` frees the manager once all calls have returned. See [Streaming](android.md#streaming).
+- **Media sessions.** `set_details` sets the notification text. Set the session’s `on_items_wanted` callback
+  to handle a car, watch or assistant asking for something to play.
 
 A picture from an address can show anything while it loads or when it fails:
 
@@ -974,19 +977,19 @@ A picture from an address can show anything while it loads or when it fails:
 use kiln::*;
 
 fn cover(address: &str) {
-    picture_content().load(ImageLoad::new().model(address)).size(96, 96).content(|scope| match ImageLoadState::from(scope.image().state()) {
-        ImageLoadState::Success => { picture_of(scope).fill(); }
+    async_image_content().load(ImageLoad::new().model(address)).size(96, 96).content(|scope| match ImageLoadState::from(scope.image().state()) {
+        ImageLoadState::Success => { async_image_of(scope).fill(); }
         ImageLoadState::Failed => { text("No picture"); }
         _ => { text("Loading"); }
     });
 }
 ```
 
-- `loaded_picture` is the short form, with a painter for each state. `load_picture` loads one without
+- `async_image_by_load` is the short form, with a painter for each state. `image_load_start` loads one without
   showing it, and `remember_loaded_painter` gives a painter.
 - `ImageLoad` takes request headers, a size, rounded corners, which caches to use, and `change`: a
   function that makes another picture of the loaded one.
-- `clear_image_memory`, `forget_image` and `set_image_memory_limit` look after the caches.
+- `image_store_clear_memory`, `image_store_remove` and `image_store_set_memory_limit` look after the caches.
 
 `external_surface` is a place that something else draws, such as a game or a decoder. Its window is an
 `ANativeWindow*`, valid from `on_created` until `on_destroyed`:
@@ -1005,54 +1008,57 @@ fn game() {
 
 ## The camera, speaking and listening
 
-`kiln_capture.h`, `kpp::capture` and `kiln::capture` have the rest of the camera: which cameras there are,
+`kiln/kiln_camera.h` (C), `kiln/kiln_camera.hpp` (kiln++) and the Rust crate say which cameras there are, and have
 every option, pictures, frames to look at, recordings, effects, and two cameras at once. The app needs the
 `CAMERA` permission first, and `RECORD_AUDIO` for a recording with sound.
 
 ```cpp
-#include <kiln/kiln_capture.hpp>
-
-#include <memory>
-
-namespace capture = kpp::capture;
+#include <kiln/kiln_camera.hpp>
 
 void camera_screen() {
     const auto said = kpp::remember_state(std::string());
-    const auto recording = kpp::remember<std::shared_ptr<kpp::Camera::Recording>>([] { return std::make_shared<kpp::Camera::Recording>(); });
-    const auto camera = capture::remember_camera("0", capture::CameraOptions()
-        .pictures(capture::StillOptions().jpeg_quality(90))
-        .video(capture::VideoOptions().qualities({ KILN_QUALITY_FHD, KILN_QUALITY_HD })));
+    const auto recording = kpp::remember_state<int64_t>(0);
+    const auto camera = kpp::remember_camera("0", kpp::CameraOptions()
+        .images(kpp::ImageCaptureOptions().jpeg_quality(90))
+        .video(kpp::VideoCaptureOptions().qualities({ KILN_QUALITY_FHD, KILN_QUALITY_HD })));
     kpp::column().content([=] {
-        capture::viewfinder(camera).size(300, 400);
+        kpp::camera_viewfinder(camera).size(300, 400);
         kpp::text("Take a picture").on_click([=] {
-            capture::take_picture(camera, capture::PictureOptions().place(capture::PicturePlace().gallery(capture::GalleryEntry())),
-                capture::PictureEvents().on_done([=](capture::PictureResult r) { said.set(r.ok() ? r.saved_uri() : r.message()); }));
+            camera.take_image(kpp::TakeImageOptions().place(kpp::ImagePlace().gallery(kpp::GalleryEntry())),
+                kpp::TakeImageEvents().on_done([=](kpp::TakenImage r) { said.set(r.is_ok() ? r.saved_uri() : r.message()); }));
         });
         kpp::text("Record").on_click([=] {
-            *recording = capture::start_recording(camera, capture::RecordingOptions().gallery(capture::GalleryEntry()).max_duration_ms(60000),
-                [=](capture::RecordingEvent e) { if (e.type() == KILN_VIDEO_RECORD_EVENT_TYPE_FINALIZE) said.set(e.output_uri()); });
+            recording.set(camera.start_recording(kpp::RecordingOptions().gallery(kpp::GalleryEntry()).max_duration_ms(60000),
+                [=](kpp::RecordingEvent e) { if (e.type() == KILN_VIDEO_RECORD_EVENT_TYPE_FINALIZE) said.set(e.output_uri()); }));
         });
-        kpp::text("Stop").on_click([=] { recording->stop(); });
+        kpp::text("Stop").on_click([=] { kpp::recording_stop(recording.get()); });
         kpp::text(said.get());
     });
 }
 ```
 
-- **Which camera.** `camera_ids`, `find_camera` and `camera_of` say what each can do: sizes, frame rates,
-  recording qualities, zoom, HDR and which others it opens with. `can_open` asks if outputs go together.
+- **Which camera.** `camera_ids`, `camera_find` and `camera_details_of` say what each can do: sizes, frame rates,
+  recording qualities, zoom, HDR and which others it opens with. `camera_can_open` asks if outputs go together.
+  `on_camera_presence` follows cameras appearing and disappearing. For a lens inside a logical camera,
+  use its `physical_camera(id)` and read `intrinsic_zoom_ratio` there.
 - **Options.** `CameraOptions` count when the camera opens. Give `remember_camera` another `input` to open
   it again with others. `required` and `preferred` name what a session should have, and
   `selected_feature_at` says what it got.
-- **Now.** `status_of` has the state, zoom, exposure and torch, and content that asks runs again when they
-  change. Zoom, torch and flash are set with `kiln_camera_*`, as before.
-- **Pictures.** One goes to a file, the device's pictures or a function of the app's (`PicturePlace`).
-  Without a place, its bytes are in the result.
+- **Extensions.** `camera_extension_of` returns no value for an unavailable mode. Ask the extension for
+  `sizes` and `controls`, then choose the mode with `CameraOptions.extension`. Rust also accepts
+  `ExtensionMode::Vendor(code)` for a device-specific mode.
+- **Now.** `status` has the state, zoom, exposure and torch, and content that asks runs again when they
+  change. Zoom, torch and flash are set with `set_zoom_ratio`, `set_torch_enabled` and `set_flash_mode`.
+- **Pictures.** One goes to a file, the device's pictures or a function of the app's (`ImagePlace`).
+  Without a place, read `jpeg` and `dng` from the result. `crop` and `raw_crop` give the corresponding
+  rectangles. `TakeImageEvents` can also report `on_started`, `on_progress` and `on_postview`.
 - **The screen as a flash.** With `KILN_FLASH_MODE_SCREEN`, `on_screen_flash` gives a ticket. Light the
-  screen, then call `screen_flash_ready` with it.
-- **Recordings.** Keep what `start_recording` returns: it stops when that is freed. `sound_steps` change
-  the sound on its way to the file.
-- **Effects.** `remember_overlay` draws over the frames with a canvas. An `Effect` changes pictures with
-  `on_picture`, or takes the frames of the preview and the recording for OpenGL or Vulkan.
+  screen, then call `camera_screen_flash_ready` with it.
+- **Recordings.** `start_recording` returns a number for `recording_pause`, `recording_resume` and
+  `recording_stop`. `sound_steps` change the sound on its way to the file. For a `persistent`
+  recording, use `recording_detach` and `recording_attach` to switch sources; stop it even if detached.
+- **Effects.** `remember_camera_overlay` draws over the frames with a canvas. A `CameraEffect` changes pictures with
+  `on_image`, or takes the frames of the preview and the recording for OpenGL or Vulkan.
 - **Two cameras.** `remember_camera_pair` opens two with their own options. `remember_camera_mix` puts both
   in one picture.
 
@@ -1060,16 +1066,15 @@ void camera_screen() {
 `post` goes to (`kiln_post` in C):
 
 ```rust
-use kiln::capture::{self, *};
 use kiln::*;
 
 // `light` is made once with State::for_app(0), so that it is still there for a frame that comes late.
 fn brightness(light: State<u64>) {
-    let camera = capture::remember_camera("0", capture::CameraOptions::new().analysis(capture::AnalysisOptions::new().target_size((640, 480))));
+    let camera = remember_camera_with("0", CameraOptions::new().analysis(ImageAnalysisOptions::new().target_size((640, 480))), ());
     let started = remember_state(false);
     if !started.get() {
         started.set(true);
-        set_analyzer(camera, move |frame| {
+        camera.set_analyzer(move |frame| {
             let y = frame.plane_bytes(0);
             let average = y.iter().map(|b| *b as u64).sum::<u64>() / y.len().max(1) as u64;
             post(move || light.set(average));
@@ -1079,22 +1084,21 @@ fn brightness(light: State<u64>) {
 }
 ```
 
-The platform module has the rest of speaking and listening: voices, languages, pauses, volume and what the
-speech is for, and everything the recogniser heard with how sure it is:
+Choose the voice, language, pauses, volume and use for speech. The recogniser reports what it
+heard and how sure it is:
 
 ```rust
-use kiln::platform::*;
 use kiln::*;
 
 fn talk() {
     let speaker = remember_text_to_speech();
-    let recognizer = remember_speech_recognizer(false);
     let heard = remember_state(String::new());
+    let recognizer = remember_speech_recognizer(SpeechRecognizerEvents::new().on_result(move |h| heard.set(h.candidates().join(" or "))));
     text("Say it").on_click(move || {
-        set_speech_use(speaker, SpeechUse::Assistant);
-        say_with(speaker, "What would you like?", SpeechOptions::new().flush(true).volume(0.8));
+        speaker.set_use(SpeechUse::Assistant);
+        speaker.speak_with("What would you like?", SpeechOptions::new().flush(true).volume(0.8));
     });
-    text("Listen").on_click(move || listen(recognizer, ListenOptions::new().language("en-GB"), ListenEvents::new().on_heard(move |h| heard.set(h.candidates().join(" or ")))));
+    text("Listen").on_click(move || recognizer.start_with(SpeechRecognizerOptions::new().language("en-GB")));
     text(heard.get());
 }
 ```
@@ -1109,7 +1113,7 @@ and actions as the library loads: the system starts the app without an activity 
 use kiln::widget::*;
 
 fn register() {
-    register_widget_with("notes", || {
+    register_with("notes", || {
         scaffold().title_bar(|| title_bar("ic_note", "Notes")).content(|| {
             text(state_text("last").unwrap_or("No notes yet".into())).color(Role::OnSurface).font_size(18);
             lazy_column().content(|list| list.items(3, |i| text(format!("Note {i}")).color(Role::OnSurface)));
@@ -1126,15 +1130,15 @@ fn register() {
 namespace widget = kpp::widget;
 
 void register_widgets() {
-    widget::register_widget("counter", [] {
+    widget::register_("counter", [] {
         widget::column().fill_width(true).padding(12).background(KILN_WIDGET_ROLE_WIDGET_BACKGROUND).widget_background(true).align(KILN_ALIGN_CENTER).content([] {
-            widget::text(std::to_string(widget::state_number("taps").value_or(0)) + " taps").color(KILN_WIDGET_ROLE_ON_SURFACE);
+            widget::text(std::to_string(widget::state_i64("taps").value_or(0)) + " taps").color(KILN_WIDGET_ROLE_ON_SURFACE);
             widget::button("Tap").tap("tap");
             if (widget::width() > 200) widget::button("Open").tap(widget::Tap().link("app://counter"));
         });
     });
     widget::register_action("tap", [](widget::ActionRun run) {
-        run.change_state([](widget::Stored stored) { stored.set_number("taps", stored.number("taps") + 1); });
+        run.change_state([](widget::Stored stored) { stored.set_i64("taps", stored.i64("taps") + 1); });
     });
 }
 ```
@@ -1241,8 +1245,8 @@ fn app() {
     nav::host(nav, "home", move |screens| {
         screens.composable("home", move |_| text("Open note 42").on_click(move || nav.navigate("note/42")));
         screens.composable_with("note/{id}", move |note| {
-            text(format!("Note {}", note.get_long("id"))).on_click(move || { nav.pop_back_stack(); })
-        }, DestinationOptions::new().arguments([Argument::new().name("id").type_(nav::Type::Long)]));
+            text(format!("Note {}", note.i64("id"))).on_click(move || { nav.pop_back_stack(); })
+        }, DestinationOptions::new().arguments([Argument::new().name("id").type_(nav::Type::I64)]));
     });
 }
 ```
@@ -1258,8 +1262,8 @@ void app() {
             kpp::text("Open note 42").on_click([=] { controller.navigate("note/42"); });
         });
         screens.composable("note/{id}", [](nav::Entry note) {
-            kpp::text("Note " + std::to_string(note.get_long("id")));
-        }, nav::DestinationOptions().arguments({ nav::Argument().name("id").type(KILN_NAV_TYPE_LONG) }));
+            kpp::text("Note " + std::to_string(note.i64("id")));
+        }, nav::DestinationOptions().arguments({ nav::Argument().name("id").type(KILN_NAV_TYPE_I64) }));
     });
 }
 ```
@@ -1277,7 +1281,7 @@ static void home(void* nav, kiln_nav_entry* entry) {
 static void note(void* nav, kiln_nav_entry* entry) {
     (void)nav;
     char title[32];
-    snprintf(title, sizeof title, "Note %lld", (long long)kiln_nav_entry_get_long(entry, "id", 0));
+    snprintf(title, sizeof title, "Note %lld", (long long)kiln_nav_entry_i64(entry, "id", 0));
     kiln_basic_text(KILN_HERE, title, NULL, NULL, NULL);
 }
 static void screens(void* nav, kiln_nav_graph* graph) {
@@ -1286,7 +1290,7 @@ static void screens(void* nav, kiln_nav_graph* graph) {
     kiln_nav_argument id;
     kiln_nav_argument_init(&id);
     id.name = "id";
-    id.type = KILN_NAV_TYPE_LONG;
+    id.type = KILN_NAV_TYPE_I64;
     kiln_nav_destination_options options;
     kiln_nav_destination_options_init(&options);
     options.arguments = &id;
@@ -1344,7 +1348,7 @@ db::Database open_notes() {
 
 void notes(db::Database notes) {
     auto titles = db::remember_query<std::vector<std::string>>(notes, { "note" }, [](db::Connection c) {
-        return db::rows(db::prepare(c, "SELECT title FROM note"), [](db::Statement row) { return row.get_text(0); });
+        return db::rows(db::prepare(c, "SELECT title FROM note"), [](db::Statement row) { return row.text(0); });
     });
     kpp::text(std::to_string(titles ? titles->size() : 0) + " notes").on_click([=] {
         notes.write([](db::Connection c) { db::prepare(c, "INSERT INTO note (title) VALUES (?)", "Milk").step(); });
@@ -1366,7 +1370,7 @@ static void inserted(void* user, const char* error) { (void)user; (void)error; /
 
 void add_note(kiln_db_database* db, char* title /* malloc'd: freed when the work is done */) {
     kiln_db_fn_connection work = { insert, title, free };
-    kiln_fn_str done = { inserted, NULL, NULL };
+    kiln_fn_text done = { inserted, NULL, NULL };
     kiln_db_database_write(db, work, done);
 }
 ```
@@ -1414,7 +1418,7 @@ void notes() {
             page.finish({ "First of page " + std::to_string(n) }, {}, std::to_string(n + 1));
         }).detach();
     });
-    kpp::lazy_column([=](kpp::LazyScope list) {
+    kpp::lazy_column([=](kpp::Lazy list) {
         list.items(notes.count(), [=](int i) {
             auto note = notes.get(i);
             kpp::text(note ? *note : "...");
@@ -1497,7 +1501,7 @@ and `max_wrap_content` keep it no smaller, or no larger, than what it holds.
 
 void contact() {
     namespace constraint = kpp::constraint;
-    auto places = constraint::remember_set([](constraint::Scope c) {
+    auto places = constraint::remember_set([](constraint::Constraint c) {
         c.constrain("photo", [](constraint::Item i) {
             i.link(KILN_CONSTRAINT_EDGE_START, "parent", KILN_CONSTRAINT_EDGE_START);
             i.link(KILN_CONSTRAINT_EDGE_TOP, "parent", KILN_CONSTRAINT_EDGE_TOP);
@@ -1530,7 +1534,7 @@ use std::cell::Cell;
 struct Notes { opened: Cell<i32> }
 
 fn screen() {
-    let notes = view_model("notes", |saved| Notes { opened: Cell::new(saved.get("opened").map_or(0, |n| n.parse().unwrap())) });
+    let notes = view_model("notes", |saved| Notes { opened: Cell::new(saved.find("opened").map_or(0, |n| n.parse().unwrap())) });
     while_started(0, || log!(Info, "Notes", "shows"), || log!(Info, "Notes", "does not show"));
     text(format!("{}", notes.opened.get()));
 }
@@ -1542,7 +1546,7 @@ fn screen() {
 struct Notes { int opened = 0; };
 
 void screen() {
-    auto notes = kpp::view_model<Notes>("notes", [](kpp::SavedTexts saved) { return Notes{ std::stoi(saved.get("opened").value_or("0")) }; });
+    auto notes = kpp::view_model<Notes>("notes", [](kpp::SavedTexts saved) { return Notes{ std::stoi(saved.find("opened").value_or("0")) }; });
     kpp::while_started(kpp::Key(0), [] { /* shows */ }, [] { /* does not show */ });
     kpp::text(std::to_string(notes->opened));
 }

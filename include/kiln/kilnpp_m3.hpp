@@ -68,12 +68,12 @@ namespace kpp::m3 {
         // A text as the content.
 #define KILN_LABEL_(T) template<int N> T<N>& T<N>::label(kpp::Words text) { return content([text = std::move(text)] { m3::text(text); }); }
         KILN_LABEL_(Button) KILN_LABEL_(ElevatedButton) KILN_LABEL_(FilledTonalButton) KILN_LABEL_(OutlinedButton) KILN_LABEL_(TextButton)
-        KILN_LABEL_(FloatingActionButton) KILN_LABEL_(SmallFloatingActionButton) KILN_LABEL_(LargeFloatingActionButton)
+        KILN_LABEL_(Fab) KILN_LABEL_(SmallFab) KILN_LABEL_(LargeFab)
 #undef KILN_LABEL_
         // An icon as the content; say what it does with .describe("Close").
 #define KILN_ICONED_(T) template<int N> T<N>& T<N>::icon(const char* icon) { return content([icon] { m3::icon(icon); }); }
         KILN_ICONED_(IconButton) KILN_ICONED_(FilledIconButton) KILN_ICONED_(FilledTonalIconButton) KILN_ICONED_(OutlinedIconButton)
-        KILN_ICONED_(FloatingActionButton) KILN_ICONED_(SmallFloatingActionButton) KILN_ICONED_(LargeFloatingActionButton)
+        KILN_ICONED_(Fab) KILN_ICONED_(SmallFab) KILN_ICONED_(LargeFab)
 #undef KILN_ICONED_
     }
 }

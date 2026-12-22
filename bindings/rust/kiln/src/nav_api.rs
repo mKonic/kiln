@@ -71,10 +71,10 @@ built! { NavigateOptions kiln_nav_navigate_options kiln_nav_navigate_options_ini
     pub fn pop_up_to_save_state(mut self, v: bool) -> Self { self.0.pop_up_to_save_state = v; self }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Type { String, Int, Long, Float, Bool }
-impl From<Type> for sys::kiln_nav_type { fn from(v: Type) -> Self { match v { Type::String => Self::KILN_NAV_TYPE_STRING, Type::Int => Self::KILN_NAV_TYPE_INT, Type::Long => Self::KILN_NAV_TYPE_LONG, Type::Float => Self::KILN_NAV_TYPE_FLOAT, Type::Bool => Self::KILN_NAV_TYPE_BOOL } } }
+pub enum Type { Text, Int, I64, Float, Bool }
+impl From<Type> for sys::kiln_nav_type { fn from(v: Type) -> Self { match v { Type::Text => Self::KILN_NAV_TYPE_TEXT, Type::Int => Self::KILN_NAV_TYPE_INT, Type::I64 => Self::KILN_NAV_TYPE_I64, Type::Float => Self::KILN_NAV_TYPE_FLOAT, Type::Bool => Self::KILN_NAV_TYPE_BOOL } } }
 impl PartialEq<Type> for sys::kiln_nav_type { fn eq(&self, other: &Type) -> bool { *self == sys::kiln_nav_type::from(*other) } }
-impl From<sys::kiln_nav_type> for Type { fn from(v: sys::kiln_nav_type) -> Self { match v { sys::kiln_nav_type::KILN_NAV_TYPE_INT => Type::Int, sys::kiln_nav_type::KILN_NAV_TYPE_LONG => Type::Long, sys::kiln_nav_type::KILN_NAV_TYPE_FLOAT => Type::Float, sys::kiln_nav_type::KILN_NAV_TYPE_BOOL => Type::Bool, _ => Type::String } } }
+impl From<sys::kiln_nav_type> for Type { fn from(v: sys::kiln_nav_type) -> Self { match v { sys::kiln_nav_type::KILN_NAV_TYPE_INT => Type::Int, sys::kiln_nav_type::KILN_NAV_TYPE_I64 => Type::I64, sys::kiln_nav_type::KILN_NAV_TYPE_FLOAT => Type::Float, sys::kiln_nav_type::KILN_NAV_TYPE_BOOL => Type::Bool, _ => Type::Text } } }
 /// What a `*mut sys::kiln_nav_controller` can do.
 pub trait ControllerMethods: Copy {
     fn navigate_with(self, route: impl std::fmt::Display, options: impl Into<crate::nav_api::NavigateOptions>);
@@ -86,7 +86,7 @@ pub trait ControllerMethods: Copy {
     fn clear_back_stack(self, route: impl std::fmt::Display) -> bool;
     fn handle_deep_link(self, uri: impl std::fmt::Display) -> bool;
     fn handle_link(self, link: impl Into<crate::nav_api::DeepLink>) -> bool;
-    fn current_route(self) -> Option<String>;
+    fn route(self) -> Option<String>;
     fn previous_route(self) -> Option<String>;
     fn is_in(self, route: impl std::fmt::Display) -> bool;
     fn back_stack_size(self) -> i32;
@@ -102,7 +102,7 @@ impl ControllerMethods for *mut sys::kiln_nav_controller {
     fn clear_back_stack(self, route: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_clear_back_stack(self, keep.str(route.to_string())) } }
     fn handle_deep_link(self, uri: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_handle_deep_link(self, keep.str(uri.to_string())) } }
     fn handle_link(self, link: impl Into<crate::nav_api::DeepLink>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_handle_link(self, keep.built(link)) } }
-    fn current_route(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_nav_controller_current_route(self) }) }
+    fn route(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_nav_controller_route(self) }) }
     fn previous_route(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_nav_controller_previous_route(self) }) }
     fn is_in(self, route: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_is_in(self, keep.str(route.to_string())) } }
     fn back_stack_size(self) -> i32 { unsafe { sys::kiln_nav_controller_back_stack_size(self) } }
@@ -129,28 +129,28 @@ impl GraphMethods for *mut sys::kiln_nav_graph {
 pub trait EntryMethods: Copy {
     fn route(self) -> String;
     fn has(self, name: impl std::fmt::Display) -> bool;
-    fn get_text_with(self, name: impl std::fmt::Display, fallback: impl std::fmt::Display) -> String;
-    fn get_text(self, name: impl std::fmt::Display) -> String;
-    fn get_long_with(self, name: impl std::fmt::Display, fallback: i64) -> i64;
-    fn get_long(self, name: impl std::fmt::Display) -> i64;
-    fn get_float_with(self, name: impl std::fmt::Display, fallback: impl Num) -> f32;
-    fn get_float(self, name: impl std::fmt::Display) -> f32;
-    fn get_bool_with(self, name: impl std::fmt::Display, fallback: bool) -> bool;
-    fn get_bool(self, name: impl std::fmt::Display) -> bool;
+    fn text_with(self, name: impl std::fmt::Display, fallback: impl std::fmt::Display) -> String;
+    fn text(self, name: impl std::fmt::Display) -> String;
+    fn i64_with(self, name: impl std::fmt::Display, fallback: i64) -> i64;
+    fn i64(self, name: impl std::fmt::Display) -> i64;
+    fn float_with(self, name: impl std::fmt::Display, fallback: impl Num) -> f32;
+    fn float(self, name: impl std::fmt::Display) -> f32;
+    fn bool_with(self, name: impl std::fmt::Display, fallback: bool) -> bool;
+    fn bool(self, name: impl std::fmt::Display) -> bool;
     fn result(self, name: impl std::fmt::Display) -> Option<String>;
     fn clear_result(self, name: impl std::fmt::Display);
 }
 impl EntryMethods for *mut sys::kiln_nav_entry {
     fn route(self) -> String { crate::from_c(unsafe { sys::kiln_nav_entry_route(self) }) }
     fn has(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_has(self, keep.str(name.to_string())) } }
-    fn get_text_with(self, name: impl std::fmt::Display, fallback: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_nav_entry_get_text(self, keep.str(name.to_string()), keep.str(fallback.to_string())) }) }
-    fn get_text(self, name: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_nav_entry_get_text(self, keep.str(name.to_string()), null()) }) }
-    fn get_long_with(self, name: impl std::fmt::Display, fallback: i64) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_get_long(self, keep.str(name.to_string()), fallback) } }
-    fn get_long(self, name: impl std::fmt::Display) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_get_long(self, keep.str(name.to_string()), 0) } }
-    fn get_float_with(self, name: impl std::fmt::Display, fallback: impl Num) -> f32 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_get_float(self, keep.str(name.to_string()), fallback.num()) } }
-    fn get_float(self, name: impl std::fmt::Display) -> f32 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_get_float(self, keep.str(name.to_string()), 0.0) } }
-    fn get_bool_with(self, name: impl std::fmt::Display, fallback: bool) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_get_bool(self, keep.str(name.to_string()), fallback) } }
-    fn get_bool(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_get_bool(self, keep.str(name.to_string()), false) } }
+    fn text_with(self, name: impl std::fmt::Display, fallback: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_nav_entry_text(self, keep.str(name.to_string()), keep.str(fallback.to_string())) }) }
+    fn text(self, name: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_nav_entry_text(self, keep.str(name.to_string()), null()) }) }
+    fn i64_with(self, name: impl std::fmt::Display, fallback: i64) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_i64(self, keep.str(name.to_string()), fallback) } }
+    fn i64(self, name: impl std::fmt::Display) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_i64(self, keep.str(name.to_string()), 0) } }
+    fn float_with(self, name: impl std::fmt::Display, fallback: impl Num) -> f32 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_float(self, keep.str(name.to_string()), fallback.num()) } }
+    fn float(self, name: impl std::fmt::Display) -> f32 { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_float(self, keep.str(name.to_string()), 0.0) } }
+    fn bool_with(self, name: impl std::fmt::Display, fallback: bool) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_bool(self, keep.str(name.to_string()), fallback) } }
+    fn bool(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_bool(self, keep.str(name.to_string()), false) } }
     fn result(self, name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_nav_entry_result(self, keep.str(name.to_string())) }) }
     fn clear_result(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_clear_result(self, keep.str(name.to_string())) } }
 }

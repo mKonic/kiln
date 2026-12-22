@@ -87,6 +87,7 @@ inline void CheckMediaScreens(void (*content)(int part)) {
         s.state = media::PlaybackState::Ready;
         s.durationMs = 10000;
         s.bufferedPositionMs = 5000;
+        s.isCurrentMediaItemLive = true;
         s.currentLiveConfiguration.emplace().targetOffsetMs = 4000;
         media::Tracks::Group audio;
         audio.id = "m1";

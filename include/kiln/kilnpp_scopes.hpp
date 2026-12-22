@@ -2,7 +2,7 @@
 // with styled parts, drawing frames by hand and offline licences. Included by kilnpp.hpp.
 //
 // The scopes are made from the C pointers a callback gets, so naming one as the parameter is enough:
-// kpp::canvas([](kpp::DrawScope d) { d.draw_circle(red, 50, 50, 20); });
+// kpp::canvas([](kpp::Draw d) { d.draw_circle(red, 50, 50, 20); });
 #pragma once
 
 #include <kiln/kilnpp.hpp>
@@ -21,15 +21,15 @@ namespace kpp {
     }
 
     // A drawing (px, y down); only valid inside its callback.
-    class DrawScope {
+    class Draw {
         using Style = std::optional<kiln_draw_style>;
         static const kiln_draw_style* p(const Style& s) { return s ? &*s : nullptr; }
     public:
-        DrawScope(kiln_draw_scope* s) : m_S(s) {}
-        operator kiln_draw_scope*() const { return m_S; }
-        kiln_size size() const { return kiln_draw_scope_size(m_S); }
-        float density() const { return kiln_draw_scope_density(m_S); }
-        bool is_rtl() const { return kiln_draw_scope_is_rtl(m_S); }
+        Draw(kiln_draw* s) : m_S(s) {}
+        operator kiln_draw*() const { return m_S; }
+        kiln_size size() const { return kiln_draw_size(m_S); }
+        float density() const { return kiln_draw_density(m_S); }
+        bool is_rtl() const { return kiln_draw_is_rtl(m_S); }
         // Filled, or with a stroke(width).
         void draw_rect(kiln_color c, float x, float y, float w, float h, Style style = {}) const { kiln_draw_rect(m_S, c, { x, y }, { w, h }, p(style)); }
         void draw_round_rect(kiln_color c, float x, float y, float w, float h, float radius, Style style = {}) const {
@@ -60,7 +60,7 @@ namespace kpp {
         void clip_path(const kiln_path* path) const { kiln_draw_clip_path(m_S, path); }
         void multiply_alpha(float alpha) const { kiln_draw_multiply_alpha(m_S, alpha); }
     private:
-        kiln_draw_scope* m_S;
+        kiln_draw* m_S;
     };
 
     // --- Measuring and placing (px); valid during the measure pass -------------------------------
@@ -72,7 +72,7 @@ namespace kpp {
         int32_t width() const { return kiln_placeable_width(m_P); }
         int32_t height() const { return kiln_placeable_height(m_P); }
         // Where a line (first_baseline()) is in it; INT32_MIN when it has none.
-        int32_t line(const kiln_alignment_line* line) const { return kiln_placeable_get(m_P, line); }
+        int32_t line(const kiln_alignment_line* line) const { return kiln_placeable_line(m_P, line); }
     private:
         kiln_placeable* m_P;
     };
@@ -95,8 +95,8 @@ namespace kpp {
         operator kiln_measurable*() const { return m_M; }
         Placeable measure(kiln_int_constraints c) const { return kiln_measurable_measure(m_M, c); }
         std::optional<std::string> layout_id() const { return detail::Opt(kiln_measurable_layout_id(m_M)); }
-        // What the element says with layout_number.
-        float layout_number(const char* name, float fallback = 0) const { return kiln_measurable_layout_number(m_M, name, fallback); }
+        // What the element says with layout_float.
+        float layout_float(const char* name, float fallback = 0) const { return kiln_measurable_layout_float(m_M, name, fallback); }
         // The size it wants when the other side is so long.
         int32_t min_intrinsic_width(int32_t height) const { return kiln_measurable_min_intrinsic_width(m_M, height); }
         int32_t max_intrinsic_width(int32_t height) const { return kiln_measurable_max_intrinsic_width(m_M, height); }
@@ -106,10 +106,10 @@ namespace kpp {
         kiln_measurable* m_M;
     };
 
-    class PlacementScope {
+    class Placement {
     public:
-        PlacementScope(kiln_placement_scope* s) : m_S(s) {}
-        operator kiln_placement_scope*() const { return m_S; }
+        Placement(kiln_placement* s) : m_S(s) {}
+        operator kiln_placement*() const { return m_S; }
         void place(Placeable p, int32_t x, int32_t y) const { kiln_place(m_S, p, x, y); }
         // From the right in languages written from right to left.
         void place_relative(Placeable p, int32_t x, int32_t y) const { kiln_place_relative(m_S, p, x, y); }
@@ -117,16 +117,16 @@ namespace kpp {
         void place_at(Placeable p, int32_t x, int32_t y, float z) const { kiln_place_at(m_S, p, x, y, z); }
         // In a layer of its own: block(GraphicsLayerParams&) turns, fades or scales it.
         template<typename B> void place_with_layer(Placeable p, int32_t x, int32_t y, B&& block, float z = 0) const {
-            kiln_placement_scope_place_with_layer(m_S, p, x, y, fn<kiln_fn_graphics_layer_params>(std::forward<B>(block)), z);
+            kiln_place_in_layer(m_S, p, x, y, fn<kiln_fn_graphics_layer_params>(std::forward<B>(block)), z);
         }
         // What `place` places is scrolled there: elements that animate their place do not follow it.
-        template<typename P> void scrolled(P&& place) const { kiln_placement_scope_scrolled(m_S, fn<kiln_fn>(std::forward<P>(place))); }
+        template<typename P> void scrolled(P&& place) const { kiln_placement_scrolled(m_S, fn<kiln_fn>(std::forward<P>(place))); }
         // The layout that is placing; NULL when it is not known yet. Reading it places again when it moves.
-        const kiln_layout_coordinates* coordinates() const { return kiln_placement_scope_coordinates(m_S); }
+        const kiln_layout_coordinates* coordinates() const { return kiln_placement_coordinates(m_S); }
         // Where the ruler is in this layout, px, or `fallback` when no layout around it has it.
-        float ruler(const kiln_ruler* ruler, float fallback) const { return kiln_placement_scope_ruler(m_S, ruler, fallback); }
+        float ruler(const kiln_ruler* ruler, float fallback) const { return kiln_placement_ruler(m_S, ruler, fallback); }
     private:
-        kiln_placement_scope* m_S;
+        kiln_placement* m_S;
     };
 
     // What a measure callback returns.
@@ -142,20 +142,20 @@ namespace kpp {
         kiln_measure_result* m_R;
     };
 
-    class MeasureScope {
+    class Measure {
     public:
-        MeasureScope(kiln_measure_scope* s) : m_S(s) {}
-        operator kiln_measure_scope*() const { return m_S; }
-        float density() const { return kiln_measure_scope_density(m_S); }
-        bool is_rtl() const { return kiln_measure_scope_is_rtl(m_S); }
+        Measure(kiln_measure* s) : m_S(s) {}
+        operator kiln_measure*() const { return m_S; }
+        float density() const { return kiln_measure_density(m_S); }
+        bool is_rtl() const { return kiln_measure_is_rtl(m_S); }
         // This measure finds out where all will be; the one after it moves there (lookahead_layout).
-        bool is_looking_ahead() const { return kiln_measure_scope_is_looking_ahead(m_S); }
-        // The callback's result: a size, and place(PlacementScope) to put what was measured.
+        bool is_looking_ahead() const { return kiln_measure_is_looking_ahead(m_S); }
+        // The callback's result: a size, and place(Placement) to put what was measured.
         template<typename P> MeasureResult layout(int32_t width, int32_t height, P&& place) const {
-            return kiln_measure_scope_layout(m_S, width, height, fn<kiln_fn_place>(std::forward<P>(place)));
+            return kiln_measure_layout(m_S, width, height, fn<kiln_fn_place>(std::forward<P>(place)));
         }
     private:
-        kiln_measure_scope* m_S;
+        kiln_measure* m_S;
     };
 
     // Where an element is, px; only valid inside the callback that gave it.
@@ -209,7 +209,7 @@ namespace kpp {
         float line_left(int32_t line) const { return kiln_text_layout_result_line_left(m_L, line); }
         float line_right(int32_t line) const { return kiln_text_layout_result_line_right(m_L, line); }
         int32_t line_for_offset(int32_t offset) const { return kiln_text_layout_result_line_for_offset(m_L, offset); }
-        int32_t line_for_vertical_position(float y) const { return kiln_text_layout_result_line_for_vertical_position(m_L, y); }
+        int32_t line_for_y(float y) const { return kiln_text_layout_result_line_for_y(m_L, y); }
         // Where `offset` is along its line; primary: in the direction the paragraph is read.
         float horizontal_position(int32_t offset, bool primary = true) const { return kiln_text_layout_result_horizontal_position(m_L, offset, primary); }
         int32_t offset_for_position(float x, float y) const { return kiln_text_layout_result_offset_for_position(m_L, { x, y }); }
@@ -229,7 +229,7 @@ namespace kpp {
         // HTML as Android reads it: b, i, u, headings, lists, links ... link_style: how links look
         // (a kpp::TextStyle, or one of the theme's). on_link(address): in place of opening it.
         static AnnotatedString from_html(Str html) { return Ref::made([&] { return kiln_annotated_string_from_html(html.c_str(), nullptr, {}); }); }
-        template<typename S> static AnnotatedString from_html(Str html, const S& link_style, Callback<kiln_fn_str> on_link = {}) {
+        template<typename S> static AnnotatedString from_html(Str html, const S& link_style, Callback<kiln_fn_text> on_link = {}) {
             if constexpr (std::is_convertible_v<const S&, const kiln_text_style*>) {
                 return Ref::made([&] { return kiln_annotated_string_from_html(html.c_str(), link_style, on_link.release()); });
             } else {
@@ -264,16 +264,16 @@ namespace kpp {
         }
         // Opens `url` when pressed.
         TextBuilder& link(Str url, Str shown) {
-            kiln_text_builder_push_link_url(m_B, url.c_str(), kiln_fn_str{});
+            kiln_text_builder_push_link_url(m_B, url.c_str(), kiln_fn_text{});
             return Rest([&](TextBuilder& b) { b.text(shown); });
         }
         // The same, with on_click(url) in place of opening it.
-        template<typename F> TextBuilder& link(Str url, Callback<kiln_fn_str> on_click, F&& part) {
+        template<typename F> TextBuilder& link(Str url, Callback<kiln_fn_text> on_click, F&& part) {
             kiln_text_builder_push_link_url(m_B, url.c_str(), on_click.release());
             return Rest(part);
         }
         // A part that can be pressed: on_click(tag).
-        template<typename F> TextBuilder& clickable(Str tag, Callback<kiln_fn_str> on_click, F&& part) {
+        template<typename F> TextBuilder& clickable(Str tag, Callback<kiln_fn_text> on_click, F&& part) {
             kiln_text_builder_push_link_clickable(m_B, tag.c_str(), on_click.release());
             return Rest(part);
         }
@@ -325,7 +325,7 @@ namespace kpp {
         Scrollable(const ScrollState& s) : m_S(kiln_scroll_state_scrollable(s)) {}
         Scrollable(const LazyListState& s) : m_S(kiln_lazy_list_state_scrollable(s)) {}
         Scrollable(const LazyGridState& s) : m_S(kiln_lazy_grid_state_scrollable(s)) {}
-        Scrollable(const LazyStaggeredGridState& s) : m_S(kiln_lazy_staggered_grid_state_scrollable(s)) {}
+        Scrollable(const StaggeredGridState& s) : m_S(kiln_staggered_grid_state_scrollable(s)) {}
         operator kiln_scrollable_state*() const { return m_S; }
         // Nothing when it has none.
         std::optional<ScrollIndicator> indicator() const {
@@ -346,20 +346,20 @@ namespace kpp {
         explicit operator bool() const { return m_I != nullptr; }
         std::optional<std::string> action() const { return detail::Opt(kiln_intent_action(m_I)); }
         std::optional<std::string> data() const { return detail::Opt(kiln_intent_data(m_I)); }
-        std::optional<std::string> mime_type() const { return detail::Opt(kiln_intent_type(m_I)); }
+        std::optional<std::string> mime_type() const { return detail::Opt(kiln_intent_mime_type(m_I)); }
         int32_t flags() const { return kiln_intent_flags(m_I); }
-        std::optional<std::string> extra_string(Str name) const { return detail::Opt(kiln_intent_extra_string(m_I, name.c_str())); }
+        std::optional<std::string> extra_text(Str name) const { return detail::Opt(kiln_intent_extra_text(m_I, name.c_str())); }
         bool has_extra(Str name) const { return kiln_intent_has_extra(m_I, name.c_str()); }
         // A number, or a flag as 0 or 1.
-        int64_t extra_number(Str name, int64_t fallback = 0) const { return kiln_intent_extra_i64(m_I, name.c_str(), fallback); }
-        std::vector<std::string> extra_strings(Str name) const {
-            std::vector<const char*> all(kiln_intent_extra_strings(m_I, name.c_str(), nullptr, 0));
-            kiln_intent_extra_strings(m_I, name.c_str(), all.data(), all.size());
+        int64_t extra_i64(Str name, int64_t fallback = 0) const { return kiln_intent_extra_i64(m_I, name.c_str(), fallback); }
+        std::vector<std::string> extra_texts(Str name) const {
+            std::vector<const char*> all(kiln_intent_extra_texts(m_I, name.c_str(), nullptr, 0));
+            kiln_intent_extra_texts(m_I, name.c_str(), all.data(), all.size());
             return { all.begin(), all.end() };
         }
         std::vector<std::string> clip_uris() const {
             std::vector<std::string> out;
-            for (size_t i = 0, n = kiln_intent_clip_uri_count(m_I); i < n; ++i) out.emplace_back(detail::Nz(kiln_intent_clip_uri(m_I, i)));
+            for (size_t i = 0, n = kiln_intent_clip_uri_count(m_I); i < n; ++i) out.emplace_back(detail::Nz(kiln_intent_clip_uri_at(m_I, i)));
             return out;
         }
     private:
@@ -416,75 +416,9 @@ namespace kpp {
             kiln_app_set_callbacks(m_A, &c);
         }
         // A text ready to draw, no wider than `width` px.
-        Paragraph paragraph(Str text, float size_sp, float width) const { return Paragraph(kiln_text_layout(m_A, text.c_str(), size_sp, width)); }
+        Paragraph paragraph(Str text, float size_sp, float width) const { return Paragraph(kiln_paragraph_new(m_A, text.c_str(), size_sp, width)); }
     private:
         kiln_app* m_A;
-    };
-
-    // --- Offline licences -----------------------------------------------------------------------
-
-    // Cancels one operation from another thread. Used once.
-    class OfflineDrmCall {
-    public:
-        OfflineDrmCall() : m_C(kiln_offline_drm_call_new()) {}
-        ~OfflineDrmCall() { kiln_offline_drm_call_free(m_C); }
-        OfflineDrmCall(const OfflineDrmCall&) = delete;
-        OfflineDrmCall& operator=(const OfflineDrmCall&) = delete;
-        void cancel() const { kiln_offline_drm_call_cancel(m_C); }
-        operator kiln_offline_drm_call*() const { return m_C; }
-    private:
-        kiln_offline_drm_call* m_C;
-    };
-    // error 0: it worked. key_set: from acquire and renew, to save. The rest: from query.
-    struct OfflineDrmResult {
-        int32_t error = 0;
-        std::string message;
-        std::vector<uint8_t> key_set;
-        bool expired = false;
-        std::optional<int64_t> license_seconds, playback_seconds;
-        explicit operator bool() const { return error == 0; }
-    };
-    // Android's own licence store for playing without a network. Its operations block: call them on
-    // a thread of your own. Some phones only keep a licence while this object is there.
-    class OfflineDrmLicenses {
-    public:
-        // `error`, when given, is set to why it could not be made.
-        explicit OfflineDrmLicenses(const kiln_media_drm_configuration& config, int32_t* error = nullptr) {
-            int32_t code = 0;
-            m_D = kiln_offline_drm_create(&config, &code);
-            if (error) *error = code;
-        }
-        ~OfflineDrmLicenses() { if (m_D) kiln_offline_drm_free(m_D); }
-        OfflineDrmLicenses(const OfflineDrmLicenses&) = delete;
-        OfflineDrmLicenses& operator=(const OfflineDrmLicenses&) = delete;
-        explicit operator bool() const { return m_D != nullptr; }
-        // manifest_license_uri: used when the phone's plugin has no address of its own.
-        OfflineDrmResult acquire(std::span<const uint8_t> init_data, Str mime_type, Str manifest_license_uri = nullptr, const OfflineDrmCall* call = nullptr) {
-            return Run(KILN_OFFLINE_DRM_ACQUIRE, init_data, mime_type.c_str(), manifest_license_uri.c_str(), call);
-        }
-        OfflineDrmResult renew(std::span<const uint8_t> key_set, const OfflineDrmCall* call = nullptr) { return Run(KILN_OFFLINE_DRM_RENEW, key_set, nullptr, nullptr, call); }
-        OfflineDrmResult release(std::span<const uint8_t> key_set, const OfflineDrmCall* call = nullptr) { return Run(KILN_OFFLINE_DRM_RELEASE, key_set, nullptr, nullptr, call); }
-        OfflineDrmResult query(std::span<const uint8_t> key_set, const OfflineDrmCall* call = nullptr) { return Run(KILN_OFFLINE_DRM_QUERY, key_set, nullptr, nullptr, call); }
-    private:
-        OfflineDrmResult Run(int32_t operation, std::span<const uint8_t> bytes, const char* mime, const char* uri, const OfflineDrmCall* call) {
-            OfflineDrmResult out{ .error = 6006, .message = "Offline DRM did not return a result", .key_set = {}, .license_seconds = {}, .playback_seconds = {} };
-            if (!m_D) return out;
-            kiln_offline_drm_request r;
-            kiln_offline_drm_request_init(&r);
-            r.operation = operation, r.data = bytes.data(), r.data_size = bytes.size(), r.mime_type = mime, r.manifest_license_uri = uri;
-            // The callback runs on this thread, before execute returns.
-            kiln_offline_drm_execute(m_D, &r, call ? static_cast<kiln_offline_drm_call*>(*call) : nullptr,
-                                     fn<kiln_fn_offline_drm_result>([&out](const kiln_offline_drm_result* got) {
-                out.error = got->error;
-                out.message = detail::Nz(got->error_message);
-                if (got->key_set_id) out.key_set.assign(got->key_set_id, got->key_set_id + got->key_set_id_size);
-                out.expired = got->expired;
-                if (got->license_seconds >= 0) out.license_seconds = got->license_seconds;
-                if (got->playback_seconds >= 0) out.playback_seconds = got->playback_seconds;
-            }));
-            return out;
-        }
-        kiln_offline_drm* m_D = nullptr;
     };
 
 }

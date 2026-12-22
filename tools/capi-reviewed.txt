@@ -79,10 +79,11 @@ core/datastore/DataStore.h
     Serializer: defaultValue readFrom writeTo
 
 core/datastore/Preferences.h
+    functions: CollectAsState
     MutablePreferences: PutAll
     PreferenceKey: name
     Preferences: Contains Size
-    PreferencesDataStore: Data FetchCurrentData OpenFile
+    PreferencesDataStore: Data FetchCurrentData OpenFile Update
 
 core/glance/Glance.h
     functions: AndroidRemoteViews Background Button CheckBox Clickable CurrentState*2 Draw GetAppWidgetState*2 GlanceTheme Height LazyColumn LazyVerticalGrid Padding*2 ProvideContent RadioButton RegisterActionCallback RequestPin Size*3 StartActivity Switch UpdateAppWidgetState UpdateIf Width
@@ -197,12 +198,12 @@ core/media/AudioProcessor.h
     PcmFormat: BytesPerFrame
 
 core/media/Camera.h
-    Camera: GetFlashMode PreviewBinding PreviewCropFlow*2 PreviewLensFacing*2 PreviewRotationDegrees PreviewSize SetPreviewSurface*2 StartFileDescriptorRecording StartMediaStoreRecording StartRecording VideoSize VideoViewPortInfo
+    functions: IntrinsicZoomRatio PreviewRotation
+    Camera: ObserveSelectedFeatures PreviewBinding PreviewCropFlow*2 PreviewLensFacing*2 PreviewRotationDegrees PreviewSize SetPreviewSurface*2 SetScreenFlash StartFileDescriptorRecording StartMediaStoreRecording StartRecording State StateFlow TakePicture VideoSize VideoViewPortInfo
     CameraError: kind
     CameraInfo: SupportsTorchStrength UltraHighResolutionSensorSupported analysisNeedsPixelShift hdrVideoNeedsMatchingPreview maximumResolutionActiveArray torchForScreenFlash3a zoomRatioControl
-    FocusMeteringAction: AddPoint
+    FocusMeteringAction: AddPoint Of
     PhysicalCameraOutputs: Empty
-    Recording: Active
 
 core/media/CameraEffect.h
     CameraEffect: Has
@@ -223,24 +224,23 @@ core/media/MediaItem.h
 
 core/media/MediaSession.h
     CommandButton: FirstSlot
-    MediaSession: Id MediaButtonPreferences Metadata SessionActivity SessionExtras SetCustomLayout Snapshot
+    MediaSession: Id MediaButtonPreferences Metadata SessionActivity SessionExtras SetCustomLayout SetOnAddMediaItems Snapshot
 
 core/media/OverlayEffect.h
     OverlayEffect: ClearOnDraw QueueDepth
 
 core/media/Player.h
-    Player: AddMediaItem*2 GetPlaybackParameters GetRepeatMode HasNextMediaItem HasPreviousMediaItem IsCommandAvailable IsCurrentMediaItemDynamic IsCurrentMediaItemLive IsCurrentMediaItemSeekable MoveMediaItem RemoveMediaItem ReplaceMediaItem SetMediaItem*2 SetPlayWhenReady SetPlaybackSpeed ShuffleModeEnabled
+    Player: AddMediaItem*2 GetPlaybackParameters GetRepeatMode HasNextMediaItem HasPreviousMediaItem IsCommandAvailable IsCurrentMediaItemDynamic IsCurrentMediaItemLive IsCurrentMediaItemSeekable MoveMediaItem RemoveMediaItem ReplaceMediaItem SetMediaItem*2 SetPlayWhenReady SetPlaybackSpeed SetRepeat ShuffleModeEnabled
     PlayerState: playlistVersion
     PositionInfo: mediaId
 
 core/media/TrackSelection.h
     Format: SetBitrates cueReplacementBehavior initializationData selectionPriority
     OverrideChoice: groupId track
-    TrackSelectionParameters: AddOverride ClearOverridesOfType ClearVideoSizeConstraints ClearViewportSizeConstraints SetMaxVideoSize SetMaxVideoSizeSd SetMinVideoSize SetOverrideForType SetTrackTypeDisabled SetViewportSize SetViewportSizeToPhysicalDisplaySize
+    TrackSelectionParameters: AddOverride ClearVideoSizeConstraints ClearViewportSizeConstraints SetMaxVideoSize SetMaxVideoSizeSd SetMinVideoSize SetViewportSize SetViewportSizeToPhysicalDisplaySize
     Tracks::Group: IsSupported
 
 core/net/Http.h
-    Headers: Contains Remove Set
     HttpCall: Cancelled Progress SetAbort progressSink
 
 core/runtime/Channel.h
@@ -262,7 +262,7 @@ core/runtime/CoroutineScope.h
     CoroutineScope: context gate jobs
 
 core/runtime/Flow.h
-    functions: CollectAsState*2 Combine Drop Filter First Merge OnStart Take ToList Transform
+    functions: CollectAsState*2 Combine Drop First Merge OnStart Take ToList Transform
     Flow: Collect Create Identity
 
 core/runtime/Saveable.h
@@ -280,7 +280,6 @@ core/runtime/Task.h
     Dispatcher: AddFrameWaiter AddTimer AdvanceTimeBy BecomeUi HasFrameWaiters LastFrameTimeNanos NextTimer Now RemoveTracer RunFrame RunPending SetRemoteWake SetTracer SetVirtualTime VirtualTime requestFrame wake
     FrameGate: held
     Job: Active Cancelled
-    JobState: context dispatcher done error gate resuming root unregister
     NextFrame: time
     Task: Handle*2 Release*2 await_suspend
     Task::promise_type: value
@@ -318,13 +317,12 @@ core/text/Paragraph.h
 core/text/TextStyle.h
     functions: Contains Grade Italic Lerp*2 MakeSetting MakeSettings OpticalSizing Slant ToSp*2 ToString Weight Width
     BaselineShift: None Subscript Superscript
-    Font: variation
     FontWeight: Black Bold ExtraBold ExtraLight Light Medium SemiBold Thin W100 W200 W300 W500 W600 W700 W800 W900
     LineHeightStyle: Default TrimFirstLineTop TrimLastLineBottom
     ParagraphStyle: IncludeFontPadding
     PlatformParagraphStyle: Default Merge
-    Setting: ToVariationValue axisName needsDensity value
-    Settings: Merge*2 NeedsDensity ToString settings
+    Setting: ToVariationValue
+    Settings: Merge*2 NeedsDensity ToString
     SpanStyle: HasSameLayoutAffectingAttributes HasSameNonLayoutAttributes platformStyle
     TextStyle: HasSameDrawAffectingAttributes HasSameLayoutAffectingAttributes Merge*2 PlatformStyle SetPlatformStyle ToParagraphStyle ToSpanStyle WithAlign WithColor WithFontSize WithLetterSpacing WithLineHeight WithWeight
     TextUnit: IsSpecified TakeOrElse Unspecified type
@@ -350,7 +348,9 @@ core/ui/Autofill.h
     AutofillManager: OnCredentialError OnCredentialResult OnEndApplyChanges OnFocusChanged PerformAutofill RequestAutofill Structure
 
 core/ui/Biometric.h
+    functions: Authenticate
     BiometricPromptInfo: IsDeviceCredentialAllowed SetDeviceCredentialAllowed
+    BiometricResult: errorCode errorMessage succeeded
     CryptoObject: Agree Decrypt Encrypt MacOf Operation Sign
     Fallback: CustomOption DeviceCredential
 
@@ -532,6 +532,7 @@ core/work/Data.h
 
 core/work/Work.h
     functions: Decode Enqueue EnqueueUniqueWork
+    Result: Retry Success
     WorkContinuation: GetWorkInfosFlow Then
     WorkRequest: Periodic
 
@@ -743,7 +744,7 @@ foundation/foundation/TextureAtlas.h
     TextureAtlasScope: AddSprite
 
 foundation/foundation/Transformable.h
-    TransformableState: BeginTransform EndTransform IsCurrent Transform
+    TransformableState: BeginTransform EndTransform IsCurrent SetOnTransformation Transform
     TransformableState::TransformScope: TransformBy TransformByWithCentroid apply
 
 foundation/foundation/Transition.h
@@ -761,7 +762,7 @@ foundation/foundation/VectorPainter.h
     VectorPainter: Draw Image IntrinsicSize
 
 foundation/foundation/VideoSurface.h
-    VideoSurfaceOptions: subtitles
+    functions: CameraPreview VideoSurface
 
 foundation/foundation/activity/ActivityResult.h
     functions: ClipDataUris DataIfOk
@@ -873,6 +874,7 @@ glass/glass/Glass.h
     GlassStyle: Interactive Look Tint
 
 material3/material3/AppBar.h
+    functions: topAppBarColors
     BottomAppBarState: Saver
     TopAppBarColors: ContainerColor Copy
     TopAppBarState: Saver isScrollingContentAtStart
@@ -881,6 +883,7 @@ material3/material3/AppBarRow.h
     AppBarScope: Items
 
 material3/material3/Button.h
+    functions: buttonColors buttonElevation elevatedButtonColors elevatedButtonElevation filledTonalButtonColors filledTonalButtonElevation outlinedButtonColors textButtonColors
     ButtonColors: ContainerColor ContentColor Copy
     ButtonShapes: Copy
 
@@ -888,15 +891,19 @@ material3/material3/ButtonGroup.h
     ButtonGroupScope: Items
 
 material3/material3/Card.h
+    functions: cardColors cardElevation elevatedCardColors elevatedCardElevation outlinedCardColors outlinedCardElevation
     CardColors: ContainerColor ContentColor Copy
 
 material3/material3/Carousel.h
+    functions: RememberCarouselState
     CarouselState: PagerState Saver
 
 material3/material3/Checkbox.h
+    functions: colors
     CheckboxColors: BorderColor BoxColor CheckmarkColor Copy IndicatorColor
 
 material3/material3/Chip.h
+    functions: assistChipColors assistChipElevation elevatedAssistChipColors elevatedAssistChipElevation elevatedFilterChipColors elevatedFilterChipElevation elevatedSuggestionChipColors elevatedSuggestionChipElevation filterChipColors filterChipElevation inputChipColors inputChipElevation suggestionChipColors suggestionChipElevation
     ChipColors: ContainerColor Copy LabelColor LeadingIconContentColor TrailingIconContentColor
     ChipShapes: Copy
     SelectableChipColors: ContainerColor Copy LabelColor LeadingIconContentColor TrailingIconContentColor
@@ -908,39 +915,48 @@ material3/material3/DatePicker.h
 material3/material3/DateRangePicker.h
     DateRangePickerState: Calendar
 
+material3/material3/DragHandle.h
+    functions: colors shapes sizes
+
 material3/material3/FloatingActionButton.h
+    functions: bottomAppBarFabElevation elevation loweredElevation
     FloatingActionButtonElevation: TonalElevation
 
 material3/material3/FloatingActionButtonMenu.h
     FloatingActionButtonMenuScope: state
 
 material3/material3/FloatingToolbar.h
+    functions: standardFloatingToolbarColors vibrantFloatingToolbarColors
     FloatingToolbarColors: Copy
 
 material3/material3/IconButton.h
+    functions: filledIconButtonColors filledIconToggleButtonColors filledTonalIconButtonColors filledTonalIconToggleButtonColors iconButtonColors iconButtonVibrantColors iconToggleButtonColors iconToggleButtonVibrantColors outlinedIconButtonColors outlinedIconButtonVibrantColors outlinedIconToggleButtonColors outlinedIconToggleButtonVibrantColors
     IconButtonColors: ContainerColor ContentColor Copy
     IconButtonShapes: Copy
     IconToggleButtonColors: ContainerColor ContentColor Copy
     IconToggleButtonShapes: Copy
 
 material3/material3/ListItem.h
+    functions: colors segmentedColors shapes
     ListItemColors: ContainerColor ContentColor Copy LeadingContentColor OverlineContentColor SupportingContentColor TrailingContentColor
     ListItemShapes: Copy ShapeForInteraction
 
 material3/material3/MaterialTheme.h
-    functions: Value*4
+    functions: MaterialTheme Value*4
 
 material3/material3/Menu.h
-    functions: rememberDropdownMenuPopupPositionProvider
+    functions: itemColors itemVibrantColors rememberDropdownMenuPopupPositionProvider selectableItemColors selectableItemVibrantColors
     MenuGroupShapes: Copy
     MenuItemColors: ContainerColor Copy LeadingIconColor TextColor TrailingIconColor
     MenuItemShapes: Copy
     SelectableMenuItemColors: ContainerColor Copy LeadingIconColor TextColor TrailingContentColor
 
 material3/material3/NavigationBar.h
+    functions: colors
     NavigationBarItemColors: Copy IconColor IndicatorColor TextColor
 
 material3/material3/NavigationDrawer.h
+    functions: colors
     DrawerState: Anchored*2 Saver closeDrawerMotionSpec openDrawerMotionSpec
     NavigationDrawerItemColors: BadgeColor ContainerColor IconColor TextColor
 
@@ -948,39 +964,55 @@ material3/material3/NavigationItem.h
     NavigationItemColors: Copy IconColor TextColor
 
 material3/material3/NavigationRail.h
+    functions: colors
     NavigationRailItemColors: Copy IconColor IndicatorColor TextColor
 
 material3/material3/RadioButton.h
+    functions: colors
     RadioButtonColors: Copy RadioColor
 
 material3/material3/Scrollbar.h
+    functions: colors
     InteractiveScrollbarColors: ThumbColor
 
 material3/material3/SearchBar.h
+    functions: appBarWithSearchColors colors
     AppBarWithSearchColors: AppBarContainerColor SearchBarContainerColor
     SearchBarScrollState: Saver
     SearchBarState: Saver animationSpecForCollapse animationSpecForContentFadeIn animationSpecForContentFadeOut animationSpecForExpand collapsedBounds collapsedPlaced expandsToFullScreen
 
 material3/material3/SegmentedButton.h
+    functions: colors
     SegmentedButtonColors: BorderColor ContainerColor ContentColor Copy
 
 material3/material3/SheetState.h
-    SheetState: Anchored*2 Saver anchoredDraggableMotionSpec hideMotionSpec showMotionSpec
+    SheetState: Anchored*2 PartiallyExpandedDeterministic Saver anchoredDraggableMotionSpec hideMotionSpec showMotionSpec
     SheetValues: Contains
 
+material3/material3/ShortNavigationBar.h
+    functions: colors
+
 material3/material3/Slider.h
+    functions: colors
     RangeSliderState: AliveToken Saver
     SliderColors: Copy ThumbColor TickColor TrackColor
     SliderState: AliveToken Saver shouldAutoSnap
+
+material3/material3/Snackbar.h
+    SnackbarHostState: ShowSnackbar
 
 material3/material3/SwipeToDismissBox.h
     SwipeToDismissBoxState: Anchored*2 Saver
 
 material3/material3/Switch.h
+    functions: colors
     SwitchColors: BorderColor Copy IconColor ThumbColor TrackColor
 
 material3/material3/TabRow.h
     TabPosition: Right
+
+material3/material3/Text.h
+    functions: Text
 
 material3/material3/TextFieldColors.h
     TextFieldColors: ContainerColor CursorColor IndicatorColor LabelColor LeadingIconColor PlaceholderColor PrefixColor SuffixColor SupportingTextColor TextColor TrailingIconColor
@@ -992,17 +1024,19 @@ material3/material3/TimePicker.h
     TimePickerColors: ClockDialContentColor PeriodSelectorContainerColor PeriodSelectorContentColor TimeSelectorContainerColor TimeSelectorContentColor
 
 material3/material3/ToggleButton.h
+    functions: colors*4 elevation*3
     ToggleButtonColors: ContainerColor ContentColor Copy
     ToggleButtonShapes: Copy
 
 material3/material3/Tooltip.h
+    functions: rememberTooltipPositionProvider richTooltipColors
     RichTooltipColors: Copy
 
 material3/material3/Typography.h
     Typography::Overrides: bodyLarge bodyLargeEmphasized bodyMedium bodyMediumEmphasized bodySmall bodySmallEmphasized displayLarge displayLargeEmphasized displayMedium displayMediumEmphasized displaySmall displaySmallEmphasized headlineLarge headlineLargeEmphasized headlineMedium headlineMediumEmphasized headlineSmall headlineSmallEmphasized labelLarge labelLargeEmphasized labelMedium labelMediumEmphasized labelSmall labelSmallEmphasized titleLarge titleLargeEmphasized titleMedium titleMediumEmphasized titleSmall titleSmallEmphasized
 
 material3/material3/WideNavigationRail.h
-    functions: indicatorPadding
+    functions: colors*2 indicatorPadding
     WideNavigationRailColors: Copy
     WideNavigationRailItemOptions: indicatorPadding
 

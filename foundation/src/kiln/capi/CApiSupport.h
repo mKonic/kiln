@@ -18,12 +18,7 @@
 #include "kiln/foundation/Pager.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Shapes.h"
-#include "kiln/foundation/capture/Capture.h"
 #include "kiln/foundation/text/TextFieldState.h"
-#include "kiln/media/MediaSession.h"
-#include "kiln/media/Player.h"
-#include "kiln/speech/SpeechRecognizer.h"
-#include "kiln/speech/TextToSpeech.h"
 #include "kiln/graphics/Image.h"
 #include "kiln/graphics/vector/ImageVector.h"
 #include "kiln/runtime/Composition.h"
@@ -65,7 +60,7 @@ struct kiln_interaction_source { std::shared_ptr<kiln::foundation::MutableIntera
 struct kiln_scroll_state { kiln::foundation::ScrollState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
 struct kiln_lazy_list_state { kiln::foundation::LazyListState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
 struct kiln_lazy_grid_state { kiln::foundation::LazyGridState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
-struct kiln_lazy_staggered_grid_state { kiln::foundation::LazyStaggeredGridState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
+struct kiln_staggered_grid_state { kiln::foundation::LazyStaggeredGridState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
 struct kiln_layout_coordinates { kiln::ui::LayoutCoordinates c; };
 struct kiln_intent { kiln::ui::Intent i; };
 struct kiln_measure_result { kiln::ui::MeasureResult r; };
@@ -84,12 +79,6 @@ struct kiln_pager_state {
     std::shared_ptr<const void> keep;   // what the pager state is a part of (a carousel's state), kept while a scroll runs
 };
 struct kiln_text_field_state { kiln::foundation::TextFieldState* state; };
-struct kiln_player { kiln::media::Player* player; };
-struct kiln_media_session { kiln::media::MediaSession* session; };
-struct kiln_camera : kiln::foundation::capture::CameraSlot {};      // every one is made as this
-struct kiln_recording { kiln::media::Recording recording; };
-struct kiln_tts { kiln::speech::TextToSpeech* tts; };
-struct kiln_speech_recognizer { kiln::speech::SpeechRecognizer* recognizer; };
 struct kiln_nested_scroll_connection { std::shared_ptr<const void> p; };   // a ui::NestedScrollConnection
 
 namespace kiln::capi {
@@ -141,7 +130,7 @@ namespace kiln::capi {
     inline ui::Constraints ToConstraints(kiln_int_constraints c) { return { c.min_width, c.max_width, c.min_height, c.max_height }; }
     inline kiln_int_constraints FromConstraints(const ui::Constraints& c) { return { c.minWidth, c.maxWidth, c.minHeight, c.maxHeight }; }
     kiln::Function<void(float)> Fn(kiln_fn_float f);
-    kiln::Function<void(const std::string&)> Fn(kiln_fn_str f);
+    kiln::Function<void(const std::string&)> Fn(kiln_fn_text f);
     kiln::Function<rt::Task<>(const foundation::ScrollScope&)> ScrollTask(kiln_fn_task f);
     kiln::Function<rt::Task<>(const foundation::DragScope&)> DragTask(kiln_fn_task f);
     foundation::MutatePriority ToMutatePriority(kiln_mutate_priority priority);

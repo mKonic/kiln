@@ -154,7 +154,7 @@ namespace kiln::connect {
         while (!paths.empty()) {
             const std::string path(paths.substr(0, paths.find('\n')));
             paths.remove_prefix(std::min(path.size() + 1, paths.size()));
-            out += std::format("{:x} {:x}\n", std::uint64_t(std::hash<std::string_view>{}(path)), kiln_hash_str_(path.c_str()));
+            out += std::format("{:x} {:x}\n", std::uint64_t(std::hash<std::string_view>{}(path)), kiln_key_hash_text(path.c_str()));
         }
         return out;
     }

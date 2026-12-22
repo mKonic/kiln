@@ -14,8 +14,11 @@ namespace kiln::foundation {
     // Where an item rests: Start, Center or End of the viewport (between the content padding),
     // or a custom offset that may depend on the item (a pager page's index and the page count).
     struct SnapPosition {
-        using Fn = kiln::Function<int(int layoutSize, int itemSize, int beforeContentPadding, int afterContentPadding,
-                                     int itemIndex, int itemCount)>;
+        struct Item {
+            int layoutSize = 0, itemSize = 0, beforeContentPadding = 0, afterContentPadding = 0;     // px
+            int index = 0, count = 0;
+        };
+        using Fn = kiln::Function<int(const Item& item)>;
         enum class Kind : std::uint8_t { Start, Center, End } kind = Kind::Center;
         Fn custom;
         static SnapPosition Start() { return { Kind::Start, {} }; }

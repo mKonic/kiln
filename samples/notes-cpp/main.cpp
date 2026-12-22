@@ -37,10 +37,10 @@ extern "C" void kiln_main(kiln_app* app) {
                         kpp::m3::button().label("Add").on_click(add);
                     });
                     revision.get();   // the list recomposes when the notes change
-                    kpp::lazy_column([=](kpp::LazyScope s) {
+                    kpp::lazy_column([=](kpp::Lazy s) {
                         s.items(n->items.size(), [=](int32_t i) { return n->items[size_t(i)].id; }, [=](int32_t i) {
                             const Note note = n->items[size_t(i)];
-                            kpp::m3::list_item([=] { kpp::m3::text(note.text); }).on_click([=] {
+                            kpp::m3::list_item().content([=] { kpp::m3::text(note.text); }).on_click([=] {
                                 std::erase_if(n->items, [&](const Note& x) { return x.id == note.id; });
                                 changed();
                             });

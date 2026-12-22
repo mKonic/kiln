@@ -7,14 +7,14 @@ fn up_to(w: i32, h: i32) -> kiln_int_constraints { kiln_int_constraints { min_wi
 
 /// Children side by side, as wide as their share of what there is; its line is 30 px down.
 fn shares(line: AlignmentLine) {
-    layout_with().align_by(line).width_intrinsic(kiln_intrinsic_size::KILN_INTRINSIC_SIZE_MAX).test_tag("rules")
+    layout_by_rules().align_by(line).width_intrinsic(kiln_intrinsic_size::KILN_INTRINSIC_SIZE_MAX).test_tag("rules")
         .rules(LayoutRules::new()
             .max_intrinsic_width(|_, _| 300)
             .measure(move |s, children, c| {
                 let children: Vec<_> = (0..children.count()).map(|i| children.at(i)).collect();
-                let all: f32 = children.iter().map(|m| m.layout_number("share", 1)).sum();
+                let all: f32 = children.iter().map(|m| m.layout_float("share", 1)).sum();
                 let placed: Vec<_> = children.iter()
-                    .map(|m| m.measure(exactly((c.max_width as f32 * m.layout_number("share", 1) / all).round() as i32, 40)))
+                    .map(|m| m.measure(exactly((c.max_width as f32 * m.layout_float("share", 1) / all).round() as i32, 40)))
                     .collect();
                 s.layout(c.max_width, 40, move |p| {
                     let mut x = 0;
@@ -22,8 +22,8 @@ fn shares(line: AlignmentLine) {
                 }).line(line, 30)
             }))
         .content(|| {
-            spacer().layout_number("share", 1).test_tag("one");
-            spacer().layout_number("share", 2).test_tag("two");
+            spacer().layout_float("share", 1).test_tag("one");
+            spacer().layout_float("share", 2).test_tag("two");
         });
 }
 
@@ -57,7 +57,7 @@ fn rulers() {
 fn slots() {
     let state = remember_slot_state_with(1);
     launched_effect(&[1], move |_| state.prepare("extra", || { spacer().size(1, 1).test_tag("prepared"); }));
-    subcompose_layout_with_state(state, |s, slots, c| {
+    subcompose_layout_by_state(state, |s, slots, c| {
         let title = slots.compose("title", || { text("A title").test_tag("title"); }).at(0).measure(up_to(c.max_width, c.max_height));
         let line = slots.compose("line", || { spacer().test_tag("underline"); }).at(0).measure(exactly(title.width(), 4));
         let extra = slots.compose("extra", || { spacer().size(1, 1).test_tag("prepared"); }).at(0).measure(up_to(9, 9));
@@ -72,7 +72,7 @@ fn slots() {
 fn lazy() {
     let first = remember_state(0);
     let extras = remember_lazy_extras();
-    lazy_layout_with_extras(extras, move |s, items, _| {
+    lazy_layout_extended(extras, move |s, items, _| {
         let shown: Vec<_> = (first.get()..50).take(3).map(|i| items.compose(i).at(0).measure(exactly(200, 40))).collect();
         for i in 0..extras.pinned_count() { items.compose(extras.pinned_index(i)).at(0).measure(exactly(200, 40)); }
         s.layout(200, 100, move |p| {
@@ -94,7 +94,7 @@ fn on_the_way() {
     let place = remember_moving_target();
     lookahead_layout().content(move |area| {
         let x = if away.get() { 200 } else { 0 };
-        let at = move |s: &MeasureScope, m: Measurable, _: kiln_int_constraints| {
+        let at = move |s: &Measure, m: Measurable, _: kiln_int_constraints| {
             let it = m.measure(exactly(50, 20));
             s.layout(300, 20, move |p| p.place(it, x, 0))
         };
@@ -138,10 +138,10 @@ fn shown(pages: PagerState) {
     let grid = remember_lazy_grid_state();
     lazy_column(|s| s.items(30, |i| i as i64, |_| spacer().size(10, 20))).state(list).size(100, 50);
     lazy_grid(Cells::Fixed(2), |s| s.items(7, |i| i as i64, |_| spacer().size(10, 20))).state(grid).size(100, 30);
-    text(listed(shown_in_list(list))).test_tag("in the list").on_click(move || list.scroll_to_item(5, 10));
-    let cells = shown_in_grid(grid);
+    text(listed(lazy_list_state_shown_items(list))).test_tag("in the list").on_click(move || list.scroll_to_item(5, 10));
+    let cells = lazy_grid_state_shown_items(grid);
     text(format!("{} cells, last in {} {}", cells.count(), cells.row(cells.count() - 1), cells.column(cells.count() - 1))).test_tag("in the grid");
-    let paged = shown_in_pager(pages);
+    let paged = pager_state_shown_items(pages);
     text(format!("{} wide, of {}", paged.size_of(0).width, paged.total())).test_tag("in the pager");
 }
 
@@ -155,7 +155,7 @@ pub extern "C" fn rust_layout_screen() {
         });
         layout(|s, children, _| {
             let it = children[0].measure(exactly(20, 10));
-            s.layout(100, 10, move |p| p.place_with_layer(it, 5, 0, |l| l.translation_x = 7.0))
+            s.layout(100, 10, move |p| place_in_layer(p.clone(), it, 5, 0, |l| l.translation_x = 7.0))
         }).test_tag("layers").content(|| { spacer().test_tag("layered"); });
         rulers();
         slots();

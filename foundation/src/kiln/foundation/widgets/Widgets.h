@@ -51,9 +51,9 @@ namespace kiln::foundation::widgets {
     struct TapValue {
         std::string name;
         std::optional<std::string> text;
-        std::optional<std::int64_t> number;
-        std::optional<float> real;
-        std::optional<bool> flag;
+        std::optional<std::int64_t> i64;
+        std::optional<float> floatValue;
+        std::optional<bool> boolValue;
     };
     // What a tap does without a function of the content: it opens the app (at `link`), runs an action of
     // RegisterAction, sends a broadcast (an action, a receiver class of the app, or both), or starts
@@ -214,7 +214,7 @@ namespace kiln::foundation::widgets {
     void OutlineButton(const std::string& text, const LookOptions& look = {}, const LabelOptions& label = {}, rt::Key key = {});
     struct IconButtonOptions {
         std::optional<Paint> color;
-        bool noBackground = false;         // of a round one
+        bool filled = true;                // a round one
     };
     // 60 dp, and 48 dp. Give them a description.
     void SquareIconButton(const Picture& icon, const LookOptions& look = {}, const IconButtonOptions& options = {}, rt::Key key = {});

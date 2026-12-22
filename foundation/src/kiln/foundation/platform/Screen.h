@@ -1,7 +1,7 @@
 #pragma once
 
-// The screen the content is on, as values and callbacks, for languages other than C++ (kiln_platform.h,
-// kpp::platform, kiln::platform). C++ apps use the locals of ui/Locals.h, ui/PlatformServices.h and
+// The screen the content is on, as values and callbacks, for languages other than C++ (kiln_platform.h).
+// C++ apps use the locals of ui/Locals.h, ui/PlatformServices.h and
 // ui/Configuration.h, ui/MediaQuery.h, ui/FullyDrawn.h and foundation/NavigationEvent.h.
 
 #include <kiln/Function.h>

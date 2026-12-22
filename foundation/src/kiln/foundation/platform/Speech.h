@@ -1,8 +1,10 @@
 #pragma once
 
-// The rest of speaking and listening (kiln.h has the usual part): voices, languages and options of
-// text to speech, and everything a recogniser says.
+// Speaking and listening, as values and callbacks, for languages other than C++ (kiln_platform.h). C++
+// apps use speech/TextToSpeech.h and speech/SpeechRecognizer.h.
 
+#include "kiln/Internal.h"
+#include "kiln/LongLived.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/speech/SpeechRecognizer.h"
 #include "kiln/speech/TextToSpeech.h"
@@ -18,13 +20,10 @@ namespace kiln::foundation::platform {
 
     struct SpeechOptions {
         bool flush = false;         // stops what is said and drops what waits
-        std::string id;             // the listener gets it
+        std::string id;             // the events get it
         float volume = 1;           // 0..1
         float pan = 0;              // -1 left .. 1 right
     };
-    // false: the engine cannot.
-    bool Say(speech::TextToSpeech& speaker, const std::string& text, const SpeechOptions& options = {});
-    bool SayNothing(speech::TextToSpeech& speaker, std::int64_t durationMs, const SpeechOptions& options = {});     // a pause
     class SpeechVoice {
     public:
         explicit SpeechVoice(speech::Voice v) : m_V(std::move(v)) {}
@@ -33,7 +32,7 @@ namespace kiln::foundation::platform {
         int Quality() const { return m_V.quality; }             // 100 very low .. 500 very high
         int Latency() const { return m_V.latency; }             // the same
         bool RequiresNetwork() const { return m_V.requiresNetwork; }
-        bool NotInstalled() const { return m_V.notInstalled; }
+        bool IsInstalled() const { return !m_V.notInstalled; }
     private:
         speech::Voice m_V;
     };
@@ -45,20 +44,47 @@ namespace kiln::foundation::platform {
     private:
         std::vector<speech::Voice> m_All;
     };
-    // None until the engine is ready.
-    SpeechVoices SpeechVoicesOf(speech::TextToSpeech& speaker);
-    bool SetSpeechVoice(speech::TextToSpeech& speaker, const std::string& name);
-    speech::LanguageAvailability SpeechLanguageAvailability(speech::TextToSpeech& speaker, const std::string& language);
-    std::vector<std::string> SpeechLanguages(speech::TextToSpeech& speaker);
-    std::string DefaultSpeechLanguage(speech::TextToSpeech& speaker);
-    std::string SpeechEngine(speech::TextToSpeech& speaker);
     // What the speech is for, which decides its volume and what else goes quiet. Media until it is set.
     enum class SpeechUse { Media, Call, Alarm, Notification, Accessibility, Navigation, Game, Assistant };
-    void SetSpeechUse(speech::TextToSpeech& speaker, SpeechUse use);
+    struct TextToSpeechEvents {
+        kiln::Function<void(bool ready)> onReady;       // the engine can speak; false: there is none
+        kiln::Function<void(const std::string& id)> onStart, onDone;
+        kiln::Function<void(const std::string& id, speech::TtsError error)> onError;
+        kiln::Function<void(const std::string& id, bool interrupted)> onStop;       // before its end; false: it had not begun
+        kiln::Function<void(const std::string& id, int start, int end)> onRange;    // the part of the text it says now
+    };
+    class TextToSpeech : public LongLived {
+    public:
+        explicit TextToSpeech(const std::string& engine) : m_T(engine) {}
+        speech::TtsStatus Status() const { return m_T.Status(); }
+        // false: the engine cannot.
+        bool Speak(const std::string& text, const SpeechOptions& options = {});
+        bool Silence(std::int64_t durationMs, const SpeechOptions& options = {});     // a pause
+        // What is said and what waits.
+        void Stop() { m_T.Stop(); }
+        bool IsSpeaking() const { return m_T.IsSpeaking(); }
+        void SetSpeed(float speed) { m_T.SetSpeechRate(speed); }        // 1: as usual
+        void SetPitch(float pitch) { m_T.SetPitch(pitch); }
+        // None until the engine is ready.
+        SpeechVoices Voices() const { return SpeechVoices(m_T.Voices()); }
+        bool SetVoice(const std::string& name) { return m_T.SetVoice(name); }
+        // "en-GB".
+        speech::LanguageAvailability SetLanguage(const std::string& language) { return m_T.SetLanguage(language); }
+        speech::LanguageAvailability LanguageAvailability(const std::string& language) const { return m_T.IsLanguageAvailable(language); }
+        std::vector<std::string> Languages() const { return m_T.AvailableLanguages(); }
+        std::string DefaultLanguage() const { return m_T.DefaultLanguage(); }
+        std::string Engine() const { return m_T.CurrentEngine(); }
+        void SetUse(SpeechUse use);
+        KILN_INTERNAL void Listen(const TextToSpeechEvents& events);
+    private:
+        speech::TextToSpeech m_T;
+    };
+    // `engine`: the package of one; empty: the user's.
+    TextToSpeech& RememberTextToSpeech(const TextToSpeechEvents& events = {}, const std::string& engine = {}, rt::Key key = {});
 
     // --- Speech to text ---------------------------------------------------------------------------
 
-    struct ListenOptions {
+    struct SpeechRecognizerOptions {
         std::string language;           // en-GB; empty: the device's
         bool partialResults = true;     // while the user speaks
         int maxResults = 5;
@@ -67,23 +93,35 @@ namespace kiln::foundation::platform {
         std::int64_t completeSilenceMs = 0;     // the silence that ends it; 0: the service's own
     };
     // What was heard, the likeliest first.
-    class Heard {
+    class RecognizedSpeech {
     public:
-        explicit Heard(const speech::RecognitionResult& r) : m_R(r) {}
-        std::string Best() const { return m_R.Best(); }
+        explicit RecognizedSpeech(const speech::RecognitionResult& r) : m_R(r) {}
+        std::string Text() const { return m_R.Best(); }
         std::vector<std::string> Candidates() const { return m_R.candidates; }
         std::vector<float> Confidences() const { return m_R.confidences; }      // 0..1 for each; empty: not said
     private:
         speech::RecognitionResult m_R;
     };
-    struct ListenEvents {
+    struct SpeechRecognizerEvents {
         kiln::Function<void()> onReady, onSpeechStart, onSpeechEnd;
         kiln::Function<void(float level)> onLevel;          // how loud it is, dB
-        kiln::Function<void(Heard& heard)> onPartial, onHeard;
+        kiln::Function<void(RecognizedSpeech& speech)> onPartialResult, onResult;
         kiln::Function<void(speech::RecognitionError error)> onError;
     };
     // The app needs android.permission.RECORD_AUDIO.
-    void Listen(speech::SpeechRecognizer& recognizer, const ListenOptions& options, const ListenEvents& events);
-    speech::RecognizerState ListeningState(speech::SpeechRecognizer& recognizer);
+    class SpeechRecognizer : public LongLived {
+    public:
+        explicit SpeechRecognizer(bool onDevice) : m_R(onDevice) {}
+        speech::RecognizerState Status() const { return m_R.State(); }
+        void Start(const SpeechRecognizerOptions& options = {});
+        void Stop() { m_R.Stop(); }             // and tells what it heard
+        void Cancel() { m_R.Cancel(); }         // and forgets it
+        KILN_INTERNAL void Listen(const SpeechRecognizerEvents& events);
+    private:
+        speech::SpeechRecognizer m_R;
+    };
+    // onDevice: what is said does not leave it.
+    SpeechRecognizer& RememberSpeechRecognizer(const SpeechRecognizerEvents& events, bool onDevice = false, rt::Key key = {});
+    bool HasSpeechRecognizer(bool onDevice = false);
 
 }

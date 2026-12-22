@@ -37,7 +37,7 @@ namespace kiln::foundation {
         Offset DispatchRawDelta(Offset delta) { return ConsumeScrollDelta(delta); }
         bool IsScrollInProgress() const { return m_InProgress.Get(); }
         // canScroll(offset): whether it can scroll in that direction (the default state always can).
-        bool CanScroll(Offset) const { return true; }
+        bool CanScroll([[maybe_unused]] Offset delta) const { return true; }
         // scroll { }: same or higher priority stops the current mutation.
         struct Scroll2DScope { kiln::Function<Offset(Offset)> scrollBy; Offset ScrollBy(Offset pixels) const { return scrollBy(pixels); } };
         rt::Task<> Scroll(kiln::Function<rt::Task<>(const Scroll2DScope&)> block, MutatePriority priority = MutatePriority::Default);

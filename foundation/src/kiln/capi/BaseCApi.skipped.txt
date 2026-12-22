@@ -23,7 +23,6 @@ kiln::foundation::GraphicsLayerParams::outsetsPx: field left at its default: typ
 kiln::foundation::BasicTextOptions::styleProvider: field left at its default: type kiln::text::TextStyleScope
 kiln::foundation::BasicTextFieldOptions::codepointTransformation: field left at its default: the secure text field sets it
 kiln::foundation::BasicTextFieldOptions::isPassword: field left at its default: the secure text field sets it
-kiln::text::Font::variation: field left at its default: requires an additive C API (v1 initializer and array stride); variationSettings remains available
 kiln::foundation::InsetsContext::holder: field left at its default: pointer const ui::WindowInsetsHolder *
 kiln::foundation::LightPosition::state: field left at its default: pointer LightAnchorState *
 kiln::foundation::MarqueeSpacing::calculate: field left at its default: type std::shared_ptr<const kiln::Function<int (const kiln::ui::Density &, int, int)>>

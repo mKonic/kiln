@@ -16,49 +16,49 @@ fn colours() {
     text(format!("{:.0} {:.0} {:.0}", grey.first * 1000.0, grey.second * 1000.0, grey.third * 1000.0)).test_tag("roots");
     let lab = color_profile_of(kiln_named_color_space::KILN_NAMED_COLOR_SPACE_CIE_LAB);
     text(format!("{:.0}, {:.0} to {:.0}", lab.parts(argb(0xFFFFFFFF)).first, lab.min_value(0), lab.max_value(0))).test_tag("lab");
-    text(hex(mixed_color(argb(0xFF000000), argb(0xFFFFFFFF), 0.5))).test_tag("half");
+    text(hex(color_mix(argb(0xFF000000), argb(0xFFFFFFFF), 0.5))).test_tag("half");
 }
 
 fn words() {
     let all = "Hello wide world";
-    let layout = measure_text(remember_text_measurer(), all);
-    let word = text_word_at(&layout, 7);
+    let layout = text_measurer_measure(remember_text_measurer(), all);
+    let word = text_layout_result_word_at(&layout, 7);
     text(format!("{}, {} to {}", &all[word.start as usize..word.end as usize], word.start, word.end)).test_tag("word");
     let mut outline = Path::new();
-    add_text_outline(&layout, word, &mut outline);
-    let lines = text_line_boxes(&layout, word);
+    path_add_text(&layout, word, &mut outline);
+    let lines = text_layout_result_line_boxes(&layout, word);
     let drawn = outline.bounds();
-    text(format!("{} line, {} letters, {} selected, outline as wide: {}", lines.len(), text_character_boxes(&layout, word).len(), text_selection_rects(&layout, word).len(),
+    text(format!("{} line, {} letters, {} selected, outline as wide: {}", lines.len(), text_layout_result_character_boxes(&layout, word).len(), text_layout_result_selection_rects(&layout, word).len(),
         ((drawn.right - drawn.left) - (lines[0].right - lines[0].left)).abs() < 1.5)).test_tag("boxes");
-    let held = text_range_in(&layout, (0, 0, 1000, 1000));
-    text(format!("{} to {}, right to left: {} {}", held.start, held.end, is_text_rtl_at(&layout, 2), is_text_paragraph_rtl(&layout, 2))).test_tag("held");
+    let held = text_layout_result_range_in(&layout, (0, 0, 1000, 1000));
+    text(format!("{} to {}, right to left: {} {}", held.start, held.end, text_layout_result_is_rtl_at(&layout, 2), text_layout_result_is_paragraph_rtl(&layout, 2))).test_tag("held");
 
     let styled = TextBuilder::new().text("On ").annotated("user", "7", |b| b.styled(TextStyle::new().bold(), |c| c.text("someone"))).text(" go ")
         .link("https://a.example", "this").build();
     let found = Rc::new(RefCell::new(Vec::<String>::new()));
     let (notes, links, styles) = (found.clone(), found.clone(), found.clone());
-    each_text_note(&styled, move |tag, value, r| notes.borrow_mut().push(format!("{tag}={value} at {}", at(r))));
-    each_text_link(&styled, move |target, _, r| links.borrow_mut().push(format!("{target} at {}", at(r))));
-    each_text_style(&styled, move |_, _, r| styles.borrow_mut().push(format!("bold at {}", at(r))));
+    annotated_string_each_note(&styled, move |tag, value, r| notes.borrow_mut().push(format!("{tag}={value} at {}", at(r))));
+    annotated_string_each_link(&styled, move |target, _, r| links.borrow_mut().push(format!("{target} at {}", at(r))));
+    annotated_string_each_style(&styled, move |_, _, r| styles.borrow_mut().push(format!("bold at {}", at(r))));
     text(found.take().join("; ")).test_tag("notes");
-    let part = styled_text_part(&styled, (3, 10));
+    let part = annotated_string_part(&styled, (3, 10));
     let notes = found.clone();
-    each_text_note(&part, move |tag, value, r| notes.borrow_mut().push(format!("{tag}={value} at {}", at(r))));
+    annotated_string_each_note(&part, move |tag, value, r| notes.borrow_mut().push(format!("{tag}={value} at {}", at(r))));
     text(format!("{}: {}", part.text(), found.take().join("; "))).test_tag("part");
 
     let said = remember_state("?".to_string());
     let tried = remember(|| Rc::new(Cell::new((0, 0.0f32))));
     let tries = tried.clone();
-    basic_auto_size_text("As large as fits").width(60).max_lines(1).auto_size(text_auto_size_by(move |scope, within, words| {
+    text("As large as fits").width(60).max_lines(1).auto_size(text_auto_size_by(move |scope, within, words| {
         let (mut count, mut size) = (1, 40.0f32);
-        while size > 5.0 && scope.perform_layout(within, words, size).has_visual_overflow() { size /= 2.0; count += 1; }
+        while size > 5.0 && scope.perform(within, words, size).has_visual_overflow() { size /= 2.0; count += 1; }
         tries.set((count, size));
         kiln_text_unit { value: size, type_: kiln_text_unit_type::KILN_TEXT_UNIT_SP }
     }));
     text(said.get()).test_tag("chosen").on_click(move || said.set(format!("smaller than 40: {}, tried more than one: {}", tried.get().1 < 40.0, tried.get().0 > 1)));
 }
 
-fn focus() {
+fn focus_requester_capture() {
     let (group, first, second, other) = (remember_focus_requester(), remember_focus_requester(), remember_focus_requester(), remember_focus_requester());
     let (held, back) = (remember_state("hold".to_string()), remember_state("give back".to_string()));
     let has = remember_state(false);
@@ -68,20 +68,20 @@ fn focus() {
     });
     spacer().size(10, 10).focus_requester(other).focusable();
     text(held.get()).test_tag("hold").on_click(move || {
-        first.request_focus();
-        held.set(format!("held {}, other {}, freed {}, other {}", capture_focus(first), other.request_focus(), free_focus(first), other.request_focus()));
+        first.request();
+        held.set(format!("held {}, other {}, freed {}, other {}", kiln::focus_requester_capture(first), other.request(), focus_requester_let_go(first), other.request()));
     });
     text(back.get()).test_tag("give back").on_click(move || {
-        second.request_focus();
-        let (saved, moved, given) = (save_focused_child(group), other.request_focus(), restore_focused_child(group));
+        second.request();
+        let (saved, moved, given) = (focus_requester_save_child(group), other.request(), focus_requester_restore_child(group));
         back.set(format!("saved {saved}, moved {moved}, back {given}, second has it: {}", has.get()));
     });
 }
 
 fn pixels() {
     let picture = ImageBitmap::from_pixels(2, 2, &[0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF]).unwrap();
-    let (top, left) = (picture_pixels_with(&picture, 0, 0, 2, 1), picture_pixels_with(&picture, 0, 1, 1, 1));
-    let larger = scaled_picture(&picture, 4, 6).unwrap();
+    let (top, left) = (image_bitmap_pixels_with(&picture, 0, 0, 2, 1), image_bitmap_pixels_with(&picture, 0, 1, 1, 1));
+    let larger = image_bitmap_scaled(&picture, 4, 6).unwrap();
     text(format!("{} {} | {} | {} x {}", hex(top[0]), hex(top[1]), hex(left[0]), larger.width(), larger.height())).test_tag("pixels");
 }
 
@@ -112,7 +112,7 @@ pub extern "C" fn rust_detail_screen() {
     column().content(|| {
         colours();
         words();
-        focus();
+        focus_requester_capture();
         pixels();
         dragged();
         input();

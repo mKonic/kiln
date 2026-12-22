@@ -7,23 +7,23 @@ fn straight(millis: i32) -> AnimSpec { tween_with(millis, 0, Easing::Linear) }
 pub extern "C" fn rust_motion_screen() {
     column().size(400, 800).content(|| {
         spacer().size(10, 1).test_tag("ten");
-        text(format!("{:.0} of 10, {} ms, back {:.0}", anim_value_at(straight(100), 50, 0, 10),
-            anim_duration_millis(anim_eased_with(200, easing_of(sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_BOUNCE), 50), 0, 1),
-            anim_value_at(anim_repeated_with(0, straight(100), true, 0), 150, 0, 10))).test_tag("curves");
+        text(format!("{:.0} of 10, {} ms, back {:.0}", anim_spec_value_at(straight(100), 50, 0, 10),
+            anim_spec_duration_ms(anim_eased_with(200, easing_of(sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_BOUNCE), 50), 0, 1),
+            anim_spec_value_at(anim_repeated_with(0, straight(100), true, 0), 150, 0, 10))).test_tag("curves");
 
         let page = remember_state(0i64);
         let t = remember_transition(page.get());
         text(format!("{} to {}{}", t.current_state(), t.target_state(), if t.is_running() { ", moving" } else { "" })).test_tag("state");
-        let width = transition_dp_with(t, |s| if s == 1 { 60.0 } else { 20.0 }, |_, _| anim_keyframes(300, [AnimKeyframe::new().at_millis(150).x(100)]));
+        let width = transition_dp_with(t, |s| if s == 1 { 60.0 } else { 20.0 }, |_, _| anim_keyframes(300, [AnimKeyframe::new().at_ms(150).x(100)]));
         spacer().size(width, 5).test_tag("wide");
         transition_visibility(t, |s| s == 1).content(|| spacer().size(5, 5).test_tag("only one"));
         transition_content(t).content(|s| text(format!("Page {s}")))
-            .transition_spec(|_| together_with(fade_in_with(straight(300), 0), fade_out_with(straight(300), 0)));
+            .transition_spec(|_| content_transform_of(fade_in_with(straight(300), 0), fade_out_with(straight(300), 0)));
         transition_content(t).width(100).content(|s| spacer().size(100, 5).test_tag(if s == 1 { "slid" } else { "from" }))
             .transition_spec(|s| {
-                use sys::kiln_animated_content_transition_scope_slide_direction::*;
-                let to = if s.target_state().value == 1 { KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_LEFT } else { KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_RIGHT };
-                together_with(s.slide_into_container_with(to, straight(160), |all| all), s.slide_out_of_container_with(to, straight(160), |all| all))
+                use sys::kiln_slide_direction::*;
+                let to = if s.target_state().value == 1 { KILN_SLIDE_DIRECTION_LEFT } else { KILN_SLIDE_DIRECTION_RIGHT };
+                content_transform_of(s.slide_in_with(to, straight(160), |all| all), s.slide_out_with(to, straight(160), |all| all))
             });
         transition_crossfade(t).content(|s| text(format!("Faded {s}")));
         shared_transition_area().content(move |area| {
@@ -62,7 +62,7 @@ pub extern "C" fn rust_motion_screen() {
         text("Spin").test_tag("spin").on_click(move || spins.set(true));
         if spins.get() {
             let endless = remember_infinite_transition();
-            text(format!("{:.0}", endless.number(0, 1000, anim_repeated(0, straight(1000))))).test_tag("turned");
+            text(format!("{:.0}", endless.float(0, 1000, anim_repeated(0, straight(1000))))).test_tag("turned");
         }
     });
 }

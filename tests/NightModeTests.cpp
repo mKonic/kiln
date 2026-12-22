@@ -50,8 +50,8 @@ TEST(NightModeGoesToThePlatform) {
     ui::SetDefaultNightMode(ui::NightMode::Yes);   // unchanged: not sent again
     // The platform applies it (a configuration change follows); kiln does not override.
     CHECK(sent == std::vector<ui::NightMode>{ ui::NightMode::Yes } && !app.GetConfiguration().IsNightModeActive());
-    CHECK(kiln_get_default_night_mode() == KILN_NIGHT_MODE_YES);
-    kiln_set_default_night_mode(KILN_NIGHT_MODE_FOLLOW_SYSTEM);
+    CHECK(kiln_application_night_mode() == KILN_NIGHT_MODE_YES);
+    kiln_application_set_night_mode(KILN_NIGHT_MODE_FOLLOW_SYSTEM);
     CHECK(sent.size() == 2 && sent.back() == ui::NightMode::FollowSystem);
     ui::SetNightModeHost({});
 }

@@ -89,7 +89,7 @@ namespace kpp::paging {
         // Loaded items, and placeholders for those known of but not loaded.
         int32_t count() const { return m_Items.count(); }
         // The item, null for a placeholder. It loads more near an end: ask for the ones that show.
-        std::shared_ptr<const T> get(int32_t index) const { return Of(m_Items.get(index)); }
+        std::shared_ptr<const T> get(int32_t index) const { return Of(m_Items.at(index)); }
         // The same without loading, for keys.
         std::shared_ptr<const T> peek(int32_t index) const { return Of(m_Items.peek(index)); }
         kiln_paging_status status(kiln_load_type type) const { return m_Items.status_of(type); }

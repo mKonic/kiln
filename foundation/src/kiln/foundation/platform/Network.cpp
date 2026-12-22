@@ -29,7 +29,7 @@ namespace kiln::foundation::platform {
                 default: return "Io";
             }
         }
-        rt::Task<> Run(net::HttpRequest r, kiln::Function<void(const TransferAnswer&)> done, std::shared_ptr<const kiln::Function<void(const TransferPiece&)>> piece) {
+        rt::Task<> Run(net::HttpRequest r, kiln::Function<void(const HttpResponse&)> done, std::shared_ptr<const kiln::Function<void(const HttpPiece&)>> piece) {
             net::HttpResponse answer;
             std::string error, problem;
             try {
@@ -37,7 +37,7 @@ namespace kiln::foundation::platform {
                 // On the main thread, in order, before the end of the answer; none once it is stopped.
                 if (piece) fetch.state->call->bodySink = [piece, home = &rt::Dispatcher::Main(), state = std::weak_ptr(fetch.state)](int, std::int64_t, std::span<const std::uint8_t> bytes) {
                     home->PostFromAnyThread([piece, state, copy = std::vector<std::uint8_t>(bytes.begin(), bytes.end())] {
-                        if (const auto s = state.lock(); s && !s->abandoned) (*piece)(TransferPiece(copy));
+                        if (const auto s = state.lock(); s && !s->abandoned) (*piece)(HttpPiece(copy));
                     });
                     return true;
                 };
@@ -47,16 +47,21 @@ namespace kiln::foundation::platform {
                 if (error.empty()) error = "no answer";
                 problem = ProblemOf(e.kind);
             }
-            if (done) done(TransferAnswer(std::move(answer), std::move(error), std::move(problem)));
+            // Completed jobs stay in Transfers until the next request. Release the app's
+            // callbacks here, not when that job's coroutine frame is finally destroyed.
+            piece.reset();
+            auto notify = std::move(done);
+            if (notify) notify(HttpResponse(std::move(answer), std::move(error), std::move(problem)));
         }
-        std::int64_t Start(const Transfer& t, kiln::Function<void(const TransferAnswer&)> done, kiln::Function<void(std::int64_t, std::int64_t)> progress,
-                           kiln::Function<void(const TransferPiece&)> piece) {
+        std::int64_t Start(const HttpRequest& t, kiln::Function<void(const HttpResponse&)> done, kiln::Function<void(std::int64_t, std::int64_t)> progress,
+                           kiln::Function<void(const HttpPiece&)> piece) {
             static std::int64_t next = 0;
             net::HttpRequest r;
             r.url = t.url;
             r.method = t.method;
             for (const auto& h : t.headers) r.headers.Add(h.name, h.value);
-            r.body = t.body;
+            if (t.bodyBytes.empty()) r.body = t.body;
+            else r.body.assign(t.bodyBytes.begin(), t.bodyBytes.end());
             r.bodyFile = t.bodyFile;
             if (!piece) r.responseFile = t.file;
             r.connectTimeoutMs = t.connectTimeoutMillis;
@@ -66,17 +71,17 @@ namespace kiln::foundation::platform {
             std::erase_if(Transfers(), [](const auto& e) { return e.second.Done(); });
             const std::int64_t id = ++next;
             Transfers().emplace(id, rt::Launch(rt::Dispatcher::Main(), Run(std::move(r), std::move(done),
-                piece ? std::make_shared<const kiln::Function<void(const TransferPiece&)>>(std::move(piece)) : nullptr)));
+                piece ? std::make_shared<const kiln::Function<void(const HttpPiece&)>>(std::move(piece)) : nullptr)));
             return id;
         }
     }
-    std::int64_t StartTransfer(const Transfer& t, kiln::Function<void(const TransferAnswer&)> done, kiln::Function<void(std::int64_t, std::int64_t)> progress) {
+    std::int64_t StartHttp(const HttpRequest& t, kiln::Function<void(const HttpResponse&)> done, kiln::Function<void(std::int64_t, std::int64_t)> progress) {
         return Start(t, std::move(done), std::move(progress), {});
     }
-    std::int64_t StartStreaming(const Transfer& t, kiln::Function<void(const TransferPiece&)> piece, kiln::Function<void(const TransferAnswer&)> done) {
+    std::int64_t StreamHttp(const HttpRequest& t, kiln::Function<void(const HttpPiece&)> piece, kiln::Function<void(const HttpResponse&)> done) {
         return Start(t, std::move(done), {}, std::move(piece));
     }
-    void StopTransfer(std::int64_t id) {
+    void StopHttp(std::int64_t id) {
         const auto it = Transfers().find(id);
         if (it == Transfers().end()) return;
         rt::Job job = std::move(it->second);
@@ -85,7 +90,7 @@ namespace kiln::foundation::platform {
     }
 
     std::string UrlEncode(const std::string& value) { return net::UrlEncode(value); }
-    std::string FormBody(const std::vector<Field>& fields) {
+    std::string FormBody(const std::vector<HttpField>& fields) {
         std::vector<std::pair<std::string, std::string>> all;
         for (const auto& f : fields) all.emplace_back(f.name, f.value);
         return net::FormBody(all);

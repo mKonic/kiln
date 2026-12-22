@@ -23,7 +23,7 @@ namespace {
 [[maybe_unused]] const kiln_db_options* FromCppTransient(const kiln::sqlite::plain::Options& v);
 [[maybe_unused]] kiln::Function<void (kiln::sqlite::plain::Connection &)> ToCpp_kiln_db_fn_connection(kiln_db_fn_connection f);
 [[maybe_unused]] kiln::Function<void (kiln::sqlite::plain::FileBytes &)> ToCpp_kiln_db_fn_file_bytes(kiln_db_fn_file_bytes f);
-[[maybe_unused]] kiln::Function<bool (const std::basic_string<char> &)> ToCpp_kiln_fn_string_to_bool(kiln_fn_string_to_bool f);
+[[maybe_unused]] kiln::Function<bool (const std::basic_string<char> &)> ToCpp_kiln_fn_text_to_bool(kiln_fn_text_to_bool f);
 
 kiln::Function<void (kiln::sqlite::plain::Connection &)> ToCpp_kiln_db_fn_connection(kiln_db_fn_connection f) {
     auto o = kiln::capi::Own(f);
@@ -43,7 +43,7 @@ kiln::Function<void (kiln::sqlite::plain::FileBytes &)> ToCpp_kiln_db_fn_file_by
         o->f.call(o->f.user, h3);
     };
 }
-kiln::Function<bool (const std::basic_string<char> &)> ToCpp_kiln_fn_string_to_bool(kiln_fn_string_to_bool f) {
+kiln::Function<bool (const std::basic_string<char> &)> ToCpp_kiln_fn_text_to_bool(kiln_fn_text_to_bool f) {
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](const std::basic_string<char> & x0) -> bool {
@@ -106,7 +106,7 @@ kiln::sqlite::plain::Options ToCpp(const kiln_db_options* in) {
     v.connectionPoolTimeoutMs = c.connection_pool_timeout_ms;
     v.allowDataLossOnRecovery = c.allow_data_loss_on_recovery;
     v.autoCloseTimeoutMs = c.auto_close_timeout_ms;
-    if (c.on_open_failed.call) v.onOpenFailed = ToCpp_kiln_fn_string_to_bool(c.on_open_failed);
+    if (c.on_open_failed.call) v.onOpenFailed = ToCpp_kiln_fn_text_to_bool(c.on_open_failed);
     return v;
 }
 void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool defaults) {
@@ -114,15 +114,15 @@ void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool d
     if (!out) return;
     kiln_db_options c{};
     c.size = sizeof(c);
-    c.name = kiln::capi::TransientString(std::string(v.name));
-    c.path = kiln::capi::TransientString(std::string(v.path));
+    if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
+    if (!defaults) { c.path = kiln::capi::TransientString(std::string(v.path)); }
     c.version = int32_t(v.version);
     if (!defaults && !v.migrations.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_db_migration>>(); for (const auto& x : v.migrations) { kiln_db_migration t4{}; t4.size = sizeof(t4); FromCpp(x, &t4); l->push_back(t4); } c.migrations = l->data(); c.migrations_count = l->size(); }
     c.destructive_migration = bool(v.destructiveMigration);
     c.destructive_migration_on_downgrade = bool(v.destructiveMigrationOnDowngrade);
     if (!defaults && !v.destructiveMigrationFrom.empty()) { auto* l = kiln::capi::NewTransient<std::vector<int32_t>>(); for (const auto& x : v.destructiveMigrationFrom) {  l->push_back(int32_t(x)); } c.destructive_migration_from = l->data(); c.destructive_migration_from_count = l->size(); }
-    c.create_from_asset = kiln::capi::TransientString(std::string(v.createFromAsset));
-    c.create_from_file = kiln::capi::TransientString(std::string(v.createFromFile));
+    if (!defaults) { c.create_from_asset = kiln::capi::TransientString(std::string(v.createFromAsset)); }
+    if (!defaults) { c.create_from_file = kiln::capi::TransientString(std::string(v.createFromFile)); }
     c.journal_mode = kiln_journal_mode(v.journalMode);
     c.max_readers = int32_t(v.maxReaders);
     c.single_connection = bool(v.singleConnection);
@@ -160,14 +160,14 @@ KILN_API kiln_db_database* kiln_db_open(const kiln_db_options* options) {
         return h0;
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_db_observe(kiln_key key, kiln_db_database* database, const char* const* tables, size_t tables_count, kiln_key input, kiln_db_fn_connection work, kiln_fn_str done_) {
+KILN_API void kiln_db_observe(kiln_key key, kiln_db_database* database, const char* const* tables, size_t tables_count, kiln_key input, kiln_db_fn_connection work, kiln_fn_text on_done) {
     KILN_CAPI_TRY {
         auto&& a0 = *database->ptr;
         std::remove_cvref_t<std::vector<std::basic_string<char>>> a1;
         for (size_t i = 0; tables && i < tables_count; ++i) a1.push_back(kiln::capi::ToString(tables[i]));
         auto&& a2 = kiln::capi::ToKey(input);
         auto&& a3 = ToCpp_kiln_db_fn_connection(work);
-        auto&& a4 = kiln::capi::Fn(done_);
+        auto&& a4 = kiln::capi::Fn(on_done);
         kiln::sqlite::plain::Observe(a0, std::move(a1), a2, a3, a4, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
@@ -238,19 +238,19 @@ KILN_API void kiln_db_file_bytes_append(kiln_db_file_bytes* self, const uint8_t*
         self->ptr->Append(std::move(a0));
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_db_database_read(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_str done_) {
+KILN_API void kiln_db_database_read(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_text on_done) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = ToCpp_kiln_db_fn_connection(work);
-        auto&& a1 = kiln::capi::Fn(done_);
+        auto&& a1 = kiln::capi::Fn(on_done);
         self->ptr->Read(a0, a1);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_db_database_write(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_str done_) {
+KILN_API void kiln_db_database_write(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_text on_done) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = ToCpp_kiln_db_fn_connection(work);
-        auto&& a1 = kiln::capi::Fn(done_);
+        auto&& a1 = kiln::capi::Fn(on_done);
         self->ptr->Write(a0, a1);
     } KILN_CAPI_CATCH()
 }
@@ -272,10 +272,10 @@ KILN_API const char* kiln_db_database_write_blocking(kiln_db_database* self, kil
         return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_db_database_clear_all_tables(kiln_db_database* self, kiln_fn_str done_) {
+KILN_API void kiln_db_database_clear_all_tables(kiln_db_database* self, kiln_fn_text on_done) {
     KILN_CAPI_TRY {
         if (!self) return;
-        auto&& a0 = kiln::capi::Fn(done_);
+        auto&& a0 = kiln::capi::Fn(on_done);
         self->ptr->ClearAllTables(a0);
     } KILN_CAPI_CATCH()
 }
@@ -293,7 +293,7 @@ KILN_API void kiln_db_statement_bind_text(kiln_db_statement* self, int32_t index
         self->ptr->BindText(a0, a1);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_db_statement_bind_long(kiln_db_statement* self, int32_t index, int64_t value) {
+KILN_API void kiln_db_statement_bind_i64(kiln_db_statement* self, int32_t index, int64_t value) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = index;
@@ -301,7 +301,7 @@ KILN_API void kiln_db_statement_bind_long(kiln_db_statement* self, int32_t index
         self->ptr->BindLong(a0, a1);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_db_statement_bind_double(kiln_db_statement* self, int32_t index, double value) {
+KILN_API void kiln_db_statement_bind_f64(kiln_db_statement* self, int32_t index, double value) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = index;
@@ -309,7 +309,7 @@ KILN_API void kiln_db_statement_bind_double(kiln_db_statement* self, int32_t ind
         self->ptr->BindDouble(a0, a1);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_db_statement_bind_blob(kiln_db_statement* self, int32_t index, const uint8_t* value, size_t value_count) {
+KILN_API void kiln_db_statement_bind_bytes(kiln_db_statement* self, int32_t index, const uint8_t* value, size_t value_count) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = index;
@@ -333,7 +333,7 @@ KILN_API bool kiln_db_statement_step(kiln_db_statement* self) {
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API const char* kiln_db_statement_get_text(kiln_db_statement* self, int32_t index) {
+KILN_API const char* kiln_db_statement_text(kiln_db_statement* self, int32_t index) {
     KILN_CAPI_TRY {
         if (!self) return {};
         auto&& a0 = index;
@@ -342,7 +342,7 @@ KILN_API const char* kiln_db_statement_get_text(kiln_db_statement* self, int32_t
         return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
-KILN_API int64_t kiln_db_statement_get_long(kiln_db_statement* self, int32_t index) {
+KILN_API int64_t kiln_db_statement_i64(kiln_db_statement* self, int32_t index) {
     KILN_CAPI_TRY {
         if (!self) return {};
         auto&& a0 = index;
@@ -351,7 +351,7 @@ KILN_API int64_t kiln_db_statement_get_long(kiln_db_statement* self, int32_t ind
         return int64_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API double kiln_db_statement_get_double(kiln_db_statement* self, int32_t index) {
+KILN_API double kiln_db_statement_f64(kiln_db_statement* self, int32_t index) {
     KILN_CAPI_TRY {
         if (!self) return {};
         auto&& a0 = index;
@@ -360,7 +360,7 @@ KILN_API double kiln_db_statement_get_double(kiln_db_statement* self, int32_t in
         return double(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API size_t kiln_db_statement_get_blob(kiln_db_statement* self, int32_t index, uint8_t* items, size_t capacity) {
+KILN_API size_t kiln_db_statement_bytes(kiln_db_statement* self, int32_t index, uint8_t* items, size_t capacity) {
     KILN_CAPI_TRY {
         if (!self) return {};
         auto&& a0 = index;

@@ -1,20 +1,19 @@
 //! The screen of capi/WindowScreen.h in Rust.
-use kiln::platform::*;
 use kiln::*;
 use std::cell::Cell;
-use sys::{kiln_haptic_feedback_type::*, kiln_key_gen_spec_algorithm::*, kiln_layout_direction::*, kiln_result_kind::*, kiln_swipe_edge::*, kiln_system_bar_style_mode::*, kiln_update_result::*, kiln_work_info_state::*};
+use sys::{kiln_haptic_feedback_type::*, kiln_key_gen_spec_algorithm::*, kiln_layout_direction::*, kiln_result_kind::*, kiln_swipe_edge::*, kiln_system_bar_style_mode::*, kiln_update_result::*, kiln_work_state::*};
 
-thread_local! { static WAITING: Cell<*mut sys::kiln_platform_work_run> = const { Cell::new(std::ptr::null_mut()) }; }   // one run that waits for a click
+thread_local! { static WAITING: Cell<*mut sys::kiln_work_run> = const { Cell::new(std::ptr::null_mut()) }; }   // one run that waits for a click
 
 #[track_caller]
-fn button(name: &'static str, on_click: impl Fn() + Clone + 'static) { key(key_str(name), move || { text(name).test_tag(name).on_click(on_click.clone()); }); }
+fn button(name: &'static str, on_click: impl Fn() + Clone + 'static) { key(key_text(name), move || { text(name).test_tag(name).on_click(on_click.clone()); }); }
 
-fn state(w: *mut sys::kiln_platform_work_list, i: i32) -> String {
+fn state(w: *mut sys::kiln_work_list, i: i32) -> String {
     match w.state(i) {
-        KILN_WORK_INFO_STATE_ENQUEUED => "enqueued".into(),
-        KILN_WORK_INFO_STATE_RUNNING => format!("running at {}", w.progress(i).number("percent")),
-        KILN_WORK_INFO_STATE_SUCCEEDED => format!("succeeded with {}", w.output(i).text("file").unwrap_or("nothing".into())),
-        KILN_WORK_INFO_STATE_BLOCKED => "blocked".into(),
+        KILN_WORK_STATE_ENQUEUED => "enqueued".into(),
+        KILN_WORK_STATE_RUNNING => format!("running at {}", w.progress(i).i64("percent")),
+        KILN_WORK_STATE_SUCCEEDED => format!("succeeded with {}", w.output(i).text("file").unwrap_or("nothing".into())),
+        KILN_WORK_STATE_BLOCKED => "blocked".into(),
         _ => "ended".into(),
     }
 }
@@ -37,7 +36,7 @@ pub extern "C" fn rust_window_screen() {
                 with_touch_settings().settings(ViewConfiguration::new().touch_slop(40)).content(|| {
                     text(format!("{} px, {}, {} px to drag, {}", current_density().density,
                         if current_layout_direction() == KILN_LAYOUT_DIRECTION_RTL { "right to left" } else { "left to right" }, current_touch_settings().touch_slop,
-                        if current_surroundings().window_width() > 100.0 && is_window_focused() && window_size().width > 0 { "wide" } else { "narrow" }) + if keys_held().has_ctrl() { ", ctrl" } else { "" }).test_tag("inside");
+                        if current_surroundings().window_width() > 100.0 && window_is_focused() && window_size().width > 0 { "wide" } else { "narrow" }) + if current_held_keys().has_ctrl() { ", ctrl" } else { "" }).test_tag("inside");
                 });
             });
         });
@@ -71,7 +70,7 @@ pub extern "C" fn rust_window_screen() {
             button("link", move || screen.open_uri("https://example.com"));
         });
         let secure = remember_state(false);
-        secure_window_with(secure.get());
+        window_secure_with(secure.get());
         button("secure", move || secure.set(!secure.get()));
         let ready = remember_state(false);
         report_drawn_when(move || ready.get());
@@ -88,7 +87,7 @@ pub extern "C" fn rust_window_screen() {
         button("type", move || if typing.is_active() { typing.stop() } else { typing.start() });
 
         let back = remember_back_gesture(BackGestureOptions::new().on_back(move || say("went back".into())).on_cancelled(move || say("stayed".into()))
-            .current(Place::new().title("Note")).before([Place::new().title("Notes")]));
+            .current(BackDestination::new().title("Note")).before([BackDestination::new().title("Notes")]));
         text(if back.in_progress() {
             format!("{} from the {} at {}", back.progress(), if back.edge() == KILN_SWIPE_EDGE_RIGHT { "right" } else { "left" }, back.touch().x)
         } else { "still".into() }).test_tag("back");
@@ -96,29 +95,29 @@ pub extern "C" fn rust_window_screen() {
 
     column().content(move || {
         let saved = remember_state(false);
-        let settings = open_settings("window-rust");
+        let settings = settings_open("window-rust");
         let mut s = format!("{} names", settings.names().len());
         if settings.has("tags") {
             s += &format!(", {},{}{}, {}", settings.texts("tags").join(" "), bytes(settings.bytes("bytes")), if saved.get() { ", saved" } else { "" },
-                Preferences::open("window-rust").i64("count", 0));
+                settings_open("window-rust").i64("count"));
         }
         text(if settings.is_loaded() { s } else { "not read".into() }).test_tag("settings");
         button("edit", move || settings.edit_with(|c| {
             c.set_texts("tags", &["b", "a", "b"]);
             c.set_bytes("bytes", &[7, 8]);
-            c.set_number("count", c.number_with("count", 1) + 1);
+            c.set_i64("count", c.i64_with("count", 1) + 1);
             c.set_text("name", c.text("name").unwrap_or("Ada".into()));
-            c.set_flag("gone", true);
+            c.set_bool("gone", true);
             c.remove("gone");
         }, move |ok: bool| saved.set(ok)));
-        let file = open_stored_text_with("window-rust.json", "[]");
-        text(file.text()).test_tag("file").on_click(move || file.update(|now| format!("{}x]", &now[..now.len() - 1])));
+        let file = text_file_open_with("window-rust.json", "[]");
+        text(file.content()).test_tag("file").on_click(move || file.edit(|now| format!("{}x]", &now[..now.len() - 1])));
         button("key", move || {
-            let made = make_key("notes", KeyGenSpec::new().algorithm(KILN_KEY_GEN_SPEC_ALGORITHM_EC));
-            let there = has_key("notes");
-            let public = bytes(public_key("notes"));
-            delete_key("notes");
-            say(format!("{}, {},{public}, {}", if made { "made" } else { "refused" }, if there { "there" } else { "not there" }, if has_key("notes") { "there" } else { "gone" }));
+            let made = secure_key_create("notes", KeyGenSpec::new().algorithm(KILN_KEY_GEN_SPEC_ALGORITHM_EC));
+            let there = secure_key_exists("notes");
+            let public = bytes(secure_key_public_bytes("notes"));
+            secure_key_delete("notes");
+            say(format!("{}, {},{public}, {}", if made { "made" } else { "refused" }, if there { "there" } else { "not there" }, if secure_key_exists("notes") { "there" } else { "gone" }));
         });
     });
 
@@ -129,33 +128,33 @@ pub extern "C" fn rust_window_screen() {
         });
         text(works.get()).test_tag("works");
         button("work", || {
-            register_work("window fetch", |run| {
-                run.set_progress([Extra::new().name("percent").number(50)]);
+            work_register("window fetch", |run| {
+                run.set_progress([Extra::new().name("percent").i64(50)]);
                 WAITING.set(run);
             });
-            register_work("window show", |run| {
+            work_register("window show", |run| {
                 run.finish_with(KILN_RESULT_KIND_SUCCESS, [Extra::new().name("file").text(format!("got {}", run.input().text("file").unwrap_or("nothing".into())))]);
             });
-            begin_work_with([Work::new().worker("window fetch").tags(&["sync"]).input([Extra::new().name("what").text("cat"), Extra::new().name("times").number(3)])],
+            work_begin_chain_with([Work::new().worker("window fetch").tags(&["sync"]).input([Extra::new().name("what").text("cat"), Extra::new().name("times").i64(3)])],
                 "window", sys::kiln_existing_work_policy::KILN_EXISTING_WORK_POLICY_KEEP)
                 .then([Work::new().worker("window show").tags(&["sync"])]).enqueue();
         });
         button("finish", move || {
             let run = WAITING.get();
-            say(format!("attempt {}, {}, {}, {}", run.attempt(), run.input().text("what").unwrap_or_default(), run.input().number("times"), run.tags().join(" ")));
+            say(format!("attempt {}, {}, {}, {}", run.attempt(), run.input().text("what").unwrap_or_default(), run.input().i64("times"), run.tags().join(" ")));
             if run.attempt() == 0 { run.finish(KILN_RESULT_KIND_RETRY) }
             else { run.finish_with(KILN_RESULT_KIND_SUCCESS, [Extra::new().name("file").text("cat.png")]) }
         });
         button("periodic", move || {
-            let id = start_work_with(Work::new().worker("window show").repeat_interval_millis(3_600_000), "window hourly", sys::kiln_existing_work_policy::KILN_EXISTING_WORK_POLICY_KEEP);
-            let state = || find_work_with(WorkFilter::new().ids(&[&id])).state(0);
-            let there = state() == KILN_WORK_INFO_STATE_ENQUEUED;
-            let updated = update_work(&id, Work::new().worker("window fetch").repeat_interval_millis(7_200_000)) == KILN_UPDATE_RESULT_APPLIED_IMMEDIATELY;
-            cancel_work_by_id(&id);
+            let id = work_start_with(Work::new().worker("window show").repeat_interval_ms(3_600_000), "window hourly", sys::kiln_existing_work_policy::KILN_EXISTING_WORK_POLICY_KEEP);
+            let state = || work_find_with(WorkFilter::new().ids(&[&id])).state(0);
+            let there = state() == KILN_WORK_STATE_ENQUEUED;
+            let updated = work_update(&id, Work::new().worker("window fetch").repeat_interval_ms(7_200_000)) == KILN_UPDATE_RESULT_APPLIED_IMMEDIATELY;
+            work_cancel_id(&id);
             say(format!("{}, {}, {}", if there { "enqueued" } else { "not there" }, if updated { "updated" } else { "not updated" },
-                if state() == KILN_WORK_INFO_STATE_CANCELLED { "cancelled" } else { "still there" }));
+                if state() == KILN_WORK_STATE_CANCELLED { "cancelled" } else { "still there" }));
         });
-        let alarms = pending_alarms();
-        text(format!("{}: {} {} {}{}", alarms.count(), alarms.name(0), alarms.time_millis(0), alarms.payload(0), if alarms.is_exact(0) { " exact" } else { "" })).test_tag("alarms");
+        let alarms = alarms();
+        text(format!("{}: {} {} {}{}", alarms.count(), alarms.name(0), alarms.time_ms(0), alarms.payload(0), if alarms.is_exact(0) { " exact" } else { "" })).test_tag("alarms");
     });
 }

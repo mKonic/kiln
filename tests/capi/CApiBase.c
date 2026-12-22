@@ -14,7 +14,7 @@ static void note(const char* what) {
     const size_t n = strlen(capi_base_log);
     snprintf(capi_base_log + n, sizeof capi_base_log - n, "%s;", what);
 }
-static void tagged(const char* tag, kiln_modifier* m) { kiln_spacer(kiln_key_str(tag), kiln_mod_test_tag(m, tag)); }
+static void tagged(const char* tag, kiln_modifier* m) { kiln_spacer(kiln_key_text(tag), kiln_mod_test_tag(m, tag)); }
 
 static void three_boxes(void* user) {
     const char* const* tags = (const char* const*)user;
@@ -37,7 +37,7 @@ static void popup_content(void* user) { (void)user; tagged("popup", kiln_mod_siz
 static void page(void* user, kiln_key k) {
     (void)user;
     char tag[32];
-    snprintf(tag, sizeof tag, "page %lld", (long long)kiln_key_to_int(k));
+    snprintf(tag, sizeof tag, "page %lld", (long long)kiln_key_to_i64(k));
     tagged(tag, kiln_mod_size(NULL, 10, 10));
 }
 static void on_tap(void* user, kiln_offset at) {
@@ -62,9 +62,9 @@ static void content(void* user) {
     static const char* const flow_tags[] = { "flow-a", "flow-b", "flow-c" };
     const kiln_arrangement start = { .kind = KILN_ARRANGE_START };
     kiln_fn boxes = { three_boxes, (void*)flow_tags, NULL };
-    kiln_flow_row(KILN_HERE, kiln_mod_width(NULL, 100), start, start, -1, boxes, NULL);   /* two fit */
+    kiln_flow_row(KILN_HERE, kiln_mod_width(NULL, 100), start, start, -1, NULL, boxes);   /* two fit */
 
-    kiln_fn_grid_configuration_scope config = { grid_config, NULL, NULL };
+    kiln_fn_grid_scope config = { grid_config, NULL, NULL };
     kiln_grid(KILN_HERE, config, kiln_mod_width(NULL, 100), KILN_FN(grid_cells, NULL));
 
     const kiln_color colors[] = { KILN_ARGB(0xffff0000), KILN_ARGB(0xff0000ff) };
@@ -87,7 +87,7 @@ static void content(void* user) {
     tagged("target", kiln_mod_drops_into(KILN_HERE, m, &target));
 
     kiln_fn_key pages = { page, NULL, NULL };
-    kiln_crossfade(KILN_HERE, kiln_key_int(capi_base_page), NULL, pages, NULL);
+    kiln_crossfade(KILN_HERE, kiln_key_i64(capi_base_page), NULL, NULL, pages);
 
     const kiln_fn_int_to_bool confirm = { may_go, NULL, NULL };
     capi_base_sheet = kiln_remember_anchored_drag_state(KILN_HERE, 0, confirm);

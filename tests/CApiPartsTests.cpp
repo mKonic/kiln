@@ -125,7 +125,7 @@ TEST(CApiNavigationGoesBetweenScreensAndKeepsTheirModels) {
     Log log;
     Screen s([] { parts_navigation(nullptr); });
     CHECK(s.Find("home -"));
-    CHECK_EQ(std::string(kiln_nav_controller_current_route(parts_nav)), std::string("home"));
+    CHECK_EQ(std::string(kiln_nav_controller_route(parts_nav)), std::string("home"));
     kiln_nav_controller_navigate(parts_nav, "note/42", nullptr);
     s.Frames(60);
     CHECK(s.Find("note 42 text 7"));   // the default of what the route leaves out

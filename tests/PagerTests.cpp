@@ -244,7 +244,7 @@ TEST(PagerSnapPositionAndPageSizeMayDependOnThePage) {
     h.Run([&] {
         PagerOptions o;
         o.pageSize = PageSize::Custom([](const Density&, int available, int) { return available / 2; });
-        o.snapPosition = SnapPosition::Custom([](int, int, int, int, int index, int) { return index * 10; });
+        o.snapPosition = SnapPosition::Custom([](const SnapPosition::Item& item) { return item.index * 10; });
         HorizontalPager(FillMax(Modifier{}, Axis::Both), state, [](int) { Box(FillMax(Modifier{}, Axis::Both)); }, o);
     });
     CHECK_EQ(state.PageSize(), 50);

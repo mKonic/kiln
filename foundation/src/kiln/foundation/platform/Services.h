@@ -1,7 +1,7 @@
 #pragma once
 
 // What Android does for an app outside its screen, as values and callbacks, for languages other than C++
-// (kiln_platform.h, kpp::platform, kiln::platform). C++ apps use ui/Notifications.h, ui/Shortcuts.h,
+// (kiln_platform.h). C++ apps use ui/Notifications.h, ui/Shortcuts.h,
 // ui/Biometric.h, ui/Location.h, ui/Vibration.h, ui/DocumentFile.h and ui/PictureInPicture.h.
 
 #include <kiln/Function.h>
@@ -41,9 +41,9 @@ namespace kiln::foundation::platform {
     void DeleteChannelGroup(const std::string& id);
 
     // What the user made of a channel.
-    class ChannelInfo {
+    class NotificationChannelInfo {
     public:
-        explicit ChannelInfo(ui::NotificationChannel c) : m_Channel(std::move(c)) {}
+        explicit NotificationChannelInfo(ui::NotificationChannel c) : m_Channel(std::move(c)) {}
         std::string Id() const { return m_Channel.id; }
         std::string Name() const { return m_Channel.name; }
         std::string GroupId() const { return m_Channel.groupId; }
@@ -56,19 +56,19 @@ namespace kiln::foundation::platform {
     private:
         ui::NotificationChannel m_Channel;
     };
-    std::optional<ChannelInfo> ChannelOf(const std::string& id, const std::string& conversationId = {});
-    class ChannelList {
+    std::optional<NotificationChannelInfo> ChannelOf(const std::string& id, const std::string& conversationId = {});
+    class NotificationChannelList {
     public:
-        explicit ChannelList(std::vector<ui::NotificationChannel> all) : m_All(std::move(all)) {}
+        explicit NotificationChannelList(std::vector<ui::NotificationChannel> all) : m_All(std::move(all)) {}
         int Count() const { return int(m_All.size()); }
-        ChannelInfo At(int index) const { return ChannelInfo(m_All.at(std::size_t(index))); }
+        NotificationChannelInfo At(int index) const { return NotificationChannelInfo(m_All.at(std::size_t(index))); }
     private:
         std::vector<ui::NotificationChannel> m_All;
     };
-    ChannelList Channels();
-    class ChannelGroupList {
+    NotificationChannelList Channels();
+    class NotificationChannelGroupList {
     public:
-        explicit ChannelGroupList(std::vector<ui::NotificationChannelGroup> all) : m_All(std::move(all)) {}
+        explicit NotificationChannelGroupList(std::vector<ui::NotificationChannelGroup> all) : m_All(std::move(all)) {}
         int Count() const { return int(m_All.size()); }
         std::string Id(int index) const { return m_All.at(std::size_t(index)).id; }
         std::string Name(int index) const { return m_All.at(std::size_t(index)).name; }
@@ -77,7 +77,7 @@ namespace kiln::foundation::platform {
     private:
         std::vector<ui::NotificationChannelGroup> m_All;
     };
-    ChannelGroupList ChannelGroups();
+    NotificationChannelGroupList ChannelGroups();
     // How much the app's notifications may interrupt: 0 when they are off, -1000 when that is not known.
     int NotificationImportance();
     // The apps that may read every notification.
@@ -87,6 +87,8 @@ namespace kiln::foundation::platform {
     bool Notify(const ui::Notification& notification);
     void CancelNotification(int id, const std::string& tag = {});
     void CancelAllNotifications();
+    // Whether the user allows them.
+    bool NotificationsEnabled();
 
     // What was tapped, answered or swiped away, for a notification with a handler.
     class NotificationAnswer {
@@ -134,6 +136,9 @@ namespace kiln::foundation::platform {
     // Adds or changes one; the least important makes room for it.
     bool PushShortcut(const ui::Shortcut& shortcut);
     void RemoveShortcuts(const std::vector<std::string>& ids);
+    void ClearShortcuts();
+    // The user did what it does, in another way: the home screen offers it more.
+    void ReportShortcutUsed(const std::string& id);
     void DisableShortcuts(const std::vector<std::string>& ids, const std::string& message = {});
     void EnableShortcuts(const std::vector<ui::Shortcut>& shortcuts);
     bool CanPinShortcuts();
@@ -187,6 +192,8 @@ namespace kiln::foundation::platform {
         KILN_INTERNAL std::shared_ptr<AuthenticationEvents> events = std::make_shared<AuthenticationEvents>();
         KILN_INTERNAL std::unique_ptr<ui::BiometricPrompt> prompt;
     };
+    // What the device has of these (BiometricManager.Authenticators.*): BiometricManager.BIOMETRIC_*, 0 if it can.
+    int CanAuthenticate(int authenticators);
     Authenticator& RememberAuthenticator(AuthenticationEvents events, rt::Key key = {});
 
     // --- Location ---------------------------------------------------------------------------------------
@@ -208,6 +215,8 @@ namespace kiln::foundation::platform {
     };
     bool IsLocationEnabled();
     std::optional<Position> LastPosition();
+    // Once, where it is now; `found` is false when that cannot be known.
+    void RequestPosition(kiln::Function<void(bool found, const Position& position)> done);
     // Where the device is, each time it moves so many metres, while this is shown. Needs the permission
     // granted. `provider`: "gps", "network", "fused"; the best one when empty.
     void OnPosition(kiln::Function<void(const Position& position)> callback, const std::string& provider = {}, std::int64_t intervalMillis = 5000,
@@ -237,6 +246,7 @@ namespace kiln::foundation::platform {
     private:
         ui::SensorEvent m_E;
     };
+    bool HasSensor(ui::SensorType type);
     // What one measures, until StopSensor. 0: there is none.
     std::int64_t StartSensor(ui::SensorType type, int everyMicros, kiln::Function<void(const SensorReading& reading)> onValues);
     void StopSensor(std::int64_t sensor);

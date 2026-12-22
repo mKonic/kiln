@@ -14,13 +14,14 @@ namespace kpp::glass_api {
     public:
         Ink(kiln_glass_ink* h = nullptr) : m_H(h) {}
         operator kiln_glass_ink*() const { return m_H; }
+        kiln_glass_ink* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        kiln_color get() const;
+        kiln_color color() const;
     private:
         kiln_glass_ink* m_H;
     };
 
-    inline kiln_color Ink::get() const { return kiln_glass_ink_get(m_H); }
+    inline kiln_color Ink::color() const { return kiln_glass_ink_color(m_H); }
 
     inline kiln_glass_look look_clear(kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_clear(key, &o); return o; }
     inline kiln_glass_look look_drop(kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_drop(key, &o); return o; }
@@ -31,32 +32,32 @@ namespace kpp::glass_api {
     inline void theme(const kiln_glass_look* look, kpp::Maybe<kiln_opt_bool> dark, float strength, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_theme(key, look, dark, strength, content.release()); }
     inline kiln_color content_color(const kiln_glass_style* style = {}, kpp::Key key = {}) { return kiln_glass_content_color(key, style); }
     inline Ink remember_ink(const kiln_glass_style* style = {}, kpp::Key key = {}) { return Ink(kiln_glass_remember_ink(key, style)); }
-    inline kpp::Modifier glass(kpp::Modifier m = {}, const kiln_glass_style* style = {}, const kiln_corner_shape* shape = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_glass_glass(key, m, style, shape))); }
-    inline kpp::Modifier glass_source(kpp::Modifier m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, Ink ink, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_glass_glass_source(key, m, style, shape, source, ink))); }
-    inline kpp::Modifier group(kpp::Modifier m, float spacing, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_glass_group(key, m, spacing))); }
+    inline kpp::Modifier ass(kpp::Modifier m = {}, const kiln_glass_style* style = {}, const kiln_corner_shape* shape = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_mod_glass(key, m, style, shape))); }
+    inline kpp::Modifier teractive_glass(kpp::Modifier m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, Ink ink, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_mod_interactive_glass(key, m, style, shape, source, ink))); }
+    inline kpp::Modifier ass_group(kpp::Modifier m, float spacing, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_mod_glass_group(key, m, spacing))); }
     inline void text(kpp::Str text, float size, bool bold, kpp::Modifier m = {}, kpp::Key key = {}) { kiln_glass_text(key, text.c_str(), size, bold, m); }
-    inline void button(kpp::Callback<kiln_fn> on_click = {}, kpp::Callback<kiln_fn> content = {}, kpp::Modifier m = {}, const kiln_glass_button_options* options = {}, kpp::Key key = {}) { kiln_glass_button(key, on_click.release(), content.release(), m, options); }
-    inline void button_group(kpp::Callback<kiln_fn> content = {}, kpp::Modifier m = {}, const kiln_glass_style* style = {}, kpp::Key key = {}) { kiln_glass_button_group(key, content.release(), m, style); }
-    inline void toolbar(kpp::Callback<kiln_fn> content, kpp::Modifier m, kiln_arrangement arrangement, kpp::Key key = {}) { kiln_glass_toolbar(key, content.release(), m, arrangement); }
+    inline void button(kpp::Callback<kiln_fn> on_click = {}, kpp::Modifier m = {}, const kiln_glass_button_options* options = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_button(key, on_click.release(), m, options, content.release()); }
+    inline void button_group(kpp::Modifier m = {}, const kiln_glass_style* style = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_button_group(key, m, style, content.release()); }
+    inline void toolbar(kpp::Modifier m, kiln_arrangement arrangement, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_toolbar(key, m, arrangement, content.release()); }
     inline void tab_bar(int32_t selected, kpp::Callback<kiln_fn_int> on_select, std::span<const kiln_glass_tab> tabs, kpp::Modifier m = {}, const kiln_glass_style* style = {}, kpp::Key key = {}) { kiln_glass_tab_bar(key, selected, on_select.release(), tabs.data(), tabs.size(), m, style); }
     inline void switch_(bool checked, kpp::Callback<kiln_fn_bool> on_checked_change, kpp::Modifier m, bool enabled, kpp::Key key = {}) { kiln_glass_switch(key, checked, on_checked_change.release(), m, enabled); }
     inline void slider(float value, kpp::Callback<kiln_fn_float> on_value_change = {}, kpp::Modifier m = {}, const kiln_glass_slider_options* options = {}, kpp::Key key = {}) { kiln_glass_slider(key, value, on_value_change.release(), m, options); }
-    inline void menu(bool expanded, kpp::Callback<kiln_fn> on_dismiss_request = {}, kpp::Callback<kiln_fn> anchor = {}, kpp::Callback<kiln_fn> content = {}, kpp::Modifier m = {}, const kiln_glass_menu_options* options = {}, kpp::Key key = {}) { kiln_glass_menu(key, expanded, on_dismiss_request.release(), anchor.release(), content.release(), m, options); }
+    inline void menu(bool expanded, kpp::Callback<kiln_fn> on_dismiss_request = {}, kpp::Callback<kiln_fn> anchor = {}, kpp::Modifier m = {}, const kiln_glass_menu_options* options = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_menu(key, expanded, on_dismiss_request.release(), anchor.release(), m, options, content.release()); }
     inline void menu_item(kpp::Str text, kpp::Callback<kiln_fn> on_click, kpp::Callback<kiln_fn_color> icon, bool destructive, bool enabled, kpp::Key key = {}) { kiln_glass_menu_item(key, text.c_str(), on_click.release(), icon.release(), destructive, enabled); }
-    inline void sheet(bool visible, kpp::Callback<kiln_fn> on_dismiss_request = {}, kpp::Callback<kiln_fn> content = {}, const kiln_glass_sheet_options* options = {}, kpp::Key key = {}) { kiln_glass_sheet(key, visible, on_dismiss_request.release(), content.release(), options); }
-    inline kiln_glass_look local_look_current(kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_local_look_current(key, &o); return o; }
-    inline void local_look_provide(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_look_provide(key, value, content.release()); }
-    inline float local_strength_current(kpp::Key key = {}) { return kiln_glass_local_strength_current(key); }
-    inline void local_strength_provide(float value, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_strength_provide(key, value, content.release()); }
-    inline std::optional<bool> local_dark_current(kpp::Key key = {}) { return kpp::detail::Given(kiln_glass_local_dark_current(key)); }
-    inline void local_dark_provide(kpp::Maybe<kiln_opt_bool> value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_dark_provide(key, value, content.release()); }
-    inline kiln_color local_accent_current(kpp::Key key = {}) { return kiln_glass_local_accent_current(key); }
-    inline void local_accent_provide(kiln_color value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_accent_provide(key, value, content.release()); }
-    inline kiln_color local_content_color_current(kpp::Key key = {}) { return kiln_glass_local_content_color_current(key); }
-    inline void local_content_color_provide(kiln_color value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_content_color_provide(key, value, content.release()); }
-    inline const kiln_glass_look* local_panel_look_current(kpp::Key key = {}) { return kiln_glass_local_panel_look_current(key); }
-    inline void local_panel_look_provide(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_panel_look_provide(key, value, content.release()); }
-    inline const kiln_glass_look* local_bar_look_current(kpp::Key key = {}) { return kiln_glass_local_bar_look_current(key); }
-    inline void local_bar_look_provide(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_bar_look_provide(key, value, content.release()); }
+    inline void sheet(bool visible, kpp::Callback<kiln_fn> on_dismiss_request = {}, const kiln_glass_sheet_options* options = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_sheet(key, visible, on_dismiss_request.release(), options, content.release()); }
+    inline kiln_glass_look current_look(kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_current_look(key, &o); return o; }
+    inline void with_look(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_look(key, value, content.release()); }
+    inline float current_strength(kpp::Key key = {}) { return kiln_glass_current_strength(key); }
+    inline void with_strength(float value, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_strength(key, value, content.release()); }
+    inline std::optional<bool> current_dark(kpp::Key key = {}) { return kpp::detail::Given(kiln_glass_current_dark(key)); }
+    inline void with_dark(kpp::Maybe<kiln_opt_bool> value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_dark(key, value, content.release()); }
+    inline kiln_color current_accent(kpp::Key key = {}) { return kiln_glass_current_accent(key); }
+    inline void with_accent(kiln_color value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_accent(key, value, content.release()); }
+    inline kiln_color current_content_color(kpp::Key key = {}) { return kiln_glass_current_content_color(key); }
+    inline void with_content_color(kiln_color value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_content_color(key, value, content.release()); }
+    inline const kiln_glass_look* current_panel_look(kpp::Key key = {}) { return kiln_glass_current_panel_look(key); }
+    inline void with_panel_look(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_panel_look(key, value, content.release()); }
+    inline const kiln_glass_look* current_bar_look(kpp::Key key = {}) { return kiln_glass_current_bar_look(key); }
+    inline void with_bar_look(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_with_bar_look(key, value, content.release()); }
 
 }

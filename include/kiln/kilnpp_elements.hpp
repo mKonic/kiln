@@ -300,7 +300,7 @@ namespace kpp {
         R scale(float s) const { return scale(s, s); }
         R scale(float x, float y) const { return on(kiln_mod_scale(m(), x, y)); }
         R z_index(float z) const { return on(kiln_mod_z_index(m(), z)); }
-        // on_draw(DrawScope) draws below the content.
+        // on_draw(Draw) draws below the content.
         R draw_behind(Callback<kiln_fn_draw> on_draw) const { return on(kiln_mod_draw_behind(m(), on_draw.release())); }
         // on_draw draws the content itself with kiln_draw_content.
         R draw_with_content(Callback<kiln_fn_draw> on_draw) const { return on(kiln_mod_draw_with_content(m(), on_draw.release())); }
@@ -315,16 +315,9 @@ namespace kpp {
 
         // Pressed, or clicked by a keyboard or a screen reader.
         R on_click(Callback<kiln_fn> f, bool enabled = true) const { return on(kiln_mod_clickable(m(), enabled, f.release())); }
-        R toggleable(bool value, Callback<kiln_fn_bool> on_change, bool enabled = true) const {
-            return on(kiln_mod_toggleable(m(), value, enabled, on_change.release()));
-        }
-        // One of several to choose from.
-        R selectable(bool selected, Callback<kiln_fn> on_click, bool enabled = true) const {
-            return on(kiln_mod_selectable(m(), selected, enabled, on_click.release()));
-        }
         R vertical_scroll(kiln_scroll_state* s, bool enabled = true) const { return on(kiln_mod_vertical_scroll(m(), s, enabled)); }
         R horizontal_scroll(kiln_scroll_state* s, bool enabled = true) const { return on(kiln_mod_horizontal_scroll(m(), s, enabled)); }
-        R nested_scroll(const kiln_nested_scroll_connection* c) const { return on(kiln_mod_nested_scroll(m(), c)); }
+        R nested_scroll_connection(const kiln_nested_scroll_connection* c) const { return on(kiln_mod_nested_scroll_connection(m(), c)); }
         R focus_requester(kiln_focus_requester* r) const { return on(kiln_mod_focus_requester(m(), r)); }
         R focusable(bool enabled = true) const { return on(kiln_mod_focusable(m(), enabled)); }
         // on_change(focused) for the first focus target after it.
@@ -335,7 +328,7 @@ namespace kpp {
         R on_placed(Callback<kiln_fn_layout_coordinates> f) const { return on(kiln_mod_on_placed(m(), f.release())); }
         // f(kiln_int_size) in px.
         R on_size_changed(Callback<kiln_fn_size> f) const { return on(kiln_mod_on_size_changed(m(), f.release())); }
-        // f(MeasureScope, Measurable, kiln_int_constraints) -> MeasureScope::layout(..) measures and places what it wraps.
+        // f(Measure, Measurable, kiln_int_constraints) -> Measure::layout(..) measures and places what it wraps.
         R measured_by(Callback<kiln_fn_layout_modifier> f) const { return on(kiln_mod_layout(m(), f.release())); }
         R layout_id(Str id) const { return on(kiln_mod_layout_id(m(), id.c_str())); }
         // In the room between four rulers, and beside them.
@@ -403,7 +396,7 @@ namespace kpp {
         D& font_family(Built<kiln_font_family> f) { return more([&](kiln_text_style_details& m) { m.font_family = f.get(); }); }
         D& text_shadow(Built<kiln_text_shadow> s) { return more([&](kiln_text_style_details& m) { m.shadow = s.get(); }); }
         // The rest of what a style can have: a TextStyleDetails. What it does not set stays as it is.
-        D& details(Built<kiln_text_style_details> v) { return base(kiln_text_style_with(o().base, v.get())); }
+        D& details(Built<kiln_text_style_details> v) { return base(kiln_text_style_add_details(o().base, v.get())); }
         // Starts from a style of the theme's: what is set here wins.
         D& base(const kiln_text_style* s) {
             d().m_Style.held = TextStyleRef::keep(s);
@@ -415,7 +408,7 @@ namespace kpp {
             kiln_text_style_details m;
             kiln_text_style_details_init(&m);
             set(m);
-            return base(kiln_text_style_with(o().base, &m));
+            return base(kiln_text_style_add_details(o().base, &m));
         }
         D& d() { return static_cast<D&>(*this); }
         kiln_text_style_options& o() { return d().m_Style; }
@@ -474,17 +467,17 @@ namespace kpp {
     };
 
     // The items of a lazy list.
-    class LazyScope {
+    class Lazy {
     public:
-        explicit LazyScope(kiln_lazy_scope* s) : m_S(s) {}
+        explicit Lazy(kiln_lazy* s) : m_S(s) {}
         // type(index), a number or a string: items declared after this that say the same use each other's elements again.
         template<typename K> void content_type(K&& type) const { kiln_lazy_content_type(m_S, key_of(std::forward<K>(type))); }
         void item(Callback<kiln_fn> content) const { kiln_lazy_item(m_S, nullptr, content.release()); }
         void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_item(m_S, &key.k, content.release()); }
-        void items(size_t count, Callback<kiln_fn_int> content) const { kiln_lazy_items(m_S, int32_t(count), content.release(), kiln_fn_item_key{}); }
+        void items(size_t count, Callback<kiln_fn_int> content) const { kiln_lazy_items(m_S, int32_t(count), kiln_fn_item_key{}, content.release()); }
         // key(index), a number or a string, gives each item's identity.
         template<typename K> void items(size_t count, K&& key, Callback<kiln_fn_int> content) const {
-            kiln_lazy_items(m_S, int32_t(count), content.release(), key_of(std::forward<K>(key)));
+            kiln_lazy_items(m_S, int32_t(count), key_of(std::forward<K>(key)), content.release());
         }
         // Stays at the edge while the items after it scroll.
         void sticky_header(Callback<kiln_fn_int> content) const { kiln_lazy_sticky_header(m_S, nullptr, content.release()); }
@@ -493,13 +486,13 @@ namespace kpp {
             return fn<kiln_fn_item_key>([f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); });
         }
     private:
-        kiln_lazy_scope* m_S;
+        kiln_lazy* m_S;
     };
     // The items of a lazy grid.
-    class LazyGridScope {
+    class LazyGrid {
     public:
-        explicit LazyGridScope(kiln_lazy_grid_scope* s) : m_S(s) {}
-        template<typename K> void content_type(K&& type) const { kiln_lazy_grid_content_type(m_S, LazyScope::key_of(std::forward<K>(type))); }
+        explicit LazyGrid(kiln_lazy_grid* s) : m_S(s) {}
+        template<typename K> void content_type(K&& type) const { kiln_lazy_grid_content_type(m_S, Lazy::key_of(std::forward<K>(type))); }
         void item(Callback<kiln_fn> content) const { kiln_lazy_grid_item(m_S, nullptr, kiln_fn_grid_span{}, content.release()); }
         void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_grid_item(m_S, &key.k, kiln_fn_grid_span{}, content.release()); }
         // span(index, max_current_line_span, max_line_span) gives an item's slots.
@@ -509,40 +502,40 @@ namespace kpp {
             kiln_lazy_grid_item(m_S, nullptr, fn<kiln_fn_grid_span>([](int32_t, int32_t, int32_t all) { return all; }), content.release());
         }
         void items(size_t count, Callback<kiln_fn_int> content) const {
-            kiln_lazy_grid_items(m_S, int32_t(count), content.release(), kiln_fn_item_key{}, kiln_fn_grid_span{});
+            kiln_lazy_grid_items(m_S, int32_t(count), kiln_fn_item_key{}, kiln_fn_grid_span{}, content.release());
         }
         template<typename K> void items(size_t count, K&& key, Callback<kiln_fn_int> content) const {
-            kiln_lazy_grid_items(m_S, int32_t(count), content.release(), LazyScope::key_of(std::forward<K>(key)), kiln_fn_grid_span{});
+            kiln_lazy_grid_items(m_S, int32_t(count), Lazy::key_of(std::forward<K>(key)), kiln_fn_grid_span{}, content.release());
         }
         template<typename K> void items(size_t count, K&& key, Callback<kiln_fn_grid_span> span, Callback<kiln_fn_int> content) const {
-            kiln_lazy_grid_items(m_S, int32_t(count), content.release(), LazyScope::key_of(std::forward<K>(key)), span.release());
+            kiln_lazy_grid_items(m_S, int32_t(count), Lazy::key_of(std::forward<K>(key)), span.release(), content.release());
         }
         void sticky_header(Callback<kiln_fn_int> content) const { kiln_lazy_grid_sticky_header(m_S, nullptr, content.release()); }
         void sticky_header(Key key, Callback<kiln_fn_int> content) const { kiln_lazy_grid_sticky_header(m_S, &key.k, content.release()); }
     private:
-        kiln_lazy_grid_scope* m_S;
+        kiln_lazy_grid* m_S;
     };
     // The items of a staggered grid: each goes to the shortest lane.
-    class LazyStaggeredGridScope {
+    class StaggeredGrid {
     public:
-        explicit LazyStaggeredGridScope(kiln_lazy_staggered_grid_scope* s) : m_S(s) {}
-        template<typename K> void content_type(K&& type) const { kiln_lazy_staggered_grid_content_type(m_S, LazyScope::key_of(std::forward<K>(type))); }
-        void item(Callback<kiln_fn> content) const { kiln_lazy_staggered_grid_item(m_S, nullptr, false, content.release()); }
-        void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_staggered_grid_item(m_S, &key.k, false, content.release()); }
+        explicit StaggeredGrid(kiln_staggered_grid* s) : m_S(s) {}
+        template<typename K> void content_type(K&& type) const { kiln_staggered_grid_content_type(m_S, Lazy::key_of(std::forward<K>(type))); }
+        void item(Callback<kiln_fn> content) const { kiln_staggered_grid_item(m_S, nullptr, false, content.release()); }
+        void item(Key key, Callback<kiln_fn> content) const { kiln_staggered_grid_item(m_S, &key.k, false, content.release()); }
         // An item across every lane (a header).
-        void full_line_item(Callback<kiln_fn> content) const { kiln_lazy_staggered_grid_item(m_S, nullptr, true, content.release()); }
+        void full_line_item(Callback<kiln_fn> content) const { kiln_staggered_grid_item(m_S, nullptr, true, content.release()); }
         void items(size_t count, Callback<kiln_fn_int> content) const {
-            kiln_lazy_staggered_grid_items(m_S, int32_t(count), content.release(), kiln_fn_item_key{}, kiln_fn_item_full_line{});
+            kiln_staggered_grid_items(m_S, int32_t(count), kiln_fn_item_key{}, kiln_fn_item_full_line{}, content.release());
         }
         template<typename K> void items(size_t count, K&& key, Callback<kiln_fn_int> content) const {
-            kiln_lazy_staggered_grid_items(m_S, int32_t(count), content.release(), LazyScope::key_of(std::forward<K>(key)), kiln_fn_item_full_line{});
+            kiln_staggered_grid_items(m_S, int32_t(count), Lazy::key_of(std::forward<K>(key)), kiln_fn_item_full_line{}, content.release());
         }
         // full_line(index): the item spans every lane.
         template<typename K> void items(size_t count, K&& key, Callback<kiln_fn_item_full_line> full_line, Callback<kiln_fn_int> content) const {
-            kiln_lazy_staggered_grid_items(m_S, int32_t(count), content.release(), LazyScope::key_of(std::forward<K>(key)), full_line.release());
+            kiln_staggered_grid_items(m_S, int32_t(count), Lazy::key_of(std::forward<K>(key)), full_line.release(), content.release());
         }
     private:
-        kiln_lazy_staggered_grid_scope* m_S;
+        kiln_staggered_grid* m_S;
     };
 
     // --- The elements ---------------------------------------------------------------------------
@@ -615,7 +608,7 @@ namespace kpp {
         class Layout : public Element<Layout> {
         public:
             Layout(Callback<kiln_fn_measure> measure, const Key& key) : Element(key), m_Measure(measure.release()) {}
-            ~Layout() { kiln_layout(m_Key, m_M, m_Content, m_Measure); }
+            ~Layout() { kiln_layout(m_Key, m_M, m_Measure, m_Content); }
             Layout& content(Callback<kiln_fn> f) { detail::put(m_Content, std::move(f)); return *this; }
         private:
             kiln_fn_measure m_Measure;
@@ -639,7 +632,7 @@ namespace kpp {
                 const kiln_text_style* style = m_Ready ? m_Ready : own.get();
                 m_O.inline_content = m_Inline.data();
                 m_O.inline_content_count = m_Inline.size();
-                if (m_Annotated) kiln_basic_text_annotated(m_Key, m_Annotated, m_M, style, &m_O);
+                if (m_Annotated) kiln_basic_annotated_text(m_Key, m_Annotated, m_M, style, &m_O);
                 else kiln_basic_text(m_Key, m_Text.c_str(), m_M, style, &m_O);
             }
             // All of a style's settings, in place of those so far.
@@ -654,9 +647,13 @@ namespace kpp {
             Text& overflow(kiln_text_overflow o) { m_O.overflow = o; return *this; }
             // f(TextLayout), after each layout.
             Text& on_text_layout(Callback<kiln_fn_text_layout> f) { detail::put(m_O.on_text_layout, std::move(f)); return *this; }
+            // As large as fits, one of text_auto_size_step_based(..)'s sizes.
+            Text& auto_size(kiln_text_auto_size* sizes) { m_O.auto_size = sizes; return *this; }
+            // Asked for the colour at each drawing: a colour that moves does not run the content again.
+            Text& color_by(Callback<kiln_fn_to_color> f) { detail::put(m_O.color_by, std::move(f)); return *this; }
             // The element at the place TextBuilder::inline_content(id) made, width x height sp.
             // content(text) is given the text that stands for it.
-            Text& inline_content(Words id, float width, float height, Callback<kiln_fn_str> content,
+            Text& inline_content(Words id, float width, float height, Callback<kiln_fn_text> content,
                                  kiln_placeholder_vertical_align align = KILN_PLACEHOLDER_TEXT_CENTER) {
                 m_Inline.push_back({ m_Keep.str(std::move(id)), { width, KILN_TEXT_UNIT_SP }, { height, KILN_TEXT_UNIT_SP }, align, content.release() });
                 return *this;
@@ -665,13 +662,13 @@ namespace kpp {
             template<typename> friend class kpp::Styled;
             explicit Text(const Key& key) : Element(key), m_Text("") {
                 kiln_text_style_options_init(&m_Style);
-                kiln_text_options_init(&m_O);
+                kiln_basic_text_options_init(&m_O);
             }
             Words m_Text;
             AnnotatedString m_Annotated;
             StyleOptions m_Style;
             const kiln_text_style* m_Ready = nullptr;
-            kiln_text_options m_O;
+            kiln_basic_text_options m_O;
             std::vector<kiln_inline_content> m_Inline;
         };
 
@@ -762,8 +759,8 @@ namespace kpp {
             // Drawn when it cannot be loaded.
             AsyncImage& error(kiln_color c) { m_O.error_color = c; return *this; }
             AsyncImage& error(const kiln_image_bitmap* b) { m_O.error = b; return *this; }
-            // Fades in over `millis` when it was not in memory.
-            AsyncImage& crossfade(int32_t millis) { m_O.crossfade_millis = millis; return *this; }
+            // Fades in over `ms` when it was not in memory.
+            AsyncImage& crossfade(int32_t ms) { m_O.crossfade_ms = ms; return *this; }
             // Round corners in the picture itself, px of it.
             AsyncImage& corner_radius(float px) { m_O.corner_radius = px; return *this; }
             // The largest circle in its middle.
@@ -774,38 +771,6 @@ namespace kpp {
             Words m_Address;
             const char* m_Description = nullptr;
             kiln_async_image_options m_O;
-        };
-
-        class VideoSurface : public Element<VideoSurface> {
-        public:
-            VideoSurface(kiln_player* player, const Key& key) : Element(key), m_Player(player) {}
-            ~VideoSurface() { (m_Protected ? kiln_protected_video_surface : kiln_video_surface)(m_Key, m_M, m_Player, m_KeepRatio); }
-            // Stretched to its space.
-            VideoSurface& stretch() { m_KeepRatio = false; return *this; }
-            // Android's protected decoder output, for videos that must not be captured.
-            VideoSurface& protect() { m_Protected = true; return *this; }
-        private:
-            kiln_player* m_Player;
-            bool m_KeepRatio = true, m_Protected = false;
-        };
-
-        class CameraPreview : public Element<CameraPreview> {
-        public:
-            CameraPreview(Words id, const Key& key) : Element(key), m_Id(std::move(id)) {}
-            ~CameraPreview() { kiln_camera_preview(m_Key, m_M, m_Id.c_str()); }
-        private:
-            Words m_Id;
-        };
-
-        class CameraView : public Element<CameraView> {
-        public:
-            CameraView(kiln_camera* camera, const Key& key) : Element(key), m_Camera(camera) {}
-            ~CameraView() { kiln_camera_preview_of(m_Key, m_M, m_Camera, m_Tap, m_Pinch); }
-            CameraView& tap_to_focus(bool on) { m_Tap = on; return *this; }
-            CameraView& pinch_to_zoom(bool on) { m_Pinch = on; return *this; }
-        private:
-            kiln_camera* m_Camera;
-            bool m_Tap = true, m_Pinch = true;
         };
 
         class AndroidView : public Element<AndroidView> {
@@ -830,21 +795,6 @@ namespace kpp {
             kiln_android_view_options m_O{};
         };
 
-        class AnimatedVisibility : public Element<AnimatedVisibility> {
-        public:
-            AnimatedVisibility(bool visible, const Key& key) : Element(key), m_Visible(visible) {}
-            AnimatedVisibility(kiln_transition_state* state, const Key& key) : Element(key), m_State(state) {}
-            ~AnimatedVisibility() {
-                if (m_State) kiln_animated_visibility_state(m_Key, m_State, m_M, m_Content);
-                else kiln_animated_visibility(m_Key, m_Visible, m_M, m_Content);
-            }
-            AnimatedVisibility& content(Callback<kiln_fn> f) { detail::put(m_Content, std::move(f)); return *this; }
-        private:
-            kiln_transition_state* m_State = nullptr;
-            bool m_Visible = false;
-            kiln_fn m_Content{};
-        };
-
         // What the lazy lists and grids share: D is the element, O its options.
         template<typename D, typename O>
         class Lazy : public Element<D> {
@@ -857,7 +807,7 @@ namespace kpp {
             D& scrollable(bool by_touch) { m_O.user_scroll_enabled = by_touch; return d(); }
             D& fling_behavior(const kiln_fling_behavior* f) { m_O.fling_behavior = f; return d(); }
             // What happens at the ends, instead of the platform's stretch; nullptr: nothing.
-            D& overscroll(kiln_overscroll_effect* effect) { m_O.overscroll = effect; m_O.no_overscroll = !effect; return d(); }
+            D& overscroll(kiln_overscroll_effect* effect) { m_O.overscroll = effect; m_O.overscroll_enabled = effect != nullptr; return d(); }
             // How far beyond the ends items are kept ready (lazy_cache_window).
             D& cache_window(kiln_lazy_layout_cache_window* window) { m_O.cache_window = window; return d(); }
         protected:
@@ -900,26 +850,26 @@ namespace kpp {
         };
 
         template<bool Vertical>
-        class LazyStaggeredGrid : public Lazy<LazyStaggeredGrid<Vertical>, kiln_lazy_staggered_grid_options> {
+        class StaggeredGrid : public Lazy<StaggeredGrid<Vertical>, kiln_staggered_grid_options> {
         public:
-            LazyStaggeredGrid(Cells cells, Callback<kiln_fn_lazy_staggered_grid> content, const Key& key)
-                : LazyStaggeredGrid::Lazy(key, kiln_lazy_staggered_grid_options_init), m_Cells(cells), m_Content(content.release()) {}
-            ~LazyStaggeredGrid() {
-                (Vertical ? kiln_lazy_vertical_staggered_grid : kiln_lazy_horizontal_staggered_grid)(this->m_Key, this->m_M, m_Cells, m_State, &this->m_O, m_Content);
+            StaggeredGrid(Cells cells, Callback<kiln_fn_staggered_grid> content, const Key& key)
+                : StaggeredGrid::Lazy(key, kiln_staggered_grid_options_init), m_Cells(cells), m_Content(content.release()) {}
+            ~StaggeredGrid() {
+                (Vertical ? kiln_vertical_staggered_grid : kiln_horizontal_staggered_grid)(this->m_Key, this->m_M, m_Cells, m_State, &this->m_O, m_Content);
             }
-            LazyStaggeredGrid& state(kiln_lazy_staggered_grid_state* s) { m_State = s; return *this; }
-            LazyStaggeredGrid& gap(float dp) { return gap(dp, dp); }
+            StaggeredGrid& state(kiln_staggered_grid_state* s) { m_State = s; return *this; }
+            StaggeredGrid& gap(float dp) { return gap(dp, dp); }
             // How the lanes share the space across.
-            LazyStaggeredGrid& arrange(Arrange across) { this->m_O.cross_axis_arrangement = across; return *this; }
-            LazyStaggeredGrid& gap(float along, float across) {
+            StaggeredGrid& arrange(Arrange across) { this->m_O.cross_axis_arrangement = across; return *this; }
+            StaggeredGrid& gap(float along, float across) {
                 this->m_O.main_axis_item_spacing = along;
                 this->m_O.cross_axis_arrangement = Arrange::gap(across);
                 return *this;
             }
         private:
             Cells m_Cells;
-            kiln_lazy_staggered_grid_state* m_State = nullptr;
-            kiln_fn_lazy_staggered_grid m_Content;
+            kiln_staggered_grid_state* m_State = nullptr;
+            kiln_fn_staggered_grid m_Content;
         };
 
         template<bool Vertical>
@@ -955,7 +905,7 @@ namespace kpp {
             // How a fling goes on, instead of onto a page.
             Pager& fling(const kiln_fling_behavior* fling) { m_O.fling = fling; return *this; }
             // What happens at the ends, instead of the platform's stretch; nullptr: nothing.
-            Pager& overscroll(kiln_overscroll_effect* effect) { m_O.overscroll = effect; m_O.no_overscroll = !effect; return *this; }
+            Pager& overscroll(kiln_overscroll_effect* effect) { m_O.overscroll = effect; m_O.overscroll_enabled = effect != nullptr; return *this; }
             // What scrolls inside a page tells this, instead of what settles the pager first.
             Pager& page_nested_scroll(const kiln_nested_scroll_connection* connection) { m_O.nested_scroll = connection; return *this; }
         private:
@@ -975,10 +925,10 @@ namespace kpp {
     inline elements::StackWithConstraints stack_with_constraints(Callback<kiln_fn_constraints> content, Key key = {}) { return elements::StackWithConstraints(std::move(content), key); }
     // Empty space.
     inline elements::Spacer spacer(Key key = {}) { return elements::Spacer(key); }
-    // A layout of your own: measure(MeasureScope, kiln_measurable* const*, size_t, kiln_int_constraints)
-    // -> MeasureScope::layout(..) measures and places the content's elements (each a Measurable).
+    // A layout of your own: measure(Measure, kiln_measurable* const*, size_t, kiln_int_constraints)
+    // -> Measure::layout(..) measures and places the content's elements (each a Measurable).
     inline elements::Layout layout(Callback<kiln_fn_measure> measure, Key key = {}) { return elements::Layout(std::move(measure), key); }
-    // A drawing: on_draw(DrawScope).
+    // A drawing: on_draw(Draw).
     inline elements::Canvas canvas(Callback<kiln_fn_draw> on_draw, Key key = {}) { return elements::Canvas(std::move(on_draw), key); }
 
     // Text with a style of its own; m3::text takes the theme's.
@@ -994,23 +944,13 @@ namespace kpp {
     inline elements::Image image(const kiln_image_bitmap* bitmap, Key key = {}) { return elements::Image(bitmap, key); }
     // An image loaded in the background: an https, content or file address, a path, or asset:///path.
     inline elements::AsyncImage async_image(Words address, Key key = {}) { return elements::AsyncImage(std::move(address), key); }
-    // A player's video, in its own proportions.
-    inline elements::VideoSurface video_surface(const Player& player, Key key = {}) { return elements::VideoSurface(player.get(), key); }
-    // A camera's live picture (once android.permission.CAMERA is granted).
-    inline elements::CameraPreview camera_preview(Words camera_id, Key key = {}) { return elements::CameraPreview(std::move(camera_id), key); }
-    // The picture of a camera with its use cases; a tap focuses, a pinch zooms.
-    inline elements::CameraView camera_view(const Camera& camera, Key key = {}) { return elements::CameraView(camera.get(), key); }
     // An Android View: factory(env, context) returns a local reference to a new one.
     inline elements::AndroidView android_view(Callback<kiln_fn_view_factory> factory, Key key = {}) { return elements::AndroidView(std::move(factory), key); }
     // An Android View of a class with a (Context) constructor, such as "android.webkit.WebView".
     inline elements::AndroidView android_view_class(Words class_name, Key key = {}) { return elements::AndroidView(std::move(class_name), key); }
-    // Content that fades and grows in and out as `visible` changes.
-    inline elements::AnimatedVisibility animated_visibility(bool visible, Key key = {}) { return elements::AnimatedVisibility(visible, key); }
-    // The same, with a state that can be watched and set by hand.
-    inline elements::AnimatedVisibility animated_visibility(TransitionState state, Key key = {}) { return elements::AnimatedVisibility(static_cast<kiln_transition_state*>(state), key); }
 
-    // Lazy lists: only the elements in view exist. content(LazyScope) gives the items:
-    // lazy_column([=](kpp::LazyScope s) { s.items(100, [](int32_t i) { kpp::text(i); }); });
+    // Lazy lists: only the elements in view exist. content(Lazy) gives the items:
+    // lazy_column([=](kpp::Lazy s) { s.items(100, [](int32_t i) { kpp::text(i); }); });
     namespace detail {
         template<typename CFn, typename Scope, typename F> Callback<CFn> LazyContent(F&& f) {
             return fn<CFn>([c = std::forward<F>(f)](auto* s) mutable { c(Scope(s)); });
@@ -1018,25 +958,25 @@ namespace kpp {
     }
     // A scrolling column of any number of items.
     template<typename F> elements::LazyList<true> lazy_column(F&& content, Key key = {}) {
-        return elements::LazyList<true>(detail::LazyContent<kiln_fn_lazy, LazyScope>(std::forward<F>(content)), key);
+        return elements::LazyList<true>(detail::LazyContent<kiln_fn_lazy, Lazy>(std::forward<F>(content)), key);
     }
     template<typename F> elements::LazyList<false> lazy_row(F&& content, Key key = {}) {
-        return elements::LazyList<false>(detail::LazyContent<kiln_fn_lazy, LazyScope>(std::forward<F>(content)), key);
+        return elements::LazyList<false>(detail::LazyContent<kiln_fn_lazy, Lazy>(std::forward<F>(content)), key);
     }
-    // A grid that scrolls down: lazy_grid(kpp::Cells::adaptive(120), [=](kpp::LazyGridScope s) { ... });
+    // A grid that scrolls down: lazy_grid(kpp::Cells::adaptive(120), [=](kpp::LazyGrid s) { ... });
     template<typename F> elements::LazyGrid<true> lazy_grid(Cells columns, F&& content, Key key = {}) {
-        return elements::LazyGrid<true>(columns, detail::LazyContent<kiln_fn_lazy_grid, LazyGridScope>(std::forward<F>(content)), key);
+        return elements::LazyGrid<true>(columns, detail::LazyContent<kiln_fn_lazy_grid, LazyGrid>(std::forward<F>(content)), key);
     }
     // A grid that scrolls sideways.
     template<typename F> elements::LazyGrid<false> lazy_grid_row(Cells rows, F&& content, Key key = {}) {
-        return elements::LazyGrid<false>(rows, detail::LazyContent<kiln_fn_lazy_grid, LazyGridScope>(std::forward<F>(content)), key);
+        return elements::LazyGrid<false>(rows, detail::LazyContent<kiln_fn_lazy_grid, LazyGrid>(std::forward<F>(content)), key);
     }
     // A grid that scrolls down, whose items have heights of their own.
-    template<typename F> elements::LazyStaggeredGrid<true> lazy_staggered_grid(Cells columns, F&& content, Key key = {}) {
-        return elements::LazyStaggeredGrid<true>(columns, detail::LazyContent<kiln_fn_lazy_staggered_grid, LazyStaggeredGridScope>(std::forward<F>(content)), key);
+    template<typename F> elements::StaggeredGrid<true> staggered_grid(Cells columns, F&& content, Key key = {}) {
+        return elements::StaggeredGrid<true>(columns, detail::LazyContent<kiln_fn_staggered_grid, StaggeredGrid>(std::forward<F>(content)), key);
     }
-    template<typename F> elements::LazyStaggeredGrid<false> lazy_staggered_grid_row(Cells rows, F&& content, Key key = {}) {
-        return elements::LazyStaggeredGrid<false>(rows, detail::LazyContent<kiln_fn_lazy_staggered_grid, LazyStaggeredGridScope>(std::forward<F>(content)), key);
+    template<typename F> elements::StaggeredGrid<false> staggered_grid_row(Cells rows, F&& content, Key key = {}) {
+        return elements::StaggeredGrid<false>(rows, detail::LazyContent<kiln_fn_staggered_grid, StaggeredGrid>(std::forward<F>(content)), key);
     }
     // Pages to swipe through; page(index) shows one.
     inline elements::Pager<false> horizontal_pager(PagerState state, Callback<kiln_fn_int> page, Key key = {}) { return elements::Pager<false>(state, std::move(page), key); }

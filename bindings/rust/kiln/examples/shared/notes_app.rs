@@ -15,7 +15,7 @@ struct Notes {
 pub extern "C" fn kiln_main(app: *mut sys::kiln_app) {
     // Debug builds tell Volition's `where` which screen this is; kept for the app's life.
     std::mem::forget(volition::register(volition::Adapter {
-        state: Some(Box::new(|f| f.string("screen", "notes"))),
+        state: Some(Box::new(|f| f.text("screen", "notes"))),
         ..Default::default()
     }));
     set_content(app, || m3::theme().content(notes));
@@ -51,7 +51,7 @@ fn notes() {
                 s.items(list.borrow().items.len(), move |i| keys.borrow().items[i as usize].0, move |i| {
                     let (id, text) = items.borrow().items[i as usize].clone();
                     let list = items.clone();
-                    m3::list_item(move || m3::text(&text)).on_click(move || {
+                    m3::list_item().content(move || m3::text(&text)).on_click(move || {
                         list.borrow_mut().items.retain(|(x, _)| *x != id);
                         changed();
                     })

@@ -78,12 +78,32 @@ namespace kpp::constraint {
         Size& max_wrap_content(bool v) { m_C.max_wrap_content = v; return *this; }
     };
 
+    class Constraint;
     class Item;
     class Motion;
     class Scene;
-    class Scope;
     class Set;
 
+    class Constraint {
+    public:
+        Constraint(kiln_constraint* h = nullptr) : m_H(h) {}
+        operator kiln_constraint*() const { return m_H; }
+        kiln_constraint* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void constrain(Words id, Callback<kiln_constraint_fn_item> block) const;
+        void guideline(Words name, kiln_constraint_edge from, float offset) const;
+        void guideline_at(Words name, kiln_constraint_edge from, float fraction) const;
+        void barrier(Words name, kiln_constraint_edge side, StringList elements, float margin = 0.0f) const;
+        void horizontal_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style = KILN_CONSTRAINT_SPREAD_SPREAD, float bias = 0.5f) const;
+        void vertical_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style = KILN_CONSTRAINT_SPREAD_SPREAD, float bias = 0.5f) const;
+        void link_chain(Words name, kiln_constraint_edge edge, Words to, kiln_constraint_edge to_edge, float margin = 0.0f, float gone_margin = 0.0f) const;
+        void flow(Words name, StringList elements, Built<kiln_constraint_flow_options> options = {}) const;
+        void row(Words name, StringList elements, float gap = 0.0f, std::vector<float> weights = {}) const;
+        void column(Words name, StringList elements, float gap = 0.0f, std::vector<float> weights = {}) const;
+        void grid(Words name, StringList elements, int32_t rows, int32_t columns, Built<kiln_constraint_grid_options> options = {}) const;
+    private:
+        kiln_constraint* m_H;
+    };
     class Item {
     public:
         Item(kiln_constraint_item* h = nullptr) : m_H(h) {}
@@ -139,26 +159,6 @@ namespace kpp::constraint {
     private:
         kiln_constraint_scene* m_H;
     };
-    class Scope {
-    public:
-        Scope(kiln_constraint_scope* h = nullptr) : m_H(h) {}
-        operator kiln_constraint_scope*() const { return m_H; }
-        kiln_constraint_scope* get() const { return m_H; }
-        explicit operator bool() const { return m_H != nullptr; }
-        void constrain(Words id, Callback<kiln_constraint_fn_item> block) const;
-        void guideline(Words name, kiln_constraint_edge from, float offset) const;
-        void guideline_at(Words name, kiln_constraint_edge from, float fraction) const;
-        void barrier(Words name, kiln_constraint_edge side, StringList elements, float margin = 0.0f) const;
-        void horizontal_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style = KILN_CONSTRAINT_SPREAD_SPREAD, float bias = 0.5f) const;
-        void vertical_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style = KILN_CONSTRAINT_SPREAD_SPREAD, float bias = 0.5f) const;
-        void link_chain(Words name, kiln_constraint_edge edge, Words to, kiln_constraint_edge to_edge, float margin = 0.0f, float gone_margin = 0.0f) const;
-        void flow(Words name, StringList elements, Built<kiln_constraint_flow_options> options = {}) const;
-        void row(Words name, StringList elements, float gap = 0.0f, std::vector<float> weights = {}) const;
-        void column(Words name, StringList elements, float gap = 0.0f, std::vector<float> weights = {}) const;
-        void grid(Words name, StringList elements, int32_t rows, int32_t columns, Built<kiln_constraint_grid_options> options = {}) const;
-    private:
-        kiln_constraint_scope* m_H;
-    };
     class Set {
     public:
         Set(kiln_constraint_set* h = nullptr) : m_H(h) {}
@@ -169,6 +169,17 @@ namespace kpp::constraint {
         kiln_constraint_set* m_H;
     };
 
+    inline void Constraint::constrain(Words id, Callback<kiln_constraint_fn_item> block) const { kiln_constraint_constrain(m_H, id.c_str(), block.release()); }
+    inline void Constraint::guideline(Words name, kiln_constraint_edge from, float offset) const { kiln_constraint_guideline(m_H, name.c_str(), from, offset); }
+    inline void Constraint::guideline_at(Words name, kiln_constraint_edge from, float fraction) const { kiln_constraint_guideline_at(m_H, name.c_str(), from, fraction); }
+    inline void Constraint::barrier(Words name, kiln_constraint_edge side, StringList elements, float margin) const { kiln_constraint_barrier(m_H, name.c_str(), side, elements.data(), elements.size(), margin); }
+    inline void Constraint::horizontal_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style, float bias) const { kiln_constraint_horizontal_chain(m_H, name.c_str(), elements.data(), elements.size(), style, bias); }
+    inline void Constraint::vertical_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style, float bias) const { kiln_constraint_vertical_chain(m_H, name.c_str(), elements.data(), elements.size(), style, bias); }
+    inline void Constraint::link_chain(Words name, kiln_constraint_edge edge, Words to, kiln_constraint_edge to_edge, float margin, float gone_margin) const { kiln_constraint_link_chain(m_H, name.c_str(), edge, to.c_str(), to_edge, margin, gone_margin); }
+    inline void Constraint::flow(Words name, StringList elements, Built<kiln_constraint_flow_options> options) const { kiln_constraint_flow(m_H, name.c_str(), elements.data(), elements.size(), options.get()); }
+    inline void Constraint::row(Words name, StringList elements, float gap, std::vector<float> weights) const { kiln_constraint_row(m_H, name.c_str(), elements.data(), elements.size(), gap, weights.data(), weights.size()); }
+    inline void Constraint::column(Words name, StringList elements, float gap, std::vector<float> weights) const { kiln_constraint_column(m_H, name.c_str(), elements.data(), elements.size(), gap, weights.data(), weights.size()); }
+    inline void Constraint::grid(Words name, StringList elements, int32_t rows, int32_t columns, Built<kiln_constraint_grid_options> options) const { kiln_constraint_grid(m_H, name.c_str(), elements.data(), elements.size(), rows, columns, options.get()); }
     inline void Item::link(kiln_constraint_edge edge, Words to, kiln_constraint_edge to_edge, float margin, float gone_margin) const { kiln_constraint_item_link(m_H, edge, to.c_str(), to_edge, margin, gone_margin); }
     inline void Item::center_in(Words other) const { kiln_constraint_item_center_in(m_H, other.c_str()); }
     inline void Item::center_horizontally(Words other, float bias) const { kiln_constraint_item_center_horizontally(m_H, other.c_str(), bias); }
@@ -197,17 +208,6 @@ namespace kpp::constraint {
     inline float Motion::custom_float(Words id, Words name) const { return kiln_constraint_motion_custom_float(m_H, id.c_str(), name.c_str()); }
     inline int32_t Motion::custom_int(Words id, Words name) const { return kiln_constraint_motion_custom_int(m_H, id.c_str(), name.c_str()); }
     inline float Motion::custom_distance(Words id, Words name) const { return kiln_constraint_motion_custom_distance(m_H, id.c_str(), name.c_str()); }
-    inline void Scope::constrain(Words id, Callback<kiln_constraint_fn_item> block) const { kiln_constraint_scope_constrain(m_H, id.c_str(), block.release()); }
-    inline void Scope::guideline(Words name, kiln_constraint_edge from, float offset) const { kiln_constraint_scope_guideline(m_H, name.c_str(), from, offset); }
-    inline void Scope::guideline_at(Words name, kiln_constraint_edge from, float fraction) const { kiln_constraint_scope_guideline_at(m_H, name.c_str(), from, fraction); }
-    inline void Scope::barrier(Words name, kiln_constraint_edge side, StringList elements, float margin) const { kiln_constraint_scope_barrier(m_H, name.c_str(), side, elements.data(), elements.size(), margin); }
-    inline void Scope::horizontal_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style, float bias) const { kiln_constraint_scope_horizontal_chain(m_H, name.c_str(), elements.data(), elements.size(), style, bias); }
-    inline void Scope::vertical_chain(Words name, BuiltList<kiln_constraint_chain_item> elements, kiln_constraint_spread style, float bias) const { kiln_constraint_scope_vertical_chain(m_H, name.c_str(), elements.data(), elements.size(), style, bias); }
-    inline void Scope::link_chain(Words name, kiln_constraint_edge edge, Words to, kiln_constraint_edge to_edge, float margin, float gone_margin) const { kiln_constraint_scope_link_chain(m_H, name.c_str(), edge, to.c_str(), to_edge, margin, gone_margin); }
-    inline void Scope::flow(Words name, StringList elements, Built<kiln_constraint_flow_options> options) const { kiln_constraint_scope_flow(m_H, name.c_str(), elements.data(), elements.size(), options.get()); }
-    inline void Scope::row(Words name, StringList elements, float gap, std::vector<float> weights) const { kiln_constraint_scope_row(m_H, name.c_str(), elements.data(), elements.size(), gap, weights.data(), weights.size()); }
-    inline void Scope::column(Words name, StringList elements, float gap, std::vector<float> weights) const { kiln_constraint_scope_column(m_H, name.c_str(), elements.data(), elements.size(), gap, weights.data(), weights.size()); }
-    inline void Scope::grid(Words name, StringList elements, int32_t rows, int32_t columns, Built<kiln_constraint_grid_options> options) const { kiln_constraint_scope_grid(m_H, name.c_str(), elements.data(), elements.size(), rows, columns, options.get()); }
 
     // The elements' types: write the functions after them instead.
     namespace elements {
@@ -215,14 +215,14 @@ namespace kpp::constraint {
     template<int = 0> class Layout : public kpp::Element<Layout<>> {
     public:
         Layout(kiln_constraint_set* constraints, const kpp::Key& key) : kpp::Element<Layout<>>(key) { m_constraints = constraints; kiln_constraint_layout_options_init(&m_options); }
-        ~Layout() { kiln_constraint_layout(this->m_Key, m_constraints, this->m_M, m_content, &m_options); }
-        Layout& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+        ~Layout() { kiln_constraint_layout(this->m_Key, m_constraints, this->m_M, &m_options, m_content); }
         Layout& animation(const kiln_anim_spec* v) { m_options.animation = v; return *this; }
         Layout& on_animation_end(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.on_animation_end, std::move(v)); return *this; }
+        Layout& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_constraint_set* m_constraints;
-        kiln_fn m_content{};
         kiln_constraint_layout_options m_options;
+        kiln_fn m_content{};
     };
     template<int = 0> class MotionLayout : public kpp::Element<MotionLayout<>> {
     public:
@@ -270,7 +270,7 @@ namespace kpp::constraint {
     template<int = 0> elements::SceneLayout<> scene_layout(kiln_constraint_scene* scene, float progress, kpp::Key key = {}) { return elements::SceneLayout<>(scene, progress, key); }
     template<int = 0> elements::SceneLayoutTo<> scene_layout_to(kiln_constraint_scene* scene, kpp::Words set, kpp::Key key = {}) { return elements::SceneLayoutTo<>(scene, std::move(set), key); }
 
-    inline Set remember_set(Callback<kiln_constraint_fn_scope> describe, kpp::Key input, kpp::Key key = {}) { return Set(kiln_constraint_remember_set(key, describe.release(), input)); }
+    inline Set remember_set(Callback<kiln_constraint_fn_constraint> describe, kpp::Key input, kpp::Key key = {}) { return Set(kiln_constraint_remember_set(key, describe.release(), input)); }
     inline Set remember_json_set(Words json, kpp::Key key = {}) { return Set(kiln_constraint_remember_json_set(key, json.c_str())); }
     inline Scene remember_scene(Words json, kpp::Key key = {}) { return Scene(kiln_constraint_remember_scene(key, json.c_str())); }
     inline void carousel(kiln_constraint_scene* scene, int32_t count, int32_t slots, int32_t initial_slot, Callback<kiln_fn_int> item, Built<kiln_motion_carousel_options> options = {}, kpp::Key key = {}) { kiln_constraint_carousel(key, scene, count, slots, initial_slot, item.release(), options.get()); }

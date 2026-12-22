@@ -5,7 +5,7 @@
 namespace kiln::foundation::platform {
 
     namespace {
-        gfx::Palette Generate(const gfx::ImageBitmap& picture, const PictureColorsOptions& o) {
+        gfx::Palette Generate(const gfx::ImageBitmap& picture, const ImageColorsOptions& o) {
             auto b = gfx::Palette::From(picture);
             b.MaximumColorCount(o.maximumColors).ResizeBitmapArea(o.maximumArea);
             if (o.right > o.left && o.bottom > o.top) b.SetRegion(o.left, o.top, o.right, o.bottom);
@@ -14,35 +14,35 @@ namespace kiln::foundation::platform {
             for (const auto& t : o.targets) b.AddTarget(t);
             return b.Generate();
         }
-        const gfx::PaletteTarget& TargetOf(Tone t) {
+        const gfx::PaletteTarget& TargetOf(ImageTone t) {
             switch (t) {
-                case Tone::LightVibrant: return gfx::PaletteTarget::LightVibrant();
-                case Tone::DarkVibrant: return gfx::PaletteTarget::DarkVibrant();
-                case Tone::Muted: return gfx::PaletteTarget::Muted();
-                case Tone::LightMuted: return gfx::PaletteTarget::LightMuted();
-                case Tone::DarkMuted: return gfx::PaletteTarget::DarkMuted();
+                case ImageTone::LightVibrant: return gfx::PaletteTarget::LightVibrant();
+                case ImageTone::DarkVibrant: return gfx::PaletteTarget::DarkVibrant();
+                case ImageTone::Muted: return gfx::PaletteTarget::Muted();
+                case ImageTone::LightMuted: return gfx::PaletteTarget::LightMuted();
+                case ImageTone::DarkMuted: return gfx::PaletteTarget::DarkMuted();
                 default: return gfx::PaletteTarget::Vibrant();
             }
         }
     }
-    int PictureColors::Find(Tone tone) const { return IndexOf(m_P.SwatchFor(TargetOf(tone))); }
-    int PictureColors::Target(int index) const {
+    int ImageColors::Find(ImageTone tone) const { return IndexOf(m_P.SwatchFor(TargetOf(tone))); }
+    int ImageColors::Target(int index) const {
         constexpr std::size_t tones = 6;      // Palette::From adds these before the options' own
         const auto i = tones + std::size_t(index);
         return index >= 0 && i < m_P.Targets().size() ? IndexOf(m_P.SwatchFor(m_P.Targets()[i])) : -1;
     }
-    PictureColors ColorsOf(const gfx::ImageBitmap& picture, const PictureColorsOptions& options) { return PictureColors(Generate(picture, options)); }
-    void OnPictureColors(const gfx::ImageBitmap& picture, const PictureColorsOptions& options, kiln::Function<void(const PictureColors&)> callback, rt::Key key) {
-        using Callback = kiln::Function<void(const PictureColors&)>;
+    ImageColors ColorsOf(const gfx::ImageBitmap& picture, const ImageColorsOptions& options) { return ImageColors(Generate(picture, options)); }
+    void OnImageColors(const gfx::ImageBitmap& picture, const ImageColorsOptions& options, kiln::Function<void(const ImageColors&)> callback, rt::Key key) {
+        using Callback = kiln::Function<void(const ImageColors&)>;
         auto& c = *rt::Composition::Current();
         auto latest = c.Remember<std::shared_ptr<Callback>>([] { return std::make_shared<Callback>(); }, {}, key);
         *latest = std::move(callback);
         c.LaunchedEffect(rt::Keys(picture.Pixels(), options.maximumColors, options.maximumArea, options.left, options.top, options.right, options.bottom, options.keepExtremes),
             [latest, picture, options] {
-                return [](std::shared_ptr<Callback> latest, gfx::ImageBitmap picture, PictureColorsOptions options) -> rt::Task<> {
+                return [](std::shared_ptr<Callback> latest, gfx::ImageBitmap picture, ImageColorsOptions options) -> rt::Task<> {
                     if (!picture.Pixels()) co_return;
                     const gfx::Palette p = co_await rt::WithContext(rt::TaskDispatchers::Platform().Default(), [picture, options] { return Generate(picture, options); });
-                    if (*latest) (*latest)(PictureColors(p));
+                    if (*latest) (*latest)(ImageColors(p));
                 }(latest, picture, options);
             }, key);
     }

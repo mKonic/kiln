@@ -1,7 +1,7 @@
 #pragma once
 
 // The user's browser inside the app, and signing in, as values and callbacks, for languages other than
-// C++ (kiln_platform.h, kpp::platform, kiln::platform). C++ apps use ui/CustomTabs.h,
+// C++ (kiln_platform.h). C++ apps use ui/CustomTabs.h,
 // ui/CustomTabsClient.h, foundation/activity/AuthTab.h and ui/CredentialManager.h.
 
 #include "kiln/foundation/activity/AuthTab.h"

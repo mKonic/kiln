@@ -151,8 +151,10 @@ namespace kiln::foundation {
     void RequestScrollToItem(LazyGridState& s, int index, int offset) { s.RequestScrollToItem(index, offset); }
     void RequestScrollToItem(LazyStaggeredGridState& s, int index, int offset) { s.RequestScrollToItem(index, offset); }
 
-    FlingBehavior PagerFlingBy(PagerState& state, kiln::Function<int(int, int, float, int, int)> targetPage, DecayPtr decay, anim::SpecPtr snap, float threshold) {
-        PagerSnapDistance distance = targetPage ? PagerSnapDistance{ std::move(targetPage) } : PagerSnapDistance::AtMost(1);
+    FlingBehavior PagerFlingBy(PagerState& state, kiln::Function<int(const PagerFling&)> targetPage, DecayPtr decay, anim::SpecPtr snap, float threshold) {
+        PagerSnapDistance distance = targetPage ? PagerSnapDistance{ [f = std::move(targetPage)](int start, int suggested, float velocity, int size, int spacing) {
+            return f({ start, suggested, velocity, size, spacing });
+        } } : PagerSnapDistance::AtMost(1);
         if (!decay && !snap) return PagerFlingBehavior(state, std::move(distance), threshold);
         return [fling = PagerFlingBehavior(state, std::move(distance), std::move(decay), std::move(snap), threshold)](kiln::Function<float(float)> scrollBy, float velocity) {
             return fling(std::move(scrollBy), velocity, {});

@@ -61,7 +61,7 @@ namespace kpp::glass {
     public:
         explicit Ink(kiln_glass_ink* i) : m_I(i) {}
         // Content that asks runs again when it changes.
-        kiln_color get() const { return kiln_glass_ink_get(m_I); }
+        kiln_color get() const { return kiln_glass_ink_color(m_I); }
         operator kiln_glass_ink*() const { return m_I; }
     private:
         kiln_glass_ink* m_I;
@@ -69,7 +69,7 @@ namespace kpp::glass {
     inline Ink remember_ink(const Style& style = {}, kpp::Key key = {}) { const auto c = style.c(); return Ink(kiln_glass_remember_ink(key, &c)); }
 
     // The colour to draw with inside a part: what reads on its glass.
-    inline kiln_color content_color(kpp::Key key = {}) { return kiln_glass_local_content_color_current(key); }
+    inline kiln_color content_color(kpp::Key key = {}) { return kiln_glass_current_content_color(key); }
 
     // What draws an icon in the colour it is given: an icon (KILN_ICON_HOME), or a function of the colour.
     class IconArg {
@@ -123,7 +123,7 @@ namespace kpp::glass {
         class Accent : public kpp::Element<Accent> {
         public:
             Accent(kiln_color color, const kpp::Key& key) : Element(key), m_Color(color) {}
-            ~Accent() { kiln_glass_local_accent_provide(m_Key, m_Color, m_Content); }
+            ~Accent() { kiln_glass_with_accent(m_Key, m_Color, m_Content); }
             Accent& content(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_Content, std::move(f)); return *this; }
         private:
             kiln_color m_Color;
@@ -149,7 +149,7 @@ namespace kpp::glass {
                 const auto style = m_Glass.c();
                 m_O.style = &style;
                 m_O.shape = &m_Corners.shape;
-                kiln_glass_button(m_Key, m_OnClick, m_Content, m_M, &m_O);
+                kiln_glass_button(m_Key, m_OnClick, m_M, &m_O, m_Content);
             }
             Button& on_click(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_OnClick, std::move(f)); return *this; }
             Button& content(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_Content, std::move(f)); return *this; }
@@ -170,7 +170,7 @@ namespace kpp::glass {
         class ButtonGroup : public Glassy<ButtonGroup> {
         public:
             explicit ButtonGroup(const kpp::Key& key) : Glassy(key) {}
-            ~ButtonGroup() { const auto style = m_Glass.c(); kiln_glass_button_group(m_Key, m_Content, m_M, &style); }
+            ~ButtonGroup() { const auto style = m_Glass.c(); kiln_glass_button_group(m_Key, m_M, &style, m_Content); }
             ButtonGroup& content(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_Content, std::move(f)); return *this; }
         private:
             kiln_fn m_Content{};
@@ -179,7 +179,7 @@ namespace kpp::glass {
         class Toolbar : public kpp::Element<Toolbar> {
         public:
             explicit Toolbar(const kpp::Key& key) : Element(key) {}
-            ~Toolbar() { kiln_glass_toolbar(m_Key, m_Content, m_M, m_Arrange); }
+            ~Toolbar() { kiln_glass_toolbar(m_Key, m_M, m_Arrange, m_Content); }
             Toolbar& arrange(kpp::Arrange a) { m_Arrange = a; return *this; }
             Toolbar& content(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_Content, std::move(f)); return *this; }
         private:
@@ -239,7 +239,7 @@ namespace kpp::glass {
             ~Menu() {
                 const auto style = m_Glass.c();
                 m_O.style = &style;
-                kiln_glass_menu(m_Key, m_Expanded, m_OnDismiss, m_Anchor, m_Content, m_M, &m_O);
+                kiln_glass_menu(m_Key, m_Expanded, m_OnDismiss, m_Anchor, m_M, &m_O, m_Content);
             }
             // A press outside it, back, or a chosen item.
             Menu& on_dismiss(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_OnDismiss, std::move(f)); return *this; }
@@ -275,7 +275,7 @@ namespace kpp::glass {
             ~Sheet() {
                 const auto style = m_Glass.c();
                 m_O.style = &style;
-                kiln_glass_sheet(m_Key, m_Visible, m_OnDismiss, m_Content, &m_O);
+                kiln_glass_sheet(m_Key, m_Visible, m_OnDismiss, &m_O, m_Content);
             }
             Sheet& on_dismiss(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_OnDismiss, std::move(f)); return *this; }
             Sheet& content(kpp::Callback<kiln_fn> f) { kpp::detail::put(m_Content, std::move(f)); return *this; }
@@ -318,13 +318,13 @@ namespace kpp {
     template<typename D> typename Chain<D>::R Chain<D>::glass(Key key) const { return glass(kpp::glass::Style{}, kpp::glass::Corners::pill(), key); }
     template<typename D> typename Chain<D>::R Chain<D>::glass(const kpp::glass::Style& style, const kpp::glass::Corners& corners, Key key) const {
         const auto c = style.c();
-        return on(const_cast<kiln_modifier*>(kiln_glass_glass(key, m(), &c, &corners.shape)));
+        return on(const_cast<kiln_modifier*>(kiln_mod_glass(key, m(), &c, &corners.shape)));
     }
     template<typename D> typename Chain<D>::R Chain<D>::glass(const kpp::glass::Style& style, const kpp::glass::Corners& corners, const kpp::glass::Ink& ink, Key key) const {
         const auto c = style.c();
-        return on(const_cast<kiln_modifier*>(kiln_glass_glass_source(key, m(), &c, &corners.shape, nullptr, ink)));
+        return on(const_cast<kiln_modifier*>(kiln_mod_interactive_glass(key, m(), &c, &corners.shape, nullptr, ink)));
     }
     template<typename D> typename Chain<D>::R Chain<D>::glass_group(float spacing, Key key) const {
-        return on(const_cast<kiln_modifier*>(kiln_glass_group(key, m(), spacing)));
+        return on(const_cast<kiln_modifier*>(kiln_mod_glass_group(key, m(), spacing)));
     }
 }

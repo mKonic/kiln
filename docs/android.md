@@ -546,8 +546,8 @@ kiln::work::BeginWith({ download1, download2 }).Then(unzip).Enqueue();
 * On the desktop, work runs in the app's process when it is due, and constraints are
   ignored.
 
-From C, `kiln_work_register_worker` and `kiln_work_enqueue` do the same; a C worker answers
-through `kiln_work_complete`. Register C workers in a function marked
+From C, `kiln_work_register` and `kiln_work_start` do the same; a C worker answers
+through `kiln_work_run_finish`. Register C workers in a function marked
 `__attribute__((constructor))`. A Rust cdylib registers them in its `JNI_OnLoad`, before it
 calls `kiln_jni_onload`.
 
@@ -591,8 +591,8 @@ void RemindAt(std::int64_t atMillis, std::string text) {
 * On the desktop, alarms go off in the app's process, on the main dispatcher's clock.
 
 From C, `kiln_alarm_register_handler` and `kiln_alarm_schedule` do the same. kiln++ has
-`kpp::register_alarm_handler` and `kpp::schedule_alarm`; Rust has `kiln::register_alarm_handler`
-and `kiln::schedule_alarm`.
+`kpp::alarm_register_handler` and `kpp::alarm_schedule`; Rust has `kiln::alarm_register_handler`
+and `kiln::alarm_schedule`.
 
 ## Home-screen widgets
 
@@ -858,7 +858,7 @@ void SearchByVoice(rt::State<std::string>& query) {
 * On the desktop there is no engine or service. `Status()` is `Failed`, and `Start` reports
   `NotAvailable`.
 
-From C, `kiln_remember_tts` and `kiln_remember_speech_recognizer` do the same. kiln++ has
+From C, `kiln_remember_text_to_speech` and `kiln_remember_speech_recognizer` do the same. kiln++ has
 `kpp::TextToSpeech` and `kpp::SpeechRecognizer`; Rust has `kiln::remember_text_to_speech` and
 `kiln::remember_speech_recognizer`. Voices, options and full results:
 [The camera, speaking and listening](c-api.md#the-camera-speaking-and-listening).
@@ -1237,58 +1237,40 @@ void Live(kiln::media::Player& player) {
   both Basic and Digest authentication work. Supported codecs: H.263, H.264, H.265, MPEG-4
   video, VP8, VP9, AAC, AC-3, AMR, Opus, PCM, A-law and µ-law. Seeking works when the server
   supports it.
-* Protected fragmented MP4, including DASH and HLS, can play with a compatible Android DRM
-  scheme. Set `MediaItem::drmConfiguration` to the scheme UUID and the app's license URL
-  and headers. Android passes its stock MediaCrypto binding and the extractor's encrypted
-  subsample metadata to the decoder. A protected track can start with clear samples (a clear
-  lead). One license serves every key the item uses, as in ExoPlayer; with ClearKey, the player
-  requests a new license when a period or piece changes keys. An Android key-required event for the
-  active streaming session renews its license without blocking playback that still has usable
-  keys. Replacing the item or rotating to new protection cancels obsolete renewal requests.
-  Set C++ `DrmConfiguration::multiSession` for streaming tracks that need simultaneous sessions.
-  Kiln matches stock license initialization data and uses separate sessions for distinct protection;
-  a changed session drains the prior decoder before binding a new one. An unused streaming
-  session can be reused for matching protection for five minutes without keeping a decoder.
-  If Android runs out of sessions, Kiln releases inactive peers and retries once. Offline playback keeps
-  using only its configured key set. C exposes per-item `KILN_DRM_MULTI_SESSION` flags through
-  the `*_media_items_with_drm_flags` functions; kiln++ uses `setMediaItemsWithDrmFlags` and
-  `addMediaItemsWithDrmFlags`. Rust uses the `*_media_items_with_drm_sessions` methods with a
-  Boolean choice per item. Existing playlists still use the default shared session.
-  A change between clear and protected adaptive formats drains the old decoder and configures
-  a new one for the next format. The last DRM session can stay open across a clear section for
-  up to five minutes and be reused if the licensed format and protection match. When Android DRM
-  requires secure video decoding, use `VideoSurfaceOptions::protectedPlayback` or the
-  `kiln_protected_video_surface` binding (`protected_video_surface` in kiln++,
-  `video_surface(player).protected()` in Rust). Kiln
-  negotiates a stock secure decoder and presents it on a dedicated Android secure `SurfaceView`,
+* Protected fragmented MP4, including DASH and HLS, can play with a compatible Android DRM scheme.
+  Set `MediaItem::drmConfiguration` to the scheme UUID and the app's license URL and headers.
+  Android passes its stock MediaCrypto binding and the extractor's encrypted subsample metadata to
+  the decoder. A protected track can start with clear samples (a clear lead). One license serves
+  every key the item uses, as in ExoPlayer; with ClearKey, the player requests a new license when a
+  period or piece changes keys. An Android key-required event for the active streaming session
+  renews its license without blocking playback that still has usable keys. Replacing the item or
+  rotating to new protection cancels obsolete renewal requests. Set C++
+  `DrmConfiguration::multiSession` for streaming tracks that need simultaneous sessions. Kiln
+  matches stock license initialization data and uses separate sessions for distinct protection; a
+  changed session drains the prior decoder before binding a new one. An unused streaming session can
+  be reused for matching protection for five minutes without keeping a decoder. If Android runs out
+  of sessions, Kiln releases inactive peers and retries once. Offline playback keeps using only its
+  configured key set. A change between clear and protected adaptive formats drains the old decoder
+  and configures a new one for the next format. The last DRM session can stay open across a clear
+  section for up to five minutes and be reused if the licensed format and protection match. When Android DRM requires secure video decoding, set
+  `VideoSurfaceOptions::protectedPlayback`. Kiln negotiates a stock secure decoder and presents it on a dedicated Android secure `SurfaceView`,
   outside Kiln's renderer. An ordinary surface is rejected; there is no clear-decoder fallback.
   Secure-required audio, missing licenses, or missing crypto metadata stop playback. Encrypted
-  samples are submitted only with the DRM session's MediaCrypto binding. In C and kiln++,
-  use a `kiln_media_item_with_drm` playlist; the older `kiln_media_item` layout is unchanged.
-  In Rust, set `MediaItem::drm` before adding the item to the playlist. The C++ media API
-  can also restore an app-owned Android offline license by supplying its opaque platform
-  ID in `DrmConfiguration::offlineLicenseKeySetId`. This requires a DRM plugin that retains
-  the license across `MediaDrm` instances. An invalid or expired offline license does not
-  fall back to a streaming request. When a restored Widevine license is at or below 60 seconds
-  remaining (or its duration cannot be determined), playback requests an offline renewal using
-  that open session. A key-required event rechecks that threshold and renews on the same session
-  without blocking playback while the installed keys are still usable. The app can separately
-  renew and save an updated ID for future loads.
-  In C or kiln++, initialize
-  `kiln_media_offline_drm_configuration` and point the playlist item's `drm` at its `base`;
-  the playlist copies the supplied key-set bytes. In Rust, use `set_media_items_with_offline_keys`
-  or `add_media_items_with_offline_keys` with one optional key-set ID per item.
-  To manage licenses separately from playback, use `OfflineDrmLicenses` in
-  `<kiln/media/OfflineDrmLicenses.h>`. On a worker, acquire a key-set ID from licensed
-  initialization data, then pass that ID to `Query`, `Renew`, or `Release`. The app owns
-  the ID and should save a replacement only after renewal succeeds. Query returns
-  Widevine durations only if the plugin reports them; non-Widevine durations are absent.
-  These operations are serialized per license manager and accept a cancellable `net::HttpCall`.
-  Support for renewal, release and persistence depends on the stock DRM plugin and server.
-  In C, create the manager with `kiln_offline_drm_create` and execute a request with
-  `kiln_offline_drm_execute` on a worker. The synchronous callback borrows its result until
-  it returns. Use a separate `kiln_offline_drm_call` for each cancellable operation. Rust
-  exposes `OfflineDrmLicenses` and `OfflineDrmCall`; errors, status and IDs are owned values.
+  samples are submitted only with the DRM session's MediaCrypto binding. The C++ media API can also
+  restore an app-owned Android offline license by supplying its opaque platform ID in
+  `DrmConfiguration::offlineLicenseKeySetId`. This requires a DRM plugin that retains the license
+  across `MediaDrm` instances. An invalid or expired offline license does not fall back to a
+  streaming request. When a restored Widevine license is at or below 60 seconds remaining (or its
+  duration cannot be determined), playback requests an offline renewal using that open session. A
+  key-required event rechecks that threshold and renews on the same session without blocking
+  playback while the installed keys are still usable. The app can separately renew and save an
+  updated ID for future loads. To manage licenses separately from playback, use `OfflineDrmLicenses`
+  in `<kiln/media/OfflineDrmLicenses.h>`. On a worker, acquire a key-set ID from licensed
+  initialization data, then pass that ID to `Query`, `Renew`, or `Release`. The app owns the ID and
+  should save a replacement only after renewal succeeds. Query returns Widevine durations only if
+  the plugin reports them; non-Widevine durations are absent. These operations are serialized per
+  license manager and accept a cancellable `net::HttpCall`. Support for renewal, release and
+  persistence depends on the stock DRM plugin and server.
 
 ### Audio focus and media controls
 
@@ -1384,104 +1366,77 @@ if (auto back = kiln::media::FindCamera(kiln::media::LensFacing::Back))
     CameraPreview(FillMax(Modifier{}, Axis::Horizontal), back->id, [&](std::string error) { showError(error); });
 ```
 
-`FindCamera()` without a direction finds any camera. `media::Cameras()` lists the cameras with their facing, sensor orientation, sizes, flash, zoom
-range and exposure range. The preview is 4:3 within 1080p, as in CameraX, and a front camera's
-preview is mirrored. `kiln/media/CameraExtensions.h` queries vendor extension capabilities by
-camera ID, including declared output sizes and optional controls. The query reports no effects
-when the device does not expose them (including before Android 13, as in the pinned CameraX).
-Set `CameraOptions::extensionMode` to use an available effect such as `ExtensionMode::Hdr`.
-The extension session accepts preview and JPEG capture, not frame analysis. With `videoCapture`,
-the recorder uses the processed preview feed, even when no preview is displayed. Extension video
-is SDR; Ultra HDR JPEG/R is a separate still format. The session needs a declared processed
-preview and compatible still output for video, and the recording ends with the session. If the
-camera rejects the mode or output combination, it reports `CameraState::Error::StreamConfig`
-instead of silently switching to the regular camera. On supported devices, use
-`SetExtensionStrength(0..100)` and observe the reported `extensionStrength` and
-`currentExtensionMode` in `StateFlow()`. `EstimatedCaptureLatencyRange(id, mode)` asks the
-camera for a static latency range at its largest supported JPEG size. An active still-capture session can also report
-`GetRealtimeCaptureLatencyEstimate()`, with separate capture and processing times for the
-current scene. Missing components are not zero, and `TotalMs()` requires both estimates.
-C apps can use `kiln_remember_camera_with_options`, as can kiln++ with its options constructor
-and Rust with `remember_camera_with_options`. These options can select an extension, JPEG/R,
-and auto-rotation. Changing the selected mode replaces the session instead of changing a live
-Camera2 extension. The binding's extension-state and latency queries report missing values
-separately from zero. `kiln_camera_query_extension_capabilities` returns the selected mode's
-sizes, controls and optional features. `kiln_camera_take_picture_with_events` can deliver an
-in-memory JPEG instead of saving a file, plus any start, progress or provisional bitmap events.
-To request the provisional bitmap in C, set `KILN_CAMERA_STILL_POSTVIEW` in `still_options`.
-`TakePictureWithCallbacks` reports when an ordinary Camera2 or extension shot begins. Only
-extensions with vendor support report processing progress before the final JPEG or save result. Set
-`ImageCaptureOptions::postviewEnabled` to request an early bitmap from a supported extension;
-`onPostviewBitmapAvailable` receives it when available, before the final result. A missing
-postview does not prevent JPEG capture. Extension zoom, torch, exposure compensation and
-metering depend on the selected mode's declared request keys, not on the regular camera's
-controls. An extension pairs preview and still outputs even if the app requests only one of
-them. When no preview is displayed, a hidden target supplies the repeating stream; the internal
-still target is not available to `TakePicture` unless still capture is enabled. Controls are
-confirmed by actual capture results, and metering ignores unsupported planes when the action
+`FindCamera()` without a direction finds any camera. `media::Cameras()` lists the cameras with their
+facing, sensor orientation, sizes, flash, zoom range and exposure range. The preview is 4:3 within
+1080p, as in CameraX, and a front camera's preview is mirrored. `kiln/media/CameraExtensions.h`
+queries vendor extension capabilities by camera ID, including declared output sizes and optional
+controls. The query reports no effects when the device does not expose them (including before
+Android 13, as in the pinned CameraX). Set `CameraOptions::extensionMode` to use an available effect
+such as `ExtensionMode::Hdr`. The extension session accepts preview and JPEG capture, not frame
+analysis. With `videoCapture`, the recorder uses the processed preview feed, even when no preview is
+displayed. Extension video is SDR; Ultra HDR JPEG/R is a separate still format. The session needs a
+declared processed preview and compatible still output for video, and the recording ends with the
+session. If the camera rejects the mode or output combination, it reports
+`CameraState::Error::StreamConfig` instead of silently switching to the regular camera. On supported
+devices, use `SetExtensionStrength(0..100)` and observe the reported `extensionStrength` and
+`currentExtensionMode` in `StateFlow()`. `EstimatedCaptureLatencyRange(id, mode)` asks the camera
+for a static latency range at its largest supported JPEG size. An active still-capture session can
+also report `GetRealtimeCaptureLatencyEstimate()`, with separate capture and processing times for
+the current scene. Missing components are not zero, and `TotalMs()` requires both estimates. `CameraOptions` can select an extension, JPEG/R, and auto-rotation. Changing the selected mode replaces the
+session instead of changing a live Camera2 extension.  `TakePictureWithCallbacks` reports when an
+ordinary Camera2 or extension shot begins. Only extensions with vendor support report processing
+progress before the final JPEG or save result. Set `ImageCaptureOptions::postviewEnabled` to request
+an early bitmap from a supported extension; `onPostviewBitmapAvailable` receives it when available,
+before the final result. A missing postview does not prevent JPEG capture. Extension zoom, torch,
+exposure compensation and metering depend on the selected mode's declared request keys, not on the
+regular camera's controls. An extension pairs preview and still outputs even if the app requests
+only one of them. When no preview is displayed, a hidden target supplies the repeating stream; the
+internal still target is not available to `TakePicture` unless still capture is enabled. Controls
+are confirmed by actual capture results, and metering ignores unsupported planes when the action
 contains supported ones.
 
-`CameraOptions::previewStabilizationEnabled` requests matched preview and recording
-stabilization on a supporting Camera2 device. `VideoCaptureOptions::stabilizationEnabled`
-requests video stabilization without requiring the preview to match. Either explicit `false`
-wins; otherwise preview wins when both are enabled. Check `CameraInfo` for the separate
-capabilities. `CameraState::stabilization` reports the mode received from the camera;
-a supported camera can still report off for a particular output combination.
-`QueryCameraSessionSupport` in `<kiln/media/CameraSessionQuery.h>` asks Android 15+ Camera2
-about the exact proposed set of output descriptors (consumer, size, physical route, profile
-and stream use case) plus optional stabilization and FPS. It does not open a camera or allocate
-surfaces. `Unknown` means the answer is unavailable, not that the combination was rejected.
-A positive result says nothing about encoder availability, motion compensation, HDR display,
-or vendor extension support.
-When ordinary analysis shares a non-recording session with Kiln’s embedded preview or still capture, a rejected target size
-can fall back to a different Camera2-reported supported size without dropping any use case.
-Kiln leaves the fixed preview and still sizes alone. If the query is unavailable or finds no
-supported alternative, normal session configuration decides whether the original set can run.
-In C, query preview and video capabilities with `kiln_camera_supports_stabilization`, set
-`kiln_camera_session_features` with `kiln_remember_configured_camera`, and observe the result
-with `kiln_camera_get_stabilization`. Use `KILN_CAMERA_FEATURE_DISABLED` for explicit OFF,
-not `KILN_CAMERA_FEATURE_DEFAULT`. The same features can override analysis pixel correction
-when analysis is bound. kiln++ provides `Camera::configured`, `supportsStabilization` and
-`stabilization`; Rust provides `remember_configured_camera`, `CameraSessionFeatures`,
-`camera_supports_stabilization` and `Camera::stabilization`. Existing option and state layouts
-are unchanged.
+`CameraOptions::previewStabilizationEnabled` requests matched preview and recording stabilization on
+a supporting Camera2 device. `VideoCaptureOptions::stabilizationEnabled` requests video
+stabilization without requiring the preview to match. Either explicit `false` wins; otherwise
+preview wins when both are enabled. Check `CameraInfo` for the separate capabilities.
+`CameraState::stabilization` reports the mode received from the camera; a supported camera can still
+report off for a particular output combination. `QueryCameraSessionSupport` in
+`<kiln/media/CameraSessionQuery.h>` asks Android 15+ Camera2 about the exact proposed set of output
+descriptors (consumer, size, physical route, profile and stream use case) plus optional
+stabilization and FPS. It does not open a camera or allocate surfaces. `Unknown` means the answer is
+unavailable, not that the combination was rejected. A positive result says nothing about encoder
+availability, motion compensation, HDR display, or vendor extension support. When ordinary analysis
+shares a non-recording session with Kiln’s embedded preview or still capture, a rejected target size
+can fall back to a different Camera2-reported supported size without dropping any use case. Kiln
+leaves the fixed preview and still sizes alone. If the query is unavailable or finds no supported
+alternative, normal session configuration decides whether the original set can run.
 
-On Android 15+, `CameraInfo::lowLightBoostAvailable` reports whether the selected Camera2
-session can request brightness-priority AE. `Camera::EnableLowLightBoost` requests this mode;
+On Android 15+, `CameraInfo::lowLightBoostAvailable` reports whether the selected Camera2 session
+can request brightness-priority AE. `Camera::EnableLowLightBoost` requests this mode;
 `CameraState::lowLightBoost` distinguishes off, enabled but inactive, and active from capture
-results. Torch and low-light boost are mutually exclusive; the last enabled setting wins.
-A flash capture can temporarily suspend boost and then restore it without changing the selection.
-A camera or stream combination that refuses the request is not treated as active. Constrained
-high-speed and vendor extension sessions do not expose this control. In C, use
-`kiln_camera_get_low_light_boost` and `kiln_camera_enable_low_light_boost`; kiln++ uses
-`lowLightBoost`/`enableLowLightBoost`, and Rust uses `low_light_boost`/`enable_low_light_boost`.
+results. Torch and low-light boost are mutually exclusive; the last enabled setting wins. A flash
+capture can temporarily suspend boost and then restore it without changing the selection. A camera
+or stream combination that refuses the request is not treated as active. Constrained high-speed and
+vendor extension sessions do not expose this control.
 
-`CameraInfo::IntrinsicZoomRatio()` and `PhysicalCameraInfo::IntrinsicZoomRatio()` compare the
-lens's field of view to the default camera of the same facing. `ZoomState::activeIntrinsicZoomRatio`
-updates when Camera2 reports a switch to another physical lens; it is independent of requested
-zoom. Both fall back to 1 when the required metadata is unavailable. The C functions
-`kiln_camera_get_intrinsic_zoom_ratio` and `kiln_camera_get_active_intrinsic_zoom_ratio` expose
-these separately from the existing zoom fields.
+`CameraInfo::IntrinsicZoomRatio()` and `PhysicalCameraInfo::IntrinsicZoomRatio()` compare the lens's
+field of view to the default camera of the same facing. `ZoomState::activeIntrinsicZoomRatio`
+updates when Camera2 reports a switch to another physical lens; it is independent of requested zoom.
+Both fall back to 1 when the required metadata is unavailable.
 
-On API 36 and newer, `CameraInfo::nightModeIndicatorAvailable` reports whether the camera
-advertises the night recommendation key. Read `CameraState::nightModeIndicator` from the state
-flow: `Unknown`, `NotRecommended`, or `Recommended`. Missing metadata leaves the last result
-intact; detaching the repeating outputs or closing the camera clears it. This indicates when the
-Night extension may help, not whether that extension or low-light boost is active. The C API
-exposes `kiln_camera_supports_night_mode_indicator` and `kiln_camera_get_night_mode_indicator`;
-kiln++ and Rust expose the same query and live state.
+On API 36 and newer, `CameraInfo::nightModeIndicatorAvailable` reports whether the camera advertises
+the night recommendation key. Read `CameraState::nightModeIndicator` from the state flow: `Unknown`,
+`NotRecommended`, or `Recommended`. Missing metadata leaves the last result intact; detaching the
+repeating outputs or closing the camera clears it. This indicates when the Night extension may help,
+not whether that extension or low-light boost is active.
 
-`media::MustPlayShutterSound()` (`kiln_camera_must_play_shutter_sound` in C) queries Android's
-device-wide shutter-sound requirement without opening a camera or playing a sound. The app is
-responsible for honoring that policy.
+`media::MustPlayShutterSound()` queries Android's device-wide shutter-sound requirement without
+opening a camera or playing a sound. The app is responsible for honoring that policy.
 
-`ImageCaptureResult::flashState` and `ImageFrame::flashState` describe the actual exposure:
-`Fired`, `Unavailable`, `NotFired`, or `Unknown` if the result did not report it. This is not
-inferred from `FlashMode` or the torch. Analysis matches the exact sensor timestamp, including on
-a routed physical lens. The additive C entry points `kiln_camera_take_picture_with_metadata` and
-`kiln_camera_set_analyzer_with_metadata` retain the original borrowed payload layouts. Rust exposes
-`take_picture_with_metadata` and `AnalysisFrame::flash_state()`.
-The bindings leave `kiln_camera_state` unchanged.
+`ImageCaptureResult::flashState` and `ImageFrame::flashState` describe the actual exposure: `Fired`,
+`Unavailable`, `NotFired`, or `Unknown` if the result did not report it. This is not inferred from
+`FlashMode` or the torch. Analysis matches the exact sensor timestamp, including on a routed
+physical lens.
 
 `CameraOptions::effects` change the camera's pictures before they are shown, recorded or saved.
 To draw over them, use `OverlayEffect` from `<kiln/media/OverlayEffect.h>`:
@@ -1600,25 +1555,15 @@ center-cropped and tap-to-focus accounts for the crop. Your own preview surface,
 capture and image analysis cannot join the group. If the display stops supporting HLG the
 camera closes with `StreamConfig`.
 
-C and kiln++ can supply the same constraints with `kiln_camera_session_constraints` (initialized
-with `kiln_camera_session_constraints_init`); existing option structures keep their layouts.
-Use `kiln_remember_video_camera_with_constraints` or kiln++ `Camera::videoOnly` for a
-video-only group. The `KILN_CAMERA_GROUP_HLG10` entry takes zero for both numeric fields.
-Rust provides `remember_camera_with_constraints`, `remember_video_camera_with_constraints`,
-`CameraGroupFeature::Hlg10` and `camera_frame_rate_ranges`.
 
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that
-mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline
-is Unix epoch milliseconds. Kiln waits up to three seconds for the signal, then runs camera
-metering before capture. `clear` restores the app's UI once after completion or cancellation;
-Kiln does not change the device's brightness setting. Screen flash does not require an LED and
-is not a vendor-extension or physical-sensor-routing mode. In C, register the light with
-`kiln_camera_set_screen_flash`, then select `KILN_CAMERA_FLASH_SCREEN`. Respond to APPLY by
-showing the light and passing the token to `kiln_camera_screen_flash_ready` when it is visible.
-The token can be signaled from any thread; duplicate and late signals are ignored. Handle CLEAR
-by removing the light. kiln++ provides `setScreenFlash` and `screenFlashReady`; Rust provides
-`Camera::set_screen_flash` and a one-shot `ScreenFlashReady` value.
+mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline is
+Unix epoch milliseconds. Kiln waits up to three seconds for the signal, then runs camera metering
+before capture. `clear` restores the app's UI once after completion or cancellation; Kiln does not
+change the device's brightness setting. Screen flash does not require an LED and is not a
+vendor-extension or physical-sensor-routing mode. The token can be signaled from any thread;
+duplicate and late signals are ignored.
 
 Android 15 and later can expose adjustable torch strength. Check `CameraInfo::SupportsTorchStrength()`
 and use `Camera::SetTorchStrengthLevel` with a value from 1 through `maxTorchStrengthLevel`.
@@ -1629,10 +1574,6 @@ cancellation if the request is rejected or the torch or its stream goes away. Th
 3A workaround uses the device default, not the app's selection. Vendor extensions and constrained
 high-speed video do not expose adjustable strength.
 
-In C, `kiln_camera_get_torch_strength` returns the default, maximum and selected levels without
-changing `kiln_camera_state`. A maximum greater than 1 indicates support. Set the level with
-`kiln_camera_set_torch_strength_level`, `Camera::setTorchStrengthLevel` in kiln++, or
-`Camera::set_torch_strength_level` in Rust.
 
 Set `ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
 with its gain map intact. For an ordinary camera on Android 14 or later, `CameraInfo::jpegRSizes`
@@ -1645,15 +1586,11 @@ an extension's YUV still buffer as JPEG.
 In the C++ media API, `CameraInfo::rawSizes` and `rawJpegAvailable` report ordinary sensor RAW
 support. Select `ImageCaptureFormat::Raw` or `RawJpeg` for an ordinary still session with optional
 preview. Android's `DngCreator` writes the RAW sensor image with its matched exposure metadata and
-orientation. `RawJpeg` submits both outputs in one request. With no output paths, `ImageCaptureResult`
-returns `dng` and, for `RawJpeg`, `jpeg`. For RAW-only saves, use `OutputFileOptions::file`; for
-`RawJpeg`, use `file` for the JPEG and `rawFile` for the DNG. The files finalize separately as
-`savedUri` and `savedRawUri`. Unavailable combinations fail instead of substituting JPEG.
-C apps can use `kiln_camera_query_raw_capabilities`, select `KILN_CAMERA_CAPTURE_RAW` or
-`KILN_CAMERA_CAPTURE_RAW_JPEG`, and receive both images with `kiln_camera_take_picture_with_dng`.
-The older JPEG event layout is unchanged. The same APIs are exposed as kiln++
-`Camera::queryRawCapabilities` and `takePictureWithDng` and as Rust
-`raw_capture_capabilities` and `Camera::take_picture_with_dng`.
+orientation. `RawJpeg` submits both outputs in one request. With no output paths,
+`ImageCaptureResult` returns `dng` and, for `RawJpeg`, `jpeg`. For RAW-only saves, use
+`OutputFileOptions::file`; for `RawJpeg`, use `file` for the JPEG and `rawFile` for the DNG. The
+files finalize separately as `savedUri` and `savedRawUri`. Unavailable combinations fail instead of
+substituting JPEG.
 
 For multi-camera use, `AvailableConcurrentCameraInfos()` in `<kiln/media/ConcurrentCamera.h>`
 lists the pairs Android declares it can configure together. Two cameras listed by `Cameras()`
@@ -1712,60 +1649,50 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   captures and controls from the failed device do not carry over. If a mounted preview does not
   supply a surface within five seconds, the opening camera reports `StreamConfig`; recreate the
   binding to retry that error. A camera bound without a preview does not wait for one.
-* **Presence.** `ListenForCameraPresence` reports the initial camera IDs, then only additions
-  and removals. Keep its subscription on the main thread. A camera in use remains present. Before
-  a removal is reported, the affected binding closes with `CameraRemoved` (C error `8`). To use
-  this from C, call `kiln_camera_listen_for_presence` and release it with
-  `kiln_camera_presence_unsubscribe`; kiln++ and Rust provide scoped subscription handles.
-* **Internal metering stream.** A supported ordinary still session with no repeating output
-  can use a hidden PRIVATE Camera2 reader for focus/metering and exposure results. The reader
-  is not a viewfinder or an analysis stream and does not change the ViewPort aperture.
-  `CameraOptions::forceRepeatingStream` or `kiln_camera_set_default_force_repeating_stream(false)`
-  (for future bindings) can disable the extra stream. Explicit outputs still repeat, and
-  extension sessions retain any vendor-required preview target. A ZSL reader takes precedence
-  over the fallback, while dedicated HDR only adds a hidden stream after a positive combination
-  query at the recorder's profile. Constrained high speed does not add a metering reader.
-* **Device reopen budget.** `CameraOptions::openRetryCeilingMs` caps automatic retries for a binding.
-  `SetDefaultCameraOpenRetryCeiling` (`kiln_camera_set_default_open_retry_ceiling`) sets the default
-  for future bindings. `-1` preserves the normal policy (10 s, or 30 min for supported active-resume
-  contention); `0` disables retries. The ceiling can only shorten that budget. A concurrent pair
-  uses its shorter member's deadline and waits for both previous producers to release their surfaces.
+* **Presence.** `ListenForCameraPresence` reports the initial camera IDs, then only additions and
+  removals. Keep its subscription on the main thread. A camera in use remains present. Before a
+  removal is reported, the affected binding closes with `CameraRemoved`.
+* **Internal metering stream.** A supported ordinary still session with no repeating output can use
+  a hidden PRIVATE Camera2 reader for focus/metering and exposure results. The reader is not a
+  viewfinder or an analysis stream and does not change the ViewPort aperture. Explicit outputs still
+  repeat, and extension sessions retain any vendor-required preview target. A ZSL reader takes
+  precedence over the fallback, while dedicated HDR only adds a hidden stream after a positive
+  combination query at the recorder's profile. Constrained high speed does not add a metering
+  reader. `CameraOptions::forceRepeatingStream` can disable the extra stream.
+* **Device reopen budget.** `CameraOptions::openRetryCeilingMs` caps automatic retries for a
+  binding. `SetDefaultCameraOpenRetryCeiling` sets the default for future bindings. `-1` preserves
+  the normal policy (10 s, or 30 min for supported active-resume contention); `0` disables retries.
+  The ceiling can only shorten that budget. A concurrent pair uses its shorter member's deadline and
+  waits for both previous producers to release their surfaces.
 * **Selected feature groups.** `Camera::SelectedFeatures()` reports all required and accepted
-  preferred entries after a successful bind, not driver defaults. An empty set is distinct
-  from a failed or not-yet-bound group. Register each `ObserveSelectedFeatures` observer once;
-  it is called at most once on the main dispatcher and won't run after unbinding. C exposes
-  `kiln_camera_get_selected_features` and `kiln_camera_observe_selected_features`, with
-  equivalent kiln++ and Rust methods.
+  preferred entries after a successful bind, not driver defaults. An empty set is distinct from a
+  failed or not-yet-bound group. Register each `ObserveSelectedFeatures` observer once; it is called
+  at most once on the main dispatcher and won't run after unbinding.
 * **Resolution.** Set `CameraOptions::previewResolutionSelector` or a still/analysis use case's
   `resolutionSelector` to order advertised sizes by aspect and then by a size bound. An explicit
   filter receives the ordered sensor sizes and relative rotation and can return a reordered subset.
   `preferHigherResolution` also admits slower sizes Android reports separately; it does not enable
-  the ultra-high-resolution sensor mode. With no selector, existing defaults are unchanged.
-  C uses `kiln_remember_camera_with_resolutions` without changing any older options layout.
-  Once the binding is open, `Camera::ResolutionInfo` (`kiln_camera_get_resolution_info`,
-  kiln++ `resolutionInfo`, Rust `resolution_info`) reports the negotiated input raster, crop
-  in that raster, and relative rotation for preview, secondary preview, analysis, JPEG, RAW,
-  or video. It returns no value for an unavailable output or failed configuration. Analysis
-  reports geometry before optional output rotation; video follows the source aperture when a
-  persistent recording rebinds, not the retained codec size. Composed video reports its
-  virtual input raster; query each camera's preview for the underlying camera raster.
-  `SelectedVideoQuality` (`kiln_camera_get_selected_video_quality`) reports the bound recorder
-  quality before crop, with the selected named profile for HDR or high speed.
+  the ultra-high-resolution sensor mode. With no selector, existing defaults are unchanged. Once the
+  binding is open, `Camera::ResolutionInfo` reports the negotiated input raster, crop in that
+  raster, and relative rotation for preview, secondary preview, analysis, JPEG, RAW, or video. It
+  returns no value for an unavailable output or failed configuration. Analysis reports geometry
+  before optional output rotation; video follows the source aperture when a persistent recording
+  rebinds, not the retained codec size. Composed video reports its virtual input raster; query each
+  camera's preview for the underlying camera raster. `SelectedVideoQuality` reports the bound
+  recorder quality before crop, with the selected named profile for HDR or high speed.
 * **Preview mirroring.** Preview mirrors front-facing cameras by default. On Android API 33 and
-  newer, set `CameraOptions::previewMirrorMode` or call `SetPreviewMirrorMode` to mirror either
-  all cameras or none. The same transform is used for taps and view-referenced analysis.
-  This does not mirror stills or recordings. C (`kiln_camera_set_preview_mirror_mode`), kiln++
-  and Rust can set the mode after remembering a camera, including before attaching its preview.
+  newer, set `CameraOptions::previewMirrorMode` or call `SetPreviewMirrorMode` to mirror either all
+  cameras or none. The same transform is used for taps and view-referenced analysis. This does not
+  mirror stills or recordings.
 * **Recording mirroring.** `VideoCaptureOptions::mirrorMode` defaults to `Off`. Use
   `SetVideoMirrorMode` to change the recorded image without changing the preview. For MP4 the
-  reflection is horizontal after applying the file's orientation. An ordinary active recording
-  can switch to a processed camera input without replacing its codec or muxer. Constrained
-  high-speed recording keeps its direct input, and composed pairs keep their per-layer scales.
-  A direct HDR app effect must implement `SurfaceProcessor::UpdateOutputTransform` to accept a
-  live change. C uses `kiln_camera_set_video_mirror_mode`; kiln++ and Rust expose the same modes.
+  reflection is horizontal after applying the file's orientation. An ordinary active recording can
+  switch to a processed camera input without replacing its codec or muxer. Constrained high-speed
+  recording keeps its direct input, and composed pairs keep their per-layer scales. A direct HDR app
+  effect must implement `SurfaceProcessor::UpdateOutputTransform` to accept a live change.
 * **ViewPort.** Set `CameraOptions::viewPort` to share one sensor crop across ordinary preview,
-  analysis, JPEG (including Ultra HDR) and RAW. Choose an aspect ratio and target rotation, then fit the
-  common field of view or crop it with center, start or end alignment. The preview displays that
+  analysis, JPEG (including Ultra HDR) and RAW. Choose an aspect ratio and target rotation, then fit
+  the common field of view or crop it with center, start or end alignment. The preview displays that
   crop, analysis reports it in `ImageFrame::cropRect`, and an in-memory JPEG reports the crop in
   encoded pixel coordinates without changing its bytes. Saving crops the JPEG and keeps its EXIF
   orientation and, for Ultra HDR, its gain map. Ordinary SDR recording and dedicated HDR recording
@@ -1773,55 +1700,47 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   only or have a separate SDR companion; the encoder profile and camera stream size do not change.
   Hiding the preview does not resize a running encoder. An in-memory DNG reports
   `ImageCaptureResult::rawCropRect` in its own sensor pixels. Saving a DNG preserves the full Bayer
-  image; in a RAW+JPEG shot only the saved JPEG is cropped.
-  Maximum-resolution JPEG uses the same logical sensor aperture without changing the sensor
-  pixel mode. Constrained high-speed Preview uses the crop; `VideoViewPortInfo()` reports the
-  video aperture and rotation separately, and the high-speed encoder still receives the full
-  camera raster. A stock HLG viewfinder uses its cropped aperture on a native ten-bit display
-  surface. Its grouped recorder crops independently at the selected encoder's alignment.
-  A direct or shared HDR app effect can opt in via `SurfaceProcessor::SupportsOutputCrop()`.
-  It receives its original camera raster and each target's `outputCrop`, output size, rotation
-  and mirror. Apply the crop before the output transform. A cropped shared encoder effect can
-  accept live mirror changes through `Session::UpdateOutputTransform` without losing its sink.
-  Ordinary SDR effects keep their full input; ViewPort is applied to the preview, recording or
-  still output after processing. In-memory effect snapshots report their crop in upright JPEG
-  coordinates. A persistent ordinary SDR clip can rebind to another ViewPort source of a different
-  size without changing the codec dimensions, orientation metadata, or audio. Rebind after the old
-  producer releases its input; an incompatible request leaves the clip detached. Each physical
-  Preview stream and each independently bound concurrent camera has its own buffer crop. Vendor
-  extensions calculate the crop from their declared still and preview rasters, including the
-  fallback preview; extension recordings crop the shared input to the encoder aperture.
-  `ConcurrentCompositionOptions::viewPort` applies one aperture to both camera layers before
-  composition, with encoder alignment and cropped dimensions for the separate output effects.
-  Persistent ViewPort rebind does not use camera effects.
-  C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
-  (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
-  and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have
-  equivalent camera and picture callbacks.
-* **Extension postview.** When postview is enabled, `ImageCaptureOptions::postviewResolutionSelector`
-  orders the vendor-advertised sizes for the selected still size and postview format. Omitting
-  the selector keeps the largest postview. No supported format leaves postview unavailable;
-  rejecting every size in a supported format fails the binding instead of selecting another
-  size. C uses `kiln_remember_camera_with_postview_resolution`, with kiln++ and Rust equivalents.
+  image; in a RAW+JPEG shot only the saved JPEG is cropped. Maximum-resolution JPEG uses the same
+  logical sensor aperture without changing the sensor pixel mode. Constrained high-speed Preview
+  uses the crop; `VideoViewPortInfo()` reports the video aperture and rotation separately, and the
+  high-speed encoder still receives the full camera raster. A stock HLG viewfinder uses its cropped
+  aperture on a native ten-bit display surface. Its grouped recorder crops independently at the
+  selected encoder's alignment. A direct or shared HDR app effect can opt in via
+  `SurfaceProcessor::SupportsOutputCrop()`. It receives its original camera raster and each target's
+  `outputCrop`, output size, rotation and mirror. Apply the crop before the output transform. A
+  cropped shared encoder effect can accept live mirror changes through
+  `Session::UpdateOutputTransform` without losing its sink. Ordinary SDR effects keep their full
+  input; ViewPort is applied to the preview, recording or still output after processing. In-memory
+  effect snapshots report their crop in upright JPEG coordinates. A persistent ordinary SDR clip can
+  rebind to another ViewPort source of a different size without changing the codec dimensions,
+  orientation metadata, or audio. Rebind after the old producer releases its input; an incompatible
+  request leaves the clip detached. Each physical Preview stream and each independently bound
+  concurrent camera has its own buffer crop. Vendor extensions calculate the crop from their
+  declared still and preview rasters, including the fallback preview; extension recordings crop the
+  shared input to the encoder aperture. `ConcurrentCompositionOptions::viewPort` applies one
+  aperture to both camera layers before composition, with encoder alignment and cropped dimensions
+  for the separate output effects. Persistent ViewPort rebind does not use camera effects.
+* **Extension postview.** When postview is enabled,
+  `ImageCaptureOptions::postviewResolutionSelector` orders the vendor-advertised sizes for the
+  selected still size and postview format. Omitting the selector keeps the largest postview. No
+  supported format leaves postview unavailable; rejecting every size in a supported format fails the
+  binding instead of selecting another size.
 * **Still-only crop.** `SetStillCropAspectRatio(width, height, referenceDisplayRotation)` defines an
-  output aspect in upright coordinates at that rotation, without selecting a different camera
-  stream or affecting the viewfinder, analysis, or recording. Capture snapshots the aspect and
-  orientation when queued. A bound `ViewPort` takes precedence. JPEG/RAW in-memory results keep
-  their original bytes and report crops; saved JPEGs apply their crop, and saved DNGs stay full-size.
-  Pass two zeros to clear it. C exposes `kiln_camera_set_still_crop_aspect_ratio` and kiln++ and Rust
-  provide equivalent methods.
+  output aspect in upright coordinates at that rotation, without selecting a different camera stream
+  or affecting the viewfinder, analysis, or recording. Capture snapshots the aspect and orientation
+  when queued. A bound `ViewPort` takes precedence. JPEG/RAW in-memory results keep their original
+  bytes and report crops; saved JPEGs apply their crop, and saved DNGs stay full-size. Pass two
+  zeros to clear it.
 * **Still save targets.** A still can return JPEG/DNG bytes, save to a file, write to a caller
-  stream, or create a new MediaStore image. `OutputFileOptions::target` applies to JPEG or
-  RAW-only; `rawTarget` is the independent DNG destination for paired RAW+JPEG. A target and
-  a file path are mutually exclusive for each image. MediaStore values are copied, and Kiln
-  publishes the new row only after writing the image. The stream writer receives borrowed
-  bytes on a capture I/O worker and returns whether it accepted the image. Kiln does not close
-  or flush the stream. A stream save has no output URI. JPEG crops and gain maps follow the
-  same rules as file output; saving a DNG does not crop Bayer pixels. C exposes
-  `kiln_camera_take_picture_to`; kiln++ and Rust provide corresponding methods.
-  `jpegMetadata` can explicitly set GPS location and reverse the image horizontally or vertically
-  in EXIF without re-encoding the JPEG. It applies to a saved JPEG (including one in MediaStore
-  or a stream), not in-memory bytes or DNG. C uses `kiln_camera_take_picture_to_with_metadata`.
+  stream, or create a new MediaStore image. `OutputFileOptions::target` applies to JPEG or RAW-only;
+  `rawTarget` is the independent DNG destination for paired RAW+JPEG. A target and a file path are
+  mutually exclusive for each image. MediaStore values are copied, and Kiln publishes the new row
+  only after writing the image. The stream writer receives borrowed bytes on a capture I/O worker
+  and returns whether it accepted the image. Kiln does not close or flush the stream. A stream save
+  has no output URI. JPEG crops and gain maps follow the same rules as file output; saving a DNG
+  does not crop Bayer pixels. `jpegMetadata` can explicitly set GPS location and reverse the image
+  horizontally or vertically in EXIF without re-encoding the JPEG. It applies to a saved JPEG
+  (including one in MediaStore or a stream), not in-memory bytes or DNG.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:
@@ -1835,44 +1754,38 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   - The flash mode decides whether the flash fires. In auto, it fires when exposure asks for it,
     after a precapture metering sequence.
   - `CaptureMode::MaximizeQuality` also locks focus and white balance before the shot.
-  - `CaptureMode::ZeroShutterLag` (C capture mode `2`) opts into Camera2 PRIVATE reprocessing for
-    compatible ordinary JPEG sessions. With flash off, the camera can use a buffered exposure with
-    matching, converged 3A results. If no such frame or compatible session is available, it takes a
-    fresh picture. Query `CameraInfo::zeroShutterLagAvailable` or
-    `kiln_camera_supports_zero_shutter_lag` for device capability; it does not guarantee every shot
+  - `CaptureMode::ZeroShutterLag` opts into Camera2 PRIVATE reprocessing for compatible ordinary
+    JPEG sessions. With flash off, the camera can use a buffered exposure with matching, converged
+    3A results. If no such frame or compatible session is available, it takes a fresh picture.
+    Query `CameraInfo::zeroShutterLagAvailable` for device capability; it does not guarantee every shot
     will be reprocessed.
   - The JPEG is turned upright for the display rotation you pass.
   - Pictures are taken one at a time and saved to a file or handed to you as bytes.
-* **Analysis.** Add `.imageAnalysis = kiln::media::ImageAnalysisOptions{}` to the options and
-  call `SetAnalyzer`. The analyzer borrows frames on an analysis worker (YUV_420_888 by default,
-  640x480 or the closest supported size) along with the rotation that turns them upright.
-  `AnalysisBackpressure::KeepOnlyLatest` is the default: only the newest waiting frame is kept,
-  so slow analysis does not hold up preview. `BlockProducer` processes frames in order and can
-  stall all camera outputs while its queue is full. Its `queueDepth` defaults to six, including
-  the frame being analyzed. Use `AnalysisFormat::Rgba8888` for converted frames or
-  `AnalysisFormat::Nv21` for Y/U/V plane views with interleaved VU bytes starting at `planes[2]`.
-  By default the pixels stay in sensor orientation; enable `outputImageRotationEnabled` to rotate the planes and
-  report zero remaining rotation. `ImageFrame::cropRect` uses the delivered buffer coordinates.
-  CPU formats automatically correct the one-sample YUV shift on affected camera models.
-  `onePixelShiftEnabled` overrides that device quirk; it does not apply to PRIVATE buffers.
-  `AnalysisFormat::Private` (when `CameraInfo::privateAnalysisAvailable` is true) supplies a
-  borrowed Android `AHardwareBuffer` with no CPU planes. Use it for GPU analysis and finish reads
-  before returning from the callback. PRIVATE accepts rotation metadata only, not buffer rotation.
-  `ImageFrame::sensorToBufferTransform` carries CameraX's row-major analysis transform metadata
-  when the camera declares an active array. Explicitly routed analysis uses its physical sensor.
-  For `ImageAnalysisOptions::coordinates`, `AnalysisCoordinates::Original` leaves coordinates alone,
-  `Sensor` supplies the inverse of the image's sensor-to-buffer matrix, and `ViewReferenced`
-  supplies the sensor-to-view matrix of the selected `CameraPreview` in element-local pixels.
-  The latter is absent until that preview is visible and configured, and when the analysis and
-  preview do not use the same sensor. Read the per-frame `coordinateTransform` instead of retaining
-  the last valid matrix across a resize, hide, or rebind.
-  To post results back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
-  and call its `PostFromAnyThread`.
-  C apps bind analysis with `kiln_remember_camera_with_analysis` and register a worker callback
-  with `kiln_camera_set_analyzer`; `kiln_camera_options` remains unchanged. kiln++ provides the
-  analysis-options `Camera` constructor and `setAnalyzer`. In Rust, use `remember_camera_with_analysis`
-  and `Camera::set_analyzer`; the `Send` closure borrows each frame and its planes only for the call.
-  Register or clear on UI, and don't wait for UI from inside the analyzer.
+* **Analysis.** Add `.imageAnalysis = kiln::media::ImageAnalysisOptions{}` to the options and call
+  `SetAnalyzer`. The analyzer borrows frames on an analysis worker (YUV_420_888 by default, 640x480
+  or the closest supported size) along with the rotation that turns them upright.
+  `AnalysisBackpressure::KeepOnlyLatest` is the default: only the newest waiting frame is kept, so
+  slow analysis does not hold up preview. `BlockProducer` processes frames in order and can stall
+  all camera outputs while its queue is full. Its `queueDepth` defaults to six, including the frame
+  being analyzed. Use `AnalysisFormat::Rgba8888` for converted frames or `AnalysisFormat::Nv21` for
+  Y/U/V plane views with interleaved VU bytes starting at `planes[2]`. By default the pixels stay in
+  sensor orientation; enable `outputImageRotationEnabled` to rotate the planes and report zero
+  remaining rotation. `ImageFrame::cropRect` uses the delivered buffer coordinates. CPU formats
+  automatically correct the one-sample YUV shift on affected camera models. `onePixelShiftEnabled`
+  overrides that device quirk; it does not apply to PRIVATE buffers. `AnalysisFormat::Private` (when
+  `CameraInfo::privateAnalysisAvailable` is true) supplies a borrowed Android `AHardwareBuffer` with
+  no CPU planes. Use it for GPU analysis and finish reads before returning from the callback.
+  PRIVATE accepts rotation metadata only, not buffer rotation. `ImageFrame::sensorToBufferTransform`
+  carries CameraX's row-major analysis transform metadata when the camera declares an active array.
+  Explicitly routed analysis uses its physical sensor. For `ImageAnalysisOptions::coordinates`,
+  `AnalysisCoordinates::Original` leaves coordinates alone, `Sensor` supplies the inverse of the
+  image's sensor-to-buffer matrix, and `ViewReferenced` supplies the sensor-to-view matrix of the
+  selected `CameraPreview` in element-local pixels. The latter is absent until that preview is
+  visible and configured, and when the analysis and preview do not use the same sensor. Read the
+  per-frame `coordinateTransform` instead of retaining the last valid matrix across a resize, hide,
+  or rebind. To post results back without blocking the analyzer, capture the main
+  `rt::Dispatcher::Main()` on the UI thread and call its `PostFromAnyThread`. Register or clear on
+  UI, and don't wait for UI from inside the analyzer.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical
   orientation, even when the display stays put. It is off by default. Stills use the orientation
   when requested, analysis frames report the latest valid orientation, and a recording keeps
@@ -1958,21 +1871,15 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     data, it removes that incomplete output. File paths can create missing parent directories.
     For file paths and known MediaStore volumes, the recorder checks for at least 50 MiB of
     available space, reports `InsufficientStorage`, and keeps any playable partial output.
-  - C uses `kiln_camera_start_recording_with_options` with an initialized
-    `kiln_recording_options`. kiln++ accepts those options in `Camera::startRecording`, and
-    Rust uses `Camera::start_recording_with_options` with a `RecordingDestination` and
-    `RecordingOptions`. The existing file-path calls are unchanged.
+
   - For a persistent recording, pass `.persistent = true` in `RecordingStartOptions` to
     `Camera::StartRecordingWithOptions`. Closing the camera, or calling `DetachSource()`, removes
-    the video source without finishing the output. Audio continues unless the recording is
-    paused. Call `BindSource()` with an open camera of the same recording size, or `Stop()` even
-    while detached. A different recording size ends it with `SourceInactive`.
-    On the Camera2 role path, a new camera cannot take the encoder while the previous
-    camera still holds its surface. If binding is refused, the recording stays detached
-    and you can retry. Video resumes with a keyframe matched to a capture start on the new
-    source, mapped onto the original recorder clock. In C, use
-    `kiln_camera_start_persistent_recording`; kiln++ has `startPersistentRecording` and Rust has
-    `RecordingOptions::persistent`.
+    the video source without finishing the output. Audio continues unless the recording is paused.
+    Call `BindSource()` with an open camera of the same recording size, or `Stop()` even while
+    detached. A different recording size ends it with `SourceInactive`. On the Camera2 role path, a
+    new camera cannot take the encoder while the previous camera still holds its surface. If binding
+    is refused, the recording stays detached and you can retry. Video resumes with a keyframe
+    matched to a capture start on the new source, mapped onto the original recorder clock.
 
 ### Your own rendering
 
@@ -2062,7 +1969,7 @@ root.addView(kiln, params);
 `KilnHost` follows the activity's lifecycle and saves the content's state with the
 activity's. To let kiln's scrolling move the app bar, give the scrolling content the interop
 connection: `NestedScroll(modifier, RememberNestedScrollInteropConnection())` in C++, or
-`.nested_scroll(kpp::remember_nested_scroll_interop_connection())` on an element in kiln++.
+`.nested_scroll_connection(kpp::remember_nested_scroll_interop_connection())` on an element in kiln++.
 [samples/gradle-coordinator](https://github.com/mKonic/kiln/tree/master/samples/gradle-coordinator)
 is a complete app. Activity results and permission requests need `KilnActivity`.
 

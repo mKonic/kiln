@@ -39,7 +39,7 @@ pub extern "C" fn rust_elements() {
     column().test_tag("column").width(200).padding(10).gap(6).align_items(Align::End).content(move || {
         text(format!("Count {}", count.get())).font_size(20).bold().test_tag("count");
         for i in 0..3 {
-            key(key_int(i), move || spacer().size(10 + 10 * i as i32, 4).test_tag(&format!("bar{i}")));
+            key(key_i64(i), move || spacer().size(10 + 10 * i as i32, 4).test_tag(&format!("bar{i}")));
         }
         if count.get() > 0 { text("More than none").max_lines(1); }
         text("Add").test_tag("add").on_click(move || count.set(count.get() + 1))
@@ -69,7 +69,7 @@ pub extern "C" fn rust_material() {
     m3::theme().dark(true).content(move || {
         m3::scaffold().top_bar(|| m3::top_app_bar(|| m3::text("Title"))).content(move |space| {
             column().padding_of(space).content(move || {
-                let mut colors = m3::button_defaults_button_colors();
+                let mut colors = m3::button_default_colors();
                 colors.container_color = argb(0xFF204060);
                 m3::button().colors(colors).shape(Shape::rounded(4.0)).label(String::from("Coloured")).on_click(move || on.set(true)).test_tag("coloured");
                 m3::checkbox(on.get()).on_checked_change(move |v| on.set(v)).test_tag("check");

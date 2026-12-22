@@ -7,15 +7,15 @@ use crate::elements::{init, put, Keep, Num, TextSize, TextStyle}; use crate::__k
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
+crate::__kiln_callback!(sys::kiln_constraint_fn_constraint, (a0: *mut sys::kiln_constraint) -> ());
 crate::__kiln_callback!(sys::kiln_constraint_fn_item, (a0: *mut sys::kiln_constraint_item) -> ());
 crate::__kiln_callback!(sys::kiln_constraint_fn_motion, (a0: *mut sys::kiln_constraint_motion) -> ());
-crate::__kiln_callback!(sys::kiln_constraint_fn_scope, (a0: *mut sys::kiln_constraint_scope) -> ());
 
 /// The C structs and enums under shorter names.
+pub type Constraint = sys::kiln_constraint;
 pub type Item = sys::kiln_constraint_item;
 pub type Motion = sys::kiln_constraint_motion;
 pub type Scene = sys::kiln_constraint_scene;
-pub type Scope = sys::kiln_constraint_scope;
 pub type Set = sys::kiln_constraint_set;
 built! { ChainItem kiln_constraint_chain_item kiln_constraint_chain_item_init
     pub fn id(mut self, v: impl std::fmt::Display) -> Self { self.0.id = self.1.str(v.to_string()); self }
@@ -98,12 +98,12 @@ impl From<SizeKind> for sys::kiln_constraint_size_kind { fn from(v: SizeKind) ->
 impl PartialEq<SizeKind> for sys::kiln_constraint_size_kind { fn eq(&self, other: &SizeKind) -> bool { *self == sys::kiln_constraint_size_kind::from(*other) } }
 impl From<sys::kiln_constraint_size_kind> for SizeKind { fn from(v: sys::kiln_constraint_size_kind) -> Self { match v { sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_PREFERRED_WRAP_CONTENT => SizeKind::PreferredWrapContent, sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_FILL_TO_CONSTRAINTS => SizeKind::FillToConstraints, sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_MATCH_PARENT => SizeKind::MatchParent, sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_DP => SizeKind::Dp, sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_PREFERRED_DP => SizeKind::PreferredDp, sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_PERCENT => SizeKind::Percent, sys::kiln_constraint_size_kind::KILN_CONSTRAINT_SIZE_KIND_RATIO => SizeKind::Ratio, _ => SizeKind::WrapContent } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Spread { Spread, SpreadInside, Packed }
-impl From<Spread> for sys::kiln_constraint_spread { fn from(v: Spread) -> Self { match v { Spread::Spread => Self::KILN_CONSTRAINT_SPREAD_SPREAD, Spread::SpreadInside => Self::KILN_CONSTRAINT_SPREAD_SPREAD_INSIDE, Spread::Packed => Self::KILN_CONSTRAINT_SPREAD_PACKED } } }
+pub enum Spread { Spread, Inside, Packed }
+impl From<Spread> for sys::kiln_constraint_spread { fn from(v: Spread) -> Self { match v { Spread::Spread => Self::KILN_CONSTRAINT_SPREAD_SPREAD, Spread::Inside => Self::KILN_CONSTRAINT_SPREAD_INSIDE, Spread::Packed => Self::KILN_CONSTRAINT_SPREAD_PACKED } } }
 impl PartialEq<Spread> for sys::kiln_constraint_spread { fn eq(&self, other: &Spread) -> bool { *self == sys::kiln_constraint_spread::from(*other) } }
-impl From<sys::kiln_constraint_spread> for Spread { fn from(v: sys::kiln_constraint_spread) -> Self { match v { sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_SPREAD_INSIDE => Spread::SpreadInside, sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_PACKED => Spread::Packed, _ => Spread::Spread } } }
-/// What a `*mut sys::kiln_constraint_scope` can do.
-pub trait ScopeMethods: Copy {
+impl From<sys::kiln_constraint_spread> for Spread { fn from(v: sys::kiln_constraint_spread) -> Self { match v { sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_INSIDE => Spread::Inside, sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_PACKED => Spread::Packed, _ => Spread::Spread } } }
+/// What a `*mut sys::kiln_constraint` can do.
+pub trait ConstraintMethods: Copy {
     fn constrain<R: crate::elements::Shown>(self, id: impl std::fmt::Display, block: impl FnMut(*mut sys::kiln_constraint_item) -> R + 'static);
     fn guideline(self, name: impl std::fmt::Display, from: impl Into<sys::kiln_constraint_edge>, offset: impl Num);
     fn guideline_at(self, name: impl std::fmt::Display, from: impl Into<sys::kiln_constraint_edge>, fraction: impl Num);
@@ -124,26 +124,26 @@ pub trait ScopeMethods: Copy {
     fn grid_with(self, name: impl std::fmt::Display, elements: &[&str], rows: i32, columns: i32, options: impl Into<crate::constraint_api::GridOptions>);
     fn grid(self, name: impl std::fmt::Display, elements: &[&str], rows: i32, columns: i32);
 }
-impl ScopeMethods for *mut sys::kiln_constraint_scope {
-    fn constrain<R: crate::elements::Shown>(self, id: impl std::fmt::Display, block: impl FnMut(*mut sys::kiln_constraint_item) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_constrain(self, keep.str(id.to_string()), block.into_callback()) } }
-    fn guideline(self, name: impl std::fmt::Display, from: impl Into<sys::kiln_constraint_edge>, offset: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_guideline(self, keep.str(name.to_string()), from.into(), offset.num()) } }
-    fn guideline_at(self, name: impl std::fmt::Display, from: impl Into<sys::kiln_constraint_edge>, fraction: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_guideline_at(self, keep.str(name.to_string()), from.into(), fraction.num()) } }
-    fn barrier_with(self, name: impl std::fmt::Display, side: impl Into<sys::kiln_constraint_edge>, elements: &[&str], margin: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_barrier(self, keep.str(name.to_string()), side.into(), keep.strs(elements), elements.len(), margin.num()) } }
-    fn barrier(self, name: impl std::fmt::Display, side: impl Into<sys::kiln_constraint_edge>, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_barrier(self, keep.str(name.to_string()), side.into(), keep.strs(elements), elements.len(), 0.0) } }
-    fn horizontal_chain_with(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>, style: impl Into<sys::kiln_constraint_spread>, bias: impl Num) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_scope_horizontal_chain(self, keep.str(name.to_string()), elements.0, elements.1, style.into(), bias.num()) } }
-    fn horizontal_chain(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_scope_horizontal_chain(self, keep.str(name.to_string()), elements.0, elements.1, sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_SPREAD, 0.5) } }
-    fn vertical_chain_with(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>, style: impl Into<sys::kiln_constraint_spread>, bias: impl Num) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_scope_vertical_chain(self, keep.str(name.to_string()), elements.0, elements.1, style.into(), bias.num()) } }
-    fn vertical_chain(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_scope_vertical_chain(self, keep.str(name.to_string()), elements.0, elements.1, sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_SPREAD, 0.5) } }
-    fn link_chain_with(self, name: impl std::fmt::Display, edge: impl Into<sys::kiln_constraint_edge>, to: impl std::fmt::Display, to_edge: impl Into<sys::kiln_constraint_edge>, margin: impl Num, gone_margin: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_link_chain(self, keep.str(name.to_string()), edge.into(), keep.str(to.to_string()), to_edge.into(), margin.num(), gone_margin.num()) } }
-    fn link_chain(self, name: impl std::fmt::Display, edge: impl Into<sys::kiln_constraint_edge>, to: impl std::fmt::Display, to_edge: impl Into<sys::kiln_constraint_edge>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_link_chain(self, keep.str(name.to_string()), edge.into(), keep.str(to.to_string()), to_edge.into(), 0.0, 0.0) } }
-    fn flow_with(self, name: impl std::fmt::Display, elements: &[&str], options: impl Into<crate::constraint_api::FlowOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_flow(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), keep.built(options)) } }
-    fn flow(self, name: impl std::fmt::Display, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_flow(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), null()) } }
-    fn row_with(self, name: impl std::fmt::Display, elements: &[&str], gap: impl Num, weights: &[f32]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_row(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), gap.num(), weights.as_ptr(), weights.len()) } }
-    fn row(self, name: impl std::fmt::Display, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_row(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), 0.0, null(), 0) } }
-    fn column_with(self, name: impl std::fmt::Display, elements: &[&str], gap: impl Num, weights: &[f32]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_column(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), gap.num(), weights.as_ptr(), weights.len()) } }
-    fn column(self, name: impl std::fmt::Display, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_column(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), 0.0, null(), 0) } }
-    fn grid_with(self, name: impl std::fmt::Display, elements: &[&str], rows: i32, columns: i32, options: impl Into<crate::constraint_api::GridOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_grid(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), rows, columns, keep.built(options)) } }
-    fn grid(self, name: impl std::fmt::Display, elements: &[&str], rows: i32, columns: i32) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_scope_grid(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), rows, columns, null()) } }
+impl ConstraintMethods for *mut sys::kiln_constraint {
+    fn constrain<R: crate::elements::Shown>(self, id: impl std::fmt::Display, block: impl FnMut(*mut sys::kiln_constraint_item) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_constrain(self, keep.str(id.to_string()), block.into_callback()) } }
+    fn guideline(self, name: impl std::fmt::Display, from: impl Into<sys::kiln_constraint_edge>, offset: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_guideline(self, keep.str(name.to_string()), from.into(), offset.num()) } }
+    fn guideline_at(self, name: impl std::fmt::Display, from: impl Into<sys::kiln_constraint_edge>, fraction: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_guideline_at(self, keep.str(name.to_string()), from.into(), fraction.num()) } }
+    fn barrier_with(self, name: impl std::fmt::Display, side: impl Into<sys::kiln_constraint_edge>, elements: &[&str], margin: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_barrier(self, keep.str(name.to_string()), side.into(), keep.strs(elements), elements.len(), margin.num()) } }
+    fn barrier(self, name: impl std::fmt::Display, side: impl Into<sys::kiln_constraint_edge>, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_barrier(self, keep.str(name.to_string()), side.into(), keep.strs(elements), elements.len(), 0.0) } }
+    fn horizontal_chain_with(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>, style: impl Into<sys::kiln_constraint_spread>, bias: impl Num) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_horizontal_chain(self, keep.str(name.to_string()), elements.0, elements.1, style.into(), bias.num()) } }
+    fn horizontal_chain(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_horizontal_chain(self, keep.str(name.to_string()), elements.0, elements.1, sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_SPREAD, 0.5) } }
+    fn vertical_chain_with(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>, style: impl Into<sys::kiln_constraint_spread>, bias: impl Num) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_vertical_chain(self, keep.str(name.to_string()), elements.0, elements.1, style.into(), bias.num()) } }
+    fn vertical_chain(self, name: impl std::fmt::Display, elements: impl IntoIterator<Item = crate::constraint_api::ChainItem>) { let mut keep = Keep::default(); let elements = keep.all(elements); unsafe { sys::kiln_constraint_vertical_chain(self, keep.str(name.to_string()), elements.0, elements.1, sys::kiln_constraint_spread::KILN_CONSTRAINT_SPREAD_SPREAD, 0.5) } }
+    fn link_chain_with(self, name: impl std::fmt::Display, edge: impl Into<sys::kiln_constraint_edge>, to: impl std::fmt::Display, to_edge: impl Into<sys::kiln_constraint_edge>, margin: impl Num, gone_margin: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_link_chain(self, keep.str(name.to_string()), edge.into(), keep.str(to.to_string()), to_edge.into(), margin.num(), gone_margin.num()) } }
+    fn link_chain(self, name: impl std::fmt::Display, edge: impl Into<sys::kiln_constraint_edge>, to: impl std::fmt::Display, to_edge: impl Into<sys::kiln_constraint_edge>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_link_chain(self, keep.str(name.to_string()), edge.into(), keep.str(to.to_string()), to_edge.into(), 0.0, 0.0) } }
+    fn flow_with(self, name: impl std::fmt::Display, elements: &[&str], options: impl Into<crate::constraint_api::FlowOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_flow(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), keep.built(options)) } }
+    fn flow(self, name: impl std::fmt::Display, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_flow(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), null()) } }
+    fn row_with(self, name: impl std::fmt::Display, elements: &[&str], gap: impl Num, weights: &[f32]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_row(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), gap.num(), weights.as_ptr(), weights.len()) } }
+    fn row(self, name: impl std::fmt::Display, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_row(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), 0.0, null(), 0) } }
+    fn column_with(self, name: impl std::fmt::Display, elements: &[&str], gap: impl Num, weights: &[f32]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_column(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), gap.num(), weights.as_ptr(), weights.len()) } }
+    fn column(self, name: impl std::fmt::Display, elements: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_column(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), 0.0, null(), 0) } }
+    fn grid_with(self, name: impl std::fmt::Display, elements: &[&str], rows: i32, columns: i32, options: impl Into<crate::constraint_api::GridOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_grid(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), rows, columns, keep.built(options)) } }
+    fn grid(self, name: impl std::fmt::Display, elements: &[&str], rows: i32, columns: i32) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_grid(self, keep.str(name.to_string()), keep.strs(elements), elements.len(), rows, columns, null()) } }
 }
 /// What a `*mut sys::kiln_constraint_motion` can do.
 pub trait MotionMethods: Copy {
@@ -217,14 +217,14 @@ impl ItemMethods for *mut sys::kiln_constraint_item {
     fn reset_dimensions(self) { unsafe { sys::kiln_constraint_item_reset_dimensions(self) } }
     fn reset_transforms(self) { unsafe { sys::kiln_constraint_item_reset_transforms(self) } }
 }
-#[track_caller] pub fn remember_set<R: crate::elements::Shown>(describe: impl FnMut(*mut sys::kiln_constraint_scope) -> R + 'static, input: impl crate::ToKey) -> *mut sys::kiln_constraint_set { unsafe { sys::kiln_constraint_remember_set(crate::here(), describe.into_callback(), input.to_key()) } }
+#[track_caller] pub fn remember_set<R: crate::elements::Shown>(describe: impl FnMut(*mut sys::kiln_constraint) -> R + 'static, input: impl crate::ToKey) -> *mut sys::kiln_constraint_set { unsafe { sys::kiln_constraint_remember_set(crate::here(), describe.into_callback(), input.to_key()) } }
 #[track_caller] pub fn remember_json_set(json: impl std::fmt::Display) -> *mut sys::kiln_constraint_set { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_remember_json_set(crate::here(), keep.str(json.to_string())) } }
-element! { Layout layout(constraints: *mut sys::kiln_constraint_set) |keep| { constraints: *mut sys::kiln_constraint_set = constraints, content: sys::kiln_fn = Default::default(), options: sys::kiln_constraint_layout_options = init(sys::kiln_constraint_layout_options_init) }
-    |s| sys::kiln_constraint_layout(s.key, s.constraints, s.modifier.raw(), s.content, &s.options) }
+element! { Layout layout(constraints: *mut sys::kiln_constraint_set) |keep| { constraints: *mut sys::kiln_constraint_set = constraints, options: sys::kiln_constraint_layout_options = init(sys::kiln_constraint_layout_options_init), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_constraint_layout(s.key, s.constraints, s.modifier.raw(), &s.options, s.content) }
 impl Layout {
-    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
     pub fn animation(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.options.animation = v.hold(&mut self.keep); self }
     pub fn on_animation_end(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_animation_end, v.into_callback()); self }
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { MotionLayout motion_layout(start: *mut sys::kiln_constraint_set, end: *mut sys::kiln_constraint_set, progress: impl Num) |keep| { start: *mut sys::kiln_constraint_set = start, end: *mut sys::kiln_constraint_set = end, progress: f32 = progress.num(), content: sys::kiln_constraint_fn_motion = Default::default(), transition: *const std::ffi::c_char = null() }
     |s| sys::kiln_constraint_motion_layout(s.key, s.start, s.end, s.progress, s.modifier.raw(), s.content, s.transition) }

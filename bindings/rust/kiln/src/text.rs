@@ -82,12 +82,12 @@ element! {
     /// Text with styled parts and links.
     AnnotatedText annotated_text(text: impl crate::Handle<sys::kiln_annotated_string>) |keep| {
         text: *mut sys::kiln_annotated_string = text.hold(&mut keep), style: TextStyle = TextStyle::new(),
-        options: sys::kiln_text_options = init(sys::kiln_text_options_init), inline: Vec<sys::kiln_inline_content> = Vec::new() }
+        options: sys::kiln_basic_text_options = init(sys::kiln_basic_text_options_init), inline: Vec<sys::kiln_inline_content> = Vec::new() }
     |s| {
         let style = s.keep.style(s.style.clone());
         s.options.inline_content = s.inline.as_ptr();
         s.options.inline_content_count = s.inline.len();
-        sys::kiln_basic_text_annotated(s.key, s.text, s.modifier.0, style, &s.options)
+        sys::kiln_basic_annotated_text(s.key, s.text, s.modifier.0, style, &s.options)
     }
 }
 impl Styled for AnnotatedText { fn __style(&mut self) -> &mut TextStyle { &mut self.style } }
@@ -152,7 +152,7 @@ impl TextLayout {
     pub fn line_left(&self, line: i32) -> f32 { unsafe { sys::kiln_text_layout_result_line_left(self.0, line) } }
     pub fn line_right(&self, line: i32) -> f32 { unsafe { sys::kiln_text_layout_result_line_right(self.0, line) } }
     pub fn line_for_offset(&self, offset: i32) -> i32 { unsafe { sys::kiln_text_layout_result_line_for_offset(self.0, offset) } }
-    pub fn line_for_vertical_position(&self, y: f32) -> i32 { unsafe { sys::kiln_text_layout_result_line_for_vertical_position(self.0, y) } }
+    pub fn line_for_y(&self, y: f32) -> i32 { unsafe { sys::kiln_text_layout_result_line_for_y(self.0, y) } }
     /// Where `offset` is along its line; `primary`: in the direction the paragraph is read.
     pub fn horizontal_position(&self, offset: i32, primary: bool) -> f32 { unsafe { sys::kiln_text_layout_result_horizontal_position(self.0, offset, primary) } }
     pub fn offset_for_position(&self, x: f32, y: f32) -> i32 { unsafe { sys::kiln_text_layout_result_offset_for_position(self.0, sys::kiln_offset { x, y }) } }
@@ -195,16 +195,16 @@ impl Clone for RawTextStyle { fn clone(&self) -> Self { RawTextStyle(unsafe { sy
 /// The texts of a string array resource; none when there is no such array.
 pub fn string_array_resource(name: &str) -> Vec<String> {
     let n = CStrBuf::new(name);
-    (0..unsafe { sys::kiln_string_array_resource_size(n.ptr()) }).map(|i| from_c(unsafe { sys::kiln_string_array_resource(n.ptr(), i) })).collect()
+    (0..unsafe { sys::kiln_string_array_resource_count(n.ptr()) }).map(|i| from_c(unsafe { sys::kiln_string_array_resource_at(n.ptr(), i) })).collect()
 }
 /// The numbers of an integer array resource; none when there is no such array.
-pub fn integer_array_resource(name: &str) -> Vec<i32> {
+pub fn int_array_resource(name: &str) -> Vec<i32> {
     let n = CStrBuf::new(name);
-    (0..unsafe { sys::kiln_integer_array_resource_size(n.ptr()) }).map(|i| unsafe { sys::kiln_integer_array_resource(n.ptr(), i) }).collect()
+    (0..unsafe { sys::kiln_int_array_resource_count(n.ptr()) }).map(|i| unsafe { sys::kiln_int_array_resource_at(n.ptr(), i) }).collect()
 }
-pub fn integer_resource(name: &str) -> Option<i32> {
+pub fn int_resource(name: &str) -> Option<i32> {
     let (n, mut v) = (CStrBuf::new(name), 0);
-    unsafe { sys::kiln_integer_resource(n.ptr(), &mut v) }.then_some(v)
+    unsafe { sys::kiln_int_resource(n.ptr(), &mut v) }.then_some(v)
 }
 pub fn bool_resource(name: &str) -> Option<bool> {
     let (n, mut v) = (CStrBuf::new(name), false);

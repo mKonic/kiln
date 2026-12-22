@@ -13,7 +13,7 @@ void kpp_text_screen() {
     kpp::column().width(400).content([] {
         const auto code = kpp::remember_text_field_state();
         kpp::text_field(code).single_line().test_tag("code").input_transformation(
-            kpp::input_then(kpp::input_all_caps(), kpp::input_then(kpp::input_by([](kpp::TextEdit e) {
+            kpp::input_transformation_then(kpp::input_all_caps(), kpp::input_transformation_then(kpp::input_by([](kpp::TextEdit e) {
                 const std::string t = e.text();
                 if (std::any_of(t.begin(), t.end(), [](unsigned char c) { return std::isdigit(c); })) e.revert();
             }), kpp::input_max_length(6))));
@@ -43,7 +43,7 @@ void kpp_text_screen() {
                 e.append(">!");
                 e.remove({ 3, 4 });
                 e.select({ 1, 3 });
-                edited.set(e.text() + " was " + e.original_text() + ", " + std::to_string(e.change_count()) + " changes, 1st " + Both(e.change(0)));
+                edited.set(e.text() + " was " + e.original_text() + ", " + std::to_string(e.change_count()) + " changes, 1st " + Both(e.change_at(0)));
             });
         });
         kpp::text(edited.get()).test_tag("edited");
@@ -53,13 +53,13 @@ void kpp_text_screen() {
 
         const auto selection = kpp::remember_selection_state();
         const auto shouted = kpp::remember_state(std::string());
-        kpp::selection_container_with_state(selection).content([] {
+        kpp::selection_container_by_state(selection).content([] {
             kpp::column().content([] {
                 kpp::text("One two");
                 kpp::disable_selection().content([] { kpp::text("Not this"); });
                 kpp::text("Three");
             });
-        }).text_menu_items([=](kpp::TextMenuScope menu) {
+        }).text_menu_items([=](kpp::TextMenu menu) {
             std::string t = menu.selected_text().value_or("");
             menu.item("Shout " + t, [=] {
                 std::string up = t;

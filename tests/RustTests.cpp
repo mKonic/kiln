@@ -189,21 +189,17 @@ TEST(RustLoadsPagesFromAnotherThread) {
     {
         ComposeUiTest rule;
         rule.SetContent([] { rust_paging(); });
-        const auto until = [&](const char* text) {
-            for (int i = 0; i < 2000; ++i) {
-                rule.WaitForIdle();
-                if (!rule.OnAllNodesWithText(text).FetchSemanticsNodes().empty()) return true;
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            }
-            return false;
-        };
-        CHECK(until("Word 0"));
-        for (const auto& [last, first] : { std::pair{ 9, "Word 9" }, { 19, "Word 19" }, { 29, "Word 29" }, { 39, "Word 39" } }) {
-            rule.OnNodeWithTag("words").PerformScrollToIndex(last);
-            CHECK(until(first));
+        rule.WaitUntilAtLeastOneExists(HasText("Word 0"));
+        // Seeing the last word of a page starts the next load; it does not mean
+        // that the new rows are already available to ScrollToIndex.
+        for (int index : { 9, 19, 29, 39, 40 }) {
+            rule.WaitUntil([&] {
+                const auto rows = rule.OnNodeWithTag("words").FetchSemanticsNode().config.collectionInfo;
+                return rows && rows->first > index;
+            }, 2000, "page added to the list");
+            rule.OnNodeWithTag("words").PerformScrollToIndex(index);
+            rule.WaitUntilAtLeastOneExists(HasText(index == 40 ? "The end" : "Word " + std::to_string(index)));
         }
-        rule.OnNodeWithTag("words").PerformScrollToIndex(40);
-        CHECK(until("The end"));
         CHECK_EQ(rust_live(), live + 40);
     }
     ComposeUiTest after;

@@ -9,7 +9,7 @@ use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_widget_fn_action_run, (a0: *mut sys::kiln_widget_action_run) -> ());
 crate::__kiln_callback!(sys::kiln_widget_fn_float_float, (a0: f32, a1: f32) -> ());
-crate::__kiln_callback!(sys::kiln_widget_fn_int_to_long, (a0: i32) -> i64);
+crate::__kiln_callback!(sys::kiln_widget_fn_int_to_i64, (a0: i32) -> i64);
 crate::__kiln_callback!(sys::kiln_widget_fn_list, (a0: *mut sys::kiln_widget_list) -> ());
 crate::__kiln_callback!(sys::kiln_widget_fn_loading, (a0: *mut sys::kiln_widget_loading) -> ());
 crate::__kiln_callback!(sys::kiln_widget_fn_stored, (a0: *mut sys::kiln_widget_stored) -> ());
@@ -35,10 +35,20 @@ built! { Definition kiln_widget_definition kiln_widget_definition_init
 }
 built! { IconButtonOptions kiln_widget_icon_button_options kiln_widget_icon_button_options_init
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.color = self.1.built(v); self }
-    pub fn no_background(mut self, v: bool) -> Self { self.0.no_background = v; self }
+    pub fn filled(mut self, v: bool) -> Self { self.0.filled = v; self }
+}
+built! { Image kiln_widget_image kiln_widget_image_init
+    pub fn drawable(mut self, v: impl std::fmt::Display) -> Self { self.0.drawable = self.1.str(v.to_string()); self }
+    pub fn uri(mut self, v: impl std::fmt::Display) -> Self { self.0.uri = self.1.str(v.to_string()); self }
+    pub fn bytes(mut self, v: &[u8]) -> Self { self.0.bytes = self.1.list(v); self.0.bytes_count = v.len(); self }
+}
+built! { ImageOptions kiln_widget_image_options kiln_widget_image_options_init
+    pub fn scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.0.scale = v.into(); self }
+    pub fn tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.tint = self.1.built(v); self }
+    pub fn alpha(mut self, v: impl Num) -> Self { self.0.alpha = v.num(); self }
 }
 built! { LabelOptions kiln_widget_label_options kiln_widget_label_options_init
-    pub fn icon(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.0.icon = self.1.built(v); self }
+    pub fn icon(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.0.icon = self.1.built(v); self }
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.color = self.1.built(v); self }
     pub fn max_lines(mut self, v: i32) -> Self { self.0.max_lines = v; self }
 }
@@ -69,8 +79,8 @@ built! { LookOptions kiln_widget_look_options kiln_widget_look_options_init
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.0.padding_bottom_resource = self.1.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.0.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.background = self.1.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.0.background_picture = self.1.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.0.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.0.background_image = self.1.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.0.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.background_tint = self.1.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.0.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.0.corner_radius = v.num(); self }
@@ -92,16 +102,6 @@ built! { Paint kiln_widget_paint kiln_widget_paint_init
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.0.color = v; self }
     pub fn night(mut self, v: sys::kiln_color) -> Self { self.0.night = v; self }
     pub fn resource(mut self, v: impl std::fmt::Display) -> Self { self.0.resource = self.1.str(v.to_string()); self }
-}
-built! { Picture kiln_widget_picture kiln_widget_picture_init
-    pub fn drawable(mut self, v: impl std::fmt::Display) -> Self { self.0.drawable = self.1.str(v.to_string()); self }
-    pub fn uri(mut self, v: impl std::fmt::Display) -> Self { self.0.uri = self.1.str(v.to_string()); self }
-    pub fn bytes(mut self, v: &[u8]) -> Self { self.0.bytes = self.1.list(v); self.0.bytes_count = v.len(); self }
-}
-built! { PictureOptions kiln_widget_picture_options kiln_widget_picture_options_init
-    pub fn scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.0.scale = v.into(); self }
-    pub fn tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.tint = self.1.built(v); self }
-    pub fn alpha(mut self, v: impl Num) -> Self { self.0.alpha = v.num(); self }
 }
 built! { PinOptions kiln_widget_pin_options kiln_widget_pin_options_init
     pub fn preview(mut self, v: impl crate::Coords<sys::kiln_size>) -> Self { self.0.preview = v.coords(); self }
@@ -128,9 +128,9 @@ built! { Tap kiln_widget_tap kiln_widget_tap_init
 built! { TapValue kiln_widget_tap_value kiln_widget_tap_value_init
     pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
     pub fn text(mut self, v: impl std::fmt::Display) -> Self { self.0.text = self.1.str(v.to_string()); self }
-    pub fn number(mut self, v: i64) -> Self { self.0.number = sys::kiln_opt_i64 { set: true, value: v }; self }
-    pub fn real(mut self, v: impl Num) -> Self { self.0.real = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn flag(mut self, v: bool) -> Self { self.0.flag = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn i64(mut self, v: i64) -> Self { self.0.i64_ = sys::kiln_opt_i64 { set: true, value: v }; self }
+    pub fn float_value(mut self, v: impl Num) -> Self { self.0.float_value = sys::kiln_opt_float { set: true, value: v.num() }; self }
+    pub fn bool_value(mut self, v: bool) -> Self { self.0.bool_value = sys::kiln_opt_bool { set: true, value: v }; self }
 }
 built! { TextOptions kiln_widget_text_options kiln_widget_text_options_init
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.0.color = self.1.built(v); self }
@@ -191,10 +191,10 @@ impl From<FontWeight> for sys::kiln_widget_font_weight { fn from(v: FontWeight) 
 impl PartialEq<FontWeight> for sys::kiln_widget_font_weight { fn eq(&self, other: &FontWeight) -> bool { *self == sys::kiln_widget_font_weight::from(*other) } }
 impl From<sys::kiln_widget_font_weight> for FontWeight { fn from(v: sys::kiln_widget_font_weight) -> Self { match v { sys::kiln_widget_font_weight::KILN_WIDGET_FONT_WEIGHT_NORMAL => FontWeight::Normal, sys::kiln_widget_font_weight::KILN_WIDGET_FONT_WEIGHT_MEDIUM => FontWeight::Medium, sys::kiln_widget_font_weight::KILN_WIDGET_FONT_WEIGHT_BOLD => FontWeight::Bold, _ => FontWeight::Unset } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PictureScale { Fit, Crop, Fill }
-impl From<PictureScale> for sys::kiln_widget_picture_scale { fn from(v: PictureScale) -> Self { match v { PictureScale::Fit => Self::KILN_WIDGET_PICTURE_SCALE_FIT, PictureScale::Crop => Self::KILN_WIDGET_PICTURE_SCALE_CROP, PictureScale::Fill => Self::KILN_WIDGET_PICTURE_SCALE_FILL } } }
-impl PartialEq<PictureScale> for sys::kiln_widget_picture_scale { fn eq(&self, other: &PictureScale) -> bool { *self == sys::kiln_widget_picture_scale::from(*other) } }
-impl From<sys::kiln_widget_picture_scale> for PictureScale { fn from(v: sys::kiln_widget_picture_scale) -> Self { match v { sys::kiln_widget_picture_scale::KILN_WIDGET_PICTURE_SCALE_CROP => PictureScale::Crop, sys::kiln_widget_picture_scale::KILN_WIDGET_PICTURE_SCALE_FILL => PictureScale::Fill, _ => PictureScale::Fit } } }
+pub enum ImageScale { Fit, Crop, Fill }
+impl From<ImageScale> for sys::kiln_widget_image_scale { fn from(v: ImageScale) -> Self { match v { ImageScale::Fit => Self::KILN_WIDGET_IMAGE_SCALE_FIT, ImageScale::Crop => Self::KILN_WIDGET_IMAGE_SCALE_CROP, ImageScale::Fill => Self::KILN_WIDGET_IMAGE_SCALE_FILL } } }
+impl PartialEq<ImageScale> for sys::kiln_widget_image_scale { fn eq(&self, other: &ImageScale) -> bool { *self == sys::kiln_widget_image_scale::from(*other) } }
+impl From<sys::kiln_widget_image_scale> for ImageScale { fn from(v: sys::kiln_widget_image_scale) -> Self { match v { sys::kiln_widget_image_scale::KILN_WIDGET_IMAGE_SCALE_CROP => ImageScale::Crop, sys::kiln_widget_image_scale::KILN_WIDGET_IMAGE_SCALE_FILL => ImageScale::Fill, _ => ImageScale::Fit } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role { None, Primary, OnPrimary, PrimaryContainer, OnPrimaryContainer, Secondary, OnSecondary, SecondaryContainer, OnSecondaryContainer, Tertiary, OnTertiary, TertiaryContainer, OnTertiaryContainer, Error, ErrorContainer, OnError, OnErrorContainer, Background, OnBackground, Surface, OnSurface, SurfaceVariant, OnSurfaceVariant, Outline, InverseOnSurface, InverseSurface, InversePrimary, WidgetBackground }
 impl From<Role> for sys::kiln_widget_role { fn from(v: Role) -> Self { match v { Role::None => Self::KILN_WIDGET_ROLE_NONE, Role::Primary => Self::KILN_WIDGET_ROLE_PRIMARY, Role::OnPrimary => Self::KILN_WIDGET_ROLE_ON_PRIMARY, Role::PrimaryContainer => Self::KILN_WIDGET_ROLE_PRIMARY_CONTAINER, Role::OnPrimaryContainer => Self::KILN_WIDGET_ROLE_ON_PRIMARY_CONTAINER, Role::Secondary => Self::KILN_WIDGET_ROLE_SECONDARY, Role::OnSecondary => Self::KILN_WIDGET_ROLE_ON_SECONDARY, Role::SecondaryContainer => Self::KILN_WIDGET_ROLE_SECONDARY_CONTAINER, Role::OnSecondaryContainer => Self::KILN_WIDGET_ROLE_ON_SECONDARY_CONTAINER, Role::Tertiary => Self::KILN_WIDGET_ROLE_TERTIARY, Role::OnTertiary => Self::KILN_WIDGET_ROLE_ON_TERTIARY, Role::TertiaryContainer => Self::KILN_WIDGET_ROLE_TERTIARY_CONTAINER, Role::OnTertiaryContainer => Self::KILN_WIDGET_ROLE_ON_TERTIARY_CONTAINER, Role::Error => Self::KILN_WIDGET_ROLE_ERROR, Role::ErrorContainer => Self::KILN_WIDGET_ROLE_ERROR_CONTAINER, Role::OnError => Self::KILN_WIDGET_ROLE_ON_ERROR, Role::OnErrorContainer => Self::KILN_WIDGET_ROLE_ON_ERROR_CONTAINER, Role::Background => Self::KILN_WIDGET_ROLE_BACKGROUND, Role::OnBackground => Self::KILN_WIDGET_ROLE_ON_BACKGROUND, Role::Surface => Self::KILN_WIDGET_ROLE_SURFACE, Role::OnSurface => Self::KILN_WIDGET_ROLE_ON_SURFACE, Role::SurfaceVariant => Self::KILN_WIDGET_ROLE_SURFACE_VARIANT, Role::OnSurfaceVariant => Self::KILN_WIDGET_ROLE_ON_SURFACE_VARIANT, Role::Outline => Self::KILN_WIDGET_ROLE_OUTLINE, Role::InverseOnSurface => Self::KILN_WIDGET_ROLE_INVERSE_ON_SURFACE, Role::InverseSurface => Self::KILN_WIDGET_ROLE_INVERSE_SURFACE, Role::InversePrimary => Self::KILN_WIDGET_ROLE_INVERSE_PRIMARY, Role::WidgetBackground => Self::KILN_WIDGET_ROLE_WIDGET_BACKGROUND } } }
@@ -218,46 +218,46 @@ impl From<sys::kiln_widget_text_side> for TextSide { fn from(v: sys::kiln_widget
 /// What a `*mut sys::kiln_widget_list` can do.
 pub trait ListMethods: Copy {
     fn item(self, content: impl IntoCallback<sys::kiln_fn>);
-    fn item_with_id(self, id: i64, content: impl IntoCallback<sys::kiln_fn>);
+    fn item_of_id(self, id: i64, content: impl IntoCallback<sys::kiln_fn>);
     fn items<R: crate::elements::Shown>(self, count: i32, content: impl FnMut(i32) -> R + 'static);
-    fn items_with_ids<R: crate::elements::Shown>(self, count: i32, id: impl FnMut(i32) -> i64 + 'static, content: impl FnMut(i32) -> R + 'static);
+    fn items_of_ids<R: crate::elements::Shown>(self, count: i32, id: impl FnMut(i32) -> i64 + 'static, content: impl FnMut(i32) -> R + 'static);
 }
 impl ListMethods for *mut sys::kiln_widget_list {
     fn item(self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_widget_list_item(self, content.into_callback()) } }
-    fn item_with_id(self, id: i64, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_widget_list_item_with_id(self, id, content.into_callback()) } }
+    fn item_of_id(self, id: i64, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_widget_list_item_of_id(self, id, content.into_callback()) } }
     fn items<R: crate::elements::Shown>(self, count: i32, content: impl FnMut(i32) -> R + 'static) { unsafe { sys::kiln_widget_list_items(self, count, content.into_callback()) } }
-    fn items_with_ids<R: crate::elements::Shown>(self, count: i32, id: impl FnMut(i32) -> i64 + 'static, content: impl FnMut(i32) -> R + 'static) { unsafe { sys::kiln_widget_list_items_with_ids(self, count, id.into_callback(), content.into_callback()) } }
+    fn items_of_ids<R: crate::elements::Shown>(self, count: i32, id: impl FnMut(i32) -> i64 + 'static, content: impl FnMut(i32) -> R + 'static) { unsafe { sys::kiln_widget_list_items_of_ids(self, count, id.into_callback(), content.into_callback()) } }
 }
 /// What a `*mut sys::kiln_widget_stored` can do.
 pub trait StoredMethods: Copy {
     fn has(self, name: impl std::fmt::Display) -> bool;
     fn text(self, name: impl std::fmt::Display) -> Option<String>;
-    fn number_with(self, name: impl std::fmt::Display, otherwise: i64) -> i64;
-    fn number(self, name: impl std::fmt::Display) -> i64;
-    fn real_with(self, name: impl std::fmt::Display, otherwise: f64) -> f64;
-    fn real(self, name: impl std::fmt::Display) -> f64;
-    fn flag_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool;
-    fn flag(self, name: impl std::fmt::Display) -> bool;
+    fn i64_with(self, name: impl std::fmt::Display, otherwise: i64) -> i64;
+    fn i64(self, name: impl std::fmt::Display) -> i64;
+    fn f64_with(self, name: impl std::fmt::Display, otherwise: f64) -> f64;
+    fn f64(self, name: impl std::fmt::Display) -> f64;
+    fn bool_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool;
+    fn bool(self, name: impl std::fmt::Display) -> bool;
     fn set_text(self, name: impl std::fmt::Display, value: impl std::fmt::Display);
-    fn set_number(self, name: impl std::fmt::Display, value: i64);
-    fn set_real(self, name: impl std::fmt::Display, value: f64);
-    fn set_flag(self, name: impl std::fmt::Display, value: bool);
+    fn set_i64(self, name: impl std::fmt::Display, value: i64);
+    fn set_f64(self, name: impl std::fmt::Display, value: f64);
+    fn set_bool(self, name: impl std::fmt::Display, value: bool);
     fn remove(self, name: impl std::fmt::Display);
     fn clear(self);
 }
 impl StoredMethods for *mut sys::kiln_widget_stored {
     fn has(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_has(self, keep.str(name.to_string())) } }
     fn text(self, name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_widget_stored_text(self, keep.str(name.to_string())) }) }
-    fn number_with(self, name: impl std::fmt::Display, otherwise: i64) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_number(self, keep.str(name.to_string()), otherwise) } }
-    fn number(self, name: impl std::fmt::Display) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_number(self, keep.str(name.to_string()), 0) } }
-    fn real_with(self, name: impl std::fmt::Display, otherwise: f64) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_real(self, keep.str(name.to_string()), otherwise) } }
-    fn real(self, name: impl std::fmt::Display) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_real(self, keep.str(name.to_string()), 0.0) } }
-    fn flag_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_flag(self, keep.str(name.to_string()), otherwise) } }
-    fn flag(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_flag(self, keep.str(name.to_string()), false) } }
+    fn i64_with(self, name: impl std::fmt::Display, otherwise: i64) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_i64(self, keep.str(name.to_string()), otherwise) } }
+    fn i64(self, name: impl std::fmt::Display) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_i64(self, keep.str(name.to_string()), 0) } }
+    fn f64_with(self, name: impl std::fmt::Display, otherwise: f64) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_f64(self, keep.str(name.to_string()), otherwise) } }
+    fn f64(self, name: impl std::fmt::Display) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_f64(self, keep.str(name.to_string()), 0.0) } }
+    fn bool_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_bool(self, keep.str(name.to_string()), otherwise) } }
+    fn bool(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_bool(self, keep.str(name.to_string()), false) } }
     fn set_text(self, name: impl std::fmt::Display, value: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_text(self, keep.str(name.to_string()), keep.str(value.to_string())) } }
-    fn set_number(self, name: impl std::fmt::Display, value: i64) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_number(self, keep.str(name.to_string()), value) } }
-    fn set_real(self, name: impl std::fmt::Display, value: f64) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_real(self, keep.str(name.to_string()), value) } }
-    fn set_flag(self, name: impl std::fmt::Display, value: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_flag(self, keep.str(name.to_string()), value) } }
+    fn set_i64(self, name: impl std::fmt::Display, value: i64) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_i64(self, keep.str(name.to_string()), value) } }
+    fn set_f64(self, name: impl std::fmt::Display, value: f64) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_f64(self, keep.str(name.to_string()), value) } }
+    fn set_bool(self, name: impl std::fmt::Display, value: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_set_bool(self, keep.str(name.to_string()), value) } }
     fn remove(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_stored_remove(self, keep.str(name.to_string())) } }
     fn clear(self) { unsafe { sys::kiln_widget_stored_clear(self) } }
 }
@@ -274,24 +274,24 @@ impl LoadingMethods for *mut sys::kiln_widget_loading {
 }
 /// What a `*mut sys::kiln_widget_action_run` can do.
 pub trait ActionRunMethods: Copy {
-    fn widget(self) -> String;
+    fn target(self) -> String;
     fn id(self) -> i32;
     fn text(self, name: impl std::fmt::Display) -> Option<String>;
-    fn number(self, name: impl std::fmt::Display) -> Option<i64>;
-    fn real(self, name: impl std::fmt::Display) -> Option<f32>;
-    fn flag(self, name: impl std::fmt::Display) -> Option<bool>;
+    fn i64(self, name: impl std::fmt::Display) -> Option<i64>;
+    fn float(self, name: impl std::fmt::Display) -> Option<f32>;
+    fn bool(self, name: impl std::fmt::Display) -> Option<bool>;
     fn is_checked(self) -> Option<bool>;
     fn change_state<R: crate::elements::Shown>(self, change: impl FnMut(*mut sys::kiln_widget_stored) -> R + 'static);
     fn finish_later(self);
     fn finish(self);
 }
 impl ActionRunMethods for *mut sys::kiln_widget_action_run {
-    fn widget(self) -> String { crate::from_c(unsafe { sys::kiln_widget_action_run_widget(self) }) }
+    fn target(self) -> String { crate::from_c(unsafe { sys::kiln_widget_action_run_target(self) }) }
     fn id(self) -> i32 { unsafe { sys::kiln_widget_action_run_id(self) } }
     fn text(self, name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_widget_action_run_text(self, keep.str(name.to_string())) }) }
-    fn number(self, name: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_action_run_number(self, keep.str(name.to_string())) }) }
-    fn real(self, name: impl std::fmt::Display) -> Option<f32> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_action_run_real(self, keep.str(name.to_string())) }) }
-    fn flag(self, name: impl std::fmt::Display) -> Option<bool> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_action_run_flag(self, keep.str(name.to_string())) }) }
+    fn i64(self, name: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_action_run_i64(self, keep.str(name.to_string())) }) }
+    fn float(self, name: impl std::fmt::Display) -> Option<f32> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_action_run_float(self, keep.str(name.to_string())) }) }
+    fn bool(self, name: impl std::fmt::Display) -> Option<bool> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_action_run_bool(self, keep.str(name.to_string())) }) }
     fn is_checked(self) -> Option<bool> { crate::given!(unsafe { sys::kiln_widget_action_run_is_checked(self) }) }
     fn change_state<R: crate::elements::Shown>(self, change: impl FnMut(*mut sys::kiln_widget_stored) -> R + 'static) { unsafe { sys::kiln_widget_action_run_change_state(self, change.into_callback()) } }
     fn finish_later(self) { unsafe { sys::kiln_widget_action_run_finish_later(self) } }
@@ -320,8 +320,8 @@ impl Stack {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -363,8 +363,8 @@ impl Row {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -406,8 +406,8 @@ impl Column {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -449,8 +449,8 @@ impl Spacer {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -490,8 +490,8 @@ impl Text {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -517,9 +517,9 @@ impl Text {
     pub fn font(mut self, v: impl std::fmt::Display) -> Self { self.style.font = self.keep.str(v.to_string()); self }
     pub fn max_lines(mut self, v: i32) -> Self { self.style.max_lines = v; self }
 }
-element! { bare Image image(picture: impl Into<crate::widget_api::Picture>) |keep| { picture: *const sys::kiln_widget_picture = keep.built(picture), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_picture_options = init(sys::kiln_widget_picture_options_init) }
-    |s| sys::kiln_widget_image(s.key, s.picture, &s.look, &s.options) }
-impl Image {
+element! { bare ShowImage show_image(image: impl Into<crate::widget_api::Image>) |keep| { image: *const sys::kiln_widget_image = keep.built(image), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_image_options = init(sys::kiln_widget_image_options_init) }
+    |s| sys::kiln_widget_show_image(s.key, s.image, &s.look, &s.options) }
+impl ShowImage {
     pub fn width(mut self, v: impl Num) -> Self { self.look.width = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn height(mut self, v: impl Num) -> Self { self.look.height = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn width_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.width_resource = self.keep.str(v.to_string()); self }
@@ -540,8 +540,8 @@ impl Image {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -557,7 +557,7 @@ impl Image {
     pub fn click_key(mut self, v: impl std::fmt::Display) -> Self { self.look.click_key = self.keep.str(v.to_string()); self }
     pub fn tap(mut self, v: impl Into<crate::widget_api::Tap>) -> Self { self.look.tap = self.keep.built(v); self }
     pub fn ripple(mut self, v: impl std::fmt::Display) -> Self { self.look.ripple = self.keep.str(v.to_string()); self }
-    pub fn scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.options.scale = v.into(); self }
+    pub fn scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.options.scale = v.into(); self }
     pub fn tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.options.tint = self.keep.built(v); self }
     pub fn alpha(mut self, v: impl Num) -> Self { self.options.alpha = v.num(); self }
 }
@@ -584,8 +584,8 @@ impl Button {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -634,8 +634,8 @@ impl LinearProgress {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -678,8 +678,8 @@ impl CircularProgress {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -720,8 +720,8 @@ impl CheckBox {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -776,8 +776,8 @@ impl Switch {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -832,8 +832,8 @@ impl RadioButton {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -887,8 +887,8 @@ impl LazyColumn {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -934,8 +934,8 @@ impl LazyGrid {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -981,8 +981,8 @@ impl AdaptiveGrid {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1029,8 +1029,8 @@ impl Layout {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1071,8 +1071,8 @@ impl Scaffold {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1092,7 +1092,7 @@ impl Scaffold {
     pub fn title_bar(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.title_bar, v.into_callback()); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
-element! { bare TitleBar title_bar(icon: impl Into<crate::widget_api::Picture>, title: impl std::fmt::Display) |keep| { icon: *const sys::kiln_widget_picture = keep.built(icon), title: *const std::ffi::c_char = keep.str(title.to_string()), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_title_options = init(sys::kiln_widget_title_options_init), content: sys::kiln_fn = Default::default() }
+element! { bare TitleBar title_bar(icon: impl Into<crate::widget_api::Image>, title: impl std::fmt::Display) |keep| { icon: *const sys::kiln_widget_image = keep.built(icon), title: *const std::ffi::c_char = keep.str(title.to_string()), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_title_options = init(sys::kiln_widget_title_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_widget_title_bar(s.key, s.icon, s.title, &s.look, &s.options, s.content) }
 impl TitleBar {
     pub fn width(mut self, v: impl Num) -> Self { self.look.width = sys::kiln_opt_float { set: true, value: v.num() }; self }
@@ -1115,8 +1115,8 @@ impl TitleBar {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1161,8 +1161,8 @@ impl FilledButton {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1178,7 +1178,7 @@ impl FilledButton {
     pub fn click_key(mut self, v: impl std::fmt::Display) -> Self { self.look.click_key = self.keep.str(v.to_string()); self }
     pub fn tap(mut self, v: impl Into<crate::widget_api::Tap>) -> Self { self.look.tap = self.keep.built(v); self }
     pub fn ripple(mut self, v: impl std::fmt::Display) -> Self { self.look.ripple = self.keep.str(v.to_string()); self }
-    pub fn icon(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.label.icon = self.keep.built(v); self }
+    pub fn icon(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.label.icon = self.keep.built(v); self }
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.label.color = self.keep.built(v); self }
     pub fn max_lines(mut self, v: i32) -> Self { self.label.max_lines = v; self }
 }
@@ -1205,8 +1205,8 @@ impl OutlineButton {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1222,11 +1222,11 @@ impl OutlineButton {
     pub fn click_key(mut self, v: impl std::fmt::Display) -> Self { self.look.click_key = self.keep.str(v.to_string()); self }
     pub fn tap(mut self, v: impl Into<crate::widget_api::Tap>) -> Self { self.look.tap = self.keep.built(v); self }
     pub fn ripple(mut self, v: impl std::fmt::Display) -> Self { self.look.ripple = self.keep.str(v.to_string()); self }
-    pub fn icon(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.label.icon = self.keep.built(v); self }
+    pub fn icon(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.label.icon = self.keep.built(v); self }
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.label.color = self.keep.built(v); self }
     pub fn max_lines(mut self, v: i32) -> Self { self.label.max_lines = v; self }
 }
-element! { bare SquareIconButton square_icon_button(icon: impl Into<crate::widget_api::Picture>) |keep| { icon: *const sys::kiln_widget_picture = keep.built(icon), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_icon_button_options = init(sys::kiln_widget_icon_button_options_init) }
+element! { bare SquareIconButton square_icon_button(icon: impl Into<crate::widget_api::Image>) |keep| { icon: *const sys::kiln_widget_image = keep.built(icon), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_icon_button_options = init(sys::kiln_widget_icon_button_options_init) }
     |s| sys::kiln_widget_square_icon_button(s.key, s.icon, &s.look, &s.options) }
 impl SquareIconButton {
     pub fn width(mut self, v: impl Num) -> Self { self.look.width = sys::kiln_opt_float { set: true, value: v.num() }; self }
@@ -1249,8 +1249,8 @@ impl SquareIconButton {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1267,9 +1267,9 @@ impl SquareIconButton {
     pub fn tap(mut self, v: impl Into<crate::widget_api::Tap>) -> Self { self.look.tap = self.keep.built(v); self }
     pub fn ripple(mut self, v: impl std::fmt::Display) -> Self { self.look.ripple = self.keep.str(v.to_string()); self }
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.options.color = self.keep.built(v); self }
-    pub fn no_background(mut self, v: bool) -> Self { self.options.no_background = v; self }
+    pub fn filled(mut self, v: bool) -> Self { self.options.filled = v; self }
 }
-element! { bare CircleIconButton circle_icon_button(icon: impl Into<crate::widget_api::Picture>) |keep| { icon: *const sys::kiln_widget_picture = keep.built(icon), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_icon_button_options = init(sys::kiln_widget_icon_button_options_init) }
+element! { bare CircleIconButton circle_icon_button(icon: impl Into<crate::widget_api::Image>) |keep| { icon: *const sys::kiln_widget_image = keep.built(icon), look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), options: sys::kiln_widget_icon_button_options = init(sys::kiln_widget_icon_button_options_init) }
     |s| sys::kiln_widget_circle_icon_button(s.key, s.icon, &s.look, &s.options) }
 impl CircleIconButton {
     pub fn width(mut self, v: impl Num) -> Self { self.look.width = sys::kiln_opt_float { set: true, value: v.num() }; self }
@@ -1292,8 +1292,8 @@ impl CircleIconButton {
     pub fn padding_bottom_resource(mut self, v: impl std::fmt::Display) -> Self { self.look.padding_bottom_resource = self.keep.str(v.to_string()); self }
     pub fn left_to_right(mut self, v: bool) -> Self { self.look.left_to_right = v; self }
     pub fn background(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background = self.keep.built(v); self }
-    pub fn background_picture(mut self, v: impl Into<crate::widget_api::Picture>) -> Self { self.look.background_picture = self.keep.built(v); self }
-    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_picture_scale>) -> Self { self.look.background_scale = v.into(); self }
+    pub fn background_image(mut self, v: impl Into<crate::widget_api::Image>) -> Self { self.look.background_image = self.keep.built(v); self }
+    pub fn background_scale(mut self, v: impl Into<sys::kiln_widget_image_scale>) -> Self { self.look.background_scale = v.into(); self }
     pub fn background_tint(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.look.background_tint = self.keep.built(v); self }
     pub fn background_alpha(mut self, v: impl Num) -> Self { self.look.background_alpha = v.num(); self }
     pub fn corner_radius(mut self, v: impl Num) -> Self { self.look.corner_radius = v.num(); self }
@@ -1310,7 +1310,7 @@ impl CircleIconButton {
     pub fn tap(mut self, v: impl Into<crate::widget_api::Tap>) -> Self { self.look.tap = self.keep.built(v); self }
     pub fn ripple(mut self, v: impl std::fmt::Display) -> Self { self.look.ripple = self.keep.str(v.to_string()); self }
     pub fn color(mut self, v: impl Into<crate::widget_api::Paint>) -> Self { self.options.color = self.keep.built(v); self }
-    pub fn no_background(mut self, v: bool) -> Self { self.options.no_background = v; self }
+    pub fn filled(mut self, v: bool) -> Self { self.options.filled = v; self }
 }
 element! { bare Theme theme() |keep| { colors: sys::kiln_widget_theme_options = init(sys::kiln_widget_theme_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_widget_theme(s.key, &s.colors, s.content) }
@@ -1349,17 +1349,17 @@ pub fn id() -> i32 { unsafe { sys::kiln_widget_id() } }
 pub fn width() -> f32 { unsafe { sys::kiln_widget_width() } }
 pub fn height() -> f32 { unsafe { sys::kiln_widget_height() } }
 pub fn fail(message: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_fail(keep.str(message.to_string())) } }
-pub fn launcher_number(name: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_launcher_number(keep.str(name.to_string())) }) }
+pub fn launcher_i64(name: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_launcher_i64(keep.str(name.to_string())) }) }
 pub fn state_text(name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_widget_state_text(keep.str(name.to_string())) }) }
-pub fn state_number(name: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_state_number(keep.str(name.to_string())) }) }
-pub fn state_flag(name: impl std::fmt::Display) -> Option<bool> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_state_flag(keep.str(name.to_string())) }) }
-pub fn state_real_with(name: impl std::fmt::Display, otherwise: f64) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_state_real(keep.str(name.to_string()), otherwise) } }
-pub fn state_real(name: impl std::fmt::Display) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_state_real(keep.str(name.to_string()), 0.0) } }
+pub fn state_i64(name: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_state_i64(keep.str(name.to_string())) }) }
+pub fn state_bool(name: impl std::fmt::Display) -> Option<bool> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_widget_state_bool(keep.str(name.to_string())) }) }
+pub fn state_f64_with(name: impl std::fmt::Display, otherwise: f64) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_state_f64(keep.str(name.to_string()), otherwise) } }
+pub fn state_f64(name: impl std::fmt::Display) -> f64 { let mut keep = Keep::default(); unsafe { sys::kiln_widget_state_f64(keep.str(name.to_string()), 0.0) } }
 pub fn change_state_with<R: crate::elements::Shown>(widget: impl std::fmt::Display, id: i32, change: impl FnMut(*mut sys::kiln_widget_stored) -> R + 'static, saved: impl IntoCallback<sys::kiln_fn_bool>) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_change_state(keep.str(widget.to_string()), id, change.into_callback(), saved.into_callback()) } }
 pub fn change_state<R: crate::elements::Shown>(widget: impl std::fmt::Display, id: i32, change: impl FnMut(*mut sys::kiln_widget_stored) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_change_state(keep.str(widget.to_string()), id, change.into_callback(), Default::default()) } }
 pub fn read_state<R: crate::elements::Shown>(id: i32, read: impl FnMut(*mut sys::kiln_widget_stored) -> R + 'static) { unsafe { sys::kiln_widget_read_state(id, read.into_callback()) } }
-pub fn register_widget_with(name: impl std::fmt::Display, draw: impl IntoCallback<sys::kiln_fn>, definition: impl Into<crate::widget_api::Definition>) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_register_widget(keep.str(name.to_string()), draw.into_callback(), keep.built(definition)) } }
-pub fn register_widget(name: impl std::fmt::Display, draw: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_register_widget(keep.str(name.to_string()), draw.into_callback(), null()) } }
+pub fn register_with(name: impl std::fmt::Display, draw: impl IntoCallback<sys::kiln_fn>, definition: impl Into<crate::widget_api::Definition>) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_register(keep.str(name.to_string()), draw.into_callback(), keep.built(definition)) } }
+pub fn register(name: impl std::fmt::Display, draw: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_register(keep.str(name.to_string()), draw.into_callback(), null()) } }
 pub fn register_action<R: crate::elements::Shown>(name: impl std::fmt::Display, run: impl FnMut(*mut sys::kiln_widget_action_run) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_register_action(keep.str(name.to_string()), run.into_callback()) } }
 pub fn update_all(widget: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_update_all(keep.str(widget.to_string())) } }
 pub fn update(widget: impl std::fmt::Display, id: i32) { let mut keep = Keep::default(); unsafe { sys::kiln_widget_update(keep.str(widget.to_string()), id) } }

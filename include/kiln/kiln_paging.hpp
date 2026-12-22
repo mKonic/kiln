@@ -28,9 +28,10 @@ namespace kpp::paging {
     public:
         Items(kiln_paging_items* h = nullptr) : m_H(h) {}
         operator kiln_paging_items*() const { return m_H; }
+        kiln_paging_items* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
         int32_t count() const;
-        int64_t get(int32_t index) const;
+        int64_t at(int32_t index) const;
         int64_t peek(int32_t index) const;
         kiln_paging_status status_of(kiln_load_type type) const;
         std::string error(kiln_load_type type) const;
@@ -71,7 +72,7 @@ namespace kpp::paging {
     };
 
     inline int32_t Items::count() const { return kiln_paging_items_count(m_H); }
-    inline int64_t Items::get(int32_t index) const { return kiln_paging_items_get(m_H, index); }
+    inline int64_t Items::at(int32_t index) const { return kiln_paging_items_at(m_H, index); }
     inline int64_t Items::peek(int32_t index) const { return kiln_paging_items_peek(m_H, index); }
     inline kiln_paging_status Items::status_of(kiln_load_type type) const { return kiln_paging_items_status_of(m_H, type); }
     inline std::string Items::error(kiln_load_type type) const { return std::string(kpp::detail::Nz(kiln_paging_items_error(m_H, type))); }

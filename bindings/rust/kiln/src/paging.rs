@@ -28,7 +28,7 @@ impl<T: 'static> Load<T> {
     pub fn key(&self) -> Option<String> { self.0.key() }
     /// About how many items to give.
     pub fn size(&self) -> usize { self.0.size() as usize }
-    pub fn kind(&self) -> LoadType { self.0.r#type().into() }
+    pub fn kind(&self) -> LoadType { self.0.type_().into() }
     /// The page's items, and the keys of the pages before and after it (`None` at an end).
     pub fn finish(self, items: impl IntoIterator<Item = T>, previous: Option<&str>, next: Option<&str>) { self.end(items, previous, next, -1, -1) }
     /// The same, with how many items there are before and after that are not loaded: the list shows
@@ -60,7 +60,7 @@ pub struct RemoteLoad<T: 'static>(*mut sys::kiln_paging_remote_load, PhantomData
 unsafe impl<T: Send + Sync> Send for RemoteLoad<T> {}
 
 impl<T: 'static> RemoteLoad<T> {
-    pub fn kind(&self) -> LoadType { self.0.r#type().into() }
+    pub fn kind(&self) -> LoadType { self.0.type_().into() }
     /// The stored items at the ends; `None`: none is stored.
     pub fn first(&self) -> Option<Arc<T>> { Items::item(self.0.first()) }
     pub fn last(&self) -> Option<Arc<T>> { Items::item(self.0.last()) }
@@ -88,7 +88,7 @@ impl<T: 'static> Items<T> {
     pub fn count(&self) -> usize { self.0.count() as usize }
     /// The item at `index`, `None` for a placeholder. It loads more near an end: ask for the ones
     /// that show.
-    pub fn get(&self, index: i32) -> Option<Arc<T>> { Self::item(self.0.get(index)) }
+    pub fn get(&self, index: i32) -> Option<Arc<T>> { Self::item(self.0.at(index)) }
     /// The same without loading, for keys.
     pub fn peek(&self, index: i32) -> Option<Arc<T>> { Self::item(self.0.peek(index)) }
     pub fn status(&self, of: LoadType) -> Status { self.0.status_of(of).into() }

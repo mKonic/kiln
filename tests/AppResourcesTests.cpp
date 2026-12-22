@@ -184,12 +184,12 @@ TEST(CApiAppResourcesByName) {
         out.greeting = kiln_string_resource(R_string_greeting, args, 2);
         const kiln_format_arg n[] = { KILN_FORMAT_I(2) };
         out.plural = kiln_plural_string_resource(R_plurals_chapters, 2, n, 1);
-        out.sorts = kiln_string_array_resource_size(R_array_sorts);
-        out.item = kiln_string_array_resource(R_array_sorts, 1);
-        if (kiln_integer_array_resource_size(R_array_steps) == 2) out.step = kiln_integer_array_resource(R_array_steps, 1);
+        out.sorts = kiln_string_array_resource_count(R_array_sorts);
+        out.item = kiln_string_array_resource_at(R_array_sorts, 1);
+        if (kiln_int_array_resource_count(R_array_steps) == 2) out.step = kiln_int_array_resource_at(R_array_steps, 1);
         kiln_color_resource(R_color_accent, &out.accent);
         kiln_dimension_resource(R_dimen_gutter, &out.gutter);
-        kiln_integer_resource(R_integer_columns, &out.columns);
+        kiln_int_resource(R_integer_columns, &out.columns);
         kiln_bool_resource(R_bool_tablet, &out.tablet);
         out.missing = kiln_string_resource("missing", nullptr, 0) == nullptr;
         out.vector = kiln_vector_resource(R_drawable_ic_badge) != nullptr;

@@ -65,21 +65,20 @@ namespace kiln::foundation::platform {
     }
     Settings& OpenSettings(const std::string& name) { return Named<Settings>(name, [&] { return std::make_unique<Settings>(name); }); }
 
-    StoredText::StoredText(const std::string& fileName, const std::string& initial)
+    TextFile::TextFile(const std::string& fileName, const std::string& initial)
         : m_Store(datastore::DataStoreFactory::Create(datastore::Serializer<std::string>{ initial, [](std::string_view b) { return std::string(b); }, [](const std::string& v) { return v; } },
                                                       datastore::DataStoreFile(fileName))),
           m_Now(initial), m_Follow(rt::Launch(rt::Dispatcher::Main(), Follow<std::string>(m_Store, &m_Now, &m_Loaded))) {}
-    void StoredText::Update(kiln::Function<std::string(const std::string&)> change, kiln::Function<void(bool)> saved) {
+    void TextFile::Edit(kiln::Function<std::string(const std::string&)> change, kiln::Function<void(bool)> saved) {
         LaunchKept(Saving([](std::shared_ptr<datastore::DataStore<std::string>> store, kiln::Function<std::string(const std::string&)> change) -> rt::Task<> {
             co_await store->UpdateData([change = std::move(change)](std::string current) { return change(current); });
         }(m_Store, std::move(change)), m_Store->Path(), std::move(saved)));
     }
-    StoredText& OpenStoredText(const std::string& fileName, const std::string& initial) {
-        return Named<StoredText>(fileName, [&] { return std::make_unique<StoredText>(fileName, initial); });
+    TextFile& OpenTextFile(const std::string& fileName, const std::string& initial) {
+        return Named<TextFile>(fileName, [&] { return std::make_unique<TextFile>(fileName, initial); });
     }
 
-    std::vector<std::string> SecretNames(const std::string& store) { return security::SecureStore::Open(store)->Keys(); }
-    bool SecretsAreKept(const std::string& store) { return security::SecureStore::Open(store)->Persistent(); }
+    SecureStore& OpenSecureStore(const std::string& name) { return Named<SecureStore>(name, [&] { return std::make_unique<SecureStore>(name); }); }
     bool MakeKey(const std::string& alias, const security::KeyGenSpec& spec) { return security::GenerateKey(alias, spec); }
     bool DeleteKey(const std::string& alias) { return security::DeleteKey(alias); }
     bool HasKey(const std::string& alias) { return security::ContainsKey(alias); }
@@ -91,14 +90,14 @@ namespace kiln::foundation::platform {
             for (const auto& v : values) {
                 if (v.text) b.PutString(v.name, v.text);
                 else if (!v.texts.empty()) b.PutStringArray(v.name, work::Data::StringArray(v.texts.begin(), v.texts.end()));
-                else if (v.flag) b.PutBoolean(v.name, *v.flag);
-                else if (v.number) b.PutInt(v.name, *v.number);
-                else if (v.longNumber) b.PutLong(v.name, *v.longNumber);
+                else if (v.boolValue) b.PutBoolean(v.name, *v.boolValue);
+                else if (v.intValue) b.PutInt(v.name, *v.intValue);
+                else if (v.i64) b.PutLong(v.name, *v.i64);
                 else if (v.uri) b.PutString(v.name, v.uri);
                 else if (!v.uris.empty()) b.PutStringArray(v.name, work::Data::StringArray(v.uris.begin(), v.uris.end()));
-                else if (v.real) b.PutDouble(v.name, *v.real);
-                else if (!v.numbers.empty()) b.PutLongArray(v.name, v.numbers);
-                else if (!v.reals.empty()) b.PutDoubleArray(v.name, v.reals);
+                else if (v.f64) b.PutDouble(v.name, *v.f64);
+                else if (!v.i64s.empty()) b.PutLongArray(v.name, v.i64s);
+                else if (!v.f64s.empty()) b.PutDoubleArray(v.name, v.f64s);
                 else b.PutByteArray(v.name, std::vector<std::int8_t>(v.bytes.begin(), v.bytes.end()));
             }
             return b.Build();
@@ -148,7 +147,7 @@ namespace kiln::foundation::platform {
         for (const auto& [name, value] : m_D.KeyValueMap()) all.push_back(name);
         return all;
     }
-    std::int64_t WorkValues::Number(const std::string& name, std::int64_t otherwise) const {
+    std::int64_t WorkValues::I64(const std::string& name, std::int64_t otherwise) const {
         const auto it = m_D.KeyValueMap().find(name);
         if (it == m_D.KeyValueMap().end()) return otherwise;
         if (const auto* v = std::get_if<std::int64_t>(&it->second)) return *v;
@@ -156,7 +155,7 @@ namespace kiln::foundation::platform {
         if (const auto* v = std::get_if<std::int8_t>(&it->second)) return *v;
         return otherwise;
     }
-    double WorkValues::Real(const std::string& name, double otherwise) const {
+    double WorkValues::F64(const std::string& name, double otherwise) const {
         const auto it = m_D.KeyValueMap().find(name);
         if (it == m_D.KeyValueMap().end()) return otherwise;
         if (const auto* v = std::get_if<double>(&it->second)) return *v;
@@ -187,8 +186,8 @@ namespace kiln::foundation::platform {
         return all;
     }
     // Flags too, as 0 and 1.
-    std::vector<std::int64_t> WorkValues::Numbers(const std::string& name) const { return ListOf<std::int64_t, bool, std::int8_t, std::int32_t, std::int64_t>(m_D, name); }
-    std::vector<double> WorkValues::Reals(const std::string& name) const { return ListOf<double, float, double>(m_D, name); }
+    std::vector<std::int64_t> WorkValues::I64s(const std::string& name) const { return ListOf<std::int64_t, bool, std::int8_t, std::int32_t, std::int64_t>(m_D, name); }
+    std::vector<double> WorkValues::F64s(const std::string& name) const { return ListOf<double, float, double>(m_D, name); }
     std::vector<std::uint8_t> WorkValues::Bytes(const std::string& name) const {
         const auto b = m_D.GetByteArray(name);
         return b ? std::vector<std::uint8_t>(b->begin(), b->end()) : std::vector<std::uint8_t>{};
@@ -258,6 +257,13 @@ namespace kiln::foundation::platform {
     }
     void CancelWorkById(const std::string& id) { work::CancelWorkById(id); }
     void CancelWorkByTag(const std::string& tag) { work::CancelAllWorkByTag(tag); }
+    void CancelWork(const std::string& uniqueName) { work::CancelUniqueWork(uniqueName); }
+    void CancelAllWork() { work::CancelAllWork(); }
+    bool IsWorkScheduled(const std::string& uniqueName) {
+        for (const work::WorkInfo& i : work::GetWorkInfosForUniqueWork(uniqueName))
+            if (!work::IsFinished(i.state)) return true;
+        return false;
+    }
     void PruneWork() { work::PruneWork(); }
     std::int64_t LastWorkCancelMillis() { return work::GetLastCancelAllTimeMillis(); }
     void SetMaxScheduledWorks(int count) { work::SetMaxSchedulerLimit(std::max(count, work::kMinSchedulerLimit)); }

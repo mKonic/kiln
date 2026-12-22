@@ -5,27 +5,32 @@
 #include "kiln/runtime/State.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <stdexcept>
 
 namespace kiln::foundation::playback {
 
     namespace {
-        // The state now; content that asks runs again when it changes.
-        const media::PlayerState& Read(media::Player& player) {
-            return rt::Composition::Current() ? rt::CollectAsState(player.StateFlow()).Get() : player.State();
-        }
         media::stream::Uuid SchemeOf(const std::string& scheme) {
             return scheme == "widevine" ? media::stream::kWidevineUuid : scheme == "clearkey" ? media::stream::kClearkeyUuid
                 : scheme == "playready" ? media::stream::kPlayreadyUuid : media::stream::ParseUuid(scheme);
         }
-        std::vector<media::MediaItem> ToMediaItems(const std::vector<Item>& items) {
+        media::MediaItem::DrmConfiguration ToDrm(const License& in) {
+            media::MediaItem::DrmConfiguration drm;
+            drm.scheme = SchemeOf(in.scheme);
+            drm.licenseUri = in.url;
+            for (const auto& h : in.headers) drm.licenseRequestHeaders.emplace_back(h.name, h.value);
+            drm.forceDefaultLicenseUri = in.forceUrl;
+            return drm;
+        }
+        std::vector<media::MediaItem> ToMediaItems(const std::vector<MediaItem>& items) {
             std::vector<media::MediaItem> out;
             out.reserve(items.size());
             for (const auto& i : items) out.push_back(ToMediaItem(i));
             return out;
         }
-        media::PlayerListener ListenerOf(media::Player& player, Events e) {
+        media::PlayerListener ListenerOf(media::Player& player, PlayerEvents e) {
             media::PlayerListener l;
             if (e.onItem)
                 l.onMediaItemTransition = [f = std::move(e.onItem), &player](const std::optional<media::MediaItem>& item, media::MediaItemTransitionReason reason) {
@@ -33,17 +38,17 @@ namespace kiln::foundation::playback {
                 };
             if (e.onJump)
                 l.onPositionDiscontinuity = [f = std::move(e.onJump)](const media::PositionInfo& a, const media::PositionInfo& b, media::DiscontinuityReason reason) {
-                    f(a.mediaItemIndex, a.positionMs, b.mediaItemIndex, b.positionMs, reason);
+                    f({ a.mediaItemIndex, a.positionMs, b.mediaItemIndex, b.positionMs, reason });
                 };
             if (e.onError) l.onPlayerError = [f = std::move(e.onError)](const media::PlaybackException& x) { f(x.errorCode, x.message); };
-            if (e.onPlaylistDetails) l.onPlaylistMetadataChanged = [f = std::move(e.onPlaylistDetails)](const media::MediaMetadata& m) { f(Details(m)); };
+            if (e.onPlaylistDetails) l.onPlaylistMetadataChanged = [f = std::move(e.onPlaylistDetails)](const media::MediaMetadata& m) { f(MediaDetails(m)); };
             l.onRenderedFirstFrame = std::move(e.onFirstFrame);
             if (e.onCues) l.onCues = [f = std::move(e.onCues)](const media::CueGroup& g) { f(CueList(g)); };
             return l;
         }
     }
 
-    media::MediaItem ToMediaItem(const Item& in) {
+    media::MediaItem ToMediaItem(const MediaItem& in) {
         media::MediaItem out = media::MediaItem::FromUri(in.uri);
         out.mediaId = in.id;
         out.mimeType = in.mimeType;
@@ -53,11 +58,7 @@ namespace kiln::foundation::playback {
         out.liveConfiguration = in.live;
         out.requestMetadata = { in.requestUri, in.searchQuery };
         if (in.license) {
-            media::MediaItem::DrmConfiguration drm;
-            drm.scheme = SchemeOf(in.license->scheme);
-            drm.licenseUri = in.license->url;
-            for (const auto& h : in.license->headers) drm.licenseRequestHeaders.emplace_back(h.name, h.value);
-            drm.forceDefaultLicenseUri = in.license->forceUrl;
+            auto drm = ToDrm(*in.license);
             drm.offlineLicenseKeySetId = in.license->keySetId;
             drm.multiSession = in.license->multiSession;
             if (drm.multiSession && drm.offlineLicenseKeySetId) throw std::invalid_argument("a License kept on the device has one session");
@@ -66,92 +67,154 @@ namespace kiln::foundation::playback {
         return out;
     }
 
-    void SetItems(media::Player& player, const std::vector<Item>& items, int startIndex, std::int64_t startMs) {
-        if (startIndex < 0 && startMs < 0) return player.SetMediaItems(ToMediaItems(items), true);
-        player.SetMediaItems(ToMediaItems(items), std::max(startIndex, 0), startMs < 0 ? media::kTimeUnset : startMs);
+    const media::PlayerState& Player::Read() {
+        return rt::Composition::Current() ? rt::CollectAsState(m_P.StateFlow()).Get() : m_P.State();
     }
-    void SwapItems(media::Player& player, const std::vector<Item>& items) { player.SetMediaItems(ToMediaItems(items), false); }
-    void AddItems(media::Player& player, const std::vector<Item>& items, int index) {
-        if (index < 0) player.AddMediaItems(ToMediaItems(items));
-        else player.AddMediaItems(index, ToMediaItems(items));
-    }
-    void ReplaceItems(media::Player& player, int from, int to, const std::vector<Item>& items) { player.ReplaceMediaItems(from, to, ToMediaItems(items)); }
-    void ClearItems(media::Player& player) { player.ClearMediaItems(); }
-    int ItemCount(media::Player& player) { return Read(player).mediaItemCount; }
-    std::optional<ItemInfo> ItemAt(media::Player& player, int index) {
-        (void)Read(player);
-        if (index < 0 || index >= player.MediaItemCount()) return std::nullopt;
-        return ItemInfo(player.MediaItemAt(index));
-    }
-    std::optional<ItemInfo> CurrentItem(media::Player& player) {
-        (void)Read(player);
-        auto item = player.CurrentMediaItem();
-        return item ? std::optional(ItemInfo(std::move(*item))) : std::nullopt;
-    }
-    int NextIndex(media::Player& player) { return (void)Read(player), player.NextMediaItemIndex(); }
-    int PreviousIndex(media::Player& player) { return (void)Read(player), player.PreviousMediaItemIndex(); }
-    void SetPlaylistDetails(media::Player& player, const media::MediaMetadata& details) { player.SetPlaylistMetadata(details); }
-    Details PlaylistDetails(media::Player& player) { return (void)Read(player), Details(player.PlaylistMetadata()); }
-    Details CurrentDetails(media::Player& player) { return Details(Read(player).mediaMetadata); }
-
-    void SeekToNextItem(media::Player& player) { player.SeekToNextMediaItem(); }
-    void SeekToPreviousItem(media::Player& player) { player.SeekToPreviousMediaItem(); }
-    void SeekToItemDefaultPosition(media::Player& player, int index) { player.SeekToDefaultPosition(index); }
-    void SetSeekSteps(media::Player& player, const SeekSteps& s) {
-        player.SetSeekBackIncrementMs(s.backMs);
-        player.SetSeekForwardIncrementMs(s.forwardMs);
-        player.SetMaxSeekToPreviousPositionMs(s.previousWithinMs);
-    }
-    SeekSteps SeekStepsOf(media::Player& player) { return { player.SeekBackIncrementMs(), player.SeekForwardIncrementMs(), player.MaxSeekToPreviousPositionMs() }; }
-    void SetShuffleOrder(media::Player& player, const std::vector<int>& order, std::uint64_t seed) {
-        std::vector<int> sorted = order;
-        std::ranges::sort(sorted);
-        for (std::size_t i = 0; i < sorted.size(); ++i)
-            if (sorted[i] != int(i)) throw std::invalid_argument("a shuffle order has every index once");
-        if (int(order.size()) != player.MediaItemCount()) throw std::invalid_argument("a shuffle order is as long as the playlist");
-        player.SetShuffleOrder(media::ShuffleOrder(order, seed));
-    }
-    bool Can(media::Player& player, media::PlayerCommand command) { return Read(player).availableCommands.Contains(command); }
-    float Volume(media::Player& player) { return player.Volume(); }
-    void Mute(media::Player& player) { player.Mute(); }
-    void Unmute(media::Player& player) { player.Unmute(); }
-    void SetAttributes(media::Player& player, const media::AudioAttributes& attributes, bool handleAudioFocus) { player.SetAudioAttributes(attributes, handleAudioFocus); }
-    void SetDeviceVolumeControl(media::Player& player, bool enabled) { player.SetDeviceVolumeControlEnabled(enabled); }
-    void SetDeviceVolume(media::Player& player, int volume, int flags) { player.SetDeviceVolume(volume, flags); }
-    void StepDeviceVolume(media::Player& player, bool up, int flags) { up ? player.IncreaseDeviceVolume(flags) : player.DecreaseDeviceVolume(flags); }
-    void SetDeviceMuted(media::Player& player, bool muted, int flags) { player.SetDeviceMuted(muted, flags); }
-    void SetWakeMode(media::Player& player, media::WakeMode mode) { player.SetWakeMode(mode); }
-    void SetStuckTimeouts(media::Player& player, const StuckTimeouts& t) { player.SetStuckDetectionTimeoutsMs(t.bufferingMs, t.playingMs, t.notEndingMs, t.suppressedMs); }
-    void SetVideoWindow(media::Player& player, void* window) { player.SetSurface({ window }); }
-
-    Status StatusOf(media::Player& player) {
-        const media::PlayerState& s = Read(player);
-        Status o;
+    PlayerState Player::Status() {
+        const media::PlayerState& s = Read();
+        PlayerState o;
+        o.state = s.state;
+        o.playWhenReady = s.playWhenReady;
+        o.isPlaying = s.isPlaying;
         o.isLoading = s.isLoading;
         o.isSeekable = s.isCurrentMediaItemSeekable;
-        o.playWhenReadyReason = s.playWhenReadyChangeReason;
         o.isSuppressed = s.suppression != media::PlaybackSuppression::None;
-        if (s.playerError) { o.errorCode = s.playerError->errorCode; o.errorTimeMs = s.playerError->timestampMs; }
-        o.bufferedPercentage = player.BufferedPercentage();
-        o.totalBufferedMs = player.TotalBufferedDurationMs();
+        o.playWhenReadyReason = s.playWhenReadyChangeReason;
+        o.positionMs = s.positionMs;
+        o.durationMs = s.durationMs;
+        o.bufferedPositionMs = s.bufferedPositionMs;
+        o.totalBufferedMs = m_P.TotalBufferedDurationMs();
+        o.bufferedPercentage = m_P.BufferedPercentage();
+        o.itemIndex = s.currentMediaItemIndex;
+        o.itemCount = s.mediaItemCount;
+        o.itemId = s.currentMediaId;
+        o.title = s.mediaMetadata.title;
+        o.hasNextItem = s.hasNextMediaItem;
+        o.hasPreviousItem = s.hasPreviousMediaItem;
+        o.repeatMode = s.repeatMode;
+        o.shuffleEnabled = s.shuffleModeEnabled;
         o.speed = s.playbackParameters.speed;
         o.pitch = s.playbackParameters.pitch;
+        o.hasVideo = s.hasVideo;
+        o.hasAudio = s.hasAudio;
+        o.videoWidth = s.videoWidth;
+        o.videoHeight = s.videoHeight;
+        o.videoRotationDegrees = s.rotationDegrees;
+        o.videoPixelRatio = s.videoSize.pixelWidthHeightRatio;
+        for (const auto& cue : s.currentCues.cues) o.subtitles += (o.subtitles.empty() ? "" : "\n") + cue.text.Text();
+        o.error = s.error;
+        if (s.playerError) { o.errorCode = s.playerError->errorCode; o.errorTimeMs = s.playerError->timestampMs; }
         o.deviceVolume = s.deviceVolume;
         o.minDeviceVolume = s.deviceInfo.minVolume;
         o.maxDeviceVolume = s.deviceInfo.maxVolume;
         o.isDeviceMuted = s.deviceMuted;
         o.isDeviceRemote = s.deviceInfo.playbackType == media::DeviceInfo::PlaybackType::Remote;
+        o.isLive = s.isCurrentMediaItemLive;
+        o.isDynamic = s.isCurrentMediaItemDynamic;
+        if (const auto offset = m_P.CurrentLiveOffsetMs(); offset != media::kTimeUnset) o.liveOffsetMs = offset;
         if (s.windowStartTimeMs != media::kTimeUnset) o.windowStartTimeMs = s.windowStartTimeMs;
         o.windowClockOffsetMs = s.windowClockOffsetMs;
         o.positionInFirstPeriodMs = s.positionInFirstPeriodMs;
-        o.isLive = s.currentLiveConfiguration.has_value();
         return o;
     }
-    media::MediaItem::LiveConfiguration LiveSettingsOf(media::Player& player) { return Read(player).currentLiveConfiguration.value_or(media::MediaItem::LiveConfiguration{}); }
-    std::string ErrorName(int errorCode) { return media::PlaybackException::ErrorCodeName(errorCode); }
 
-    FormatNumbers FormatInfo::Numbers() const {
-        FormatNumbers n;
+    void Player::SetItems(const std::vector<MediaItem>& items, int startIndex, std::int64_t startMs) {
+        if (startIndex < 0 && startMs < 0) return m_P.SetMediaItems(ToMediaItems(items), true);
+        m_P.SetMediaItems(ToMediaItems(items), std::max(startIndex, 0), startMs < 0 ? media::kTimeUnset : startMs);
+    }
+    void Player::SwapItems(const std::vector<MediaItem>& items) { m_P.SetMediaItems(ToMediaItems(items), false); }
+    void Player::AddItems(const std::vector<MediaItem>& items, int index) {
+        if (index < 0) m_P.AddMediaItems(ToMediaItems(items));
+        else m_P.AddMediaItems(index, ToMediaItems(items));
+    }
+    void Player::ReplaceItems(int from, int to, const std::vector<MediaItem>& items) { m_P.ReplaceMediaItems(from, to, ToMediaItems(items)); }
+    int Player::ItemCount() { return Read().mediaItemCount; }
+    std::optional<MediaItemDetails> Player::ItemAt(int index) {
+        (void)Read();
+        if (index < 0 || index >= m_P.MediaItemCount()) return std::nullopt;
+        return MediaItemDetails(m_P.MediaItemAt(index));
+    }
+    std::optional<MediaItemDetails> Player::CurrentItem() {
+        (void)Read();
+        auto item = m_P.CurrentMediaItem();
+        return item ? std::optional(MediaItemDetails(std::move(*item))) : std::nullopt;
+    }
+    int Player::NextIndex() { return (void)Read(), m_P.NextMediaItemIndex(); }
+    int Player::PreviousIndex() { return (void)Read(), m_P.PreviousMediaItemIndex(); }
+    MediaDetails Player::PlaylistDetails() { return (void)Read(), MediaDetails(m_P.PlaylistMetadata()); }
+    MediaDetails Player::Details() { return MediaDetails(Read().mediaMetadata); }
+
+    void Player::SetSeekSteps(const SeekSteps& s) {
+        m_P.SetSeekBackIncrementMs(s.backMs);
+        m_P.SetSeekForwardIncrementMs(s.forwardMs);
+        m_P.SetMaxSeekToPreviousPositionMs(s.previousWithinMs);
+    }
+    void Player::SetShuffleOrder(const std::vector<int>& order, std::uint64_t seed) {
+        std::vector<int> sorted = order;
+        std::ranges::sort(sorted);
+        for (std::size_t i = 0; i < sorted.size(); ++i)
+            if (sorted[i] != int(i)) throw std::invalid_argument("a shuffle order has every index once");
+        if (int(order.size()) != m_P.MediaItemCount()) throw std::invalid_argument("a shuffle order is as long as the playlist");
+        m_P.SetShuffleOrder(media::ShuffleOrder(order, seed));
+    }
+    bool Player::Can(media::PlayerCommand command) { return Read().availableCommands.Contains(command); }
+    media::MediaItem::LiveConfiguration Player::LiveSettings() { return Read().currentLiveConfiguration.value_or(media::MediaItem::LiveConfiguration{}); }
+
+    TrackGroups Player::Tracks() { return TrackGroups(Read().tracks); }
+    void Player::SelectTrack(media::TrackType type, const std::string& groupId, int track) {
+        auto p = TrackSelection();
+        p.SetOverrideForType({ .type = type, .groupId = groupId, .trackIndices = track < 0 ? std::vector<int>{} : std::vector<int>{ track } });
+        m_P.SetTrackSelectionParameters(std::move(p));
+    }
+    void Player::ClearSelectedTrack(media::TrackType type) {
+        auto p = TrackSelection();
+        p.ClearOverridesOfType(type);
+        m_P.SetTrackSelectionParameters(std::move(p));
+    }
+    void Player::SetTrackTypeEnabled(media::TrackType type, bool enabled) {
+        auto p = TrackSelection();
+        p.SetTrackTypeDisabled(type, !enabled);
+        m_P.SetTrackSelectionParameters(std::move(p));
+    }
+    void Player::SetPreferredAudioLanguages(const std::vector<std::string>& languages) {
+        auto p = TrackSelection();
+        p.preferredAudioLanguages = languages;
+        m_P.SetTrackSelectionParameters(std::move(p));
+    }
+    void Player::SetPreferredTextLanguages(const std::vector<std::string>& languages) {
+        auto p = TrackSelection();
+        p.preferredTextLanguages = languages;
+        m_P.SetTrackSelectionParameters(std::move(p));
+    }
+    CueList Player::Cues() { return CueList(Read().currentCues); }
+    int Player::AddListener(PlayerEvents events) { return m_P.AddListener(ListenerOf(m_P, std::move(events))); }
+
+    Player& RememberPlayer(rt::Key key) { return rt::Composition::Current()->RememberNew<Player>({}, key); }
+    void OnPlayerEvents(Player& player, PlayerEvents events, rt::Key key) {
+        auto& c = *rt::Composition::Current();
+        c.Section([&] {
+            auto& latest = c.Remember<std::shared_ptr<PlayerEvents>>([] { return std::make_shared<PlayerEvents>(); });
+            *latest = std::move(events);
+            c.DisposableEffect(rt::Keys(&player), [latest, &player]() -> kiln::Function<void()> {
+                PlayerEvents e;
+                e.onItem = [latest](int i, media::MediaItemTransitionReason r) { if (latest->onItem) latest->onItem(i, r); };
+                e.onJump = [latest](const PlayerJump& jump) { if (latest->onJump) latest->onJump(jump); };
+                e.onError = [latest](int code, const std::string& m) { if (latest->onError) latest->onError(code, m); };
+                e.onPlaylistDetails = [latest](const MediaDetails& d) { if (latest->onPlaylistDetails) latest->onPlaylistDetails(d); };
+                e.onFirstFrame = [latest] { if (latest->onFirstFrame) latest->onFirstFrame(); };
+                e.onCues = [latest](const CueList& q) { if (latest->onCues) latest->onCues(q); };
+                const int id = player.AddListener(std::move(e));
+                return [&player, id] { player.RemoveListener(id); };
+            });
+        }, key);
+    }
+    std::string PlayerErrorName(int errorCode) { return media::PlaybackException::ErrorCodeName(errorCode); }
+    void VideoSurface(const ui::Modifier& modifier, Player& player, const VideoSurfaceOptions& options, rt::Key key) {
+        rt::Composition::Current()->Section([&] { foundation::VideoSurface(modifier, player.Get(), options); }, key);
+    }
+
+    TrackNumbers TrackFormat::Numbers() const {
+        TrackNumbers n;
         n.bitrate = m_F.bitrate; n.averageBitrate = m_F.averageBitrate; n.peakBitrate = m_F.peakBitrate;
         n.channelCount = m_F.channelCount; n.sampleRate = m_F.sampleRate; n.pcmEncoding = m_F.pcmEncoding;
         n.width = m_F.width; n.height = m_F.height;
@@ -163,10 +226,6 @@ namespace kiln::foundation::playback {
         n.isProtected = m_F.drmInitData.has_value();
         return n;
     }
-    TrackGroups TracksOf(media::Player& player) { return TrackGroups(Read(player).tracks); }
-    void SetTrackSelection(media::Player& player, const media::TrackSelectionParameters& parameters) { player.SetTrackSelectionParameters(parameters); }
-    media::TrackSelectionParameters TrackSelectionOf(media::Player& player) { return player.GetTrackSelectionParameters(); }
-
     CuePlace CueList::Place(int index) const {
         const media::Cue& c = At(index);
         CuePlace p;
@@ -178,29 +237,9 @@ namespace kiln::foundation::playback {
         if (c.windowColorSet) p.windowColor = ui::Color(c.windowColor);
         return p;
     }
-    CueList CuesOf(media::Player& player) { return CueList(Read(player).currentCues); }
 
-    int Listen(media::Player& player, Events events) { return player.AddListener(ListenerOf(player, std::move(events))); }
-    void StopListening(media::Player& player, int listener) { player.RemoveListener(listener); }
-    void WhilePlaying(media::Player& player, Events events, rt::Key key) {
-        auto& c = *rt::Composition::Current();
-        auto& latest = c.Remember<std::shared_ptr<Events>>([] { return std::make_shared<Events>(); }, {}, key);
-        *latest = std::move(events);
-        c.DisposableEffect(rt::Keys(&player), [latest, &player]() -> kiln::Function<void()> {
-            Events e;
-            e.onItem = [latest](int i, media::MediaItemTransitionReason r) { if (latest->onItem) latest->onItem(i, r); };
-            e.onJump = [latest](int a, std::int64_t b, int x, std::int64_t y, media::DiscontinuityReason r) { if (latest->onJump) latest->onJump(a, b, x, y, r); };
-            e.onError = [latest](int code, const std::string& m) { if (latest->onError) latest->onError(code, m); };
-            e.onPlaylistDetails = [latest](const Details& d) { if (latest->onPlaylistDetails) latest->onPlaylistDetails(d); };
-            e.onFirstFrame = [latest] { if (latest->onFirstFrame) latest->onFirstFrame(); };
-            e.onCues = [latest](const CueList& q) { if (latest->onCues) latest->onCues(q); };
-            const int id = Listen(player, std::move(e));
-            return [&player, id] { player.RemoveListener(id); };
-        }, key);
-    }
-
-    void Subtitles(const ui::Modifier& modifier, media::Player& player, const SubtitleViewOptions& look, rt::Key key) {
-        rt::Composition::Current()->Section([&] { foundation::Subtitles(modifier, player, look); }, key);
+    void Subtitles(const ui::Modifier& modifier, Player& player, const SubtitleViewOptions& look, rt::Key key) {
+        rt::Composition::Current()->Section([&] { foundation::Subtitles(modifier, player.Get(), look); }, key);
     }
     void CueSubtitles(const ui::Modifier& modifier, const CueOptions& shown, const SubtitleViewOptions& look, rt::Key key) {
         rt::Composition::Current()->Section([&] { foundation::Subtitles(modifier, media::CueGroup{ shown.cues, 0 }, look); }, key);
@@ -209,16 +248,80 @@ namespace kiln::foundation::playback {
     float UserCaptionScale() { return media::CaptioningFontScale(); }
     std::optional<std::string> UserCaptionLanguage() { return media::CaptioningPreferredLanguage(); }
 
-    void SetSessionDetails(media::MediaSession& session, const media::MediaMetadata& details) { session.SetMetadata(details); }
-    void SetSessionActivity(media::MediaSession& session, const std::string& uri) { session.SetSessionActivity(uri); }
-    void AnswerRequests(media::MediaSession& session, kiln::Function<void(ItemsWanted&)> answer) {
-        if (!answer) return session.SetOnAddMediaItems({});
-        session.SetOnAddMediaItems([answer = std::move(answer)](std::vector<media::MediaItem> requested) -> std::optional<std::vector<media::MediaItem>> {
-            ItemsWanted wanted(std::move(requested));
-            answer(wanted);
-            auto items = wanted.Take();
-            return items.empty() ? std::nullopt : std::optional(std::move(items));
+    // --- The media session --------------------------------------------------------------------------
+
+    namespace {
+        media::MediaSessionOptions ToSession(const MediaSessionOptions& in) {
+            media::MediaSessionOptions out{ .onSkipToPrevious = in.onSkipToPrevious, .onSkipToNext = in.onSkipToNext, .sessionActivityUri = in.activityUri,
+                                            .notification = in.notification, .onCustomCommand = in.onCustomCommand, .onSetRating = in.onRating };
+            if (in.onItemsWanted)
+                out.onAddMediaItems = [answer = in.onItemsWanted](std::vector<media::MediaItem> requested) -> std::optional<std::vector<media::MediaItem>> {
+                    MediaItemsWanted wanted(std::move(requested));
+                    answer(wanted);
+                    auto items = wanted.Take();
+                    return items.empty() ? std::nullopt : std::optional(std::move(items));
+                };
+            return out;
+        }
+    }
+    MediaSession::MediaSession(Player& player, const MediaSessionOptions& options) : m_S(player.Get(), ToSession(options)) {}
+    void MediaSession::SetExtras(const std::vector<MediaSessionExtra>& extras) {
+        std::map<std::string, std::string> all;
+        for (const auto& e : extras) all[e.name] = e.value;
+        m_S.SetSessionExtras(std::move(all));
+    }
+    MediaSession& RememberMediaSession(Player& player, const MediaSessionOptions& options, rt::Key key) {
+        return rt::Composition::Current()->RememberNew<MediaSession>(rt::Keys(&player), key, player, options);
+    }
+
+    // --- Licences kept on the device ------------------------------------------------------------------
+
+    OfflineLicenses::OfflineLicenses(const License& license) {
+        auto made = media::OfflineDrmLicenses::Create(ToDrm(license));
+        if (made) m_L = std::move(*made);
+        else m_Error = made.error().message.empty() ? media::PlaybackException::ErrorCodeName(made.error().errorCode) : made.error().message;
+    }
+    template<typename F> OfflineLicenseAnswer OfflineLicenses::Run(F&& f) {
+        OfflineLicenseAnswer a;
+        if (!m_L) {
+            a.m_Code = media::PlaybackException::DrmSystemError;
+            a.m_Error = m_Error;
+            return a;
+        }
+        const auto call = std::make_shared<net::HttpCall>();
+        { std::lock_guard lock(m_Mutex); m_Call = call; }
+        f(a, *call);
+        { std::lock_guard lock(m_Mutex); m_Call = nullptr; }
+        return a;
+    }
+    namespace {
+        void Refuse(OfflineLicenseAnswer& a, const media::PlaybackException& e) { a.m_Code = e.errorCode; a.m_Error = e.message; }
+    }
+    OfflineLicenseAnswer OfflineLicenses::Acquire(const std::vector<std::uint8_t>& data, const std::string& mimeType, const std::string& url) {
+        return Run([&](OfflineLicenseAnswer& a, net::HttpCall& call) {
+            if (auto id = m_L->Acquire(data, mimeType, call, url)) a.m_Id = std::move(*id); else Refuse(a, id.error());
         });
     }
+    OfflineLicenseAnswer OfflineLicenses::Renew(const std::vector<std::uint8_t>& keySetId) {
+        return Run([&](OfflineLicenseAnswer& a, net::HttpCall& call) {
+            if (auto id = m_L->Renew(keySetId, call)) a.m_Id = std::move(*id); else Refuse(a, id.error());
+        });
+    }
+    OfflineLicenseAnswer OfflineLicenses::Release(const std::vector<std::uint8_t>& keySetId) {
+        return Run([&](OfflineLicenseAnswer& a, net::HttpCall& call) {
+            if (auto done = m_L->Release(keySetId, call); !done) Refuse(a, done.error());
+        });
+    }
+    OfflineLicenseAnswer OfflineLicenses::Query(const std::vector<std::uint8_t>& keySetId) {
+        return Run([&](OfflineLicenseAnswer& a, net::HttpCall& call) {
+            if (auto status = m_L->Query(keySetId, call)) a.m_Status = *status; else Refuse(a, status.error());
+        });
+    }
+    void OfflineLicenses::Cancel() {
+        std::shared_ptr<net::HttpCall> call;
+        { std::lock_guard lock(m_Mutex); call = m_Call; }
+        if (call) call->Cancel();
+    }
+    OfflineLicenses& OpenOfflineLicenses(const License& license) { return *new OfflineLicenses(license); }
 
 }

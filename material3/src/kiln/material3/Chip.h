@@ -41,7 +41,7 @@ namespace kiln::material3 {
         bool operator==(const ChipElevation&) const = default;
     };
     using SelectableChipElevation = ChipElevation;
-    ui::Dp ShadowElevation(const ChipElevation&, bool enabled, const std::shared_ptr<foundation::MutableInteractionSource>&);
+    ui::Dp ShadowElevation(const ChipElevation& elevation, bool enabled, const std::shared_ptr<foundation::MutableInteractionSource>& source);
 
     struct ChipShapes {
         foundation::ShapePtr shape, selectedShape, pressedShape;

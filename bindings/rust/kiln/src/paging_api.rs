@@ -36,7 +36,7 @@ impl From<sys::kiln_paging_status> for Status { fn from(v: sys::kiln_paging_stat
 pub trait LoadMethods: Copy {
     fn key(self) -> Option<String>;
     fn size(self) -> i32;
-    fn r#type(self) -> sys::kiln_load_type;
+    fn type_(self) -> sys::kiln_load_type;
     fn get_add_with(self, item: i64, drop: impl IntoCallback<sys::kiln_fn>);
     fn get_add(self, item: i64);
     fn finish_with(self, previous_key: Option<&str>, next_key: Option<&str>, items_before: i32, items_after: i32);
@@ -46,7 +46,7 @@ pub trait LoadMethods: Copy {
 impl LoadMethods for *mut sys::kiln_paging_load {
     fn key(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_paging_load_key(self) }) }
     fn size(self) -> i32 { unsafe { sys::kiln_paging_load_size(self) } }
-    fn r#type(self) -> sys::kiln_load_type { unsafe { sys::kiln_paging_load_type(self) } }
+    fn type_(self) -> sys::kiln_load_type { unsafe { sys::kiln_paging_load_type(self) } }
     fn get_add_with(self, item: i64, drop: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_paging_load_add(self, item, drop.into_callback()) } }
     fn get_add(self, item: i64) { unsafe { sys::kiln_paging_load_add(self, item, Default::default()) } }
     fn finish_with(self, previous_key: Option<&str>, next_key: Option<&str>, items_before: i32, items_after: i32) { let mut keep = Keep::default(); unsafe { sys::kiln_paging_load_finish(self, previous_key.map_or(null(), |s| keep.str(s)), next_key.map_or(null(), |s| keep.str(s)), items_before, items_after) } }
@@ -55,14 +55,14 @@ impl LoadMethods for *mut sys::kiln_paging_load {
 }
 /// What a `*mut sys::kiln_paging_remote_load` can do.
 pub trait RemoteLoadMethods: Copy {
-    fn r#type(self) -> sys::kiln_load_type;
+    fn type_(self) -> sys::kiln_load_type;
     fn first(self) -> i64;
     fn last(self) -> i64;
     fn finish(self, end_reached: bool);
     fn fail(self, message: impl std::fmt::Display);
 }
 impl RemoteLoadMethods for *mut sys::kiln_paging_remote_load {
-    fn r#type(self) -> sys::kiln_load_type { unsafe { sys::kiln_paging_remote_load_type(self) } }
+    fn type_(self) -> sys::kiln_load_type { unsafe { sys::kiln_paging_remote_load_type(self) } }
     fn first(self) -> i64 { unsafe { sys::kiln_paging_remote_load_first(self) } }
     fn last(self) -> i64 { unsafe { sys::kiln_paging_remote_load_last(self) } }
     fn finish(self, end_reached: bool) { unsafe { sys::kiln_paging_remote_load_finish(self, end_reached) } }
@@ -71,20 +71,20 @@ impl RemoteLoadMethods for *mut sys::kiln_paging_remote_load {
 /// What a `*mut sys::kiln_paging_items` can do.
 pub trait ItemsMethods: Copy {
     fn count(self) -> i32;
-    fn get(self, index: i32) -> i64;
+    fn at(self, index: i32) -> i64;
     fn peek(self, index: i32) -> i64;
-    fn status_of(self, r#type: impl Into<sys::kiln_load_type>) -> sys::kiln_paging_status;
-    fn error(self, r#type: impl Into<sys::kiln_load_type>) -> String;
+    fn status_of(self, type_: impl Into<sys::kiln_load_type>) -> sys::kiln_paging_status;
+    fn error(self, type_: impl Into<sys::kiln_load_type>) -> String;
     fn retry(self);
     fn refresh(self);
     fn reload(self);
 }
 impl ItemsMethods for *mut sys::kiln_paging_items {
     fn count(self) -> i32 { unsafe { sys::kiln_paging_items_count(self) } }
-    fn get(self, index: i32) -> i64 { unsafe { sys::kiln_paging_items_get(self, index) } }
+    fn at(self, index: i32) -> i64 { unsafe { sys::kiln_paging_items_at(self, index) } }
     fn peek(self, index: i32) -> i64 { unsafe { sys::kiln_paging_items_peek(self, index) } }
-    fn status_of(self, r#type: impl Into<sys::kiln_load_type>) -> sys::kiln_paging_status { unsafe { sys::kiln_paging_items_status_of(self, r#type.into()) } }
-    fn error(self, r#type: impl Into<sys::kiln_load_type>) -> String { crate::from_c(unsafe { sys::kiln_paging_items_error(self, r#type.into()) }) }
+    fn status_of(self, type_: impl Into<sys::kiln_load_type>) -> sys::kiln_paging_status { unsafe { sys::kiln_paging_items_status_of(self, type_.into()) } }
+    fn error(self, type_: impl Into<sys::kiln_load_type>) -> String { crate::from_c(unsafe { sys::kiln_paging_items_error(self, type_.into()) }) }
     fn retry(self) { unsafe { sys::kiln_paging_items_retry(self) } }
     fn refresh(self) { unsafe { sys::kiln_paging_items_refresh(self) } }
     fn reload(self) { unsafe { sys::kiln_paging_items_reload(self) } }

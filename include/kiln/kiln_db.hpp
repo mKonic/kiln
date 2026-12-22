@@ -38,7 +38,7 @@ namespace kpp::db {
         Options& connection_pool_timeout_ms(int32_t v) { m_C.connection_pool_timeout_ms = v; return *this; }
         Options& allow_data_loss_on_recovery(bool v) { m_C.allow_data_loss_on_recovery = v; return *this; }
         Options& auto_close_timeout_ms(int32_t v) { m_C.auto_close_timeout_ms = v; return *this; }
-        Options& on_open_failed(kpp::Callback<kiln_fn_string_to_bool> v) { detail::put(m_C.on_open_failed, std::move(v)); return *this; }
+        Options& on_open_failed(kpp::Callback<kiln_fn_text_to_bool> v) { detail::put(m_C.on_open_failed, std::move(v)); return *this; }
     };
 
     class Connection;
@@ -68,11 +68,11 @@ namespace kpp::db {
         operator kiln_db_database*() const { return m_H; }
         kiln_db_database* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        void read(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_ = {}) const;
-        void write(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_ = {}) const;
+        void read(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_text> on_done = {}) const;
+        void write(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_text> on_done = {}) const;
         std::optional<std::string> read_blocking(Callback<kiln_db_fn_connection> work) const;
         std::optional<std::string> write_blocking(Callback<kiln_db_fn_connection> work) const;
-        void clear_all_tables(Callback<kiln_fn_str> done_ = {}) const;
+        void clear_all_tables(Callback<kiln_fn_text> on_done = {}) const;
         void close() const;
     private:
         kiln_db_database* m_H;
@@ -94,15 +94,15 @@ namespace kpp::db {
         kiln_db_statement* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
         void bind_text(int32_t index, Words value) const;
-        void bind_long(int32_t index, int64_t value) const;
-        void bind_double(int32_t index, double value) const;
-        void bind_blob(int32_t index, std::vector<uint8_t> value) const;
+        void bind_i64(int32_t index, int64_t value) const;
+        void bind_f64(int32_t index, double value) const;
+        void bind_bytes(int32_t index, std::vector<uint8_t> value) const;
         void bind_null(int32_t index) const;
         bool step() const;
-        std::string get_text(int32_t index) const;
-        int64_t get_long(int32_t index) const;
-        double get_double(int32_t index) const;
-        std::vector<uint8_t> get_blob(int32_t index) const;
+        std::string text(int32_t index) const;
+        int64_t i64(int32_t index) const;
+        double f64(int32_t index) const;
+        std::vector<uint8_t> bytes(int32_t index) const;
         bool is_null(int32_t index) const;
         int32_t column_count() const;
         std::string column_name(int32_t index) const;
@@ -120,23 +120,23 @@ namespace kpp::db {
     inline int32_t Connection::changes() const { return kiln_db_connection_changes(m_H); }
     inline void Connection::fail(Words message) const { kiln_db_connection_fail(m_H, message.c_str()); }
     inline std::optional<std::string> Connection::error() const { return kpp::detail::Opt(kiln_db_connection_error(m_H)); }
-    inline void Database::read(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_) const { kiln_db_database_read(m_H, work.release(), done_.release()); }
-    inline void Database::write(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_) const { kiln_db_database_write(m_H, work.release(), done_.release()); }
+    inline void Database::read(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_text> on_done) const { kiln_db_database_read(m_H, work.release(), on_done.release()); }
+    inline void Database::write(Callback<kiln_db_fn_connection> work, Callback<kiln_fn_text> on_done) const { kiln_db_database_write(m_H, work.release(), on_done.release()); }
     inline std::optional<std::string> Database::read_blocking(Callback<kiln_db_fn_connection> work) const { return kpp::detail::Opt(kiln_db_database_read_blocking(m_H, work.release())); }
     inline std::optional<std::string> Database::write_blocking(Callback<kiln_db_fn_connection> work) const { return kpp::detail::Opt(kiln_db_database_write_blocking(m_H, work.release())); }
-    inline void Database::clear_all_tables(Callback<kiln_fn_str> done_) const { kiln_db_database_clear_all_tables(m_H, done_.release()); }
+    inline void Database::clear_all_tables(Callback<kiln_fn_text> on_done) const { kiln_db_database_clear_all_tables(m_H, on_done.release()); }
     inline void Database::close() const { kiln_db_database_close(m_H); }
     inline void FileBytes::append(std::vector<uint8_t> bytes) const { kiln_db_file_bytes_append(m_H, bytes.data(), bytes.size()); }
     inline void Statement::bind_text(int32_t index, Words value) const { kiln_db_statement_bind_text(m_H, index, value.c_str()); }
-    inline void Statement::bind_long(int32_t index, int64_t value) const { kiln_db_statement_bind_long(m_H, index, value); }
-    inline void Statement::bind_double(int32_t index, double value) const { kiln_db_statement_bind_double(m_H, index, value); }
-    inline void Statement::bind_blob(int32_t index, std::vector<uint8_t> value) const { kiln_db_statement_bind_blob(m_H, index, value.data(), value.size()); }
+    inline void Statement::bind_i64(int32_t index, int64_t value) const { kiln_db_statement_bind_i64(m_H, index, value); }
+    inline void Statement::bind_f64(int32_t index, double value) const { kiln_db_statement_bind_f64(m_H, index, value); }
+    inline void Statement::bind_bytes(int32_t index, std::vector<uint8_t> value) const { kiln_db_statement_bind_bytes(m_H, index, value.data(), value.size()); }
     inline void Statement::bind_null(int32_t index) const { kiln_db_statement_bind_null(m_H, index); }
     inline bool Statement::step() const { return kiln_db_statement_step(m_H); }
-    inline std::string Statement::get_text(int32_t index) const { return std::string(kpp::detail::Nz(kiln_db_statement_get_text(m_H, index))); }
-    inline int64_t Statement::get_long(int32_t index) const { return kiln_db_statement_get_long(m_H, index); }
-    inline double Statement::get_double(int32_t index) const { return kiln_db_statement_get_double(m_H, index); }
-    inline std::vector<uint8_t> Statement::get_blob(int32_t index) const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_db_statement_get_blob(m_H, index, items, capacity); }); }
+    inline std::string Statement::text(int32_t index) const { return std::string(kpp::detail::Nz(kiln_db_statement_text(m_H, index))); }
+    inline int64_t Statement::i64(int32_t index) const { return kiln_db_statement_i64(m_H, index); }
+    inline double Statement::f64(int32_t index) const { return kiln_db_statement_f64(m_H, index); }
+    inline std::vector<uint8_t> Statement::bytes(int32_t index) const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_db_statement_bytes(m_H, index, items, capacity); }); }
     inline bool Statement::is_null(int32_t index) const { return kiln_db_statement_is_null(m_H, index); }
     inline int32_t Statement::column_count() const { return kiln_db_statement_column_count(m_H); }
     inline std::string Statement::column_name(int32_t index) const { return std::string(kpp::detail::Nz(kiln_db_statement_column_name(m_H, index))); }
@@ -152,6 +152,6 @@ namespace kpp::db {
 
 
     inline Database open(Built<kiln_db_options> options) { return Database(kiln_db_open(options.get())); }
-    inline void observe(kiln_db_database* database, StringList tables, kpp::Key input, Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_, kpp::Key key = {}) { kiln_db_observe(key, database, tables.data(), tables.size(), input, work.release(), done_.release()); }
+    inline void observe(kiln_db_database* database, StringList tables, kpp::Key input, Callback<kiln_db_fn_connection> work, Callback<kiln_fn_text> on_done, kpp::Key key = {}) { kiln_db_observe(key, database, tables.data(), tables.size(), input, work.release(), on_done.release()); }
 
 }

@@ -1,20 +1,21 @@
 #include "Check.h"
-#include <kiln/kiln.h>
+#include <kiln/kiln_player.h>
 #include "kiln/media/OfflineDrmLicenses.h"
 #include "kiln/media/stream/DrmInitData.h"
-
-#include <algorithm>
 
 using namespace kiln;
 using namespace kiln::media;
 
-TEST(CApiOfflineLicenseCallsOwnResultsAndDoNotReuseCancelledTransfer) {
+TEST(CApiOfflineLicensesAnswerAndCanBeUsedAfterACancelledCall) {
     struct Reset { ~Reset() { media::detail::SetOfflineDrmFactory({}); } } reset;
+    static kiln_offline_licenses* licenses;
+    static bool cancelNow;
     struct Backend final : OfflineDrmLicenses {
         Result<KeySetId> Acquire(std::span<const std::uint8_t>, std::string_view, net::HttpCall&, std::string_view) override { return KeySetId{9, 8, 7}; }
         Result<KeySetId> Renew(std::span<const std::uint8_t>, net::HttpCall&) override { return KeySetId{}; }
         Result<void> Release(std::span<const std::uint8_t>, net::HttpCall&) override { return {}; }
         Result<OfflineDrmStatus> Query(std::span<const std::uint8_t>, net::HttpCall& call) override {
+            if (cancelNow) kiln_offline_licenses_cancel(licenses);
             if (call.Cancelled()) return std::unexpected(PlaybackException{ PlaybackException::DrmLicenseAcquisitionFailed, "Cancelled" });
             return OfflineDrmStatus{ .licenseSeconds = 23 };
         }
@@ -23,39 +24,23 @@ TEST(CApiOfflineLicenseCallsOwnResultsAndDoNotReuseCancelledTransfer) {
         CHECK(config.scheme == stream::kClearkeyUuid && config.forceDefaultLicenseUri);
         return std::make_unique<Backend>();
     });
-    kiln_media_drm_configuration config;
-    kiln_media_drm_configuration_init(&config);
-    std::ranges::copy(stream::kClearkeyUuid, config.scheme_uuid);
-    config.force_default_license_uri = true;
-    int32_t error = -1;
-    std::unique_ptr<kiln_offline_drm, decltype(&kiln_offline_drm_free)> manager(kiln_offline_drm_create(&config, &error), &kiln_offline_drm_free);
-    CHECK(manager && error == 0);
-    if (!manager) return;
-    int callbacks = 0, drops = 0;
-    struct Counts { int& callbacks; int& drops; int expectedError; } counts{ callbacks, drops, 0 };
-    kiln_fn_offline_drm_result cb{ [](void* user, const kiln_offline_drm_result* result) {
-        auto& c = *static_cast<Counts*>(user);
-        ++c.callbacks;
-        CHECK(result->error == c.expectedError);
-        if (c.callbacks == 1) CHECK(result->key_set_id_size == 3 && result->key_set_id && result->key_set_id[0] == 9);
-        if (c.callbacks == 4) CHECK(result->license_seconds == 23 && result->playback_seconds == -1);
-    }, &counts, [](void* user) { ++static_cast<Counts*>(user)->drops; } };
-    kiln_offline_drm_request request;
-    kiln_offline_drm_request_init(&request);
+    kiln_license license;
+    kiln_license_init(&license);
+    license.scheme = "clearkey";
+    license.force_url = true;
+    licenses = kiln_offline_licenses_open(&license);
+    CHECK(licenses && kiln_offline_licenses_is_ok(licenses));
+    if (!licenses) return;
     const std::uint8_t byte = 1;
-    request.data = &byte;
-    request.data_size = 1;
-    kiln_offline_drm_execute(manager.get(), &request, nullptr, cb);
-    std::unique_ptr<kiln_offline_drm_call, decltype(&kiln_offline_drm_call_free)> transfer(kiln_offline_drm_call_new(), &kiln_offline_drm_call_free);
-    CHECK(transfer);
-    if (!transfer) return;
-    request.operation = KILN_OFFLINE_DRM_QUERY;
-    kiln_offline_drm_call_cancel(transfer.get());
-    counts.expectedError = PlaybackException::DrmLicenseAcquisitionFailed;
-    kiln_offline_drm_execute(manager.get(), &request, transfer.get(), cb);
-    counts.expectedError = PlaybackException::DrmDisallowedOperation;
-    kiln_offline_drm_execute(manager.get(), &request, transfer.get(), cb);
-    counts.expectedError = 0;
-    kiln_offline_drm_execute(manager.get(), &request, nullptr, cb);
-    CHECK(callbacks == 4 && drops == 4);
+    std::uint8_t keys[4] = {};
+    auto* acquired = kiln_offline_licenses_acquire(licenses, &byte, 1, nullptr, nullptr);
+    CHECK(kiln_offline_license_answer_is_ok(acquired) && kiln_offline_license_answer_key_set_id(acquired, keys, 4) == 3 && keys[0] == 9);
+    cancelNow = true;
+    auto* cancelled = kiln_offline_licenses_query(licenses, &byte, 1);
+    CHECK(!kiln_offline_license_answer_is_ok(cancelled) && kiln_offline_license_answer_error_code(cancelled) == PlaybackException::DrmLicenseAcquisitionFailed);
+    cancelNow = false;
+    auto* left = kiln_offline_licenses_query(licenses, &byte, 1);
+    const kiln_opt_i64 valid = kiln_offline_license_answer_valid_seconds(left);
+    CHECK(kiln_offline_license_answer_is_ok(left) && valid.set && valid.value == 23 && !kiln_offline_license_answer_playback_seconds(left).set);
+    kiln_offline_licenses_close(licenses);
 }

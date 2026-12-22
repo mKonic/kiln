@@ -13,6 +13,7 @@
 #include "kiln/foundation/AnchoredDraggable.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scroll.h"
+#include "kiln/foundation/Transformable.h"
 #include "kiln/foundation/text/input/TextFieldBuffer.h"
 #include "kiln/ui/Back.h"
 #include "kiln/ui/Semantics.h"
@@ -47,7 +48,15 @@ namespace kiln::foundation {
 
     // detectTransformGestures: pan, zoom and turn with one or more fingers. panZoomLock: a gesture that
     // starts as a pan or zoom does not turn.
-    Modifier DetectTransforms(Modifier m, kiln::Function<void(Offset centroid, Offset pan, float zoom, float rotation)> onGesture, bool panZoomLock = false);
+    struct TransformGesture {
+        Offset centroid;            // the middle of the fingers, px
+        Offset pan;                 // moved by, px
+        float zoom = 1.f;           // times the size it had
+        float rotation = 0.f;       // degrees turned
+    };
+    Modifier DetectTransforms(Modifier m, kiln::Function<void(const TransformGesture& change)> onGesture, bool panZoomLock = false);
+    // rememberTransformableState, for the setting Transformable: `onTransformation` gets each change.
+    TransformableState& RememberTransformable(kiln::Function<void(const TransformGesture& change)> onTransformation, rt::Key key = {});
 
     // How fast something moves, from where it was when: for a gesture of your own that ends in a fling.
     class VelocityMeter : public LongLived {

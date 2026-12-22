@@ -14,14 +14,14 @@ static void note(const char* what) {
     const size_t n = strlen(parts_log);
     snprintf(parts_log + n, sizeof parts_log - n, "%s;", what);
 }
-static void tagged(const char* tag, kiln_modifier* m) { kiln_spacer(kiln_key_str(tag), kiln_mod_test_tag(m, tag)); }
+static void tagged(const char* tag, kiln_modifier* m) { kiln_spacer(kiln_key_text(tag), kiln_mod_test_tag(m, tag)); }
 
 /* --- Navigation and a view model --- */
 kiln_nav_controller* parts_nav;
 
 static int64_t make_model(void* user, kiln_saved_texts* saved) {
     (void)user;
-    note(kiln_saved_texts_get(saved, "draft") ? "restored" : "made");
+    note(kiln_saved_texts_find(saved, "draft") ? "restored" : "made");
     kiln_saved_texts_set(saved, "draft", "x");
     return 7;
 }
@@ -35,11 +35,11 @@ static void home(void* user, kiln_nav_entry* e) {
 }
 static void note_screen(void* user, kiln_nav_entry* e) {
     (void)user;
-    kiln_fn_saved_texts_to_long make = { make_model, NULL, NULL };
-    kiln_fn_long clear = { clear_model, NULL, NULL };
+    kiln_fn_saved_texts_to_i64 make = { make_model, NULL, NULL };
+    kiln_fn_i64 clear = { clear_model, NULL, NULL };
     const int64_t model = kiln_remember_view_model(KILN_HERE, "note", make, clear);
     char tag[64];
-    snprintf(tag, sizeof tag, "note %lld %s %lld", (long long)kiln_nav_entry_get_long(e, "id", -1), kiln_nav_entry_get_text(e, "tab", "?"), (long long)model);
+    snprintf(tag, sizeof tag, "note %lld %s %lld", (long long)kiln_nav_entry_i64(e, "id", -1), kiln_nav_entry_text(e, "tab", "?"), (long long)model);
     tagged(tag, kiln_mod_size(NULL, 10, 10));
 }
 static void destinations(void* user, kiln_nav_graph* g) {
@@ -50,7 +50,7 @@ static void destinations(void* user, kiln_nav_graph* g) {
     kiln_nav_argument_init(&args[0]);
     kiln_nav_argument_init(&args[1]);
     args[0].name = "id";
-    args[0].type = KILN_NAV_TYPE_LONG;
+    args[0].type = KILN_NAV_TYPE_I64;
     args[1].name = "tab";
     args[1].default_value = "text";
     kiln_nav_destination_options o;
@@ -95,7 +95,7 @@ static void read_titles(void* user, kiln_db_connection* c) {
     titles[0] = 0;
     kiln_db_statement* s = kiln_db_connection_prepare(c, "SELECT title FROM note ORDER BY id");
     while (kiln_db_statement_step(s)) {
-        strncat(titles, kiln_db_statement_get_text(s, 0), sizeof titles - strlen(titles) - 2);
+        strncat(titles, kiln_db_statement_text(s, 0), sizeof titles - strlen(titles) - 2);
         strcat(titles, ",");
     }
 }
@@ -108,14 +108,14 @@ void parts_open_database(void) {
     parts_db = kiln_db_open(&o);
 }
 void parts_insert(const char* title, bool fail) {
-    kiln_fn_str done = { wrote, NULL, NULL };
+    kiln_fn_text done = { wrote, NULL, NULL };
     kiln_db_database_write(parts_db, work(fail ? insert_and_fail : insert, (void*)title), done);
 }
 void parts_observe(void* user) {
     (void)user;
     static const char* const tables[] = { "note" };
-    kiln_fn_str show = { show_titles, NULL, NULL };
-    kiln_db_observe(KILN_HERE, parts_db, tables, 1, kiln_key_int(0), work(read_titles, NULL), show);
+    kiln_fn_text show = { show_titles, NULL, NULL };
+    kiln_db_observe(KILN_HERE, parts_db, tables, 1, kiln_key_i64(0), work(read_titles, NULL), show);
 }
 
 /* --- Paging --- */
@@ -136,18 +136,18 @@ static void load(void* user, kiln_paging_load* l) {
     snprintf(next, sizeof next, "%d", page + 1);
     kiln_paging_load_finish(l, NULL, next, -1, -1);
 }
-static kiln_key row_key(void* user, int32_t i) { (void)user; return kiln_key_int(kiln_paging_items_peek(parts_items, i)); }
+static kiln_key row_key(void* user, int32_t i) { (void)user; return kiln_key_i64(kiln_paging_items_peek(parts_items, i)); }
 static void row(void* user, int32_t i) {
     (void)user;
     char tag[32];
-    snprintf(tag, sizeof tag, "row %lld", (long long)kiln_paging_items_get(parts_items, i));
+    snprintf(tag, sizeof tag, "row %lld", (long long)kiln_paging_items_at(parts_items, i));
     tagged(tag, kiln_mod_size(NULL, 100, 40));
 }
-static void rows(void* user, kiln_lazy_scope* s) {
+static void rows(void* user, kiln_lazy* s) {
     (void)user;
     kiln_fn_item_key keys = { row_key, NULL, NULL };
     kiln_fn_int content = { row, NULL, NULL };
-    kiln_lazy_items(s, kiln_paging_items_count(parts_items), content, keys);
+    kiln_lazy_items(s, kiln_paging_items_count(parts_items), keys, content);
 }
 kiln_lazy_list_state* parts_list;
 void parts_paging(void* user) {
@@ -157,7 +157,7 @@ void parts_paging(void* user) {
     c.page_size = 10;
     c.initial_load_size = 10;
     kiln_paging_fn_load l = { load, NULL, NULL };
-    parts_items = kiln_paging_remember_items(KILN_HERE, &c, l, NULL, kiln_key_int(0));
+    parts_items = kiln_paging_remember_items(KILN_HERE, &c, l, NULL, kiln_key_i64(0));
     parts_list = kiln_remember_lazy_list_state(KILN_HERE, 0, 0);
     kiln_fn_lazy content = { rows, NULL, NULL };
     kiln_lazy_column(KILN_HERE, kiln_mod_size(NULL, 100, 200), parts_list, NULL, content);
@@ -179,14 +179,14 @@ static void item_b(void* user, kiln_constraint_item* i) {
     fill.kind = KILN_CONSTRAINT_SIZE_KIND_FILL_TO_CONSTRAINTS;
     kiln_constraint_item_width(i, &fill);
 }
-static void describe(void* user, kiln_constraint_scope* c) {
+static void describe(void* user, kiln_constraint* c) {
     (void)user;
-    kiln_constraint_scope_guideline(c, "margin", KILN_CONSTRAINT_EDGE_START, 20);
+    kiln_constraint_guideline(c, "margin", KILN_CONSTRAINT_EDGE_START, 20);
     kiln_constraint_fn_item a = { item_a, NULL, NULL }, b = { item_b, NULL, NULL };
-    kiln_constraint_scope_constrain(c, "a", a);
+    kiln_constraint_constrain(c, "a", a);
     static const char* const both[] = { "a" };
-    kiln_constraint_scope_barrier(c, "side", KILN_CONSTRAINT_EDGE_END, both, 1, 0);
-    kiln_constraint_scope_constrain(c, "b", b);
+    kiln_constraint_barrier(c, "side", KILN_CONSTRAINT_EDGE_END, both, 1, 0);
+    kiln_constraint_constrain(c, "b", b);
 }
 static void constrained(void* user) {
     (void)user;
@@ -195,7 +195,7 @@ static void constrained(void* user) {
 }
 void parts_constraint(void* user) {
     (void)user;
-    kiln_constraint_fn_scope d = { describe, NULL, NULL };
-    kiln_constraint_set* set = kiln_constraint_remember_set(KILN_HERE, d, kiln_key_int(0));
-    kiln_constraint_layout(KILN_HERE, set, kiln_mod_size(NULL, 200, 200), KILN_FN(constrained, NULL), NULL);
+    kiln_constraint_fn_constraint d = { describe, NULL, NULL };
+    kiln_constraint_set* set = kiln_constraint_remember_set(KILN_HERE, d, kiln_key_i64(0));
+    kiln_constraint_layout(KILN_HERE, set, kiln_mod_size(NULL, 200, 200), NULL, KILN_FN(constrained, NULL));
 }

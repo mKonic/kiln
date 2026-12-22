@@ -17,7 +17,7 @@ fn arranged() {
 fn flung() {
     let said = remember_state("not yet".to_string());
     let ends = remember_state("none".to_string());
-    local_overscroll_factory_provide(overscroll_factory_by(move || { ends.set("made one".into()); stretch_overscroll() }))
+    with_overscroll_factory(overscroll_factory_by(move || { ends.set("made one".into()); stretch_overscroll() }))
         .content(|| { lazy_column(|s| s.item(|| { spacer().size(10, 10); })).size(100, 10); });
     text(ends.get()).test_tag("ends");
     let list = remember_lazy_list_state();
@@ -26,7 +26,7 @@ fn flung() {
         s.items(100, |i| i as i64, |_| { spacer().size(100, 20); });
     }).state(list).size(100, 100).test_tag("fling list").no_overscroll()
         .fling_behavior(fling_by(move |f| {
-            if f.elapsed_millis() < 100.0 { return f.scroll_by(5) == 5.0; }
+            if f.elapsed_ms() < 100.0 { return f.scroll_by(5) == 5.0; }
             said.set(if f.start_velocity() > 0.0 { "went on, up" } else { "went on, down" }.into());
             false
         }));
@@ -43,20 +43,20 @@ fn ready() {
         s.items(10, |i| i as i64, move |i| { most.set(most.get().max(i)); spacer().size(100, 20); });
     }).state(list).size(100, 40).cache_window(lazy_cache_window(80));
     text(said.get()).test_tag("ready").on_click(move || said.set(if composed.get() > 3 { "more than shown".into() } else { format!("up to {}", composed.get()) }));
-    text(format!("at {} {}", list.first_visible_item_index(), list.first_visible_item_scroll_offset())).test_tag("jump")
+    text(format!("at {} {}", list.first_visible_index(), list.first_visible_offset())).test_tag("jump")
         .on_click(move || lazy_list_state_request_scroll_to_item_with(list, 7, 5));
 }
 
 fn pages() {
     let pager = remember_pager_state_at(0, 0.25, || 5);
-    horizontal_pager(pager, |_| { spacer().size(100, 20); }).size(100, 20).test_tag("pager").fling(pager_fling_by(pager, |_, _, _, _, _| 3));
+    horizontal_pager(pager, |_| { spacer().size(100, 20); }).size(100, 20).test_tag("pager").fling(pager_fling_by(pager, |_| 3));
     text(format!("{} and {:.0}, 2 is {:.0} away", pager.current_page(), pager.current_page_offset_fraction() * 100.0, pager_distance_to(pager, 2) * 100.0))
-        .test_tag("pages").on_click(move || scroll_to_page_part(pager, 1, 0.5));
+        .test_tag("pages").on_click(move || pager_state_scroll_to_page_part(pager, 1, 0.5));
 }
 
 fn popped() {
     stack().size(50, 10).test_tag("anchor").content(|| {
-        popup_at(popup_position_by(|anchor, _, _, _| kiln_int_offset { x: anchor.right as i32 + 5, y: anchor.bottom as i32 + 3 }))
+        popup_at(popup_position_by(|place| kiln_int_offset { x: place.anchor.right as i32 + 5, y: place.anchor.bottom as i32 + 3 }))
             .content(|| { spacer().size(10, 10).test_tag("popped"); });
     });
 }
@@ -78,13 +78,13 @@ fn seen() {
         spacer().offset(0, 60).size(10, 10).bring_into_view_requester(asks);
     });
     text(brought.get()).test_tag("brought");
-    text("Show it").test_tag("show it").on_click(move || asks.bring_into_view());
+    text("Show it").test_tag("show it").on_click(move || asks.request());
 
     let place = remember_state("?".to_string());
     column().size(200, 10).content(move || {
         spacer().size(10, 10).on_globally_positioned(move |c| {
-            let there = local_to_window(c, (5, 0));
-            place.set(format!("{} further, back {}, in {}", there.x - c.position_in_window().x, window_to_local(c, there).x - 5.0, parent_size_of(c).width));
+            let there = layout_coordinates_to_window(c, (5, 0));
+            place.set(format!("{} further, back {}, in {}", there.x - c.position_in_window().x, layout_coordinates_from_window(c, there).x - 5.0, layout_coordinates_parent_size(c).width));
         });
     });
     text(place.get()).test_tag("place");
@@ -96,7 +96,7 @@ fn grown() {
     let width = remember_transition_value(t);
     spacer().measured_by(move |s, m, c| {
         let room = c.max_width as f32;
-        let w = width.number_with(move |state| if state != 0 { room.min(250.0) } else { 50.0 }, |_, _| tween_with(200, 0, Easing::Linear)).round() as i32;
+        let w = width.float_with(move |state| if state != 0 { room.min(250.0) } else { 50.0 }, |_, _| tween_with(200, 0, Easing::Linear)).round() as i32;
         let it = m.measure(kiln_int_constraints { min_width: w, max_width: w, min_height: 5, max_height: 5 });
         s.layout(w, 5, move |p| p.place(it, 0, 0))
     }).test_tag("grown");
@@ -109,7 +109,7 @@ fn grown() {
         });
         text(if one.is_match_found() { "a match" } else { "one alone" }).test_tag("match");
     });
-    text("Grow").test_tag("grow").on_click(move || { one.start_with_velocity((10, 0)); big.set(true); });
+    text("Grow").test_tag("grow").on_click(move || { one.start_at_velocity((10, 0)); big.set(true); });
 }
 
 fn stretch() {

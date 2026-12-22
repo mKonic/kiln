@@ -7,7 +7,7 @@
 //   db.write([](kpp::db::Connection c) { prepare(c, "INSERT INTO note (title) VALUES (?)", "Milk").step(); });
 //   // In content: read again whenever a write changes the table.
 //   auto titles = kpp::db::remember_query<std::vector<std::string>>(db, { "note" }, [](kpp::db::Connection c) {
-//       return rows(prepare(c, "SELECT title FROM note"), [](kpp::db::Statement row) { return row.get_text(0); });
+//       return rows(prepare(c, "SELECT title FROM note"), [](kpp::db::Statement row) { return row.text(0); });
 //   });
 //
 // Work runs on another thread: it must not touch content or states.
@@ -27,11 +27,11 @@ namespace kpp::db {
     inline void bind(Statement s, int32_t i, std::nullptr_t) { s.bind_null(i); }
     inline void bind(Statement s, int32_t i, const char* v) { s.bind_text(i, v); }
     inline void bind(Statement s, int32_t i, const std::string& v) { s.bind_text(i, v); }
-    inline void bind(Statement s, int32_t i, const std::vector<uint8_t>& v) { s.bind_blob(i, v); }
+    inline void bind(Statement s, int32_t i, const std::vector<uint8_t>& v) { s.bind_bytes(i, v); }
     template<typename T, std::enable_if_t<std::is_arithmetic_v<T>, int> = 0>
     void bind(Statement s, int32_t i, T v) {
-        if constexpr (std::is_floating_point_v<T>) s.bind_double(i, v);
-        else s.bind_long(i, int64_t(v));
+        if constexpr (std::is_floating_point_v<T>) s.bind_f64(i, v);
+        else s.bind_i64(i, int64_t(v));
     }
     template<typename T>
     void bind(Statement s, int32_t i, const std::optional<T>& v) { v ? bind(s, i, *v) : s.bind_null(i); }

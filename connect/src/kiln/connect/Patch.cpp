@@ -90,7 +90,7 @@ namespace kiln::connect {
                 const auto bytes = in.Bytes(in.Get<std::uint32_t>());
                 const std::string path(reinterpret_cast<const char*>(bytes.data()), bytes.size());
                 f.hash = std::hash<std::string_view>{}(path);
-                f.hashC = kiln_hash_str_(path.c_str());
+                f.hashC = kiln_key_hash_text(path.c_str());
                 for (auto n = in.Get<std::uint32_t>(); n > 0; --n) {
                     const auto from = in.Get<std::uint32_t>();
                     Line l;

@@ -8,12 +8,12 @@ fn scrolling() {
     let taken = remember_state(0.0f32);
     let said = remember_state(String::new());
     let scroller = remember_nested_scroller();
-    stack().nested_scroll_by(NestedScrolling::new().on_pre_scroll(move |available, _| {
+    stack().nested_scroll(NestedScrolling::new().on_pre_scroll(move |available, _| {
         let y = available.y.max(-30.0 - taken.get());
         taken.set(taken.get() + y);
         kiln_offset { x: 0.0, y }
     })).content(move || {
-        text("Scroll").test_tag("scroll").nested_scroll_with(NestedScrolling::new(), scroller).on_click(move || {
+        text("Scroll").test_tag("scroll").nested_scroll_by_scroller(NestedScrolling::new(), scroller).on_click(move || {
             let first = scroller.pre_scroll((0, -20));
             let second = scroller.pre_scroll((0, -20));
             scroller.post_scroll(second, (0.0, -20.0 - second.y));
@@ -58,13 +58,13 @@ fn interacting() {
     }));
     text("Press").test_tag("press").on_click(move || {
         if press.get() != 0 {
-            interaction_end(source, PRESS, press.get());
+            interaction_source_end(source, PRESS, press.get());
             press.set(0);
         } else {
-            press.set(interaction_start_with(source, PRESS, (3, 4)));
+            press.set(interaction_source_start_with(source, PRESS, (3, 4)));
         }
     });
-    text(if is_interacting(source, PRESS) { "down" } else { "up" }).test_tag("pressed");
+    text(if interaction_source_has(source, PRESS) { "down" } else { "up" }).test_tag("pressed");
     text(drawn.get()).test_tag("drawn");
     text(heard.get()).test_tag("heard");
 }
@@ -89,14 +89,14 @@ fn pad() {
     let said = remember_state(String::new());
     spacer().size(20, 20).focus_requester(focus)
         .on_indirect_pointer_events(move |_, pad| {
-            if pad[0].pad_axis == IndirectPointerEventPrimaryDirectionalMotionAxis::Y { events.set(events.get() + 1); }
+            if pad[0].pad_axis == TouchPadAxis::Y { events.set(events.get() + 1); }
             false
         })
         .detect_indirect_drags(IndirectDragGestures::new()
             .on_drag_start(move |_| said.set("start".to_string()))
             .on_drag_end(move |_| said.set(said.get() + " end")))
         .focusable();
-    text("Focus").test_tag("focus").on_click(move || { focus.request_focus(); });
+    text("Focus").test_tag("focus").on_click(move || { focus.request(); });
     text(format!("{}, events {}", said.get(), events.get())).test_tag("padded");
 }
 

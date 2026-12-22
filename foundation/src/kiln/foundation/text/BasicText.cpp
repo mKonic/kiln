@@ -103,7 +103,7 @@ namespace kiln::foundation {
             std::shared_ptr<SelectionController> selection;
             bool operator==(const TextParams& o) const {
                 // A callback is never equal: the node takes the new one (cheap, no relayout).
-                return !options.onTextLayout && !o.options.onTextLayout && !options.color && !o.options.color && !options.styleProvider && !o.options.styleProvider && SameAutoSize(o) && links == o.links && selection == o.selection && placeholders == o.placeholders && text == o.text && style == o.style &&
+                return !options.onTextLayout && !o.options.onTextLayout && !options.colorProducer && !o.options.colorProducer && !options.styleProvider && !o.options.styleProvider && SameAutoSize(o) && links == o.links && selection == o.selection && placeholders == o.placeholders && text == o.text && style == o.style &&
                        options.overflow == o.options.overflow && options.softWrap == o.options.softWrap &&
                        options.maxLines == o.options.maxLines && options.minLines == o.options.minLines;
             }
@@ -436,7 +436,7 @@ namespace kiln::foundation {
                     }
                     // overrideColor: the producer's colour when it gives one (a brush still wins).
                     const TextStyle& current = Style();
-                    const ui::Color color = params.options.color && !current.span.brush ? params.options.color() : ui::Color::Unspecified();
+                    const ui::Color color = params.options.colorProducer && !current.span.brush ? params.options.colorProducer() : ui::Color::Unspecified();
                     DrawAnnotationsBehind(s, *m_Drawn);
                     if (color.Specified()) {
                         TextStyle style = current;

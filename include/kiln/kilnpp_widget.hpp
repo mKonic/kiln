@@ -2,7 +2,7 @@
 #pragma once
 
 #include <kiln/kiln_widget.h>
-#include <kiln/kilnpp_elements.hpp>
+#include <kiln/kilnpp.hpp>
 
 #include <string>
 #include <utility>
@@ -16,8 +16,8 @@ namespace kpp::detail {
         static void set(kiln_widget_paint& p, const std::pair<kiln_color, kiln_color>& c, Keep&) { kiln_widget_paint_init(&p); p.color = c.first; p.night = c.second; }
     };
     // A drawable of the app, by name.
-    template<> struct Stands<kiln_widget_picture> {
-        static void set(kiln_widget_picture& p, const std::string& name, Keep& k) { kiln_widget_picture_init(&p); p.drawable = k.str(name); }
+    template<> struct Stands<kiln_widget_image> {
+        static void set(kiln_widget_image& p, const std::string& name, Keep& k) { kiln_widget_image_init(&p); p.drawable = k.str(name); }
     };
     // What a tap runs: an action, by name.
     template<> struct Stands<kiln_widget_tap> {

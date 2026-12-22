@@ -1,7 +1,6 @@
 #pragma once
 
-// The network, for languages other than C++ (kiln_platform.h, kpp::platform, kiln::platform), beside
-// kiln_http_fetch. C++ apps use net/Http.h.
+// The network, for languages other than C++ (kiln_platform.h). C++ apps use net/Http.h.
 
 #include <kiln/Function.h>
 
@@ -19,26 +18,28 @@ namespace kiln::foundation::platform {
     net::NetworkState CurrentNetwork();
 
     // A name and its value: of a form, or of a header.
-    struct Field {
+    struct HttpField {
         std::string name, value;
     };
-    struct Transfer {
+    struct HttpRequest {
         std::string url;
         std::string method = "GET";
-        std::vector<Field> headers;
+        std::vector<HttpField> headers;
         std::string body;               // text to send, or
         std::string bodyFile;           // a file to send
         std::string file;               // where the answer goes; into `body` of the answer when empty
         int connectTimeoutMillis = 10000, readTimeoutMillis = 10000;       // 0: no limit
         bool followRedirects = true;
+        std::vector<std::uint8_t> bodyBytes;  // binary body instead of text, including zero bytes
     };
-    class TransferAnswer {
+    class HttpResponse {
     public:
-        explicit TransferAnswer(net::HttpResponse r, std::string error, std::string problem = {})
+        explicit HttpResponse(net::HttpResponse r, std::string error, std::string problem = {})
             : m_R(std::move(r)), m_Error(std::move(error)), m_Problem(std::move(problem)) {}
         // An answer from 200 to 299.
-        bool Ok() const { return m_Error.empty() && m_R.Ok(); }
+        bool IsOk() const { return m_Error.empty() && m_R.Ok(); }
         int Status() const { return m_R.status; }          // 0 without an answer
+        std::string StatusText() const { return m_R.statusText; }
         std::string Error() const { return m_Error; }      // why there is none
         std::string Url() const { return m_R.url; }        // after redirects
         std::string Body() const { return m_R.body; }
@@ -60,14 +61,14 @@ namespace kiln::foundation::platform {
         std::string m_Error, m_Problem;
     };
     // Goes on when the content goes. `progress` gets the bytes so far and all there will be, -1 when that is
-    // not known. Gives a number for StopTransfer, after which neither is called.
-    std::int64_t StartTransfer(const Transfer& transfer, kiln::Function<void(const TransferAnswer& answer)> done,
+    // not known. Gives a number for StopHttp, after which neither is called.
+    std::int64_t StartHttp(const HttpRequest& request, kiln::Function<void(const HttpResponse& answer)> done,
                                kiln::Function<void(std::int64_t received, std::int64_t total)> progress = {});
     // A part of an answer, only valid in the callback that is given it.
-    class TransferPiece {
+    class HttpPiece {
     public:
-        KILN_INTERNAL explicit TransferPiece(std::vector<std::uint8_t> b) : m_B(std::move(b)) {}
-        TransferPiece(const TransferPiece&) = delete;
+        KILN_INTERNAL explicit HttpPiece(std::vector<std::uint8_t> b) : m_B(std::move(b)) {}
+        HttpPiece(const HttpPiece&) = delete;
         int Size() const { return int(m_B.size()); }
         std::vector<std::uint8_t> Bytes() const { return m_B; }
         // A piece can end in the middle of a letter.
@@ -77,12 +78,12 @@ namespace kiln::foundation::platform {
     };
     // The same, but a good answer comes in pieces as it arrives, not at its end, and then has no body. One from
     // 300 on has it as usual.
-    std::int64_t StartStreaming(const Transfer& transfer, kiln::Function<void(const TransferPiece& piece)> onPiece, kiln::Function<void(const TransferAnswer& answer)> done);
-    void StopTransfer(std::int64_t transfer);
+    std::int64_t StreamHttp(const HttpRequest& request, kiln::Function<void(const HttpPiece& piece)> onPiece, kiln::Function<void(const HttpResponse& answer)> done);
+    void StopHttp(std::int64_t request);
 
     // As a value after the ? of a link: "a b" is "a+b".
     std::string UrlEncode(const std::string& value);
     // As a form sends them: "name=Ada&age=36".
-    std::string FormBody(const std::vector<Field>& fields);
+    std::string FormBody(const std::vector<HttpField>& fields);
 
 }

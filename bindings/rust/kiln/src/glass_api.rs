@@ -7,10 +7,10 @@ use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
 
 /// What a `*mut sys::kiln_glass_ink` can do.
 pub trait InkMethods: Copy {
-    fn get(self) -> sys::kiln_color;
+    fn color(self) -> sys::kiln_color;
 }
 impl InkMethods for *mut sys::kiln_glass_ink {
-    fn get(self) -> sys::kiln_color { unsafe { sys::kiln_glass_ink_get(self) } }
+    fn color(self) -> sys::kiln_color { unsafe { sys::kiln_glass_ink_color(self) } }
 }
 #[track_caller]
 pub fn look_clear() -> sys::kiln_glass_look {
@@ -59,33 +59,21 @@ pub fn remember_ink(style: *const sys::kiln_glass_style) -> *mut sys::kiln_glass
     unsafe { sys::kiln_glass_remember_ink(here(), style) }
 }
 #[track_caller]
-pub fn glass(m: Modifier, style: *const sys::kiln_glass_style, shape: *const sys::kiln_corner_shape) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_glass_glass(here(), m.raw(), style, shape) }
-}
-#[track_caller]
-pub fn glass_source(m: Modifier, style: *const sys::kiln_glass_style, shape: *const sys::kiln_corner_shape, source: *mut sys::kiln_interaction_source, ink: *mut sys::kiln_glass_ink) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_glass_glass_source(here(), m.raw(), style, shape, source, ink) }
-}
-#[track_caller]
-pub fn group(m: Modifier, spacing: f32) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_glass_group(here(), m.raw(), spacing) }
-}
-#[track_caller]
 pub fn text(text: &str, size: f32, bold: bool, m: Modifier) {
     let text_c = CStrBuf::new(text);
     unsafe { sys::kiln_glass_text(here(), text_c.ptr(), size, bold, m.raw()) }
 }
 #[track_caller]
-pub fn button(on_click: impl IntoCallback<sys::kiln_fn>, content: impl IntoCallback<sys::kiln_fn>, m: Modifier, options: *const sys::kiln_glass_button_options) {
-    unsafe { sys::kiln_glass_button(here(), on_click.into_callback(), content.into_callback(), m.raw(), options) }
+pub fn button(on_click: impl IntoCallback<sys::kiln_fn>, m: Modifier, options: *const sys::kiln_glass_button_options, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_button(here(), on_click.into_callback(), m.raw(), options, content.into_callback()) }
 }
 #[track_caller]
-pub fn button_group(content: impl IntoCallback<sys::kiln_fn>, m: Modifier, style: *const sys::kiln_glass_style) {
-    unsafe { sys::kiln_glass_button_group(here(), content.into_callback(), m.raw(), style) }
+pub fn button_group(m: Modifier, style: *const sys::kiln_glass_style, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_button_group(here(), m.raw(), style, content.into_callback()) }
 }
 #[track_caller]
-pub fn toolbar(content: impl IntoCallback<sys::kiln_fn>, m: Modifier, arrangement: sys::kiln_arrangement) {
-    unsafe { sys::kiln_glass_toolbar(here(), content.into_callback(), m.raw(), arrangement) }
+pub fn toolbar(m: Modifier, arrangement: sys::kiln_arrangement, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_toolbar(here(), m.raw(), arrangement, content.into_callback()) }
 }
 #[track_caller]
 pub fn tab_bar(selected: i32, on_select: impl IntoCallback<sys::kiln_fn_int>, tabs: &[sys::kiln_glass_tab], m: Modifier, style: *const sys::kiln_glass_style) {
@@ -100,8 +88,8 @@ pub fn slider(value: f32, on_value_change: impl IntoCallback<sys::kiln_fn_float>
     unsafe { sys::kiln_glass_slider(here(), value, on_value_change.into_callback(), m.raw(), options) }
 }
 #[track_caller]
-pub fn menu(expanded: bool, on_dismiss_request: impl IntoCallback<sys::kiln_fn>, anchor: impl IntoCallback<sys::kiln_fn>, content: impl IntoCallback<sys::kiln_fn>, m: Modifier, options: *const sys::kiln_glass_menu_options) {
-    unsafe { sys::kiln_glass_menu(here(), expanded, on_dismiss_request.into_callback(), anchor.into_callback(), content.into_callback(), m.raw(), options) }
+pub fn menu(expanded: bool, on_dismiss_request: impl IntoCallback<sys::kiln_fn>, anchor: impl IntoCallback<sys::kiln_fn>, m: Modifier, options: *const sys::kiln_glass_menu_options, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_menu(here(), expanded, on_dismiss_request.into_callback(), anchor.into_callback(), m.raw(), options, content.into_callback()) }
 }
 #[track_caller]
 pub fn menu_item(text: &str, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn_color>, destructive: bool, enabled: bool) {
@@ -109,64 +97,64 @@ pub fn menu_item(text: &str, on_click: impl IntoCallback<sys::kiln_fn>, icon: im
     unsafe { sys::kiln_glass_menu_item(here(), text_c.ptr(), on_click.into_callback(), icon.into_callback(), destructive, enabled) }
 }
 #[track_caller]
-pub fn sheet(visible: bool, on_dismiss_request: impl IntoCallback<sys::kiln_fn>, content: impl IntoCallback<sys::kiln_fn>, options: *const sys::kiln_glass_sheet_options) {
-    unsafe { sys::kiln_glass_sheet(here(), visible, on_dismiss_request.into_callback(), content.into_callback(), options) }
+pub fn sheet(visible: bool, on_dismiss_request: impl IntoCallback<sys::kiln_fn>, options: *const sys::kiln_glass_sheet_options, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_sheet(here(), visible, on_dismiss_request.into_callback(), options, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_look_current() -> sys::kiln_glass_look {
+pub fn current_look() -> sys::kiln_glass_look {
     let mut out: sys::kiln_glass_look = Default::default();
-    unsafe { sys::kiln_glass_look_init(&mut out); sys::kiln_glass_local_look_current(here(), &mut out); }
+    unsafe { sys::kiln_glass_look_init(&mut out); sys::kiln_glass_current_look(here(), &mut out); }
     out
 }
 #[track_caller]
-pub fn local_look_provide(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_look_provide(here(), value, content.into_callback()) }
+pub fn with_look(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_look(here(), value, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_strength_current() -> f32 {
-    unsafe { sys::kiln_glass_local_strength_current(here()) }
+pub fn current_strength() -> f32 {
+    unsafe { sys::kiln_glass_current_strength(here()) }
 }
 #[track_caller]
-pub fn local_strength_provide(value: f32, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_strength_provide(here(), value, content.into_callback()) }
+pub fn with_strength(value: f32, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_strength(here(), value, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_dark_current() -> sys::kiln_opt_bool {
-    unsafe { sys::kiln_glass_local_dark_current(here()) }
+pub fn current_dark() -> sys::kiln_opt_bool {
+    unsafe { sys::kiln_glass_current_dark(here()) }
 }
 #[track_caller]
-pub fn local_dark_provide(value: sys::kiln_opt_bool, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_dark_provide(here(), value, content.into_callback()) }
+pub fn with_dark(value: sys::kiln_opt_bool, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_dark(here(), value, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_accent_current() -> sys::kiln_color {
-    unsafe { sys::kiln_glass_local_accent_current(here()) }
+pub fn current_accent() -> sys::kiln_color {
+    unsafe { sys::kiln_glass_current_accent(here()) }
 }
 #[track_caller]
-pub fn local_accent_provide(value: sys::kiln_color, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_accent_provide(here(), value, content.into_callback()) }
+pub fn with_accent(value: sys::kiln_color, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_accent(here(), value, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_content_color_current() -> sys::kiln_color {
-    unsafe { sys::kiln_glass_local_content_color_current(here()) }
+pub fn current_content_color() -> sys::kiln_color {
+    unsafe { sys::kiln_glass_current_content_color(here()) }
 }
 #[track_caller]
-pub fn local_content_color_provide(value: sys::kiln_color, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_content_color_provide(here(), value, content.into_callback()) }
+pub fn with_content_color(value: sys::kiln_color, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_content_color(here(), value, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_panel_look_current() -> *const sys::kiln_glass_look {
-    unsafe { sys::kiln_glass_local_panel_look_current(here()) }
+pub fn current_panel_look() -> *const sys::kiln_glass_look {
+    unsafe { sys::kiln_glass_current_panel_look(here()) }
 }
 #[track_caller]
-pub fn local_panel_look_provide(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_panel_look_provide(here(), value, content.into_callback()) }
+pub fn with_panel_look(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_panel_look(here(), value, content.into_callback()) }
 }
 #[track_caller]
-pub fn local_bar_look_current() -> *const sys::kiln_glass_look {
-    unsafe { sys::kiln_glass_local_bar_look_current(here()) }
+pub fn current_bar_look() -> *const sys::kiln_glass_look {
+    unsafe { sys::kiln_glass_current_bar_look(here()) }
 }
 #[track_caller]
-pub fn local_bar_look_provide(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_glass_local_bar_look_provide(here(), value, content.into_callback()) }
+pub fn with_bar_look(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_glass_with_bar_look(here(), value, content.into_callback()) }
 }

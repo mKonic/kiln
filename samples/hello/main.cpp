@@ -32,8 +32,8 @@ namespace {
             kiln_paragraph_free(h.title);
             kiln_paragraph_free(h.body);
             const auto t0 = std::chrono::steady_clock::now();
-            h.title = kiln_text_layout(h.app, "Hello from kiln", 22, cardW - 2 * pad);
-            h.body = kiln_text_layout(h.app, kBody, 16, cardW - 2 * pad);
+            h.title = kiln_paragraph_new(h.app, "Hello from kiln", 22, cardW - 2 * pad);
+            h.body = kiln_paragraph_new(h.app, kBody, 16, cardW - 2 * pad);
             const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - t0).count();
             std::printf("kiln-hello: laid out 2 paragraphs (%d lines) in %lld us\n",

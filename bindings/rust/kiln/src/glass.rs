@@ -104,7 +104,7 @@ impl Corners {
 pub struct Ink(*mut sys::kiln_glass_ink);
 impl Ink {
     /// Content that asks runs again when it changes.
-    pub fn get(&self) -> sys::kiln_color { api::InkMethods::get(self.0) }
+    pub fn get(&self) -> sys::kiln_color { api::InkMethods::color(self.0) }
 }
 #[track_caller]
 pub fn remember_ink(style: Style) -> Ink { Ink(api::remember_ink(&style.c())) }
@@ -115,21 +115,21 @@ pub trait Glass: Chain {
     fn glass(self, style: Style, corners: Corners) -> Self {
         let (shape, key) = (corners.c(), crate::here());
         let c = style.c();
-        self.__c(|m| unsafe { sys::kiln_glass_glass(key, m, &c, &shape) }.cast_mut())
+        self.__c(|m| unsafe { sys::kiln_mod_glass(key, m, &c, &shape) }.cast_mut())
     }
     /// The same; `ink` learns what is behind it.
     #[track_caller]
     fn glass_with_ink(self, style: Style, corners: Corners, ink: Ink) -> Self {
         let (shape, key) = (corners.c(), crate::here());
         let c = style.c();
-        self.__c(|m| unsafe { sys::kiln_glass_glass_source(key, m, &c, &shape, null_mut(), ink.0) }.cast_mut())
+        self.__c(|m| unsafe { sys::kiln_mod_interactive_glass(key, m, &c, &shape, null_mut(), ink.0) }.cast_mut())
     }
     /// Draws the glass inside it together: much faster than each on its own, and pieces closer
     /// than `spacing` dp flow into one another (0: never).
     #[track_caller]
     fn glass_group(self, spacing: impl Num) -> Self {
         let key = crate::here();
-        self.__c(|m| unsafe { sys::kiln_glass_group(key, m, spacing.num()) }.cast_mut())
+        self.__c(|m| unsafe { sys::kiln_mod_glass_group(key, m, spacing.num()) }.cast_mut())
     }
 }
 impl<T: Chain> Glass for T {}
@@ -166,11 +166,11 @@ impl Theme {
 element! {
     /// The colour of what is chosen or on, in its content.
     Accent accent(color: Color) |keep| { color: Color = color, content: sys::kiln_fn = Default::default() }
-    |s| sys::kiln_glass_local_accent_provide(s.key, s.color, s.content)
+    |s| sys::kiln_glass_with_accent(s.key, s.color, s.content)
 }
 /// The colour to draw with inside a part: what reads on its glass.
 #[track_caller]
-pub fn content_color() -> Color { api::local_content_color_current() }
+pub fn content_color() -> Color { api::current_content_color() }
 
 element! {
     /// Text in [`content_color`].
@@ -190,7 +190,7 @@ element! {
         let (style, shape) = (s.style.c(), s.corners.c());
         s.options.style = &style;
         s.options.shape = &shape;
-        sys::kiln_glass_button(s.key, s.on_click, s.content, s.modifier.raw(), &s.options)
+        sys::kiln_glass_button(s.key, s.on_click, s.modifier.raw(), &s.options, s.content)
     }
 }
 impl Button {
@@ -210,12 +210,12 @@ impl Button {
 element! {
     /// Buttons side by side on one piece of glass.
     ButtonGroup button_group() |keep| { style: Style = Style::new(), content: sys::kiln_fn = Default::default() }
-    |s| { let style = s.style.c(); sys::kiln_glass_button_group(s.key, s.content, s.modifier.raw(), &style) }
+    |s| { let style = s.style.c(); sys::kiln_glass_button_group(s.key, s.modifier.raw(), &style, s.content) }
 }
 element! {
     /// A row of buttons and groups over the top or bottom of a screen, apart unless set.
     Toolbar toolbar() |keep| { arrange: Arrange = Arrange::SpaceBetween, content: sys::kiln_fn = Default::default() }
-    |s| sys::kiln_glass_toolbar(s.key, s.content, s.modifier.raw(), s.arrange.c())
+    |s| sys::kiln_glass_toolbar(s.key, s.modifier.raw(), s.arrange.c(), s.content)
 }
 impl Toolbar { pub fn arrange(mut self, a: Arrange) -> Self { self.arrange = a; self } }
 
@@ -270,7 +270,7 @@ element! {
     |s| {
         let style = s.style.c();
         s.options.style = &style;
-        sys::kiln_glass_menu(s.key, s.expanded, s.on_dismiss, s.anchor, s.content, s.modifier.raw(), &s.options)
+        sys::kiln_glass_menu(s.key, s.expanded, s.on_dismiss, s.anchor, s.modifier.raw(), &s.options, s.content)
     }
 }
 impl Menu {
@@ -303,7 +303,7 @@ element! {
     |s| {
         let style = s.style.c();
         s.options.style = &style;
-        sys::kiln_glass_sheet(s.key, s.visible, s.on_dismiss, s.content, &s.options)
+        sys::kiln_glass_sheet(s.key, s.visible, s.on_dismiss, &s.options, s.content)
     }
 }
 impl Sheet {

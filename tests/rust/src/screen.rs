@@ -46,7 +46,7 @@ pub extern "C" fn rust_language_screen() {
             s.sticky_header_keyed("top", |_| text("Stays"));
             s.item_keyed("one", || text("One"));
         }).state(remember_lazy_grid_state()).size(100, 40);
-        text(format!("list {}, page {}", list.first_visible_item_index(), pages.current_page())).test_tag("at");
+        text(format!("list {}, page {}", list.first_visible_index(), pages.current_page())).test_tag("at");
 
         let wide = remember_state(false);
         let press = remember_interaction_source();

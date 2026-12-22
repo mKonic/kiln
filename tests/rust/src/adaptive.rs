@@ -1,5 +1,5 @@
 // The screens of AdaptiveScreen.h in Rust.
-use kiln::adaptive::*;
+use kiln::adaptive::{ScreenMethods, *};
 use kiln::*;
 
 #[track_caller]
@@ -12,7 +12,7 @@ fn suite() {
     let tab = remember_state(String::from("home"));
     suite_scaffold().state(state).items(move || {
         for name in ["home", "saved"] {
-            key(key_str(name), move || { suite_item(tab.get() == name).test_tag(name).label(move || text(name)).on_click(move || tab.set(name.into())); });
+            key(key_text(name), move || { suite_item(tab.get() == name).test_tag(name).label(move || text(name)).on_click(move || tab.set(name.into())); });
         }
         suite_item(false).test_tag("off").enabled(false).selected_icon_color(argb(0xff112233)).label(|| text("off")).on_click(move || tab.set("off".into()));
     }).action(|| label("new", "action")).content(move || {
@@ -38,8 +38,8 @@ fn panes() {
     let said = remember_state(String::new());
     column().content(move || {
         let state = |pane: Pane| format!("{:?}", PaneState::from(p.state(pane))).to_lowercase();
-        label(format!("{} columns, at {}, main {}, side {}, extra {}, anchor {}", p.columns(), format!("{:?}", Pane::from(p.current())).to_lowercase(), state(Pane::Main), state(Pane::Side),
-            state(Pane::Extra), p.current_anchor()), "now");
+        label(format!("{} columns, at {}, main {}, side {}, extra {}, anchor {}", p.columns(), format!("{:?}", Pane::from(p.pane())).to_lowercase(), state(Pane::Main), state(Pane::Side),
+            state(Pane::Extra), p.anchor()), "now");
         button("open 7", move || p.go_with(Pane::Main, Some("7")));
         button("half", move || p.move_to_anchor(1));
         button("more", move || p.go(Pane::Extra));

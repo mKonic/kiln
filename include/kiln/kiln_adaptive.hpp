@@ -124,8 +124,8 @@ namespace kpp::adaptive {
         DisplayOptions& pop_exit(kpp::Built<kiln_exit_transition> v) { m_C.pop_exit = this->keep().put(std::move(v))->get(); return *this; }
         DisplayOptions& gesture_exit(kpp::Built<kiln_exit_transition> v) { m_C.gesture_exit = this->keep().put(std::move(v))->get(); return *this; }
         DisplayOptions& on_back(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_back, std::move(v)); return *this; }
-        DisplayOptions& on_removed(kpp::Callback<kiln_fn_str> v) { detail::put(m_C.on_removed, std::move(v)); return *this; }
-        DisplayOptions& together(kpp::Callback<kiln_adaptive_fn_int_string_to_int> v) { detail::put(m_C.together, std::move(v)); return *this; }
+        DisplayOptions& on_removed(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_removed, std::move(v)); return *this; }
+        DisplayOptions& together(kpp::Callback<kiln_adaptive_fn_int_text_to_int> v) { detail::put(m_C.together, std::move(v)); return *this; }
         DisplayOptions& arrange(kpp::Callback<kiln_adaptive_fn_together> v) { detail::put(m_C.arrange, std::move(v)); return *this; }
         DisplayOptions& around(kpp::Callback<kiln_adaptive_fn_inner> v) { detail::put(m_C.around, std::move(v)); return *this; }
     };
@@ -198,7 +198,7 @@ namespace kpp::adaptive {
         bool can_go_back(kiln_adaptive_back_until until = KILN_ADAPTIVE_BACK_UNTIL_LAYOUT_CHANGES) const;
         bool go_back(kiln_adaptive_back_until until = KILN_ADAPTIVE_BACK_UNTIL_LAYOUT_CHANGES) const;
         void seek_back(float part, kiln_adaptive_back_until until = KILN_ADAPTIVE_BACK_UNTIL_LAYOUT_CHANGES) const;
-        kiln_adaptive_pane current() const;
+        kiln_adaptive_pane pane() const;
         std::optional<std::string> content(kiln_adaptive_pane pane) const;
         kiln_adaptive_pane_state state(kiln_adaptive_pane pane) const;
         kiln_adaptive_pane_state state_before(kiln_adaptive_pane pane, kiln_adaptive_back_until until = KILN_ADAPTIVE_BACK_UNTIL_LAYOUT_CHANGES) const;
@@ -209,7 +209,7 @@ namespace kpp::adaptive {
         void set_first_width(int32_t px) const;
         void set_first_part(float part) const;
         void move_to_anchor(int32_t index) const;
-        int32_t current_anchor() const;
+        int32_t anchor() const;
         void reset_split() const;
     private:
         kiln_adaptive_panes* m_H;
@@ -287,7 +287,7 @@ namespace kpp::adaptive {
     inline bool Panes::can_go_back(kiln_adaptive_back_until until) const { return kiln_adaptive_panes_can_go_back(m_H, until); }
     inline bool Panes::go_back(kiln_adaptive_back_until until) const { return kiln_adaptive_panes_go_back(m_H, until); }
     inline void Panes::seek_back(float part, kiln_adaptive_back_until until) const { kiln_adaptive_panes_seek_back(m_H, part, until); }
-    inline kiln_adaptive_pane Panes::current() const { return kiln_adaptive_panes_current(m_H); }
+    inline kiln_adaptive_pane Panes::pane() const { return kiln_adaptive_panes_pane(m_H); }
     inline std::optional<std::string> Panes::content(kiln_adaptive_pane pane) const { return kpp::detail::Opt(kiln_adaptive_panes_content(m_H, pane)); }
     inline kiln_adaptive_pane_state Panes::state(kiln_adaptive_pane pane) const { return kiln_adaptive_panes_state(m_H, pane); }
     inline kiln_adaptive_pane_state Panes::state_before(kiln_adaptive_pane pane, kiln_adaptive_back_until until) const { return kiln_adaptive_panes_state_before(m_H, pane, until); }
@@ -298,7 +298,7 @@ namespace kpp::adaptive {
     inline void Panes::set_first_width(int32_t px) const { kiln_adaptive_panes_set_first_width(m_H, px); }
     inline void Panes::set_first_part(float part) const { kiln_adaptive_panes_set_first_part(m_H, part); }
     inline void Panes::move_to_anchor(int32_t index) const { kiln_adaptive_panes_move_to_anchor(m_H, index); }
-    inline int32_t Panes::current_anchor() const { return kiln_adaptive_panes_current_anchor(m_H); }
+    inline int32_t Panes::anchor() const { return kiln_adaptive_panes_anchor(m_H); }
     inline void Panes::reset_split() const { kiln_adaptive_panes_reset_split(m_H); }
     inline std::string Screen::key() const { return std::string(kpp::detail::Nz(kiln_adaptive_screen_key(m_H))); }
     inline void Screen::content(Callback<kiln_fn> content) const { kiln_adaptive_screen_content(m_H, content.release()); }
@@ -428,8 +428,8 @@ namespace kpp::adaptive {
         Display& pop_exit(kpp::Built<kiln_exit_transition> v) { m_options.pop_exit = this->m_Keep.put(std::move(v))->get(); return *this; }
         Display& gesture_exit(kpp::Built<kiln_exit_transition> v) { m_options.gesture_exit = this->m_Keep.put(std::move(v))->get(); return *this; }
         Display& on_back(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.on_back, std::move(v)); return *this; }
-        Display& on_removed(kpp::Callback<kiln_fn_str> v) { kpp::detail::put(m_options.on_removed, std::move(v)); return *this; }
-        Display& together(kpp::Callback<kiln_adaptive_fn_int_string_to_int> v) { kpp::detail::put(m_options.together, std::move(v)); return *this; }
+        Display& on_removed(kpp::Callback<kiln_fn_text> v) { kpp::detail::put(m_options.on_removed, std::move(v)); return *this; }
+        Display& together(kpp::Callback<kiln_adaptive_fn_int_text_to_int> v) { kpp::detail::put(m_options.together, std::move(v)); return *this; }
         Display& arrange(kpp::Callback<kiln_adaptive_fn_together> v) { kpp::detail::put(m_options.arrange, std::move(v)); return *this; }
         Display& around(kpp::Callback<kiln_adaptive_fn_inner> v) { kpp::detail::put(m_options.around, std::move(v)); return *this; }
     private:
@@ -453,7 +453,7 @@ namespace kpp::adaptive {
     inline Panes remember_list_panes(Built<kiln_adaptive_panes_options> options = {}, kpp::Key key = {}) { return Panes(kiln_adaptive_remember_list_panes(key, options.get())); }
     inline Panes remember_supporting_panes(Built<kiln_adaptive_panes_options> options = {}, kpp::Key key = {}) { return Panes(kiln_adaptive_remember_supporting_panes(key, options.get())); }
     inline BackStack remember_back_stack(StringList start, kpp::Key key = {}) { return BackStack(kiln_adaptive_remember_back_stack(key, start.data(), start.size())); }
-    inline void on_result(kiln_adaptive_back_stack* stack, Words name, Callback<kiln_fn_str> result, kpp::Key key = {}) { kiln_adaptive_on_result(key, stack, name.c_str(), result.release()); }
+    inline void on_result(kiln_adaptive_back_stack* stack, Words name, Callback<kiln_fn_text> result, kpp::Key key = {}) { kiln_adaptive_on_result(key, stack, name.c_str(), result.release()); }
     inline Link match_link(Words uri, StringList patterns) { return Link(kiln_adaptive_match_link(uri.c_str(), patterns.data(), patterns.size())); }
 
 }

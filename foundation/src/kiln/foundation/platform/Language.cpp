@@ -28,11 +28,11 @@ namespace kiln::foundation::platform {
     std::string Capitalize(const std::string& t, const std::string& l) { return text::Capitalize(std::string_view(t), Or(l)); }
     std::string Decapitalize(const std::string& t, const std::string& l) { return text::Decapitalize(std::string_view(t), Or(l)); }
 
-    std::string FormatNumber(std::int64_t number, const std::string& l) {
+    std::string FormatI64(std::int64_t number, const std::string& l) {
         const text::FormatArg arg[] = { number };
         return text::FormatJava("%,d", arg, Or(l));
     }
-    std::string FormatReal(double number, int decimals, const std::string& l) {
+    std::string FormatF64(double number, int decimals, const std::string& l) {
         const text::FormatArg arg[] = { number };
         return text::FormatJava("%,." + std::to_string(std::max(decimals, 0)) + "f", arg, Or(l));
     }

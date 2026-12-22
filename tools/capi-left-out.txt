@@ -33,8 +33,7 @@ and listen to it.
     core/media/Cue.h: ToCuesWithTiming JavaTrim CuesWithTiming SubtitleOutputOptions SubtitleParser MergingCuesResolver ReplacingCuesResolver LegacySubtitle SubtitleLineReader
     core/media/LivePlaybackSpeedControl.h: LivePlaybackSpeedControl
     core/media/MediaItem.h: PlaybackParameters VideoSize
-    core/media/OfflineDrmLicenses.h: OfflineDrmStatus
-    core/media/Player.h: SetPlayerEngineFactory DecideFrameRelease PlaybackState Commands EngineLoad PlayerEngine FrameRelease FrameTiming
+    core/media/Player.h: SetPlayerEngineFactory DecideFrameRelease Commands EngineLoad PlayerEngine FrameRelease FrameTiming
     core/media/TrackSelection.h: MaxVideoSizeInViewport SelectVideoTracks NormalizeLanguageCode FormatLanguageScore SelectAudioTrack OverrideForType SelectTextTrack VideoSelection
 
 Android's side, which kiln's own code (or a test) puts in place and calls. An app never does.
@@ -138,9 +137,18 @@ What kiln draws and measures with, below the functions apps draw with.
     core/ui/VelocityTracker.h: VelocityTracker1D
     glass/glass/Glass.h: ProbeOf GlassOpticsFor
 
-The camera's own working out: sizes, profiles, crops, requests. Apps set the options of kiln_camera and
-kiln_capture.h and read what was chosen.
-    core/media/Camera.h: ChoosePreviewSize ChooseCaptureSize PreviewRotation PreviewTransform CroppedPreviewTransform MeteringRegionsFromMeteringPoints IsMirrorMode MirrorsLens ChooseAnalysisSize RecordingAudioCandidates PhysicalCameraInfo MeteringRectangle ImageCaptureLatencyEstimate QualitySelector CameraRequest CameraFrameResult RecordingSourceGeometry RecordingConfig RecordingCallbacks CameraPostviewOutput CameraOutputs
+Zoom and exposure are fields of kiln_camera_state. kiln_take_image_events holds the callbacks;
+kiln_camera_extension_of returns NULL for a mode the device does not offer.
+    core/media/Camera.h: ZoomState ExposureState ImageCaptureCallbacks
+    core/media/CameraExtensions.h: IsExtensionAvailable
+
+The state constructors are the ones used by kiln_m3_remember_*_state, which manage their lifetime.
+    material3/material3/PullToRefresh.h: MakePullToRefreshState
+    material3/material3/Tooltip.h: MakeTooltipState
+
+The camera's own working out: sizes, profiles, crops, requests. Apps set the options in
+kiln_camera.h and read what was chosen.
+    core/media/Camera.h: ChoosePreviewSize ChooseCaptureSize PreviewTransform CroppedPreviewTransform MeteringRegionsFromMeteringPoints IsMirrorMode MirrorsLens ChooseAnalysisSize RecordingAudioCandidates PhysicalCameraInfo MeteringRectangle ImageCaptureLatencyEstimate QualitySelector CameraRequest CameraFrameResult RecordingSourceGeometry RecordingConfig RecordingCallbacks CameraPostviewOutput CameraOutputs
     core/media/CameraDynamicRange.h: ResolveCameraDynamicRanges CameraDynamicRangeCapabilities
     core/media/CameraExtensions.h: CameraExtensionControls
     core/media/CameraHdrVideo.h: SelectHdrVideoProfile HdrVideoSelection
@@ -219,10 +227,10 @@ callbacks, and kiln_launched_effect and its like.
     core/runtime/ApplyObserver.h: ObserverHandle ApplyObserver
     core/runtime/Composition.h: LocalWithComputedDefault RememberUpdatedState ProduceState TreeNode RememberObserver MovableHandle RecomposeScope CompositionLocalContext LocalAccessorScope ProduceStateScope
     core/runtime/EffectContext.h: EffectContext
-    core/runtime/Flow.h: FlowOf EmptyFlow Map MapNotNull OnEach OnCompletion Catch DistinctUntilChanged Scan Zip FlatMapLatest Debounce Conflate FirstOrNull CollectLatest StateIn ShareIn MutableStateFlow MutableSharedFlow SharingStarted SharedUpstream SharedStateFlow
+    core/runtime/Flow.h: FlowOf EmptyFlow Map Filter MapNotNull OnEach OnCompletion Catch DistinctUntilChanged Scan Zip FlatMapLatest Debounce Conflate FirstOrNull CollectLatest StateIn ShareIn MutableStateFlow MutableSharedFlow SharingStarted SharedUpstream SharedStateFlow
     core/runtime/Saveable.h: ListSaver MapSaver SavedNumber SavedInteger SaveableStateRegistry
     core/runtime/State.h: Subscriber StateObject StructuralEquality DerivedBase StateList StateMap StateSet
-    core/runtime/Task.h: CancelJob NextFrameMillis UiDispatcherTracer FrameGateScope ThisJob GateOpen Yield
+    core/runtime/Task.h: JobState ResumeJob CancelJob NextFrameMillis UiDispatcherTracer FrameGateScope ThisJob GateOpen Yield
     core/runtime/TaskDispatchers.h: BackgroundDispatcher WithContextAwaitable
 
 Owners, stores and factories that C++ classes are made by. Other languages have kiln_remember_view_model,
@@ -275,7 +283,7 @@ Settings in C: fields of the options struct, or a function per kind, instead of 
     core/ui/Notifications.h: CreateNotificationChannels CreateNotificationChannelGroups GetNotificationChannelGroup
     core/ui/Share.h: CreateChooser ShareIntent EscapeHtml
     core/ui/Shortcuts.h: AddDynamicShortcuts UpdateShortcuts GetDynamicShortcuts FinishWithShortcutResult DynamicShortcutIds
-    core/work/Data.h: OverwritingInputMerger ArrayCreatingInputMerger
+    core/work/Data.h: WorkDataOf OverwritingInputMerger ArrayCreatingInputMerger
     core/work/Work.h: GetWorkInfoById GetWorkInfosByTag GetWorkInfoByIdFlow GetWorkInfosByTagFlow GetWorkInfosForUniqueWorkFlow NextRunTime Clamped WorkSpec
     constraintlayout/constraintlayout/ConstraintLayout.h: RememberConstraintSet HorizontalAnchorable BaselineAnchorable ConstraintLayoutBaseScope ConstraintLayoutScope
     constraintlayout/constraintlayout/MotionLayout.h: RememberMotionScene ItemsWithProperties ItemHolder SpringBoundary SwipeMode SwipeTouchUp SwipeDirection SwipeSide CurveFit RelativePosition OnSwipe BaseKeyFrameScope KeyAttributeScope KeyPositionScope KeyCycleScope BaseKeyFramesScope KeyAttributesScope KeyPositionsScope KeyCyclesScope TransitionScope ConstraintSetRef MotionSceneScope DebugFlags InvalidationStrategySpecification InvalidationStrategy MotionLayoutOptions
@@ -329,12 +337,12 @@ The back stack of navigation 3 by its C++ parts. C has a back stack with texts a
     navigation3/navigation3/SceneState.h: RememberSceneState SceneState
     navigation3/navigation3/ViewModelStoreNavEntryDecorator.h: RememberViewModelStoreNavEntryDecorator ViewModelStoreNavEntryDecorator
 
-C has it under another name (kiln_log, kiln_trace_*, kiln_mod_align_by, kiln_shown_in_list,
-kiln_platform_keys_held ...), or it is a helper around plain values that C fills in itself.
+C has it under another name (kiln_log, kiln_trace_*, kiln_mod_align_by, kiln_lazy_list_state_shown_items,
+kiln_current_held_keys ...), or it is a helper around plain values that C fills in itself.
     core/Log.h: Print Verbose Debug Warn
     core/Trace.h: CurrentTracer Tracer
     core/Uri.h: DecodeDataUri
-    core/net/Http.h: Download FetchAwaitable
+    core/net/Http.h: Download FetchAwaitable Headers
     core/text/AnnotatedString.h: Utf16Length Utf16ToUtf8Offset Utf8ToUtf16Offset BuildAnnotatedString
     core/text/TextStyle.h: ResolveDefaults ResolveTextDirection PlatformSpanStyle PlatformTextStyle
     core/text/TextStyleScope.h: TextStyleScope ReusableTextStyleScope

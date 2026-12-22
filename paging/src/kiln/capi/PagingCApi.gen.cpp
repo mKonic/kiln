@@ -222,7 +222,7 @@ KILN_API int32_t kiln_paging_items_count(const kiln_paging_items* self) {
         return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API int64_t kiln_paging_items_get(kiln_paging_items* self, int32_t index) {
+KILN_API int64_t kiln_paging_items_at(kiln_paging_items* self, int32_t index) {
     KILN_CAPI_TRY {
         if (!self) return {};
         auto&& a0 = index;

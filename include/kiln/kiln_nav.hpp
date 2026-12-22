@@ -88,7 +88,7 @@ namespace kpp::nav {
         bool clear_back_stack(Words route) const;
         bool handle_deep_link(Words uri) const;
         bool handle_link(Built<kiln_nav_deep_link> link) const;
-        std::optional<std::string> current_route() const;
+        std::optional<std::string> route() const;
         std::optional<std::string> previous_route() const;
         bool is_in(Words route) const;
         int32_t back_stack_size() const;
@@ -104,10 +104,10 @@ namespace kpp::nav {
         explicit operator bool() const { return m_H != nullptr; }
         std::string route() const;
         bool has(Words name) const;
-        std::string get_text(Words name, Words fallback = nullptr) const;
-        int64_t get_long(Words name, int64_t fallback = 0) const;
-        float get_float(Words name, float fallback = 0.0f) const;
-        bool get_bool(Words name, bool fallback = false) const;
+        std::string text(Words name, Words fallback = nullptr) const;
+        int64_t i64(Words name, int64_t fallback = 0) const;
+        float float_(Words name, float fallback = 0.0f) const;
+        bool bool_(Words name, bool fallback = false) const;
         std::optional<std::string> result(Words name) const;
         void clear_result(Words name) const;
     private:
@@ -133,17 +133,17 @@ namespace kpp::nav {
     inline bool Controller::clear_back_stack(Words route) const { return kiln_nav_controller_clear_back_stack(m_H, route.c_str()); }
     inline bool Controller::handle_deep_link(Words uri) const { return kiln_nav_controller_handle_deep_link(m_H, uri.c_str()); }
     inline bool Controller::handle_link(Built<kiln_nav_deep_link> link) const { return kiln_nav_controller_handle_link(m_H, link.get()); }
-    inline std::optional<std::string> Controller::current_route() const { return kpp::detail::Opt(kiln_nav_controller_current_route(m_H)); }
+    inline std::optional<std::string> Controller::route() const { return kpp::detail::Opt(kiln_nav_controller_route(m_H)); }
     inline std::optional<std::string> Controller::previous_route() const { return kpp::detail::Opt(kiln_nav_controller_previous_route(m_H)); }
     inline bool Controller::is_in(Words route) const { return kiln_nav_controller_is_in(m_H, route.c_str()); }
     inline int32_t Controller::back_stack_size() const { return kiln_nav_controller_back_stack_size(m_H); }
     inline void Controller::set_result(Words name, Words value) const { kiln_nav_controller_set_result(m_H, name.c_str(), value.c_str()); }
     inline std::string Entry::route() const { return std::string(kpp::detail::Nz(kiln_nav_entry_route(m_H))); }
     inline bool Entry::has(Words name) const { return kiln_nav_entry_has(m_H, name.c_str()); }
-    inline std::string Entry::get_text(Words name, Words fallback) const { return std::string(kpp::detail::Nz(kiln_nav_entry_get_text(m_H, name.c_str(), fallback.c_str()))); }
-    inline int64_t Entry::get_long(Words name, int64_t fallback) const { return kiln_nav_entry_get_long(m_H, name.c_str(), fallback); }
-    inline float Entry::get_float(Words name, float fallback) const { return kiln_nav_entry_get_float(m_H, name.c_str(), fallback); }
-    inline bool Entry::get_bool(Words name, bool fallback) const { return kiln_nav_entry_get_bool(m_H, name.c_str(), fallback); }
+    inline std::string Entry::text(Words name, Words fallback) const { return std::string(kpp::detail::Nz(kiln_nav_entry_text(m_H, name.c_str(), fallback.c_str()))); }
+    inline int64_t Entry::i64(Words name, int64_t fallback) const { return kiln_nav_entry_i64(m_H, name.c_str(), fallback); }
+    inline float Entry::float_(Words name, float fallback) const { return kiln_nav_entry_float(m_H, name.c_str(), fallback); }
+    inline bool Entry::bool_(Words name, bool fallback) const { return kiln_nav_entry_bool(m_H, name.c_str(), fallback); }
     inline std::optional<std::string> Entry::result(Words name) const { return kpp::detail::Opt(kiln_nav_entry_result(m_H, name.c_str())); }
     inline void Entry::clear_result(Words name) const { kiln_nav_entry_clear_result(m_H, name.c_str()); }
     inline void Graph::composable(Words route, Callback<kiln_nav_fn_entry> content, Built<kiln_nav_destination_options> options) const { kiln_nav_graph_composable(m_H, route.c_str(), content.release(), options.get()); }

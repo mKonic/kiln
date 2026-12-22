@@ -32,8 +32,8 @@ void kpp_parts_navigation() {
         g.composable("home", [](nav::Entry e) { Tagged("khome " + e.result("picked").value_or("-")); });
         g.composable("note/{id}", [](nav::Entry e) {
             auto counter = kpp::view_model<Counter>("counter", [](kpp::SavedTexts) { return Counter(5); });
-            Tagged("knote " + std::to_string(e.get_long("id")) + " " + std::to_string(counter->value));
-        }, nav::DestinationOptions().arguments({ nav::Argument().name("id").type(KILN_NAV_TYPE_LONG) }));
+            Tagged("knote " + std::to_string(e.i64("id")) + " " + std::to_string(counter->value));
+        }, nav::DestinationOptions().arguments({ nav::Argument().name("id").type(KILN_NAV_TYPE_I64) }));
     });
 }
 
@@ -51,7 +51,7 @@ void kpp_parts_insert(const std::string& title, bool fail) {
 }
 void kpp_parts_query() {
     auto titles = db::remember_query<std::vector<std::string>>(kpp_db, { "note" }, [](db::Connection c) {
-        return db::rows(db::prepare(c, "SELECT title FROM note WHERE stars > ? ORDER BY id", 1), [](db::Statement row) { return row.get_text(0); });
+        return db::rows(db::prepare(c, "SELECT title FROM note WHERE stars > ? ORDER BY id", 1), [](db::Statement row) { return row.text(0); });
     });
     std::string all = "ktitles";
     if (titles) for (const auto& t : *titles) all += " " + t;
@@ -73,7 +73,7 @@ void kpp_parts_paging() {
 }
 
 void kpp_parts_constraint() {
-    auto set = constraint::remember_set([](constraint::Scope c) {
+    auto set = constraint::remember_set([](constraint::Constraint c) {
         c.constrain("a", [](constraint::Item i) { i.center_in("parent"); });
         // Never smaller than what it holds, and never larger.
         c.constrain("b", [](constraint::Item i) { i.width(constraint::Size().kind(KILN_CONSTRAINT_SIZE_KIND_PERCENT).value(0.1f).min_wrap_content(true)); });
@@ -116,7 +116,7 @@ void kpp_language_screen() {
         kpp::spacer().test_tag("cut").window_insets_padding(kpp::insets::exclude(insets, kpp::insets::only(insets, KILN_SIDES_LEFT)));
 
         auto drawn = kpp::remember_state("");
-        kpp::canvas([=](kpp::DrawScope d) {
+        kpp::canvas([=](kpp::Draw d) {
             const kiln_size s = d.size();
             drawn.set(std::to_string(int(s.width / d.density())) + "x" + std::to_string(int(s.height / d.density())));
             d.draw_image(picture, 1, 1, 0.5f);
@@ -128,25 +128,25 @@ void kpp_language_screen() {
 
         // Twice as wide as what is in it.
         auto asked = kpp::remember_state("");
-        kpp::layout([=](kpp::MeasureScope s, kiln_measurable* const* children, size_t, kiln_int_constraints c) {
+        kpp::layout([=](kpp::Measure s, kiln_measurable* const* children, size_t, kiln_int_constraints c) {
             const kpp::Measurable child = children[0];
             asked.set("asked " + std::to_string(int(float(child.max_intrinsic_width(c.max_height)) / s.density())));
             const kpp::Placeable p = child.measure(c);
-            return s.layout(p.width() * 2, p.height(), [=](kpp::PlacementScope at) { at.place_relative(p, 0, 0); });
+            return s.layout(p.width() * 2, p.height(), [=](kpp::Placement at) { at.place_relative(p, 0, 0); });
         }).test_tag("own layout").content([] { kpp::spacer().size(10, 4).test_tag("in it"); });
         kpp::text(asked.get()).test_tag("intrinsic");
 
         const auto list = kpp::remember_lazy_list_state(50);
         const auto pages = kpp::remember_pager_state(1, [] { return 3; });
-        kpp::lazy_column([](kpp::LazyScope s) { s.items(1000, [](int32_t i) { kpp::text("Row " + std::to_string(i)).height(20); }); }).state(list).size(100, 60);
+        kpp::lazy_column([](kpp::Lazy s) { s.items(1000, [](int32_t i) { kpp::text("Row " + std::to_string(i)).height(20); }); }).state(list).size(100, 60);
         const auto bar = kpp::Scrollable(list).indicator();
         kpp::text(bar && bar->scroll_offset() > 0 && bar->viewport_size() > 0 ? "scrolled" : "not").test_tag("bar");
         kpp::horizontal_pager(pages, [](int32_t i) { kpp::text("Page " + std::to_string(i)); }).size(100, 20).gap(4);
-        kpp::lazy_grid(kpp::Cells::fixed(2), [](kpp::LazyGridScope s) {
+        kpp::lazy_grid(kpp::Cells::fixed(2), [](kpp::LazyGrid s) {
             s.sticky_header("top", [](int32_t) { kpp::text("Stays"); });
             s.item("one", [] { kpp::text("One"); });
         }).state(kpp::remember_lazy_grid_state()).size(100, 40);
-        kpp::text("list " + std::to_string(list.first_visible_item_index()) + ", page " + std::to_string(pages.current_page())).test_tag("at");
+        kpp::text("list " + std::to_string(list.first_visible_index()) + ", page " + std::to_string(pages.current_page())).test_tag("at");
 
         auto wide = kpp::remember_state(false);
         kpp::spacer().size(kpp::animate_dp(wide.get() ? 40.f : 20.f, kpp::tween(100)), 5).test_tag("grows");

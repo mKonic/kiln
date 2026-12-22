@@ -9,10 +9,10 @@ int capi_volition_dropped = 0;
 static void state(void* user, kiln_volition_fields* fields) {
     static const char* const stack[] = { "home", "item" };
     (void)user;
-    kiln_volition_field_string(fields, "screen", "item");
-    kiln_volition_field_number(fields, "page", 4);
+    kiln_volition_field_text(fields, "screen", "item");
+    kiln_volition_field_f64(fields, "page", 4);
     kiln_volition_field_bool(fields, "editing", false);
-    kiln_volition_field_strings(fields, "stack", stack, 2);
+    kiln_volition_field_texts(fields, "stack", stack, 2);
 }
 
 static void destinations(void* user, kiln_volition_lines* lines) {

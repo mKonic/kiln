@@ -15,18 +15,19 @@ namespace kiln::foundation::platform {
         return ui::CreateNotificationChannelGroup({ .id = id, .name = name, .description = description });
     }
     void DeleteChannelGroup(const std::string& id) { ui::DeleteNotificationChannelGroup(id); }
-    std::optional<ChannelInfo> ChannelOf(const std::string& id, const std::string& conversationId) {
+    std::optional<NotificationChannelInfo> ChannelOf(const std::string& id, const std::string& conversationId) {
         auto c = ui::GetNotificationChannel(id, conversationId);
-        return c ? std::optional<ChannelInfo>(std::move(*c)) : std::nullopt;
+        return c ? std::optional<NotificationChannelInfo>(std::move(*c)) : std::nullopt;
     }
     bool Notify(const ui::Notification& notification) { return ui::Notify(notification); }
     void CancelNotification(int id, const std::string& tag) { ui::CancelNotification(id, tag); }
     void CancelAllNotifications() { ui::CancelAllNotifications(); }
+    bool NotificationsEnabled() { return ui::AreNotificationsEnabled(); }
     void OnNotificationAnswer(const std::string& name, kiln::Function<void(const NotificationAnswer&)> handler) {
         ui::RegisterNotificationActionHandler(name, [handler = std::move(handler)](const ui::NotificationActionEvent& e) { if (handler) handler(NotificationAnswer(e)); });
     }
-    ChannelList Channels() { return ChannelList(ui::GetNotificationChannels()); }
-    ChannelGroupList ChannelGroups() { return ChannelGroupList(ui::GetNotificationChannelGroups()); }
+    NotificationChannelList Channels() { return NotificationChannelList(ui::GetNotificationChannels()); }
+    NotificationChannelGroupList ChannelGroups() { return NotificationChannelGroupList(ui::GetNotificationChannelGroups()); }
     int NotificationImportance() { return ui::GetNotificationImportance(); }
     std::vector<std::string> NotificationListeners() { return ui::GetEnabledNotificationListenerPackages(); }
     bool IsPromotable(const ui::Notification& notification) { return ui::HasPromotableCharacteristics(notification); }
@@ -38,6 +39,8 @@ namespace kiln::foundation::platform {
     bool SetShortcuts(const std::vector<ui::Shortcut>& shortcuts) { return ui::SetDynamicShortcuts(shortcuts); }
     bool PushShortcut(const ui::Shortcut& shortcut) { return ui::PushDynamicShortcut(shortcut); }
     void RemoveShortcuts(const std::vector<std::string>& ids) { ui::RemoveDynamicShortcuts(ids); }
+    void ClearShortcuts() { ui::RemoveAllDynamicShortcuts(); }
+    void ReportShortcutUsed(const std::string& id) { ui::ReportShortcutUsed(id); }
     void DisableShortcuts(const std::vector<std::string>& ids, const std::string& message) { ui::DisableShortcuts(ids, message); }
     void EnableShortcuts(const std::vector<ui::Shortcut>& shortcuts) { ui::EnableShortcuts(shortcuts); }
     bool CanPinShortcuts() { return ui::IsRequestPinShortcutSupported(); }
@@ -58,6 +61,7 @@ namespace kiln::foundation::platform {
         prompt->Authenticate(info, crypto);
     }
     void Authenticator::Cancel() { if (prompt) prompt->CancelAuthentication(); }
+    int CanAuthenticate(int authenticators) { return ui::CanAuthenticate(authenticators); }
     Authenticator& RememberAuthenticator(AuthenticationEvents events, rt::Key key) {
         auto& a = rt::Composition::Current()->RememberNew<Authenticator>({}, key);
         *a.events = std::move(events);
@@ -68,6 +72,16 @@ namespace kiln::foundation::platform {
     std::optional<Position> LastPosition() {
         auto l = ui::LastKnownLocation();
         return l ? std::optional<Position>(std::move(*l)) : std::nullopt;
+    }
+    void RequestPosition(kiln::Function<void(bool, const Position&)> done) {
+        if (!done) return;
+        // Kept until it is over, and forgotten when the next one starts.
+        static auto* jobs = new std::vector<rt::Job>;
+        std::erase_if(*jobs, [](const rt::Job& j) { return j.Done(); });
+        jobs->push_back(rt::Launch(rt::Dispatcher::Main(), [](kiln::Function<void(bool, const Position&)> done) -> rt::Task<> {
+            auto l = co_await ui::CurrentLocation();
+            done(l.has_value(), Position(l.value_or(ui::Location{})));
+        }(std::move(done))));
     }
     void OnPosition(kiln::Function<void(const Position&)> callback, const std::string& provider, std::int64_t intervalMillis, float minDistanceMeters, rt::Key key) {
         using Callback = kiln::Function<void(const Position&)>;
@@ -136,6 +150,7 @@ namespace kiln::foundation::platform {
         Sensors().emplace(++next, std::move(s));
         return next;
     }
+    bool HasSensor(ui::SensorType type) { return ui::HasSensor(type); }
     void StopSensor(std::int64_t sensor) { Sensors().erase(sensor); }
 
 }

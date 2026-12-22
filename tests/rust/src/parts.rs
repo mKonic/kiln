@@ -25,11 +25,11 @@ pub extern "C" fn rust_navigation() {
         });
         g.composable_with("note/{id}", move |e| {
             let model = view_model("note", |_| Model::new(30));
-            text(format!("Note {} of {}", e.get_long("id"), model.0.get())).on_click(move || {
+            text(format!("Note {} of {}", e.i64("id"), model.0.get())).on_click(move || {
                 c.set_result("picked", "blue");
                 c.pop_back_stack();
             }).test_tag("back")
-        }, DestinationOptions::new().arguments([Argument::new().name("id").type_(nav::Type::Long)]));
+        }, DestinationOptions::new().arguments([Argument::new().name("id").type_(nav::Type::I64)]));
     });
 }
 

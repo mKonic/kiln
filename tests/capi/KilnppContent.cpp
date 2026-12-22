@@ -26,10 +26,10 @@ void kpp_content() {
                     return [] { ++kpp_disposals; };
                 });
             }
-            kpp::lazy_column([](kpp::LazyScope s) {
+            kpp::lazy_column([](kpp::Lazy s) {
                 s.items(50, [](int32_t i) { return i; }, [](int32_t i) { kpp::text("row " + std::to_string(i)).height(20).test_tag("row " + std::to_string(i)); });
             }).height(100);
-            kpp::lazy_staggered_grid(kpp::Cells::fixed(2), [](kpp::LazyStaggeredGridScope s) {
+            kpp::staggered_grid(kpp::Cells::fixed(2), [](kpp::StaggeredGrid s) {
                 s.items(5, [](int32_t i) { return i; }, [](int32_t i) { return i == 2; },
                         [](int32_t i) { kpp::text("tile " + std::to_string(i)).height(20).test_tag("tile " + std::to_string(i)); });
             }).height(40);
@@ -45,7 +45,7 @@ void kpp_settings_content() {
             kpp::text(42).font_size(12).bold().test_tag("kpp-number");
         });
         kpp::text(0.5f).test_tag("kpp-half");
-        kpp::m3::floating_action_button().icon(KILN_ICON_ADD).shape(kpp::shapes::rounded(4)).test_tag("kpp-fab");
+        kpp::m3::fab().icon(KILN_ICON_ADD).shape(kpp::shapes::rounded(4)).test_tag("kpp-fab");
         kpp::m3::text(std::string("a text long enough to be on the heap")).style(kpp::TextStyle().italic()).bold().test_tag("kpp-styled");
         const auto shared = kpp::Modifier().size(10);
         kpp::spacer().modifier(shared.padding_start(2)).test_tag("kpp-first");
@@ -71,7 +71,7 @@ void kpp_glass_content() {
 // A Volition registration through kiln++ (CApiTests.cpp checks `where` and `go`).
 kpp::VolitionRegistration kpp_volition_register() {
     return kpp::volition_register({
-        [](kpp::VolitionFields& f) { f.string("screen", "kpp"); f.strings("stack", { "a", "b" }); },
+        [](kpp::VolitionFields& f) { f.text("screen", "kpp"); f.texts("stack", { "a", "b" }); },
         [] { return std::vector<std::string>{ "detail:<id>  a detail" }; },
         [](const std::string& name, const std::optional<std::string>& arg) -> std::optional<std::string> {
             if (name != "detail") return std::nullopt;
@@ -97,8 +97,8 @@ void kpp_base_content() {
             .detect_taps(kpp::TapGestures().on_tap([](kiln_offset at) { kpp_base_log += "tap " + std::to_string(int(at.x)) + ";"; })
                              .on_double_tap([](kiln_offset) { kpp_base_log += "double;"; }))
             .semantics(kpp::SemanticsProperties().heading(true).state_description("resting")).test_tag("kgesture").basic_marquee(kpp::MarqueeOptions().iterations(3));
-        kpp::animated_content(kpp::Key(kpp_base_page)).content([](kiln_key k) { kpp::spacer().size(10).test_tag("kpage " + std::to_string(kiln_key_to_int(k))); });
+        kpp::animated_content(kpp::Key(kpp_base_page)).content([](kiln_key k) { kpp::spacer().size(10).test_tag("kpage " + std::to_string(kiln_key_to_i64(k))); });
         kpp::popup().alignment(kpp::Alignment::Center).clipping_enabled(true).content([] { kpp::spacer().size(20).test_tag("kpopup"); });
-        kpp::animated_visibility_with(true).enter(kpp::fade_in()).content([] { kpp::spacer().size(10).test_tag("kvisible"); });
+        kpp::animated_visibility(true).enter(kpp::fade_in()).content([] { kpp::spacer().size(10).test_tag("kvisible"); });
     });
 }

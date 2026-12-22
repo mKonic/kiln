@@ -9,7 +9,7 @@ use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_adaptive_fn_hinge, (a0: &sys::kiln_adaptive_hinge) -> ());
 crate::__kiln_callback!(sys::kiln_adaptive_fn_inner, (a0: *mut sys::kiln_adaptive_inner) -> ());
-crate::__kiln_callback!(sys::kiln_adaptive_fn_int_string_to_int, (a0: i32, a1: crate::TextArg<'_>) -> i32);
+crate::__kiln_callback!(sys::kiln_adaptive_fn_int_text_to_int, (a0: i32, a1: crate::TextArg<'_>) -> i32);
 crate::__kiln_callback!(sys::kiln_adaptive_fn_screen, (a0: *mut sys::kiln_adaptive_screen) -> ());
 crate::__kiln_callback!(sys::kiln_adaptive_fn_together, (a0: *mut sys::kiln_adaptive_together) -> ());
 
@@ -215,7 +215,7 @@ pub trait PanesMethods: Copy {
     fn go_back(self) -> bool;
     fn seek_back_with(self, part: impl Num, until: impl Into<sys::kiln_adaptive_back_until>);
     fn seek_back(self, part: impl Num);
-    fn current(self) -> sys::kiln_adaptive_pane;
+    fn pane(self) -> sys::kiln_adaptive_pane;
     fn content(self, pane: impl Into<sys::kiln_adaptive_pane>) -> Option<String>;
     fn state(self, pane: impl Into<sys::kiln_adaptive_pane>) -> sys::kiln_adaptive_pane_state;
     fn state_before_with(self, pane: impl Into<sys::kiln_adaptive_pane>, until: impl Into<sys::kiln_adaptive_back_until>) -> sys::kiln_adaptive_pane_state;
@@ -227,7 +227,7 @@ pub trait PanesMethods: Copy {
     fn set_first_width(self, px: i32);
     fn set_first_part(self, part: impl Num);
     fn move_to_anchor(self, index: i32);
-    fn current_anchor(self) -> i32;
+    fn anchor(self) -> i32;
     fn reset_split(self);
 }
 impl PanesMethods for *mut sys::kiln_adaptive_panes {
@@ -239,7 +239,7 @@ impl PanesMethods for *mut sys::kiln_adaptive_panes {
     fn go_back(self) -> bool { unsafe { sys::kiln_adaptive_panes_go_back(self, sys::kiln_adaptive_back_until::KILN_ADAPTIVE_BACK_UNTIL_LAYOUT_CHANGES) } }
     fn seek_back_with(self, part: impl Num, until: impl Into<sys::kiln_adaptive_back_until>) { unsafe { sys::kiln_adaptive_panes_seek_back(self, part.num(), until.into()) } }
     fn seek_back(self, part: impl Num) { unsafe { sys::kiln_adaptive_panes_seek_back(self, part.num(), sys::kiln_adaptive_back_until::KILN_ADAPTIVE_BACK_UNTIL_LAYOUT_CHANGES) } }
-    fn current(self) -> sys::kiln_adaptive_pane { unsafe { sys::kiln_adaptive_panes_current(self) } }
+    fn pane(self) -> sys::kiln_adaptive_pane { unsafe { sys::kiln_adaptive_panes_pane(self) } }
     fn content(self, pane: impl Into<sys::kiln_adaptive_pane>) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_adaptive_panes_content(self, pane.into()) }) }
     fn state(self, pane: impl Into<sys::kiln_adaptive_pane>) -> sys::kiln_adaptive_pane_state { unsafe { sys::kiln_adaptive_panes_state(self, pane.into()) } }
     fn state_before_with(self, pane: impl Into<sys::kiln_adaptive_pane>, until: impl Into<sys::kiln_adaptive_back_until>) -> sys::kiln_adaptive_pane_state { unsafe { sys::kiln_adaptive_panes_state_before(self, pane.into(), until.into()) } }
@@ -251,33 +251,33 @@ impl PanesMethods for *mut sys::kiln_adaptive_panes {
     fn set_first_width(self, px: i32) { unsafe { sys::kiln_adaptive_panes_set_first_width(self, px) } }
     fn set_first_part(self, part: impl Num) { unsafe { sys::kiln_adaptive_panes_set_first_part(self, part.num()) } }
     fn move_to_anchor(self, index: i32) { unsafe { sys::kiln_adaptive_panes_move_to_anchor(self, index) } }
-    fn current_anchor(self) -> i32 { unsafe { sys::kiln_adaptive_panes_current_anchor(self) } }
+    fn anchor(self) -> i32 { unsafe { sys::kiln_adaptive_panes_anchor(self) } }
     fn reset_split(self) { unsafe { sys::kiln_adaptive_panes_reset_split(self) } }
 }
 /// What a `*mut sys::kiln_adaptive_back_stack` can do.
 pub trait BackStackMethods: Copy {
-    fn push(self, key_: impl std::fmt::Display);
+    fn push(self, key: impl std::fmt::Display);
     fn pop(self) -> bool;
-    fn pop_to(self, key_: impl std::fmt::Display) -> bool;
-    fn replace_top(self, key_: impl std::fmt::Display);
+    fn pop_to(self, key: impl std::fmt::Display) -> bool;
+    fn replace_top(self, key: impl std::fmt::Display);
     fn set(self, keys: &[&str]);
     fn keys(self) -> Vec<String>;
     fn top(self) -> String;
     fn count(self) -> i32;
-    fn has(self, key_: impl std::fmt::Display) -> bool;
+    fn has(self, key: impl std::fmt::Display) -> bool;
     fn send_result(self, name: impl std::fmt::Display, value: impl std::fmt::Display);
     fn forget_results(self, name: impl std::fmt::Display);
 }
 impl BackStackMethods for *mut sys::kiln_adaptive_back_stack {
-    fn push(self, key_: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_push(self, keep.str(key_.to_string())) } }
+    fn push(self, key: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_push(self, keep.str(key.to_string())) } }
     fn pop(self) -> bool { unsafe { sys::kiln_adaptive_back_stack_pop(self) } }
-    fn pop_to(self, key_: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_pop_to(self, keep.str(key_.to_string())) } }
-    fn replace_top(self, key_: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_replace_top(self, keep.str(key_.to_string())) } }
+    fn pop_to(self, key: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_pop_to(self, keep.str(key.to_string())) } }
+    fn replace_top(self, key: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_replace_top(self, keep.str(key.to_string())) } }
     fn set(self, keys: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_set(self, keep.strs(keys), keys.len()) } }
     fn keys(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_adaptive_back_stack_keys(self, items, capacity) }) }
     fn top(self) -> String { crate::from_c(unsafe { sys::kiln_adaptive_back_stack_top(self) }) }
     fn count(self) -> i32 { unsafe { sys::kiln_adaptive_back_stack_count(self) } }
-    fn has(self, key_: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_has(self, keep.str(key_.to_string())) } }
+    fn has(self, key: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_has(self, keep.str(key.to_string())) } }
     fn send_result(self, name: impl std::fmt::Display, value: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_send_result(self, keep.str(name.to_string()), keep.str(value.to_string())) } }
     fn forget_results(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_forget_results(self, keep.str(name.to_string())) } }
 }

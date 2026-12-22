@@ -85,6 +85,8 @@ fn main() {
         .allowlist_function("kiln_.*")
         .allowlist_type("kiln_.*")
         .allowlist_var("KILN_.*")
+        // A camera vendor can supply mode numbers outside the named constants.
+        .newtype_enum("kiln_extension_mode")
         .rustified_non_exhaustive_enum("kiln_.*")
         .derive_default(true)
         .layout_tests(false)
