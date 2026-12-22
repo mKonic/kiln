@@ -51,7 +51,7 @@ namespace kiln::media::rtsp {
         TcpListener();   // on 127.0.0.1, any port
         ~TcpListener();
         int Port() const { return m_Port; }
-        // The next connection; an unopened socket once closed.
+        // The next connection; an unopened socket once closed (from any thread).
         TcpSocket Accept();
         void Close();
 

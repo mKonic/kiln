@@ -120,20 +120,16 @@ namespace kiln::media::rtsp {
         m_Port = ntohs(a.sin_port);
     }
 
-    TcpListener::~TcpListener() { Close(); }
+    TcpListener::~TcpListener() { if (m_Fd >= 0) close(m_Fd); }
 
     TcpSocket TcpListener::Accept() {
         const int fd = accept4(m_Fd, nullptr, nullptr, SOCK_CLOEXEC);
         return TcpSocket(fd < 0 ? -1 : fd);
     }
 
-    void TcpListener::Close() {
-        if (m_Fd >= 0) {
-            shutdown(m_Fd, SHUT_RDWR);
-            close(m_Fd);
-        }
-        m_Fd = -1;
-    }
+    // The descriptor stays until the listener goes: another thread may be in Accept with it, and
+    // its number must not become another file's.
+    void TcpListener::Close() { shutdown(m_Fd, SHUT_RDWR); }
 
     // --- UdpSocket ------------------------------------------------------------------------------
     UdpSocket::~UdpSocket() {

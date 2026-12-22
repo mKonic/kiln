@@ -39,10 +39,12 @@ namespace {
             std::function<RtspResponse()> teardown = [] { return RtspResponse{ 200, {}, "" }; };
         };
         explicit FakeRtspServer(Provider provider) : m_Provider(std::move(provider)), m_Thread([this] { Listen(); }) {}
-        ~FakeRtspServer() {
+        ~FakeRtspServer() { Stop(); }
+        // Nothing is called any more once it returns.
+        void Stop() {
             m_Canceled = true;
             m_Listener.Close();
-            m_Thread.join();
+            if (m_Thread.joinable()) m_Thread.join();
             std::vector<std::unique_ptr<RtspMessageChannel>> clients;
             {
                 std::lock_guard lock(m_Mutex);
@@ -333,6 +335,8 @@ namespace {
             };
         }
         ~PlaybackServer() {
+            stop = true;
+            server->Stop();   // a PLAY may be starting another transmitter
             stop = true;
             if (transmitter.joinable()) transmitter.join();
         }
