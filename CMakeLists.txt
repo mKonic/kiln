@@ -7,9 +7,9 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(cmake/Small.cmake)
 include(cmake/Hearth.cmake)
 include(cmake/Shaders.cmake)
-include(cmake/Small.cmake)
 
 # Clipper2 (polygon booleans behind Path.op).
 add_library(clipper2 STATIC vendor/Clipper2/CPP/Clipper2Lib/src/clipper.engine.cpp)

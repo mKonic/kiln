@@ -407,7 +407,7 @@ Release APKs for arm64, and the native library in each:
 
 | App | APK | Library |
 |---|---|---|
-| `hello` (draws text and shapes itself) | 3.3 MB | 3.1 MB |
-| A new app from `kiln create` | 5.3 MB | 5.1 MB |
-| `catalog` (every Material 3 example) | 14.5 MB | 13.4 MB |
-| `gallery` (every component, media, camera and more) | 16.8 MB | 16.3 MB |
+| `hello` (draws text and shapes itself) | 3.2 MB | 3.0 MB |
+| A new app from `kiln create` | 5.0 MB | 4.8 MB |
+| `catalog` (every Material 3 example) | 13.8 MB | 12.8 MB |
+| `gallery` (every component, media, camera and more) | 15.4 MB | 14.9 MB |
