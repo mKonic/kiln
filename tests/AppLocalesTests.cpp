@@ -24,6 +24,7 @@ TEST(AppLocalesOverrideTheConfigurationWithoutAPlatform) {
     CHECK(app.GetConfiguration().locales == std::vector<std::string>{ "de-DE" });
     ui::SetApplicationLocales({});
     CHECK(app.GetConfiguration().locales == std::vector<std::string>{ "es-ES" });
+    ui::SetPlatformLocaleList({ "en-US" });   // for the tests after this one
 }
 
 TEST(AppLocalesGoToThePlatform) {
