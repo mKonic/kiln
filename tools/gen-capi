@@ -218,6 +218,9 @@ LIBRARIES = [
     BASE,
     Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3', elements=True),
     Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', cpp='kiln_glass_api', word='glass'),
+    Library('The platform', 'kiln_platform', 'kiln::foundation::platform', 'kiln/foundation/platform', 'foundation/src', 'foundation/src/kiln/capi/PlatformCApi', 'platform_api', elements=True,
+            pre='kiln_platform_', rename={'kiln::ui::Shortcut': 'app_shortcut', 'ShareContent': 'share', 'ChannelOf': 'channel', 'Shortcuts': 'shortcuts', 'Document::List': 'files',
+                                             'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
     Library('Navigation', 'kiln_nav', 'kiln::navigation::plain', 'kiln/navigation/plain', 'navigation/src', 'navigation/src/kiln/capi/NavCApi', 'nav_api', elements=True, pre='kiln_nav_', skip=('Controller::Get',)),
     Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check')),
     Library('Paging', 'kiln_paging', 'kiln::paging::plain', 'kiln/paging/plain', 'paging/src', 'paging/src/kiln/capi/PagingCApi', 'paging_api', elements=True, pre='kiln_paging_'),
@@ -248,6 +251,10 @@ CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'ki
 # passed in arrays whose stride must not change. Expose new fields through a
 # separate API rather than growing these v1 layouts during regeneration.
 ABI_V1_OMITTED_FIELDS = {
+    ('kiln::ui::CustomTabsOptions', 'session'): 'BrowserSession::Open sets it',
+    ('kiln::ui::CustomTabsOptions', 'colorSchemeParams'): 'given beside the options',
+    ('kiln::foundation::AuthTabOptions', 'session'): 'the browser session is for tabs',
+    ('kiln::foundation::AuthTabOptions', 'colorSchemeParams'): 'the colours of the options hold for both',
     ('kiln::foundation::BasicTextFieldOptions', 'codepointTransformation'): 'the secure text field sets it',
     ('kiln::foundation::BasicTextFieldOptions', 'isPassword'): 'the secure text field sets it',
     ('kiln::ui::Configuration', 'displayRotation'): 'requires an additive C API (v1 initializer and layout)',
@@ -289,7 +296,7 @@ RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', '
 # Taken as the Rust types of handles.rs and scrolling.rs, or as raw pointers.
 # The core's own Rust types for what C gives a callback, or takes from it.
 RUST_GIVEN = {'kiln_draw_scope*': 'crate::DrawScope', 'kiln_measure_scope*': 'crate::MeasureScope', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
-              'kiln_placement_scope*': 'crate::PlacementScope', 'kiln_measure_result*': 'crate::MeasureResult'}
+              'kiln_placement_scope*': 'crate::PlacementScope', 'kiln_measure_result*': 'crate::MeasureResult', 'const kiln_intent*': 'crate::Intent'}
 RUST_HANDLES = {'kiln_anim_spec', 'kiln_window_insets', 'kiln_image_bitmap', 'kiln_image_vector', 'kiln_rounded_polygon', 'kiln_annotated_string',
                 'kiln_interaction_source', 'kiln_lazy_list_state', 'kiln_lazy_grid_state', 'kiln_lazy_staggered_grid_state', 'kiln_pager_state',
                 'kiln_scrollable_state', 'kiln_scroll_indicator_state', 'kiln_nested_scroll_connection'}
@@ -359,6 +366,13 @@ def template_args(t):
 def is_internal(c):
     """KILN_INTERNAL (kiln/Internal.h): public for kiln's own components, internal in Compose."""
     return any(ch.kind == ci.CursorKind.ANNOTATE_ATTR and ch.spelling == 'kiln_internal' for ch in c.get_children())
+
+
+def item_of_result(ret, params):
+    """What a function that writes a list to its caller's array gives: its item's type, else nothing."""
+    if LIB.pre and ret == 'size_t' and [n for _, n in params[-2:]] == ['items', 'capacity']:
+        return params[-2][0].removesuffix('*')
+    return None
 
 
 def list_params(params):
@@ -451,6 +465,7 @@ class Generator:
         self.optional_strings = {}   # C function -> its string parameters that may be NULL
         self.overload = {}      # C++ function with names for its overloads -> how many it had
         self.defaults = {}      # C function -> {parameter: its C++ default}
+        self.optional_handles = set()    # C functions whose handle may be NULL
         self.optional_results = set()    # C functions whose string result may be NULL
         self.other_callbacks = {}    # callback types another header declares: C name -> Callback
         if LIB.pre:
@@ -509,7 +524,7 @@ class Generator:
         out = []
         default_public = cur.kind == ci.CursorKind.STRUCT_DECL
         for ch in cur.get_children():
-            if ch.kind == ci.CursorKind.FIELD_DECL:
+            if ch.kind == ci.CursorKind.FIELD_DECL and not is_internal(ch):
                 acc = ch.access_specifier
                 if acc == ci.AccessSpecifier.PUBLIC or (acc == ci.AccessSpecifier.INVALID and default_public):
                     out.append(ch)
@@ -550,6 +565,8 @@ class Generator:
         if '::'.join(parts[:LIB.depth]) == LIB.space:
             named = LIB.rename.get('::'.join(parts[LIB.depth:]))
             return LIB.prefix + (named if isinstance(named, str) else LIB.join(parts[LIB.depth:]))
+        if qual in LIB.rename:
+            return 'kiln_' + LIB.rename[qual]
         # Other modules' types: kiln_<name>, or with the namespace where kiln.h has that name. A
         # type nested in a class keeps the class's name (FontFamily::Kind: kiln_font_family_kind).
         if qual == 'kiln::text::Shadow':
@@ -789,7 +806,7 @@ class Generator:
         lst = re.match(r'std::vector<(.*)>$', k)
         if lst:
             return snake(lst.group(1).split('::')[-1].replace(' ', '_')) + '_list'
-        k = k.split('::')[-1].replace(' ', '_')
+        k = k.split('::')[-1].replace(' *', '').replace(' ', '_')
         return snake(k)
 
     def map(self, t, name, field_=False, arg_of_callback=False):
@@ -827,6 +844,15 @@ class Generator:
         if base.kind == ci.TypeKind.POINTER and canon(base.get_pointee()) == 'kiln::ui::FocusRequester':
             return Mapping('kiln_focus_requester*', lambda e: f'reinterpret_cast<kiln::ui::FocusRequester*>({e})',
                            lambda e, o: f'reinterpret_cast<kiln_focus_requester*>({e})')
+        if k == 'kiln::ui::Intent':
+            return Mapping('const kiln_intent*', lambda e: f'({e} ? {e}->i : kiln::ui::Intent{{}})', lambda e, o: f'kiln::capi::TransientIntent({e})')
+        if base.kind == ci.TypeKind.POINTER and canon(base.get_pointee()) == 'kiln::ui::Intent':
+            return Mapping('const kiln_intent*', lambda e: f'({e} ? &{e}->i : nullptr)', lambda e, o: f'({e} ? kiln::capi::TransientIntent(*{e}) : nullptr)')
+        # A value that holds one of its own type.
+        m = re.match(r'kiln::ui::Boxed<(kiln::[\w:]+)>$', k)
+        if m:
+            im = self.map(template_args(base)[0], name, field_=field_)
+            return Mapping(im.c, lambda e, k=k: f'({e} ? {k}({im.to_cpp(e)}) : {k}{{}})', lambda e, o: f'({e} ? {im.from_cpp("*" + e, o)} : nullptr)', struct=im.struct)
         if base.get_canonical().kind == ci.TypeKind.POINTER and k != 'const char *':
             raise Unmappable(f'pointer {t.spelling}')
         scalars = {'bool': 'bool', 'int': 'int32_t', 'float': 'float', 'double': 'double', 'long': 'int64_t',
@@ -1277,6 +1303,8 @@ class Generator:
         self.optional_strings[cname] = optional_strings
         if retm is not None and retm.c == 'const char*' and canon(ret_base).startswith('std::optional<'):
             self.optional_results.add(cname)
+        if LIB.pre and retm is not None and canon(ret_base).startswith('std::optional<') and retm.c.removesuffix('*') in {h.c for h in self.handles.values()}:
+            self.optional_handles.add(cname)
         self.defaults[cname] = defaults | LIB.defaults.get(cname, {})
         # Body.
         call = f'{self.call_target(cur, owner)}({", ".join(cpp_args)})'
@@ -1335,7 +1363,7 @@ class Generator:
                 val = '(*r)'
             else:
                 assign = f'r.emplace({call});'
-                val = '(*r)'
+                val = 'std::move(*r)'      # what C keeps of an object is its own
             body.append(store)
             if handle_ret or in_group:
                 if handle_ret:
@@ -1726,7 +1754,8 @@ class Generator:
             its last parameters it comes without them, and as <name>_with."""
             lists = list_params(params)
             given, pre, out_struct, has_key = [], [], None, False
-            for t, n in params:
+            listed = item_of_result(ret, params)
+            for t, n in params[:-2] if listed else params:
                 rn, bare = ident(n), t.replace('const ', '').replace('*', '').strip()
                 if n in lists and item_type(t) in structs and LIB.pre:
                     given.append((f'{rn}: impl IntoIterator<Item = {self.rust_path(item_type(t))}>', [f'{rn}.0', f'{rn}.1'], self.default_value(name, n, t)))
@@ -1775,7 +1804,13 @@ class Generator:
                     rt = f' -> sys::{out_struct}'
                 else:
                     body.append(f'unsafe {{ sys::{name}({", ".join(call_args)}) }}')
-                    if ret == 'const char*' and name in self.optional_results:
+                    if listed:
+                        body[-1] = f'crate::listed{"_texts" * (listed == "const char*")}(|items, capacity| unsafe {{ sys::{name}({", ".join(call_args + ["items", "capacity"])}) }})'
+                        rt = f' -> Vec<{"String" if listed == "const char*" else rty(listed)}>'
+                    elif name in self.optional_handles:
+                        body[-1] = f'Some({body[-1]}).filter(|p| !p.is_null())'
+                        rt = f' -> Option<{rty(ret)}>'
+                    elif ret == 'const char*' and name in self.optional_results:
                         body[-1] = f'crate::from_c_opt({body[-1]})'
                         rt = ' -> Option<String>'
                     elif ret == 'const char*':
@@ -2408,7 +2443,7 @@ class Generator:
                     else:
                         vt, e = value(t)
                         e = e.replace('{x}', 'v').replace('this->m_Keep', 'this->keep()')
-                        out.append(f'        {n}& {ident(f)}({vt} v) {{ ' + (f'detail::put(m_C.{ident(f)}, std::move(v));' if t in cbs else f'm_C.{ident(f)} = {e};') + ' return *this; }')
+                        out.append(f'        {n}& {f if f == "key" else ident(f)}({vt} v) {{ ' + (f'detail::put(m_C.{f}, std::move(v));' if t in cbs else f'm_C.{f} = {e};') + ' return *this; }')
                 out.append('    };')
             out.append('')
         if self.kept():
@@ -2473,11 +2508,16 @@ class Generator:
                 out.append(f'        {h.c}* get() const {{ return m_H; }}')
             out.append('        explicit operator bool() const { return m_H != nullptr; }')
             for ret, name, params in methods.get(h.c, []):
-                decl, args, out_struct = base_params(name, params[1:]) if LIB.pre else wrap_params(params[1:])
+                listed = item_of_result(ret, params)
+                decl, args, out_struct = base_params(name, params[1:-2] if listed else params[1:]) if LIB.pre else wrap_params(params[1:])
                 mname = ident(name[len(h.c) + 1:])
                 call_args = ''.join(', ' + a for a in args)
                 plain = [d.split(' = ')[0] for d in decl]
-                if out_struct:
+                if listed:
+                    item = 'std::string' if listed == 'const char*' else listed
+                    out.append(f'        std::vector<{item}> {mname}({", ".join(decl)}) const;')
+                    defs.append(f'    inline std::vector<{item}> {c}::{mname}({", ".join(plain)}) const {{ return kpp::detail::Listed<{listed}, {item}>([&]({listed}* items, size_t capacity) {{ return {name}(m_H{call_args}, items, capacity); }}); }}')
+                elif out_struct:
                     out.append(f'        {out_struct} {mname}({", ".join(decl)}) const;')
                     defs.append(f'    inline {out_struct} {c}::{mname}({", ".join(plain)}) const {{ {out_struct} o; {out_struct}_init(&o); {name}(m_H{call_args}, &o); return o; }}')
                 elif ret == 'void':
@@ -2504,11 +2544,15 @@ class Generator:
         for ret, name, params in free:
             short = ident(name[len(LIB.prefix):])
             has_key = bool(params) and params[0] == ('kiln_key', 'key')
-            decl, args, out_struct = base_params(name, params) if LIB.pre else wrap_params(params)
+            listed = item_of_result(ret, params)
+            decl, args, out_struct = base_params(name, params[:-2] if listed else params) if LIB.pre else wrap_params(params)
             if has_key:
                 decl.append('kpp::Key key = {}')
                 args.insert(0, 'key')
-            if out_struct:
+            if listed:
+                item = 'std::string' if listed == 'const char*' else listed
+                out.append(f'    inline std::vector<{item}> {short}({", ".join(decl)}) {{ return kpp::detail::Listed<{listed}, {item}>([&]({listed}* items, size_t capacity) {{ return {name}({", ".join(args + ["items", "capacity"])}); }}); }}')
+            elif out_struct:
                 out.append(f'    inline {out_struct} {short}({", ".join(decl)}) {{ {out_struct} o; {out_struct}_init(&o); {name}({", ".join(args + ["&o"])}); return o; }}')
             elif ret == 'void':
                 out.append(f'    inline void {short}({", ".join(decl)}) {{ {name}({", ".join(args)}); }}')

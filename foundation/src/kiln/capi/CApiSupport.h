@@ -227,6 +227,7 @@ namespace kiln::capi {
     kiln_padding FromPadding(const foundation::PaddingValues& p);
     // Strings and values inside results: valid until the outermost callback returns.
     const char* TransientString(std::string s);
+    const kiln_intent* TransientIntent(ui::Intent i);
     void KeepTransient(std::shared_ptr<void> value);
     // The pager state inside another state (a carousel's, a scroll field's): its scrolls run in
     // the owner's scope and keep the owner while they do.
@@ -248,6 +249,15 @@ namespace kiln::capi {
     }
 
     // C's handle for an object: transient, or the object's own (LongLived).
+    template<typename C, typename T>
+        requires (!std::is_lvalue_reference_v<T> && !std::is_base_of_v<LongLived, std::remove_const_t<T>>)
+    C* HandleTo(T&& object) {   // given by value: C's is the only one
+        using V = std::remove_const_t<T>;
+        C* c = NewTransient<C>();
+        c->owner = std::make_shared<V>(std::move(object));
+        c->ptr = c->owner.get();
+        return c;
+    }
     template<typename C, typename T>
     C* HandleTo(const T& object) {
         if constexpr (std::is_base_of_v<LongLived, T>) {

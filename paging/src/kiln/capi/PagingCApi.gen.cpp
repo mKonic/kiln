@@ -97,7 +97,7 @@ KILN_API const char* kiln_paging_load_key(const kiln_paging_load* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Key())>> r;
         r.emplace(self->ptr->Key());
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_paging_load_size(const kiln_paging_load* self) {
@@ -105,7 +105,7 @@ KILN_API int32_t kiln_paging_load_size(const kiln_paging_load* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Size())>> r;
         r.emplace(self->ptr->Size());
-        return int32_t((*r));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_load_type kiln_paging_load_type(const kiln_paging_load* self) {
@@ -113,7 +113,7 @@ KILN_API kiln_load_type kiln_paging_load_type(const kiln_paging_load* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Type())>> r;
         r.emplace(self->ptr->Type());
-        return kiln_load_type((*r));
+        return kiln_load_type(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_paging_load_add(kiln_paging_load* self, int64_t item, kiln_fn drop) {
@@ -146,7 +146,7 @@ KILN_API int32_t kiln_paging_items_count(const kiln_paging_items* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Count())>> r;
         r.emplace(self->ptr->Count());
-        return int32_t((*r));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int64_t kiln_paging_items_get(kiln_paging_items* self, int32_t index) {
@@ -155,7 +155,7 @@ KILN_API int64_t kiln_paging_items_get(kiln_paging_items* self, int32_t index) {
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->Get(a0))>> r;
         r.emplace(self->ptr->Get(a0));
-        return int64_t((*r));
+        return int64_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int64_t kiln_paging_items_peek(const kiln_paging_items* self, int32_t index) {
@@ -164,7 +164,7 @@ KILN_API int64_t kiln_paging_items_peek(const kiln_paging_items* self, int32_t i
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->Peek(a0))>> r;
         r.emplace(self->ptr->Peek(a0));
-        return int64_t((*r));
+        return int64_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_paging_status kiln_paging_items_status_of(const kiln_paging_items* self, kiln_load_type type) {
@@ -173,7 +173,7 @@ KILN_API kiln_paging_status kiln_paging_items_status_of(const kiln_paging_items*
         auto&& a0 = kiln::paging::LoadType(type);
         std::optional<std::remove_cvref_t<decltype(self->ptr->StatusOf(a0))>> r;
         r.emplace(self->ptr->StatusOf(a0));
-        return kiln_paging_status((*r));
+        return kiln_paging_status(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_paging_items_error(const kiln_paging_items* self, kiln_load_type type) {
@@ -182,7 +182,7 @@ KILN_API const char* kiln_paging_items_error(const kiln_paging_items* self, kiln
         auto&& a0 = kiln::paging::LoadType(type);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Error(a0))>> r;
         r.emplace(self->ptr->Error(a0));
-        return kiln::capi::TransientString(std::string((*r)));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_paging_items_retry(kiln_paging_items* self) {

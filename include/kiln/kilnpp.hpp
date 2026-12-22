@@ -84,6 +84,12 @@ namespace kpp {
         };
         inline const char* Nz(const char* s) { return s ? s : ""; }
         inline std::optional<std::string> Opt(const char* s) { return s ? std::optional<std::string>(s) : std::nullopt; }
+        // What a function writes to an array of its caller's.
+        template<typename C, typename T, typename F> std::vector<T> Listed(F write) {
+            std::vector<C> all(write(nullptr, 0));
+            all.resize(std::min(all.size(), write(all.data(), all.size())));
+            return std::vector<T>(all.begin(), all.end());
+        }
         inline std::optional<kiln_offset> Opt(const kiln_offset* o) { return o ? std::optional<kiln_offset>(*o) : std::nullopt; }
     }
 

@@ -421,6 +421,11 @@ KILN_API const char* kiln_intent_type(const kiln_intent* intent);
 KILN_API int32_t kiln_intent_flags(const kiln_intent* intent);
 /* A string (or URI, such as EXTRA_STREAM) extra. */
 KILN_API const char* kiln_intent_extra_string(const kiln_intent* intent, const char* name);
+KILN_API bool kiln_intent_has_extra(const kiln_intent* intent, const char* name);
+/* A number, or a flag as 0 or 1; `fallback` when it is neither. */
+KILN_API int64_t kiln_intent_extra_i64(const kiln_intent* intent, const char* name, int64_t fallback);
+/* A list of strings or URIs: up to `capacity` of them into `items`; how many there are comes back. */
+KILN_API size_t kiln_intent_extra_strings(const kiln_intent* intent, const char* name, const char** items, size_t capacity);
 KILN_API size_t kiln_intent_clip_uri_count(const kiln_intent* intent);
 KILN_API const char* kiln_intent_clip_uri(const kiln_intent* intent, size_t index);
 /* OnNewIntent: on_new_intent gets each intent the activity receives while this is composed. */

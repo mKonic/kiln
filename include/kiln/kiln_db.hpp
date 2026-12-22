@@ -86,7 +86,7 @@ namespace kpp::db {
         std::string get_text(int32_t index) const;
         int64_t get_long(int32_t index) const;
         double get_double(int32_t index) const;
-        size_t get_blob(int32_t index, uint8_t* items, size_t capacity) const;
+        std::vector<uint8_t> get_blob(int32_t index) const;
         bool is_null(int32_t index) const;
         int32_t column_count() const;
         std::string column_name(int32_t index) const;
@@ -119,7 +119,7 @@ namespace kpp::db {
     inline std::string Statement::get_text(int32_t index) const { return std::string(kpp::detail::Nz(kiln_db_statement_get_text(m_H, index))); }
     inline int64_t Statement::get_long(int32_t index) const { return kiln_db_statement_get_long(m_H, index); }
     inline double Statement::get_double(int32_t index) const { return kiln_db_statement_get_double(m_H, index); }
-    inline size_t Statement::get_blob(int32_t index, uint8_t* items, size_t capacity) const { return kiln_db_statement_get_blob(m_H, index, items, capacity); }
+    inline std::vector<uint8_t> Statement::get_blob(int32_t index) const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_db_statement_get_blob(m_H, index, items, capacity); }); }
     inline bool Statement::is_null(int32_t index) const { return kiln_db_statement_is_null(m_H, index); }
     inline int32_t Statement::column_count() const { return kiln_db_statement_column_count(m_H); }
     inline std::string Statement::column_name(int32_t index) const { return std::string(kpp::detail::Nz(kiln_db_statement_column_name(m_H, index))); }

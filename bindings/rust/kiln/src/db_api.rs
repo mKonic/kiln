@@ -99,7 +99,7 @@ pub trait StatementMethods: Copy {
     fn get_text(self, index: i32) -> String;
     fn get_long(self, index: i32) -> i64;
     fn get_double(self, index: i32) -> f64;
-    fn get_blob(self, index: i32, items: *mut u8, capacity: usize) -> usize;
+    fn get_blob(self, index: i32) -> Vec<u8>;
     fn get_is_null(self, index: i32) -> bool;
     fn column_count(self) -> i32;
     fn column_name(self, index: i32) -> String;
@@ -117,7 +117,7 @@ impl StatementMethods for *mut sys::kiln_db_statement {
     fn get_text(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_db_statement_get_text(self, index) }) }
     fn get_long(self, index: i32) -> i64 { unsafe { sys::kiln_db_statement_get_long(self, index) } }
     fn get_double(self, index: i32) -> f64 { unsafe { sys::kiln_db_statement_get_double(self, index) } }
-    fn get_blob(self, index: i32, items: *mut u8, capacity: usize) -> usize { unsafe { sys::kiln_db_statement_get_blob(self, index, items, capacity) } }
+    fn get_blob(self, index: i32) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_db_statement_get_blob(self, index, items, capacity) }) }
     fn get_is_null(self, index: i32) -> bool { unsafe { sys::kiln_db_statement_is_null(self, index) } }
     fn column_count(self) -> i32 { unsafe { sys::kiln_db_statement_column_count(self) } }
     fn column_name(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_db_statement_column_name(self, index) }) }

@@ -1,0 +1,103 @@
+#include "kiln/foundation/platform/Services.h"
+
+#include <memory>
+#include <stdexcept>
+#include <utility>
+
+namespace kiln::foundation::platform {
+
+    bool CreateChannel(const ui::NotificationChannel& channel) { return ui::CreateNotificationChannel(channel); }
+    void DeleteChannel(const std::string& id) { ui::DeleteNotificationChannel(id); }
+    void DeleteOtherChannels(const std::vector<std::string>& keepIds) { ui::DeleteUnlistedNotificationChannels(keepIds); }
+    bool CreateChannelGroup(const std::string& id, const std::string& name, const std::string& description) {
+        return ui::CreateNotificationChannelGroup({ .id = id, .name = name, .description = description });
+    }
+    void DeleteChannelGroup(const std::string& id) { ui::DeleteNotificationChannelGroup(id); }
+    std::optional<ChannelInfo> ChannelOf(const std::string& id, const std::string& conversationId) {
+        auto c = ui::GetNotificationChannel(id, conversationId);
+        return c ? std::optional<ChannelInfo>(std::move(*c)) : std::nullopt;
+    }
+    bool Notify(const ui::Notification& notification) { return ui::Notify(notification); }
+    void CancelNotification(int id, const std::string& tag) { ui::CancelNotification(id, tag); }
+    void CancelAllNotifications() { ui::CancelAllNotifications(); }
+    void OnNotificationAnswer(const std::string& name, kiln::Function<void(const NotificationAnswer&)> handler) {
+        ui::RegisterNotificationActionHandler(name, [handler = std::move(handler)](const ui::NotificationActionEvent& e) { if (handler) handler(NotificationAnswer(e)); });
+    }
+    ShownNotifications NotificationsShown() { return ShownNotifications(ui::GetActiveNotifications()); }
+    int InterruptionFilter() { return ui::GetCurrentInterruptionFilter(); }
+    bool CanUseFullScreenIntent() { return ui::CanUseFullScreenIntent(); }
+    bool CanPostPromotedNotifications() { return ui::CanPostPromotedNotifications(); }
+
+    bool SetShortcuts(const std::vector<ui::Shortcut>& shortcuts) { return ui::SetDynamicShortcuts(shortcuts); }
+    bool PushShortcut(const ui::Shortcut& shortcut) { return ui::PushDynamicShortcut(shortcut); }
+    void RemoveShortcuts(const std::vector<std::string>& ids) { ui::RemoveDynamicShortcuts(ids); }
+    void DisableShortcuts(const std::vector<std::string>& ids, const std::string& message) { ui::DisableShortcuts(ids, message); }
+    void EnableShortcuts(const std::vector<ui::Shortcut>& shortcuts) { ui::EnableShortcuts(shortcuts); }
+    bool CanPinShortcuts() { return ui::IsRequestPinShortcutSupported(); }
+    bool PinShortcut(const ui::Shortcut& shortcut) { return ui::RequestPinShortcut(shortcut); }
+    int MaxShortcuts() { return ui::GetMaxShortcutCountPerActivity(); }
+    ShortcutList Shortcuts(int match) { return ShortcutList(ui::GetShortcuts(match ? match : ui::kShortcutMatchDynamic | ui::kShortcutMatchPinned)); }
+
+    void Authenticator::Authenticate(const ui::BiometricPromptInfo& info, const std::optional<ui::CryptoObject>& crypto) {
+        prompt = std::make_unique<ui::BiometricPrompt>(ui::BiometricPrompt::AuthenticationCallback{
+            .onAuthenticationError = [e = events](int code, const std::string& message) { if (e->onError) e->onError(code, message); },
+            .onAuthenticationSucceeded = [e = events](const ui::BiometricResult& r) { if (e->onSuccess) e->onSuccess(Authenticated(r)); },
+            .onAuthenticationFailed = [e = events] { if (e->onFailed) e->onFailed(); },
+            .onFallbackSelected = [e = events](const ui::Fallback& f) { if (e->onFallback) e->onFallback(f.text); },
+        });
+        prompt->Authenticate(info, crypto);
+    }
+    void Authenticator::Cancel() { if (prompt) prompt->CancelAuthentication(); }
+    Authenticator& RememberAuthenticator(AuthenticationEvents events, rt::Key key) {
+        auto& a = rt::Composition::Current()->RememberNew<Authenticator>({}, key);
+        *a.events = std::move(events);
+        return a;
+    }
+
+    bool IsLocationEnabled() { return ui::IsLocationEnabled(); }
+    std::optional<Position> LastPosition() {
+        auto l = ui::LastKnownLocation();
+        return l ? std::optional<Position>(std::move(*l)) : std::nullopt;
+    }
+    void OnPosition(kiln::Function<void(const Position&)> callback, const std::string& provider, std::int64_t intervalMillis, float minDistanceMeters, rt::Key key) {
+        using Callback = kiln::Function<void(const Position&)>;
+        auto* c = rt::Composition::Current();
+        auto& latest = c->Remember<std::shared_ptr<Callback>>([] { return std::make_shared<Callback>(); }, {}, key);
+        *latest = std::move(callback);
+        c->LaunchedEffect(rt::Keys(std::hash<std::string>{}(provider), intervalMillis, minDistanceMeters), [latest = latest, provider, intervalMillis, minDistanceMeters]() -> rt::Task<> {
+            return [](std::shared_ptr<Callback> latest, rt::Flow<ui::Location> updates) -> rt::Task<> {
+                co_await updates.Collect([latest](const ui::Location& l) { if (*latest) (*latest)(Position(l)); });
+            }(latest, ui::LocationUpdates(provider, intervalMillis, minDistanceMeters));
+        }, key);
+    }
+
+    bool HasVibrator() { return ui::HasVibrator(); }
+    bool HasAmplitudeControl() { return ui::HasAmplitudeControl(); }
+    bool VibrateOnce(std::int64_t millis, int amplitude) { return ui::Vibrate(ui::VibrationEffect::OneShot(millis, amplitude)); }
+    bool VibrateSteps(const std::vector<VibrationStep>& steps) {
+        std::vector<ui::VibrationEffect::PrimitiveStep> all;
+        for (const auto& s : steps) all.push_back({ s.primitive, s.scale, s.delayMillis });
+        return ui::Vibrate(ui::VibrationEffect::Compose(std::move(all)));
+    }
+
+    namespace {
+        std::optional<Document> Of(std::optional<ui::DocumentFile> f) { return f ? std::optional<Document>(std::move(*f)) : std::nullopt; }
+    }
+    DocumentList Document::List() const {
+        std::vector<Document> all;
+        for (auto& f : m_File.ListFiles()) all.emplace_back(std::move(f));
+        return DocumentList(std::move(all));
+    }
+    std::optional<Document> Document::Find(const std::string& name) const { return Of(m_File.FindFile(name)); }
+    std::optional<Document> Document::CreateFile(const std::string& mimeType, const std::string& name) const { return Of(m_File.CreateFile(mimeType, name)); }
+    std::optional<Document> Document::CreateFolder(const std::string& name) const { return Of(m_File.CreateDirectory(name)); }
+    std::optional<Document> FolderAt(const std::string& uri) { return Of(ui::DocumentFile::FromTreeUri(uri)); }
+    Document DocumentAt(const std::string& uriOrPath) {
+        return Document(uriOrPath.starts_with("content:") ? ui::DocumentFile::FromSingleUri(uriOrPath) : ui::DocumentFile::FromFile(uriOrPath));
+    }
+
+    bool EnterPictureInPicture(const ui::PictureInPictureParams& params) { return ui::EnterPictureInPictureMode(params); }
+    bool SetPictureInPicture(const ui::PictureInPictureParams& params) { return ui::SetPictureInPictureParams(params); }
+    bool IsInPictureInPicture() { return ui::IsInPictureInPictureMode(); }
+
+}

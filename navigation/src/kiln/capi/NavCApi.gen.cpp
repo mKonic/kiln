@@ -612,7 +612,7 @@ KILN_API bool kiln_nav_controller_pop_back_stack(kiln_nav_controller* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->PopBackStack())>> r;
         r.emplace(self->ptr->PopBackStack());
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_controller_pop_back_stack_to(kiln_nav_controller* self, const char* route, bool inclusive, bool save_state) {
@@ -623,7 +623,7 @@ KILN_API bool kiln_nav_controller_pop_back_stack_to(kiln_nav_controller* self, c
         auto&& a2 = save_state;
         std::optional<std::remove_cvref_t<decltype(self->ptr->PopBackStackTo(a0, a1, a2))>> r;
         r.emplace(self->ptr->PopBackStackTo(a0, a1, a2));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_controller_navigate_up(kiln_nav_controller* self) {
@@ -631,7 +631,7 @@ KILN_API bool kiln_nav_controller_navigate_up(kiln_nav_controller* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->NavigateUp())>> r;
         r.emplace(self->ptr->NavigateUp());
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_controller_clear_back_stack(kiln_nav_controller* self, const char* route) {
@@ -640,7 +640,7 @@ KILN_API bool kiln_nav_controller_clear_back_stack(kiln_nav_controller* self, co
         auto&& a0 = kiln::capi::ToString(route);
         std::optional<std::remove_cvref_t<decltype(self->ptr->ClearBackStack(a0))>> r;
         r.emplace(self->ptr->ClearBackStack(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_controller_handle_deep_link(kiln_nav_controller* self, const char* uri) {
@@ -649,7 +649,7 @@ KILN_API bool kiln_nav_controller_handle_deep_link(kiln_nav_controller* self, co
         auto&& a0 = kiln::capi::ToString(uri);
         std::optional<std::remove_cvref_t<decltype(self->ptr->HandleDeepLink(a0))>> r;
         r.emplace(self->ptr->HandleDeepLink(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_nav_controller_current_route(const kiln_nav_controller* self) {
@@ -657,7 +657,7 @@ KILN_API const char* kiln_nav_controller_current_route(const kiln_nav_controller
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->CurrentRoute())>> r;
         r.emplace(self->ptr->CurrentRoute());
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_nav_controller_previous_route(const kiln_nav_controller* self) {
@@ -665,7 +665,7 @@ KILN_API const char* kiln_nav_controller_previous_route(const kiln_nav_controlle
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->PreviousRoute())>> r;
         r.emplace(self->ptr->PreviousRoute());
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_controller_is_in(const kiln_nav_controller* self, const char* route) {
@@ -674,7 +674,7 @@ KILN_API bool kiln_nav_controller_is_in(const kiln_nav_controller* self, const c
         auto&& a0 = kiln::capi::ToString(route);
         std::optional<std::remove_cvref_t<decltype(self->ptr->IsIn(a0))>> r;
         r.emplace(self->ptr->IsIn(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_nav_controller_back_stack_size(const kiln_nav_controller* self) {
@@ -682,7 +682,7 @@ KILN_API int32_t kiln_nav_controller_back_stack_size(const kiln_nav_controller* 
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->BackStackSize())>> r;
         r.emplace(self->ptr->BackStackSize());
-        return int32_t((*r));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_nav_controller_set_result(kiln_nav_controller* self, const char* name, const char* value) {
@@ -727,7 +727,7 @@ KILN_API const char* kiln_nav_entry_route(const kiln_nav_entry* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Route())>> r;
         r.emplace(self->ptr->Route());
-        return kiln::capi::TransientString(std::string((*r)));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_entry_has(const kiln_nav_entry* self, const char* name) {
@@ -736,7 +736,7 @@ KILN_API bool kiln_nav_entry_has(const kiln_nav_entry* self, const char* name) {
         auto&& a0 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Has(a0))>> r;
         r.emplace(self->ptr->Has(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_nav_entry_get_text(const kiln_nav_entry* self, const char* name, const char* fallback) {
@@ -746,7 +746,7 @@ KILN_API const char* kiln_nav_entry_get_text(const kiln_nav_entry* self, const c
         auto&& a1 = fallback ? std::string(kiln::capi::ToString(fallback)) : [] { using namespace kiln; using namespace kiln::navigation::plain; return std::string(""); }();
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetText(a0, a1))>> r;
         r.emplace(self->ptr->GetText(a0, a1));
-        return kiln::capi::TransientString(std::string((*r)));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int64_t kiln_nav_entry_get_long(const kiln_nav_entry* self, const char* name, int64_t fallback) {
@@ -756,7 +756,7 @@ KILN_API int64_t kiln_nav_entry_get_long(const kiln_nav_entry* self, const char*
         auto&& a1 = fallback;
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetLong(a0, a1))>> r;
         r.emplace(self->ptr->GetLong(a0, a1));
-        return int64_t((*r));
+        return int64_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API float kiln_nav_entry_get_float(const kiln_nav_entry* self, const char* name, float fallback) {
@@ -766,7 +766,7 @@ KILN_API float kiln_nav_entry_get_float(const kiln_nav_entry* self, const char* 
         auto&& a1 = fallback;
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetFloat(a0, a1))>> r;
         r.emplace(self->ptr->GetFloat(a0, a1));
-        return float((*r));
+        return float(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_nav_entry_get_bool(const kiln_nav_entry* self, const char* name, bool fallback) {
@@ -776,7 +776,7 @@ KILN_API bool kiln_nav_entry_get_bool(const kiln_nav_entry* self, const char* na
         auto&& a1 = fallback;
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetBool(a0, a1))>> r;
         r.emplace(self->ptr->GetBool(a0, a1));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_nav_entry_result(const kiln_nav_entry* self, const char* name) {
@@ -785,7 +785,7 @@ KILN_API const char* kiln_nav_entry_result(const kiln_nav_entry* self, const cha
         auto&& a0 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Result(a0))>> r;
         r.emplace(self->ptr->Result(a0));
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_nav_entry_clear_result(kiln_nav_entry* self, const char* name) {

@@ -368,21 +368,21 @@ KILN_API void kiln_glass_look_clear(kiln_key key, kiln_glass_look* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassLook::Clear())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassLook::Clear()); });
-        FromCpp((*r), out);
+        FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_look_drop(kiln_key key, kiln_glass_look* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassLook::Drop())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassLook::Drop()); });
-        FromCpp((*r), out);
+        FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_look_soft(kiln_key key, kiln_glass_look* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassLook::Soft())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassLook::Soft()); });
-        FromCpp((*r), out);
+        FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_look_frosted(kiln_key key, bool dark, kiln_glass_look* out) {
@@ -390,21 +390,21 @@ KILN_API void kiln_glass_look_frosted(kiln_key key, bool dark, kiln_glass_look* 
         auto&& a0 = dark;
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassLook::Frosted(a0))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassLook::Frosted(a0)); });
-        FromCpp((*r), out);
+        FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_style_none(kiln_key key, kiln_glass_style* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassStyle::None())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassStyle::None()); });
-        FromCpp((*r), out);
+        FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }
 KILN_API bool kiln_glass_is_dark(kiln_key key) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::glass::IsGlassDark())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::IsGlassDark()); });
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_glass_theme(kiln_key key, const kiln_glass_look* look, kiln_opt_bool dark, float strength, kiln_fn content) {
@@ -421,7 +421,7 @@ KILN_API kiln_color kiln_glass_content_color(kiln_key key, const kiln_glass_styl
         auto&& a0 = ToCpp(style);
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassContentColor(a0))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassContentColor(a0)); });
-        return kiln::capi::FromColor((*r));
+        return kiln::capi::FromColor(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_glass_ink* kiln_glass_remember_ink(kiln_key key, const kiln_glass_style* style) {
@@ -450,7 +450,7 @@ KILN_API const kiln_modifier* kiln_glass_glass(kiln_key key, const kiln_modifier
         auto&& a2 = ToCpp(shape);
         std::optional<std::remove_cvref_t<decltype(kiln::glass::Glass(a0, a1, a2))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::Glass(a0, a1, a2)); });
-        return kiln::capi::NewModifier((*r));
+        return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const kiln_modifier* kiln_glass_glass_source(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink) {
@@ -462,7 +462,7 @@ KILN_API const kiln_modifier* kiln_glass_glass_source(kiln_key key, const kiln_m
         auto&& a4 = (ink ? ink->Shared() : nullptr);
         std::optional<std::remove_cvref_t<decltype(kiln::glass::Glass(a0, a1, a2, a3, a4))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::Glass(a0, a1, a2, a3, a4)); });
-        return kiln::capi::NewModifier((*r));
+        return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const kiln_modifier* kiln_glass_group(kiln_key key, const kiln_modifier* m, float spacing) {
@@ -471,7 +471,7 @@ KILN_API const kiln_modifier* kiln_glass_group(kiln_key key, const kiln_modifier
         auto&& a1 = kiln::capi::ToDp(spacing);
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassGroup(a0, a1))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassGroup(a0, a1)); });
-        return kiln::capi::NewModifier((*r));
+        return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_glass_text(kiln_key key, const char* text, float size, bool bold, const kiln_modifier* m) {
@@ -656,6 +656,6 @@ KILN_API kiln_color kiln_glass_ink_get(const kiln_glass_ink* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Get())>> r;
         r.emplace(self->ptr->Get());
-        return kiln::capi::FromColor((*r));
+        return kiln::capi::FromColor(std::move(*r));
     } KILN_CAPI_CATCH({})
 }

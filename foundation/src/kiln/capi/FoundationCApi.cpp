@@ -905,7 +905,7 @@ KILN_API bool kiln_content_release_persistable(const char* uri, bool read, bool 
     TRY { return uri && ui::GetContentResolver().ReleasePersistableUriPermission(uri, read, write); } CATCH(false)
 }
 
-namespace {
+namespace kiln::capi {
     const kiln_intent* TransientIntent(ui::Intent i) {
         auto* h = NewTransient<kiln_intent>();
         h->i = std::move(i);
@@ -930,6 +930,22 @@ KILN_API const char* kiln_intent_extra_string(const kiln_intent* i, const char* 
     if (const auto* s = std::get_if<std::string>(v)) return ReturnString(*s);
     if (const auto* u = std::get_if<ui::BundleUri>(v)) return ReturnString(u->uri);
     return nullptr;
+}
+KILN_API bool kiln_intent_has_extra(const kiln_intent* i, const char* name) { return i && name && i->i.extras.Get(name); }
+KILN_API int64_t kiln_intent_extra_i64(const kiln_intent* i, const char* name, int64_t fallback) {
+    const ui::BundleValue* v = i && name ? i->i.extras.Get(name) : nullptr;
+    if (!v) return fallback;
+    if (const auto* n = std::get_if<std::int64_t>(v)) return *n;
+    if (const auto* n = std::get_if<std::int32_t>(v)) return *n;
+    if (const auto* b = std::get_if<bool>(v)) return *b;
+    return fallback;
+}
+KILN_API size_t kiln_intent_extra_strings(const kiln_intent* i, const char* name, const char** items, size_t capacity) {
+    const ui::BundleValue* v = i && name ? i->i.extras.Get(name) : nullptr;
+    const auto* all = v ? std::get_if<std::vector<std::string>>(v) : nullptr;
+    if (const auto* uris = v ? std::get_if<ui::BundleUriList>(v) : nullptr) all = &uris->uris;
+    for (size_t n = 0; all && items && n < all->size() && n < capacity; ++n) items[n] = (*all)[n].c_str();
+    return all ? all->size() : 0;
 }
 KILN_API size_t kiln_intent_clip_uri_count(const kiln_intent* i) { return i ? i->i.clipUris.size() : 0; }
 KILN_API const char* kiln_intent_clip_uri(const kiln_intent* i, size_t index) {

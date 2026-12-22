@@ -1,0 +1,5 @@
+# Declarations tools/gen-capi could not map (generated).
+kiln::ui::CustomTabsOptions::colorSchemeParams: field left at its default: given beside the options
+kiln::ui::CustomTabsOptions::session: field left at its default: BrowserSession::Open sets it
+kiln::foundation::AuthTabOptions::colorSchemeParams: field left at its default: the colours of the options hold for both
+kiln::foundation::AuthTabOptions::session: field left at its default: the browser session is for tabs

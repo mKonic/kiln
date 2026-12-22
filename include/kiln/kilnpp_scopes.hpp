@@ -341,11 +341,20 @@ namespace kpp {
     public:
         Intent(const kiln_intent* i) : m_I(i) {}
         operator const kiln_intent*() const { return m_I; }
+        explicit operator bool() const { return m_I != nullptr; }
         std::optional<std::string> action() const { return detail::Opt(kiln_intent_action(m_I)); }
         std::optional<std::string> data() const { return detail::Opt(kiln_intent_data(m_I)); }
         std::optional<std::string> mime_type() const { return detail::Opt(kiln_intent_type(m_I)); }
         int32_t flags() const { return kiln_intent_flags(m_I); }
         std::optional<std::string> extra_string(Str name) const { return detail::Opt(kiln_intent_extra_string(m_I, name.c_str())); }
+        bool has_extra(Str name) const { return kiln_intent_has_extra(m_I, name.c_str()); }
+        // A number, or a flag as 0 or 1.
+        int64_t extra_number(Str name, int64_t fallback = 0) const { return kiln_intent_extra_i64(m_I, name.c_str(), fallback); }
+        std::vector<std::string> extra_strings(Str name) const {
+            std::vector<const char*> all(kiln_intent_extra_strings(m_I, name.c_str(), nullptr, 0));
+            kiln_intent_extra_strings(m_I, name.c_str(), all.data(), all.size());
+            return { all.begin(), all.end() };
+        }
         std::vector<std::string> clip_uris() const {
             std::vector<std::string> out;
             for (size_t i = 0, n = kiln_intent_clip_uri_count(m_I); i < n; ++i) out.emplace_back(detail::Nz(kiln_intent_clip_uri(m_I, i)));

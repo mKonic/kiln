@@ -577,7 +577,7 @@ KILN_API kiln_color kiln_constraint_motion_custom_color(const kiln_constraint_mo
         auto&& a1 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->CustomColor(a0, a1))>> r;
         r.emplace(self->ptr->CustomColor(a0, a1));
-        return kiln::capi::FromColor((*r));
+        return kiln::capi::FromColor(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API float kiln_constraint_motion_custom_float(const kiln_constraint_motion* self, const char* id, const char* name) {
@@ -587,7 +587,7 @@ KILN_API float kiln_constraint_motion_custom_float(const kiln_constraint_motion*
         auto&& a1 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->CustomFloat(a0, a1))>> r;
         r.emplace(self->ptr->CustomFloat(a0, a1));
-        return float((*r));
+        return float(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_constraint_motion_custom_int(const kiln_constraint_motion* self, const char* id, const char* name) {
@@ -597,7 +597,7 @@ KILN_API int32_t kiln_constraint_motion_custom_int(const kiln_constraint_motion*
         auto&& a1 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->CustomInt(a0, a1))>> r;
         r.emplace(self->ptr->CustomInt(a0, a1));
-        return int32_t((*r));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API float kiln_constraint_motion_custom_distance(const kiln_constraint_motion* self, const char* id, const char* name) {
@@ -607,7 +607,7 @@ KILN_API float kiln_constraint_motion_custom_distance(const kiln_constraint_moti
         auto&& a1 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->CustomDistance(a0, a1))>> r;
         r.emplace(self->ptr->CustomDistance(a0, a1));
-        return ((*r)).value;
+        return (std::move(*r)).value;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_constraint_item_link(kiln_constraint_item* self, kiln_constraint_edge edge, const char* to, kiln_constraint_edge to_edge, float margin, float gone_margin) {

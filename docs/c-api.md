@@ -692,6 +692,59 @@ Also here:
 - **Scrolling.** `remember_scroll_animator` scrolls anything by an amount, and `remember_nested_scroller`
   lets a component of your own scroll with its parents.
 
+## Other apps and the system
+
+`kiln/kiln_platform.h` (C), `kiln/kiln_platform.hpp` and `kpp::platform` (kiln++), and `kiln::platform`
+(Rust) open other apps and ask Android for things. What gives an answer later is remembered as the
+screen is composed, then started from a click:
+
+```rust
+use kiln::*;
+use kiln::platform::*;
+
+fn attach(note: State<String>) {
+    let picker = remember_picker(move |picked| {
+        if picked.count() > 0 { note.set(picked.uri(0)); }
+    });
+    text("Add a picture").on_click(move || { picker.pick_media(); });
+
+    let permissions = remember_permission_launcher(|answer| {
+        if answer.has("android.permission.POST_NOTIFICATIONS") {
+            create_channel(NotificationChannel::new().id("notes").name("Notes"));
+            platform::notify(Notification::new().id(1).channel_id("notes").title("Saved").text("Your note is safe."));
+        }
+    });
+    text("Tell me").on_click(move || permissions.ask(&["android.permission.POST_NOTIFICATIONS"]));
+}
+```
+
+```cpp
+#include <kiln/kiln_platform.hpp>
+
+namespace platform = kpp::platform;
+
+void unlock(kpp::State<bool> open) {
+    const auto authenticator = platform::remember_authenticator(platform::AuthenticationEvents()
+        .on_success([=](platform::Authenticated) { open.set(true); }));
+    kpp::text("Unlock").on_click([=] {
+        authenticator.authenticate(platform::BiometricPromptInfo().title("Unlock your notes"));
+    });
+    kpp::text("Help").on_click([] { platform::open_browser_tab("https://example.com/help"); });
+}
+```
+
+Also here:
+
+- **Other apps.** `start_activity` and `remember_activity_launcher` (with an answer), documents, folders,
+  contacts and the camera app; `share`, and `read_share` for what was shared with this one.
+- **The browser.** A tab over the app, a session that loads pages ahead, pages to sign in on, and saved
+  passwords and passkeys (`remember_credential_manager`).
+- **Notifications and shortcuts.** Channels, replies (`on_notification_answer`), and what is shown now.
+- **The device.** Where it is (`on_position`), vibration, files and folders the user chose
+  (`document_at`, `folder_at`), and picture in picture.
+
+The permissions and manifest entries each needs are the same as from C++ ([Android](android.md)).
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

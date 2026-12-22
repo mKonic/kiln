@@ -67,6 +67,11 @@ pub mod constraint { pub use crate::constraint_api::*; }
 #[cfg(feature = "constraint")]
 #[doc(hidden)]
 pub mod constraint_api;
+/// Other apps and what Android does for this one: launchers, pickers, permissions, sharing,
+/// notifications, shortcuts, browser tabs, signing in, location, vibration, documents.
+pub mod platform { pub use crate::platform_api::*; }
+#[doc(hidden)]
+pub mod platform_api;
 mod view_model;
 pub use view_model::view_model;
 // `use kiln::*` brings the settings glass adds.
@@ -429,6 +434,18 @@ impl Shape {
 }
 impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_retain(self.0) }) } }
 impl Drop for Shape { fn drop(&mut self) { unsafe { sys::kiln_shape_release(self.0) } } }
+
+/// What a function writes to an array of its caller's.
+pub(crate) fn listed<T: Copy>(write: impl Fn(*mut T, usize) -> usize) -> Vec<T> {
+    let mut all = Vec::with_capacity(write(std::ptr::null_mut(), 0));
+    let n = write(all.as_mut_ptr(), all.capacity());
+    unsafe { all.set_len(n.min(all.capacity())) };
+    all
+}
+#[allow(dead_code)]
+pub(crate) fn listed_texts(write: impl Fn(*mut *const std::ffi::c_char, usize) -> usize) -> Vec<String> {
+    listed(write).into_iter().map(from_c).collect()
+}
 
 // --- State ----------------------------------------------------------------------------------
 
@@ -1640,6 +1657,8 @@ impl Preferences {
 }
 
 /// An intent (a deep link, a share): only valid inside the call or callback that gave it.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct Intent(*const sys::kiln_intent);
 fn opt_c(p: *const std::ffi::c_char) -> Option<String> { if p.is_null() { None } else { Some(crate::from_c(p)) } }
 impl Intent {
@@ -1650,6 +1669,24 @@ impl Intent {
     pub fn extra_string(&self, name: &str) -> Option<String> {
         let n = CStrBuf::new(name);
         opt_c(unsafe { sys::kiln_intent_extra_string(self.0, n.ptr()) })
+    }
+    /// There is none: an answer without data. Everything it is asked is `None` or empty.
+    pub fn is_none(&self) -> bool { self.0.is_null() }
+    pub fn raw(&self) -> *const sys::kiln_intent { self.0 }
+    pub fn has_extra(&self, name: &str) -> bool { let n = CStrBuf::new(name); unsafe { sys::kiln_intent_has_extra(self.0, n.ptr()) } }
+    /// A number, or a flag as 0 or 1.
+    pub fn extra_number(&self, name: &str) -> Option<i64> {
+        let n = CStrBuf::new(name);
+        let read = |fallback| unsafe { sys::kiln_intent_extra_i64(self.0, n.ptr(), fallback) };
+        let value = read(0);
+        (value != 0 || read(1) == 0).then_some(value)
+    }
+    /// A list of strings or URIs.
+    pub fn extra_strings(&self, name: &str) -> Vec<String> {
+        let n = CStrBuf::new(name);
+        let mut all = vec![std::ptr::null(); unsafe { sys::kiln_intent_extra_strings(self.0, n.ptr(), std::ptr::null_mut(), 0) }];
+        unsafe { sys::kiln_intent_extra_strings(self.0, n.ptr(), all.as_mut_ptr(), all.len()) };
+        all.into_iter().filter_map(opt_c).collect()
     }
     pub fn clip_uris(&self) -> Vec<String> {
         (0..unsafe { sys::kiln_intent_clip_uri_count(self.0) }).filter_map(|i| opt_c(unsafe { sys::kiln_intent_clip_uri(self.0, i) })).collect()

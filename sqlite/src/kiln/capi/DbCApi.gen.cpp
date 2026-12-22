@@ -149,7 +149,7 @@ KILN_API bool kiln_db_connection_execute(kiln_db_connection* self, const char* s
         auto&& a0 = kiln::capi::ToString(sql);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Execute(a0))>> r;
         r.emplace(self->ptr->Execute(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_db_connection_execute_script(kiln_db_connection* self, const char* sql) {
@@ -158,7 +158,7 @@ KILN_API bool kiln_db_connection_execute_script(kiln_db_connection* self, const 
         auto&& a0 = kiln::capi::ToString(sql);
         std::optional<std::remove_cvref_t<decltype(self->ptr->ExecuteScript(a0))>> r;
         r.emplace(self->ptr->ExecuteScript(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_db_statement* kiln_db_connection_prepare(kiln_db_connection* self, const char* sql) {
@@ -176,7 +176,7 @@ KILN_API int64_t kiln_db_connection_last_insert_row_id(const kiln_db_connection*
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->LastInsertRowId())>> r;
         r.emplace(self->ptr->LastInsertRowId());
-        return int64_t((*r));
+        return int64_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_db_connection_changes(const kiln_db_connection* self) {
@@ -184,7 +184,7 @@ KILN_API int32_t kiln_db_connection_changes(const kiln_db_connection* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Changes())>> r;
         r.emplace(self->ptr->Changes());
-        return int32_t((*r));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_db_connection_fail(kiln_db_connection* self, const char* message) {
@@ -199,7 +199,7 @@ KILN_API const char* kiln_db_connection_error(const kiln_db_connection* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Error())>> r;
         r.emplace(self->ptr->Error());
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_db_database_read(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_str done_) {
@@ -224,7 +224,7 @@ KILN_API const char* kiln_db_database_read_blocking(kiln_db_database* self, kiln
         auto&& a0 = ToCpp_kiln_db_fn_connection(work);
         std::optional<std::remove_cvref_t<decltype(self->ptr->ReadBlocking(a0))>> r;
         r.emplace(self->ptr->ReadBlocking(a0));
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_db_database_write_blocking(kiln_db_database* self, kiln_db_fn_connection work) {
@@ -233,7 +233,7 @@ KILN_API const char* kiln_db_database_write_blocking(kiln_db_database* self, kil
         auto&& a0 = ToCpp_kiln_db_fn_connection(work);
         std::optional<std::remove_cvref_t<decltype(self->ptr->WriteBlocking(a0))>> r;
         r.emplace(self->ptr->WriteBlocking(a0));
-        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_db_database_clear_all_tables(kiln_db_database* self, kiln_fn_str done_) {
@@ -294,7 +294,7 @@ KILN_API bool kiln_db_statement_step(kiln_db_statement* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Step())>> r;
         r.emplace(self->ptr->Step());
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_db_statement_get_text(kiln_db_statement* self, int32_t index) {
@@ -303,7 +303,7 @@ KILN_API const char* kiln_db_statement_get_text(kiln_db_statement* self, int32_t
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetText(a0))>> r;
         r.emplace(self->ptr->GetText(a0));
-        return kiln::capi::TransientString(std::string((*r)));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int64_t kiln_db_statement_get_long(kiln_db_statement* self, int32_t index) {
@@ -312,7 +312,7 @@ KILN_API int64_t kiln_db_statement_get_long(kiln_db_statement* self, int32_t ind
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetLong(a0))>> r;
         r.emplace(self->ptr->GetLong(a0));
-        return int64_t((*r));
+        return int64_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API double kiln_db_statement_get_double(kiln_db_statement* self, int32_t index) {
@@ -321,7 +321,7 @@ KILN_API double kiln_db_statement_get_double(kiln_db_statement* self, int32_t in
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetDouble(a0))>> r;
         r.emplace(self->ptr->GetDouble(a0));
-        return double((*r));
+        return double(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API size_t kiln_db_statement_get_blob(kiln_db_statement* self, int32_t index, uint8_t* items, size_t capacity) {
@@ -340,7 +340,7 @@ KILN_API bool kiln_db_statement_is_null(kiln_db_statement* self, int32_t index) 
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->IsNull(a0))>> r;
         r.emplace(self->ptr->IsNull(a0));
-        return bool((*r));
+        return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_db_statement_column_count(kiln_db_statement* self) {
@@ -348,7 +348,7 @@ KILN_API int32_t kiln_db_statement_column_count(kiln_db_statement* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->ColumnCount())>> r;
         r.emplace(self->ptr->ColumnCount());
-        return int32_t((*r));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API const char* kiln_db_statement_column_name(kiln_db_statement* self, int32_t index) {
@@ -357,7 +357,7 @@ KILN_API const char* kiln_db_statement_column_name(kiln_db_statement* self, int3
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->ColumnName(a0))>> r;
         r.emplace(self->ptr->ColumnName(a0));
-        return kiln::capi::TransientString(std::string((*r)));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_data_type kiln_db_statement_column_type(kiln_db_statement* self, int32_t index) {
@@ -366,7 +366,7 @@ KILN_API kiln_data_type kiln_db_statement_column_type(kiln_db_statement* self, i
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->ColumnType(a0))>> r;
         r.emplace(self->ptr->ColumnType(a0));
-        return kiln_data_type((*r));
+        return kiln_data_type(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_db_statement_reset(kiln_db_statement* self) {
