@@ -784,6 +784,17 @@ TEST(AdaptiveStream_dash_segmentBase_loadsWebmCues) {
     }
 }
 
+// Nothing is read before the position is known: it would be the wrong part, or read twice.
+TEST(AdaptiveStream_readsNothingBeforeItStarts) {
+    HlsFixture f;
+    auto source = f.Open();
+    SegmentStream stream(source, {});
+    CHECK(!WaitFor([&] { return f.http->Count("https://x/low/seg0.ts") + f.http->Count("https://x/high/seg0.ts") > 0 || stream.IsLoading(); }, 50));
+    stream.Start(4'500'000);
+    CHECK(WaitFor([&] { return stream.IsEnded(); }));
+    CHECK_EQ(f.http->Count("https://x/low/seg0.ts") + f.http->Count("https://x/high/seg0.ts"), 0);
+}
+
 TEST(AdaptiveStream_dash_live_window) {
     HlsFixture f;
     // Two minutes after availabilityStartTime, 4 s segments, a 60 s time shift buffer.

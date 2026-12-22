@@ -381,7 +381,8 @@ namespace kiln::media::stream {
     void SegmentStream::Run() {
         std::unique_lock lock(m_Mutex);
         while (!m_Quit) {
-            if (!m_Error.empty() || m_Ended) {
+            // Before the first Start there is no position: what was read then would be read again.
+            if (m_Generation == 0 || !m_Error.empty() || m_Ended) {
                 const std::uint64_t generation = m_Generation;
                 m_Cv.wait(lock, [&] { return m_Quit || m_Generation != generation; });
                 continue;
