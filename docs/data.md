@@ -345,7 +345,8 @@ kiln::paging::Pager<int, Note> MakePager() {
 
 `net::Fetch` runs a request in the background and gives the task its response. On Android it
 goes through the system's `HttpEngine` (HTTP/2 and HTTP/3, and IPv4 at once when IPv6 does not
-answer), or `HttpURLConnection` on an Android 12 or 13 without it. Both use the system's TLS and
+answer), or `HttpURLConnection` on an Android 12 or 13 without it and in an
+app that does not declare `ACCESS_NETWORK_STATE`. Both use the system's TLS and
 certificates, proxies and the app's network security config. `HttpEngine` refuses the ports
 browsers do, such as 9. On the desktop it uses libcurl. The app declares the
 permission:

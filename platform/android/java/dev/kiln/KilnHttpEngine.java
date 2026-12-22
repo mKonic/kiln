@@ -41,9 +41,13 @@ final class KilnHttpEngine implements UrlRequest.Callback {
     private static final ConcurrentHashMap<Long, UrlRequest> sCalls = new ConcurrentHashMap<>();
     private static HttpEngine sEngine;
 
-    /** Android 14, or an older one whose system modules were updated. */
+    /**
+     * Android 14, or an older one whose system modules were updated. The engine asks for the network's
+     * state on a thread of its own, which ends an app that may not know it.
+     */
     static boolean available() {
-        return Build.VERSION.SDK_INT >= 34 || SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7;
+        return (Build.VERSION.SDK_INT >= 34 || SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7)
+                && KilnApp.context().checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) == PackageManager.PERMISSION_GRANTED;
     }
 
     private static synchronized HttpEngine engine(Context context) {

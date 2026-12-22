@@ -34,7 +34,7 @@ import javax.net.ssl.SSLException;
 
 /**
  * kiln's net::Fetch on Android: the platform's HttpEngine (KilnHttpEngine), or HttpURLConnection on
- * a system without it, so requests use the platform's TLS and trust
+ * a system without it and in an app without ACCESS_NETWORK_STATE, so requests use the platform's TLS and trust
  * store, proxies and the app's network security config. Called on kiln's IO threads. Also the
  * default network's state for net::Connectivity.
  */
