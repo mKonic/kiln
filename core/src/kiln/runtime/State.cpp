@@ -35,10 +35,6 @@ namespace kiln::rt {
             thread_local RegistryHolder holder;
             return holder.registry;
         }
-        void Erase(std::vector<Read>& v, Subscriber* s) {
-            for (std::size_t i = 0; i < v.size(); ++i)
-                if (v[i].subscriber == s) { v[i] = v.back(); v.pop_back(); return; }
-        }
     }
 
     ApplyObserver::~ApplyObserver() { std::erase_if(R().observers, [](const auto& weak) { return weak.expired(); }); }
@@ -58,7 +54,11 @@ namespace kiln::rt {
         // A scope may read a write made earlier in this very composition. It already
         // saw that change. Keep the *first* version so a later backwards write still
         // invalidates the scope even if it reads the object again before returning.
-        if (r.reader->m_Reads.insert(obj).second) r.readers[obj].push_back({ r.reader, obj->Version() });
+        const auto [mine, added] = r.reader->m_Reads.try_emplace(obj);
+        if (!added) return;
+        auto& readers = r.readers[obj];
+        mine->second = readers.size();
+        readers.push_back({ r.reader, obj->Version() });
     }
 
     void Observation::OnWrite(StateObject* object) {
@@ -83,9 +83,20 @@ namespace kiln::rt {
 
     void Observation::Forget(Subscriber* subscriber) {
         Registry& r = R();
-        for (StateObject* obj : subscriber->m_Reads)
-            if (auto it = r.readers.find(obj); it != r.readers.end()) Erase(it->second, subscriber);
-        subscriber->m_Reads.clear();
+        for (const auto& [obj, at] : subscriber->m_Reads) {
+            const auto it = r.readers.find(obj);
+            if (it == r.readers.end()) continue;
+            // The last reader takes its place: a state all the content reads (a theme) has
+            // thousands, and a search for each of them would add up.
+            auto& readers = it->second;
+            if (at >= readers.size() || readers[at].subscriber != subscriber) continue;   // read on another thread
+            if (at + 1 < readers.size()) {
+                readers[at] = readers.back();
+                readers[at].subscriber->m_Reads[obj] = at;
+            }
+            readers.pop_back();
+        }
+        if (!subscriber->m_Reads.empty()) subscriber->m_Reads.clear();
         if (r.reader == subscriber) r.reader = nullptr;
         if (r.notifying) r.notifying->erase(subscriber);
     }
@@ -154,7 +165,7 @@ namespace kiln::rt {
         if (!m_HasComputed) return true;
         // Reads() only holds live objects (Forget removes destroyed ones). Refresh derived
         // dependencies first so their versions are current.
-        for (StateObject* dep : Reads()) {
+        for (const auto& [dep, at] : Reads()) {
             if (auto* d = dynamic_cast<DerivedBase*>(dep)) d->Refresh();
             auto it = m_DepVersions.find(dep);
             if (it == m_DepVersions.end() || it->second != dep->Version()) return true;
@@ -167,7 +178,7 @@ namespace kiln::rt {
         Observation::Track(*this, [&] { changed = Recompute(); });
         m_HasComputed = true;
         m_DepVersions.clear();
-        for (StateObject* dep : Reads()) m_DepVersions[dep] = dep->Version();
+        for (const auto& [dep, at] : Reads()) m_DepVersions[dep] = dep->Version();
         if (changed) ++m_Version;
         if (!m_AnnouncedVersionSet) { m_AnnouncedVersion = m_Version; m_AnnouncedVersionSet = true; }
         // A Get() before apply may have already consumed the changed dependency.

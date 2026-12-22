@@ -35,11 +35,11 @@ namespace kiln::rt {
         void Unsubscribe();
 
     protected:
-        const std::unordered_set<StateObject*>& Reads() const { return m_Reads; }
+        const std::unordered_map<StateObject*, std::size_t>& Reads() const { return m_Reads; }
 
     private:
         friend class Observation;
-        std::unordered_set<StateObject*> m_Reads;
+        std::unordered_map<StateObject*, std::size_t> m_Reads;   // and its place among the state's readers
         int m_TrackDepth = 0;   // nested Track runs of this subscriber
     };
 

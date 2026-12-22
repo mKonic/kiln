@@ -70,7 +70,7 @@ namespace kiln::test {
                             const auto& at = entry->registration;
                             trace = std::format("RunOnEachSnapshotApply registered at {}:{}", at.file_name(), at.line());
 #ifdef KILN_TEST_STACKTRACE
-                            for (auto* object : probe.Reads()) if (changed.contains(object)) {
+                            for (const auto& [object, at] : probe.Reads()) if (changed.contains(object)) {
                                 if (auto it = writes.find(object); it != writes.end())
                                     trace += "\nState was written at:\n" + std::to_string(it->second);
                             }
@@ -78,7 +78,7 @@ namespace kiln::test {
                         }
                     }
 #ifdef KILN_TEST_STACKTRACE
-                    reads.insert(probe.Reads().begin(), probe.Reads().end());
+                    for (const auto& [object, at] : probe.Reads()) reads.insert(object);
 #endif
                 }
 #ifdef KILN_TEST_STACKTRACE
