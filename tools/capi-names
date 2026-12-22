@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""The names of the C API: what is published stays, and what is new follows the rules.
+
+  tools/capi-names --check            what `kiln dev check` runs: fails for a name in include/kiln/api.txt
+                                      that is gone or means something else, for one that is not in it, and for one
+                                      that breaks a rule
+  tools/capi-names --accept           adds the new names to api.txt
+  tools/capi-names --accept --break   also takes out what is gone and writes what changed: before 0.1.0, or for a
+                                      new major version
+
+The rules: the thing first, then what about it (kiln_camera_start_recording); whole words; one word for one idea
+(text, i64, f64, bool, bytes, image, ms, us, ns, min, max); a read has no `get`; no word twice in a row and none that
+only names a C++ class; at most 48 characters; a callback gets at most three arguments, or a struct with a size."""
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import clang.cindex as ci
+
+ROOT = Path(__file__).resolve().parent.parent
+PUBLISHED = ROOT / 'include/kiln/api.txt'
+ABOUT = '''# Every name of Kiln's C API with its arguments, layout or number. Programs are built on these, so a line that is
+# here neither changes nor goes until the next major version; an argument's own name may. New fields and enum values
+# come after the ones that are here. Written by `tools/capi-names --accept`.
+'''
+LONGEST = 48
+WORDS = {'get': 'a read is only the name', 'string': 'text', 'str': 'text', 'long': 'i64', 'double': 'f64', 'real': 'f64', 'integer': 'i64', 'picture': 'image',
+         'pictures': 'images', 'millis': 'ms', 'micros': 'us', 'nanos': 'ns', 'minimum': 'min', 'maximum': 'max', 'defaults': 'the thing itself',
+         'scope': 'the thing itself', 'info': 'the thing itself', 'number': 'i64 or f64', 'flag': 'bool', 'impl': 'the thing itself', 'helper': 'the thing itself', 'retain': 'keep', 'release': 'free', 'dispose': 'free'}
+# Where such a word is the thing's own name.
+WHOLE = ('keyboard_type_number', 'secure_flag_policy', 'disc_number', 'track_number', 'annotated_string', 'string_resource', 'string_array_resource', 'plural_string', 'picture_in_picture', 'long_click', 'long_press', 'long_lived', 'long_edge', 'long_break', 'long_text',
+         'double_click', 'double_tap', 'double_quote', 'release_persistable', 'release_day', 'release_month', 'release_year', 'long_label', 'on_release', 'press_interaction_release', 'interaction_release')
+# Faults that are meant, with why.
+ALLOWED = {
+    'KILN_DATA_TYPE_INTEGER': "SQLite's name for it",
+    'kiln_offline_licenses_release': 'what DRM calls giving a licence back to its server',
+    'kiln_m3_tooltip_state_on_dispose': 'as Compose has it',
+    'kiln_custom_tabs_options.exit_exit_animation': 'of the tab that goes, when it is left: start_enter, start_exit, exit_enter, exit_exit',
+    'kiln_m3_shape_corner_extra_extra_large': "Material's", 'kiln_m3_shape_extra_extra_large': "Material's", 'kiln_m3_shapes.extra_extra_large': "Material's",
+    'kiln_fn_arrange': 'one row of a layout: fixed for good', 'kiln_fn_measure': 'a layout: fixed for good', 'kiln_fn_measure_approach': 'a layout: fixed for good',
+    'kiln_m3_fn_measure_tab_indicator': 'a layout: fixed for good', 'kiln_fn_offset_float_offset_float': 'a gesture: where, how much larger, moved, turned',
+}
+
+
+def read():
+    """Ask the C compiler for types, field order and enum values, not parameter names."""
+    include = ROOT / 'include'
+    headers = sorted((include / 'kiln').glob('*.h'))
+    source = ''.join(f'#include <kiln/{p.name}>\n' for p in headers)
+    resource = subprocess.check_output(['clang', '-print-resource-dir'], text=True).strip()
+    unit = ci.Index.create().parse('api.c', args=['-std=c11', '-resource-dir', resource, '-I', str(include)],
+                                   unsaved_files=[('api.c', source)])
+    errors = [str(d) for d in unit.diagnostics if d.severity >= ci.Diagnostic.Error]
+    if errors:
+        sys.exit('\n'.join(errors))
+    out, faults = {}, []
+    k = ci.CursorKind
+    for decl in unit.cursor.get_children():
+        name = decl.spelling
+        if not name.startswith('kiln_'):
+            continue
+        if decl.kind == k.FUNCTION_DECL:
+            out[name] = decl.type.spelling
+        elif decl.kind == k.TYPEDEF_DECL:
+            underlying = decl.underlying_typedef_type
+            if underlying.get_declaration().kind not in (k.STRUCT_DECL, k.ENUM_DECL):
+                out[name] = 'typedef ' + underlying.spelling
+        elif decl.kind == k.STRUCT_DECL:
+            if not decl.is_definition():
+                out.setdefault(name, 'opaque')
+                continue
+            out[name] = 'struct'
+            for index, field in enumerate(decl.type.get_fields()):
+                out[f'{name}.{field.spelling}'] = f'{index} {field.type.spelling}'
+                if field.spelling == 'call' and field.type.get_pointee().kind == ci.TypeKind.FUNCTIONPROTO:
+                    count = len(field.type.get_pointee().argument_types()) - 1  # excluding user
+                    if count > 3:
+                        faults.append((name, f'a callback with {count} arguments: give it a struct with a size'))
+        elif decl.kind == k.ENUM_DECL:
+            out[name] = 'enum'
+            values = (item for item in decl.get_children() if item.kind == k.ENUM_CONSTANT_DECL)
+            for index, item in enumerate(values):
+                out[item.spelling] = f'{name} {index} = {item.enum_value}'
+
+    # Macros are not declarations. Icon artwork can change, but its public name must stay.
+    for path in headers:
+        text = path.read_text().replace('\\\n', ' ')
+        for name, body in re.findall(r'^#define (KILN_\w+)(.*)$', text, re.M):
+            if not body.strip() or name in ('KILN_API', 'KILN_LITERAL_'):
+                continue
+            out[name] = 'icon' if name.startswith('KILN_ICON_') else 'define ' + ' '.join(body.split())
+    return out, faults
+
+
+def broken(name, now):
+    """The rules a name breaks."""
+    if name.startswith('KILN_ICON_'):
+        return
+    own = name.split('.')[-1]
+    low = own.lower()
+    words = low.split('_')
+    constant = name.startswith('KILN_')     # an enum's name and one of its values, in the platform's words
+    if '.' not in name and len(name) > LONGEST and not name.endswith('_init') and name.startswith('kiln_'):
+        yield f'{len(name)} characters, more than {LONGEST}'
+    for a, b in zip(words, words[1:]):
+        if a == b and not constant and '_fn_' not in name:
+            yield f'`{a}` twice'
+    rest = low
+    for w in WHOLE:
+        rest = rest.replace(w, '')
+    for w in rest.split('_'):
+        if constant and w in ('get', 'release', 'long'):
+            continue
+        if w in ('scope', 'info') and '.' not in name and '_' + w in low:
+            # Said where the name without it is another thing: kiln_grid shows one, kiln_grid_scope sets it up.
+            thing = low[:low.index('_' + w)].replace('_fn_', '_')
+            if thing in now or thing.replace('kiln_', 'kiln_mod_', 1) in now:
+                continue
+        if w in WORDS:
+            yield f'`{w}`: {WORDS[w]}'
+    if '.' in name and now[name].endswith((' bool', ' _Bool')) and re.match(r'(no|disabled|disable)_', low):
+        yield 'a field says what is on, not what is off'
+    if re.match(r'^kiln_(?:get|set|is|can|has)_', low):
+        yield 'put the thing before the action or question'
+    if name + '_count' in now and re.search(r', (?:int|int32_t|size_t)[,)]', now[name]):
+        yield 'an indexed read ends in _at'
+    if '.' not in name and re.search(r'_[2-9]$', low):
+        yield 'a second version of a name'
+    if re.search(r'_$', low) and low != 'kiln_':
+        yield 'ends with _'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--check', action='store_true')
+    mode.add_argument('--accept', action='store_true')
+    parser.add_argument('--break', dest='breaking', action='store_true')
+    args = parser.parse_args()
+    if args.breaking and not args.accept:
+        parser.error('--break requires --accept')
+    now, faults = read()
+    for name in now:
+        faults += [(name, why) for why in broken(name, now)]
+    faults = [(n, w) for n, w in faults if n not in ALLOWED]
+    if faults:
+        for name, why in sorted(faults):
+            print(f'{name}: {why}')
+        sys.exit(1)
+    before = {}
+    if PUBLISHED.exists():
+        for line in PUBLISHED.read_text().splitlines():
+            if line and not line.startswith('#'):
+                name, _, rest = line.partition('\t')
+                before[name] = rest
+    gone = sorted(set(before) - set(now))
+    changed = sorted(n for n in before if n in now and before[n] != now[n])
+    new = sorted(set(now) - set(before))
+    # A callback or value passed by value cannot grow in place. Only options and
+    # output structs whose first field tells us their size support a longer tail.
+    for field in new:
+        name, dot, _ = field.partition('.')
+        if dot and before.get(name) == 'struct' and before.get(name + '.size') != '0 size_t':
+            if not args.breaking:
+                sys.exit(f'{field}: {name} has no leading size field; adding a field breaks existing callers')
+    if args.accept:
+        if (gone or changed) and not args.breaking:
+            print('\n'.join([f'gone: {n}' for n in gone] + [f'changed: {n}: {before[n]} -> {now[n]}' for n in changed]))
+            sys.exit('Published names stay as they are: put these back, or --break before 0.1.0 and for a new major version')
+        PUBLISHED.write_text(ABOUT + ''.join(f'{n}\t{now[n]}\n' for n in sorted(now)))
+        print(f'{len(now)} names: {len(new)} new, {len(changed)} changed, {len(gone)} gone')
+    else:
+        for n in gone:
+            print(f'gone: {n}')
+        for n in changed:
+            print(f'changed: {n}: {before[n]} -> {now[n]}')
+        for n in new:
+            print(f'new: {n}')
+        if gone or changed:
+            print('Published names stay as they are until the next major version (tools/capi-names).')
+        if new:
+            print('Look at the new names, then tools/capi-names --accept.')
+    if not args.accept and (gone or changed or new):
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

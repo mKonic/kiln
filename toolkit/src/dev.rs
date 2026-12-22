@@ -203,6 +203,7 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         Tree::open(Target::Desktop, None)?;
         ui::output(Command::new(root.join("tools/gen-capi")).arg("--check").current_dir(&root))?;
         ui::output(Command::new(root.join("tools/capi-reach")).arg("--check").current_dir(&root))?;
+        ui::output(Command::new(root.join("tools/capi-names")).arg("--check").current_dir(&root))?;
         ui::status("Checking the Rust crate with every feature");
         ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--examples", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
             .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1").env("RUSTFLAGS", "-Dwarnings"))?;
@@ -367,7 +368,7 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     for file in std::fs::read_dir(root.join("include/kiln"))? {
         let file = file?;
         let name = file.file_name();
-        if name != "kiln.hpp" {
+        if name != "kiln.hpp" && name != "api.txt" {
             let to = if name.to_string_lossy().contains("_db.") { &database } else { &include };
             std::fs::copy(file.path(), to.join(name))?;
         }
