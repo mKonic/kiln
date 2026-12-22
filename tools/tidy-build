@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Removes what nothing uses any more from build/, and says how much that frees. The incremental builds,
+the reference pictures and the records in build/checks stay.
+
+    tools/tidy-build            lists it
+    tools/tidy-build --delete   removes it
+
+Leftovers are: the builds of apps whose folder is gone, their packages, and the pictures of the last
+comparison (tools/catalog-golden makes them again)."""
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / 'build'
+
+
+def size(path):
+    return sum(f.lstat().st_size for f in path.rglob('*') if not f.is_dir()) if path.is_dir() else path.stat().st_size
+
+
+def source_of(tree):
+    """The app a folder in external/ was configured from."""
+    script = tree / 'cmake_install.cmake'
+    found = re.search(r'^# Install script for directory: (.+)$', script.read_text(), re.M) if script.exists() else None
+    return Path(found.group(1)) if found else None
+
+
+def app_name(folder):
+    toml = folder / 'kiln.toml'
+    found = re.search(r'^name\s*=\s*"(.+)"', toml.read_text(), re.M) if toml.exists() else None
+    return found.group(1) if found else folder.name
+
+
+def leftovers():
+    trees = [t for t in [BUILD / 'host', BUILD / 'asan', *BUILD.glob('android*/*')] if (t / 'CMakeCache.txt').exists()]
+    alive = {app_name(d) for d in (ROOT / 'samples').iterdir()}
+    dead = []
+    for tree in trees:
+        for app in sorted((tree / 'external').glob('*-*')):
+            source = source_of(app)
+            if source and source.exists():
+                alive.add(app_name(source))
+            elif source:
+                dead += [app, tree / 'cargo' / app.name.rsplit('-', 1)[1]]
+    for tree in trees:
+        dead += [a for a in sorted((tree / 'app').glob('*')) if a.name not in alive]
+    dead += [p for p in sorted((BUILD / 'golden').glob('*')) if p.name != 'reference']
+    return [d for d in dead if d.exists()]
+
+
+def main():
+    total = 0
+    for path in leftovers():
+        n = size(path)
+        total += n
+        print(f'{n / 1e6:8.0f} MB  {path.relative_to(ROOT)}')
+        if '--delete' in sys.argv[1:]:
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    print(f'{total / 1e9:.1f} GB ' + ('removed' if '--delete' in sys.argv[1:] else 'to remove (--delete)'))
+
+
+main()

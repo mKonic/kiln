@@ -2851,7 +2851,8 @@ class Generator:
 def compile_flags(db):
     """How kiln compiles the library, for libclang."""
     entry = next(e for e in db if f'/{LIB.source}/' in e['file'])
-    argv = shlex.split(entry['command'])[1:]
+    argv = shlex.split(entry['command'])
+    argv = argv[next(i for i, a in enumerate(argv) if a.startswith('-')):]     # after the compiler, and a cache before it
     flags = []
     skip = False
     for a in argv:

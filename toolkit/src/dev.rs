@@ -17,11 +17,33 @@ use crate::project::Project;
 use crate::template::{self, fill};
 use crate::{device, java, ui};
 
+/// What kiln dev check does.
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Part {
+    /// The generated C API, kiln++ and Rust bindings, and the Rust crate
+    Bindings,
+    /// The kiln program's own tests
+    Toolkit,
+    /// Everything for the desktop, and its tests
+    Desktop,
+    /// The tests with the address sanitizer
+    Sanitizer,
+    /// Everything for Android, and what an app has of kiln
+    Android,
+}
+
 #[derive(Subcommand)]
 pub enum Dev {
     /// Everything a change must pass: the generated bindings, the tests (also with the address
     /// sanitizer), and the Android builds
-    Check,
+    Check {
+        /// Only these parts of it
+        #[arg(value_enum)]
+        parts: Vec<Part>,
+        /// Build for these Android ABIs only
+        #[arg(long, value_delimiter = ',')]
+        abi: Vec<Abi>,
+    },
     /// Build kiln and every sample for Android
     Android {
         #[arg(long, value_delimiter = ',')]
@@ -111,7 +133,7 @@ fn scripts() -> Vec<PathBuf> {
 impl Dev {
     pub fn run(self) -> Result<()> {
         match self {
-            Dev::Check => check(),
+            Dev::Check { parts, abi } => check(&parts, &abi),
             Dev::Android { abi } => android(&abi),
             Dev::Aar { abi, out } => aar(&abi, &out.unwrap_or_else(|| env::root().join("build/kiln.aar"))),
             Dev::Lint => lint(),
@@ -172,30 +194,48 @@ fn run_tests(program: &Path, log: &Path) -> Result<String> {
     Ok(format!("{ran} tests, 0 failed"))
 }
 
-fn check() -> Result<()> {
+fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
     let root = env::root();
-    ui::status("Checking the generated bindings");
-    ui::output(Command::new(root.join("tools/gen-capi")).arg("--check").current_dir(&root))?;
-    ui::status("Checking the Rust crate with every feature");
-    ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--examples", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
-        .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1").env("RUSTFLAGS", "-Dwarnings"))?;
-    ui::status("Testing the kiln program");
-    ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "--manifest-path"]).arg(root.join("toolkit/Cargo.toml")).arg("--target-dir").arg(root.join("build/toolkit")))?;
-    ui::status("Building for the desktop");
-    let host = Tree::open(Target::Desktop, None)?;
-    host.build(&[])?;
-    ui::status("Building with the address sanitizer");
-    let asan = root.join("build/asan");
-    if !asan.join("build.ninja").exists() {
-        ui::output(Command::new("cmake").arg("-S").arg(&root).arg("-B").arg(&asan).args(["-G", "Ninja", "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
-            "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer", "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer"]))?;
+    let wanted = |p: Part| parts.is_empty() || parts.contains(&p);
+    if wanted(Part::Bindings) {
+        ui::status("Checking the generated bindings");
+        // The generator compiles as the desktop build does.
+        Tree::open(Target::Desktop, None)?;
+        ui::output(Command::new(root.join("tools/gen-capi")).arg("--check").current_dir(&root))?;
+        ui::status("Checking the Rust crate with every feature");
+        ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--examples", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
+            .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1").env("RUSTFLAGS", "-Dwarnings"))?;
     }
-    // The sanitizer's compiles take twice the memory.
-    ui::build(Command::new("cmake").arg("--build").arg(&asan).args(["-j", "4", "--target", "kiln_tests"]))?;
-    ui::status("Running the tests while Android builds");
-    let tests: Vec<_> = [("desktop", host.dir.clone()), ("address sanitizer", asan)].into_iter()
+    if wanted(Part::Toolkit) {
+        ui::status("Testing the kiln program");
+        ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "--manifest-path"]).arg(root.join("toolkit/Cargo.toml")).arg("--target-dir").arg(root.join("build/toolkit")))?;
+    }
+    let mut programs = vec![];
+    if wanted(Part::Desktop) {
+        ui::status("Building for the desktop");
+        let host = Tree::open(Target::Desktop, None)?;
+        host.build(&[])?;
+        programs.push(("desktop", host.dir.clone()));
+    }
+    if wanted(Part::Sanitizer) {
+        ui::status("Building with the address sanitizer");
+        let asan = root.join("build/asan");
+        if !asan.join("build.ninja").exists() {
+            let config = std::env::var("KILN_CONFIG").unwrap_or_else(|_| "RelWithDebInfo".into());
+            ui::output(Command::new("cmake").arg("-S").arg(&root).arg("-B").arg(&asan).args(["-G", "Ninja", &format!("-DCMAKE_BUILD_TYPE={config}"),
+                "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer", "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer"]))?;
+        }
+        // The sanitizer's compiles take twice the memory.
+        ui::build(Command::new("cmake").arg("--build").arg(&asan).args(["-j", "4", "--target", "kiln_tests"]))?;
+        programs.push(("address sanitizer", asan));
+    }
+    if !programs.is_empty() {
+        ui::status("Running the tests");
+    }
+    let tests: Vec<_> = programs.into_iter()
         .map(|(name, dir)| (name, std::thread::spawn(move || run_tests(&dir.join("kiln_tests"), &dir.join("kiln_tests.log"))))).collect();
-    let built = Abi::ALL.into_iter().try_for_each(|abi| -> Result<()> {
+    let abis = if wanted(Part::Android) { all_or(abis) } else { vec![] };
+    let built = abis.into_iter().try_for_each(|abi| -> Result<()> {
         ui::status(format!("Building everything for {}", abi.name()));
         let tree = Tree::open(Target::Android { abi, lto: false }, None)?;
         tree.build(&[])?;

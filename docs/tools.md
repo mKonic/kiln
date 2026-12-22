@@ -173,7 +173,7 @@ activity-attributes = 'android:launchMode="singleTop"'
 
 | Command | Does |
 |---|---|
-| `kiln dev check` | Everything a change must pass: the generated bindings, the tests, also with the address sanitizer, the Android builds, and that an app has no part of kiln it does not use |
+| `kiln dev check` | Everything a change must pass: the generated bindings, the tests, also with the address sanitizer, the Android builds, and that an app has no part of kiln it does not use. `kiln dev check bindings toolkit` does only those parts (also `desktop`, `sanitizer`, `android`); GitHub runs them all on every push |
 | `kiln dev android` | Builds kiln and every sample for Android |
 | `kiln dev aar` | Builds `build/kiln.aar` for [Gradle projects](android.md#build-with-gradle) |
 | `kiln dev lint` | Runs Android lint over kiln's Java and fails on any error, such as a call newer than Android 12 (its minimum) without a guard |

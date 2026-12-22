@@ -1,0 +1,74 @@
+name: CI
+
+# The parts of `kiln dev check`, side by side.
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the answer for an older one useless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: bindings and tools, parts: bindings toolkit, id: bindings }
+          - { name: desktop, parts: desktop, id: desktop }
+          - { name: address sanitizer, parts: sanitizer, id: sanitizer }
+          - { name: Android arm64, parts: android --abi arm64-v8a, id: arm64 }
+          - { name: Android x86_64, parts: android --abi x86_64, id: x86_64 }
+    # The compilers Kiln is developed with; Ubuntu's are too old.
+    container:
+      image: archlinux:latest
+      volumes: ['/usr/local/lib/android:/usr/local/lib/android']
+    env:
+      # Without debug information: a runner's disk is too small for it.
+      KILN_CONFIG: Release
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 1500M
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Install what Kiln is built with
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja ccache clang lld llvm python rustup shaderc \
+            vulkan-headers vulkan-icd-loader glfw harfbuzz freetype2 libpng libjpeg-turbo curl zlib
+          rustup default stable
+          rustup target add aarch64-linux-android x86_64-linux-android
+
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.id }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.id }}-
+
+      - name: Check
+        run: |
+          git config --global --add safe.directory '*'
+          export KILN_SDK=/usr/local/lib/android/sdk
+          export KILN_NDK=$(ls -d $KILN_SDK/ndk/* | sort -V | tail -1)
+          cargo run --quiet --locked --manifest-path toolkit/Cargo.toml --target-dir build/toolkit -- dev check ${{ matrix.parts }}
+
+      - name: What it used
+        if: always()
+        run: ccache -s; df -h . | tail -1
