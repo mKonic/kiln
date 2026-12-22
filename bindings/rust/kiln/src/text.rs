@@ -19,8 +19,8 @@ impl TextBuilder {
         self
     }
     /// What `part` adds has this style.
-    pub fn styled(self, style: TextStyle, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
-        let s = RawTextStyle::new(&style);
+    pub fn styled(self, style: impl Into<TextStyle>, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
+        let s = RawTextStyle::new(&style.into());
         unsafe { sys::kiln_text_builder_push_style(self.0, s.raw()) };
         self.pop_after(part)
     }
@@ -50,8 +50,8 @@ impl TextBuilder {
         self
     }
     /// A paragraph of its own: the style's alignment, line height, indent ...
-    pub fn paragraph(self, style: TextStyle, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
-        let s = RawTextStyle::new(&style);
+    pub fn paragraph(self, style: impl Into<TextStyle>, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
+        let s = RawTextStyle::new(&style.into());
         unsafe { sys::kiln_text_builder_push_paragraph(self.0, s.raw()) };
         self.pop_after(part)
     }
@@ -162,13 +162,13 @@ impl TextLayout {
 
 impl AnnotatedString {
     /// HTML as Android reads it: b, i, u, headings, lists, links ... `link_style`: how links look.
-    pub fn from_html(html: &str, link_style: TextStyle) -> Self {
-        let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style));
+    pub fn from_html(html: &str, link_style: impl Into<TextStyle>) -> Self {
+        let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style.into()));
         AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), Default::default()) })
     }
     /// The same, with `on_link(address)` in place of opening it.
-    pub fn from_html_with<R: Shown>(html: &str, link_style: TextStyle, on_link: impl FnMut(&str) -> R + 'static) -> Self {
-        let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style));
+    pub fn from_html_with<R: Shown>(html: &str, link_style: impl Into<TextStyle>, on_link: impl FnMut(&str) -> R + 'static) -> Self {
+        let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style.into()));
         AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), on_link.into_callback()) })
     }
     pub fn text(&self) -> String { from_c(unsafe { sys::kiln_annotated_string_text(self.0) }) }

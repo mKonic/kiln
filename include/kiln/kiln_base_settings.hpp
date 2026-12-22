@@ -57,6 +57,9 @@ namespace kpp {
         R drags_out(Callback<kiln_fn_to_drag_source> data, Key key = {}) const { return on(kiln_mod_drags_out(key, m(), data.release())); }
         R semantics(Built<kiln_semantics_properties> properties) const { return on(kiln_mod_semantics(m(), properties.get())); }
         R anchored_draggable(kiln_anchored_drag_state* state, kiln_orientation orientation, bool enabled = true, bool reverse_direction = false) const { return on(kiln_mod_anchored_draggable(m(), state, orientation, enabled, reverse_direction)); }
+        R styled_by(kiln_resolved_style* style) const { return on(kiln_mod_styled_by(m(), style)); }
+        R placement(Callback<kiln_fn_bounds_scope> block) const { return on(kiln_mod_placement(m(), block.release())); }
+        R appearance(Callback<kiln_fn_appearance_scope> block) const { return on(kiln_mod_appearance(m(), block.release())); }
         R text_menu_items(Callback<kiln_fn_text_menu_scope> items) const { return on(kiln_mod_text_menu_items(m(), items.release())); }
         R filter_text_menu(Callback<kiln_fn_text_menu_filter> filter) const { return on(kiln_mod_filter_text_menu(m(), filter.release())); }
         R shared_element(kiln_shared_area* area, kpp::Key shared, Built<kiln_shared_element_options> options = {}, Key key = {}) const { return on(kiln_mod_shared_element(key, m(), area, shared, options.get())); }

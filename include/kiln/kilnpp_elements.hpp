@@ -171,6 +171,9 @@ namespace kpp {
         Built(const T* p) : m_P(p) {}
         template<typename B> requires std::same_as<typename B::C, T>
         Built(const B& b) : m_C(b.c()), m_P(nullptr), m_Keep(b.kept()), m_Own(true) {}
+        // A colour is a fill, a number of dp a breadth.
+        Built(kiln_color c) requires std::same_as<T, kiln_style_fill> : m_Own(true) { kiln_style_fill_init(&m_C); m_C.color = c; }
+        Built(float dp) requires std::same_as<T, kiln_style_breadth> : m_Own(true) { kiln_style_breadth_init(&m_C); m_C.distance = dp; }
         const T* get() const { return m_Own ? &m_C : m_P; }
     private:
         T m_C;

@@ -539,6 +539,81 @@ In Rust a place, size or rectangle is written `(x, y)`, `(width, height)` or
 A brush or path effect is lent for the callback that is running. `Kept` holds one for longer, in
 kiln++ and in Rust; in C use its `_keep` and `_free` functions.
 
+## Styles
+
+A design system can keep what its elements look like in styles: blocks that give properties their
+values, some only while the element is pressed, hovered, selected, or in a state of the app's own. An
+element remembers the style with its state, says it is `styled_by` it, and reads the values where it is
+measured and drawn:
+
+```rust
+use kiln::*;
+
+fn inset() -> *mut StyleProperty { style_number_property("chip/inset") }
+fn fill() -> *mut StyleProperty { style_fill_property("chip/fill") }
+
+fn chip(label: String, on: bool) {
+    let source = remember_interaction_source();
+    let state = remember_style_state_with(source);
+    state.set_selected(on);
+    let style = remember_resolved_style_with_state(style_of(|s| {
+        s.number(inset(), 8);
+        s.fill(fill(), argb(0xFFEADDFF));
+        s.animate(move || {
+            s.selected(move || s.fill(fill(), argb(0xFF6750A4)));
+            s.hovered(move || s.number(inset(), 12));
+        });
+    }), state);
+    stack().styled_by(style).hoverable(source)
+        .placement(move |p| p.left(style.number(inset())))
+        .appearance(move |a| {
+            a.shape(Shape::rounded(8.0));
+            a.background(style.fill(fill()));
+        })
+        .content(move || text(&label));
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+kpp::StyleProperty inset() { return kpp::style_number_property("chip/inset"); }
+kpp::StyleProperty fill() { return kpp::style_fill_property("chip/fill"); }
+
+void chip(std::string label, bool on) {
+    const auto source = kpp::remember_interaction_source();
+    const auto state = kpp::remember_style_state(source);
+    state.set_selected(on);
+    const auto style = kpp::remember_resolved_style_with_state(kpp::style_of([](kpp::StyleScope s) {
+        s.number(inset(), 8);
+        s.fill(fill(), KILN_ARGB(0xFFEADDFF));
+        s.animate([=] {
+            s.selected([=] { s.fill(fill(), KILN_ARGB(0xFF6750A4)); });
+            s.hovered([=] { s.number(inset(), 12); });
+        });
+    }), state);
+    kpp::stack().styled_by(style).hoverable(source)
+        .placement([=](kpp::BoundsScope p) { p.left(style.number(inset())); })
+        .appearance([=](kpp::AppearanceScope a) {
+            a.shape(kpp::shapes::rounded(8));
+            a.background(style.fill(fill()));
+        })
+        .content([=] { kpp::text(label); });
+}
+```
+
+| For | Function |
+|---|---|
+| Properties | `style_number_property`, and the same for `color`, `fill`, `shape`, `shadows`, `breadth`, `text`, `flag` |
+| A value the elements below have too | a property made with `inherited` |
+| A style over another | `style_then`; `apply` in a style's block |
+| States of the app's own | the state's `set_on` and `set_number`; `on` and `state_number` in the block |
+| A style for the elements inside | `provide_nested`, and `apply_nested` in theirs |
+| Values that win over the states before them | `layer` |
+
+A property is known by its name: the same name gives the same property. The values are there once the
+element is, not while it is first composed.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

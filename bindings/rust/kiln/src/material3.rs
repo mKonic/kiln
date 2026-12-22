@@ -153,11 +153,6 @@ pub enum WideNavigationRailValue { Collapsed, Expanded }
 impl From<WideNavigationRailValue> for sys::kiln_m3_wide_navigation_rail_value { fn from(v: WideNavigationRailValue) -> Self { match v { WideNavigationRailValue::Collapsed => Self::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_COLLAPSED, WideNavigationRailValue::Expanded => Self::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED } } }
 impl PartialEq<WideNavigationRailValue> for sys::kiln_m3_wide_navigation_rail_value { fn eq(&self, other: &WideNavigationRailValue) -> bool { *self == sys::kiln_m3_wide_navigation_rail_value::from(*other) } }
 impl From<sys::kiln_m3_wide_navigation_rail_value> for WideNavigationRailValue { fn from(v: sys::kiln_m3_wide_navigation_rail_value) -> Self { match v { sys::kiln_m3_wide_navigation_rail_value::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED => WideNavigationRailValue::Expanded, _ => WideNavigationRailValue::Collapsed } } }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ToggleableState { Off, On, Indeterminate }
-impl From<ToggleableState> for sys::kiln_toggleable_state { fn from(v: ToggleableState) -> Self { match v { ToggleableState::Off => Self::KILN_TOGGLEABLE_STATE_OFF, ToggleableState::On => Self::KILN_TOGGLEABLE_STATE_ON, ToggleableState::Indeterminate => Self::KILN_TOGGLEABLE_STATE_INDETERMINATE } } }
-impl PartialEq<ToggleableState> for sys::kiln_toggleable_state { fn eq(&self, other: &ToggleableState) -> bool { *self == sys::kiln_toggleable_state::from(*other) } }
-impl From<sys::kiln_toggleable_state> for ToggleableState { fn from(v: sys::kiln_toggleable_state) -> Self { match v { sys::kiln_toggleable_state::KILN_TOGGLEABLE_STATE_ON => ToggleableState::On, sys::kiln_toggleable_state::KILN_TOGGLEABLE_STATE_INDETERMINATE => ToggleableState::Indeterminate, _ => ToggleableState::Off } } }
 crate::__kiln_kept! { sys::kiln_mutable_content_transform, kiln_mutable_content_transform_keep, kiln_mutable_content_transform_free }
 crate::__kiln_kept! { sys::kiln_mutator_mutex, kiln_mutator_mutex_keep, kiln_mutator_mutex_free }
 /// What a `*mut sys::kiln_m3_top_app_bar_state` can do.
@@ -3024,7 +3019,7 @@ element! { TextField text_field(state: crate::TextFieldState) |keep| { state: *m
 impl TextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
-    pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
+    pub fn text_style(mut self, v: impl Into<TextStyle>) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
     pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
@@ -3053,7 +3048,7 @@ element! { OutlinedTextField outlined_text_field(state: crate::TextFieldState) |
 impl OutlinedTextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
-    pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
+    pub fn text_style(mut self, v: impl Into<TextStyle>) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
     pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
@@ -3081,7 +3076,7 @@ element! { SecureTextField secure_text_field(state: crate::TextFieldState) |keep
     |s| sys::kiln_m3_secure_text_field(s.key, s.state, s.modifier.raw(), &s.options) }
 impl SecureTextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
-    pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
+    pub fn text_style(mut self, v: impl Into<TextStyle>) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
     pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
@@ -3106,7 +3101,7 @@ element! { OutlinedSecureTextField outlined_secure_text_field(state: crate::Text
     |s| sys::kiln_m3_outlined_secure_text_field(s.key, s.state, s.modifier.raw(), &s.options) }
 impl OutlinedSecureTextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
-    pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
+    pub fn text_style(mut self, v: impl Into<TextStyle>) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
     pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
@@ -4481,7 +4476,7 @@ pub fn content_color_for_color(background_color: sys::kiln_color) -> sys::kiln_c
 element! { ProvideTextStyle provide_text_style() |keep| { value: *const sys::kiln_text_style = null(), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_provide_text_style(s.key, s.value, s.content) }
 impl ProvideTextStyle {
-    pub fn value(mut self, v: TextStyle) -> Self { self.value = self.keep.style(v); self }
+    pub fn value(mut self, v: impl Into<TextStyle>) -> Self { self.value = self.keep.style(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -5345,7 +5340,7 @@ impl SearchBarDefaultsInputField {
     pub fn on_search<R: crate::elements::Shown>(mut self, v: impl FnMut(&str) -> R + 'static) -> Self { put(&mut self.on_search, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
-    pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
+    pub fn text_style(mut self, v: impl Into<TextStyle>) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
@@ -5368,7 +5363,7 @@ impl SearchBarDefaultsInputFieldState {
     pub fn on_expanded_change(mut self, v: impl IntoCallback<sys::kiln_fn_bool>) -> Self { put(&mut self.on_expanded_change, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
-    pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
+    pub fn text_style(mut self, v: impl Into<TextStyle>) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
@@ -6045,7 +6040,7 @@ impl Text {
     pub fn min_lines(mut self, v: i32) -> Self { self.options.min_lines = v; self }
     pub fn inline_content(mut self, v: &[sys::kiln_inline_content]) -> Self { self.options.inline_content = self.keep.list(v); self.options.inline_content_count = v.len(); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
-    pub fn style(mut self, v: TextStyle) -> Self { self.options.style = self.keep.style(v); self }
+    pub fn style(mut self, v: impl Into<TextStyle>) -> Self { self.options.style = self.keep.style(v); self }
 }
 element! { TextAnnotatedString text_annotated_string(text: impl crate::Handle<sys::kiln_annotated_string>) |keep| { text: *const sys::kiln_annotated_string = text.hold(&mut keep), options: sys::kiln_m3_text_options = init(sys::kiln_m3_text_options_init) }
     |s| sys::kiln_m3_text_annotated_string(s.key, s.text, s.modifier.raw(), &s.options) }
@@ -6067,7 +6062,7 @@ impl TextAnnotatedString {
     pub fn min_lines(mut self, v: i32) -> Self { self.options.min_lines = v; self }
     pub fn inline_content(mut self, v: &[sys::kiln_inline_content]) -> Self { self.options.inline_content = self.keep.list(v); self.options.inline_content_count = v.len(); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
-    pub fn style(mut self, v: TextStyle) -> Self { self.options.style = self.keep.style(v); self }
+    pub fn style(mut self, v: impl Into<TextStyle>) -> Self { self.options.style = self.keep.style(v); self }
 }
 element! { TextText text_text(text: impl std::fmt::Display) |keep| { text: *const std::ffi::c_char = keep.str(text.to_string()), options: sys::kiln_m3_text_options = init(sys::kiln_m3_text_options_init) }
     |s| sys::kiln_m3_text_text(s.key, s.text, s.modifier.raw(), &s.options) }
@@ -6089,7 +6084,7 @@ impl TextText {
     pub fn min_lines(mut self, v: i32) -> Self { self.options.min_lines = v; self }
     pub fn inline_content(mut self, v: &[sys::kiln_inline_content]) -> Self { self.options.inline_content = self.keep.list(v); self.options.inline_content_count = v.len(); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
-    pub fn style(mut self, v: TextStyle) -> Self { self.options.style = self.keep.style(v); self }
+    pub fn style(mut self, v: impl Into<TextStyle>) -> Self { self.options.style = self.keep.style(v); self }
 }
 element! { Icon icon(image_vector: impl crate::Handle<sys::kiln_image_vector>) |keep| { image_vector: *const sys::kiln_image_vector = image_vector.hold(&mut keep), content_description: *const std::ffi::c_char = null(), tint: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_icon(s.key, s.image_vector, s.content_description, s.modifier.raw(), s.tint) }
@@ -6463,7 +6458,7 @@ pub fn local_text_style_current() -> *const sys::kiln_text_style {
 element! { LocalTextStyleProvide local_text_style_provide() |keep| { value: *const sys::kiln_text_style = null(), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_local_text_style_provide(s.key, s.value, s.content) }
 impl LocalTextStyleProvide {
-    pub fn value(mut self, v: TextStyle) -> Self { self.value = self.keep.style(v); self }
+    pub fn value(mut self, v: impl Into<TextStyle>) -> Self { self.value = self.keep.style(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]

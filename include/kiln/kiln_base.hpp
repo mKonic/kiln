@@ -793,6 +793,16 @@ namespace kpp {
         DragAnchor& value(int32_t v) { m_C.value = v; return *this; }
         DragAnchor& position(float v) { m_C.position = v; return *this; }
     };
+    class StyleFill : public Builder<kiln_style_fill, kiln_style_fill_init> {
+    public:
+        StyleFill& color(kiln_color v) { m_C.color = v; return *this; }
+        StyleFill& brush(const kiln_brush* v) { m_C.brush = v; return *this; }
+    };
+    class StyleBreadth : public Builder<kiln_style_breadth, kiln_style_breadth_init> {
+    public:
+        StyleBreadth& distance(float v) { m_C.distance = v; return *this; }
+        StyleBreadth& fraction(float v) { m_C.fraction = v; return *this; }
+    };
 
     // Kept for longer than the callback that is running: Kept<kiln_brush> b(brush).
     template<> struct KeptBy<kiln_anim_easing> { static constexpr auto keep = kiln_anim_easing_keep; static constexpr auto free = kiln_anim_easing_free; };
@@ -803,10 +813,13 @@ namespace kpp {
     template<> struct KeptBy<kiln_output_transformation> { static constexpr auto keep = kiln_output_transformation_keep; static constexpr auto free = kiln_output_transformation_free; };
     template<> struct KeptBy<kiln_path_effect> { static constexpr auto keep = kiln_path_effect_keep; static constexpr auto free = kiln_path_effect_free; };
     template<> struct KeptBy<kiln_popup_position_provider> { static constexpr auto keep = kiln_popup_position_provider_keep; static constexpr auto free = kiln_popup_position_provider_free; };
+    template<> struct KeptBy<kiln_style> { static constexpr auto keep = kiln_style_keep; static constexpr auto free = kiln_style_free; };
     class AnchoredDragState;
     class AnimatedContentTransitionScope;
     class AnimatedNumber;
     class AnimatedTint;
+    class AppearanceScope;
+    class BoundsScope;
     class BringIntoViewRequester;
     class BringIntoViewSpec;
     class CachedDrawing;
@@ -830,12 +843,16 @@ namespace kpp {
     class Particles;
     class PolygonMorph;
     class PolygonShapeTransformScope;
+    class ResolvedStyle;
     class SavedTexts;
     class Scrollable2dState;
     class SeekableStates;
     class SelectionState;
     class SharedArea;
     class SnapLayoutInfoProvider;
+    class StyleProperty;
+    class StyleScope;
+    class StyleState;
     class TextAutoSize;
     class TextAutoSizeLayoutScope;
     class TextEdit;
@@ -896,6 +913,42 @@ namespace kpp {
         kiln_color value() const;
     private:
         kiln_animated_tint* m_H;
+    };
+    class AppearanceScope {
+    public:
+        AppearanceScope(kiln_appearance_scope* h = nullptr) : m_H(h) {}
+        operator kiln_appearance_scope*() const { return m_H; }
+        kiln_appearance_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void shape(ShapeArg v) const;
+        void background(Built<kiln_style_fill> v) const;
+        void foreground(Built<kiln_style_fill> v) const;
+        void border(float width, Built<kiln_style_fill> v) const;
+        void drop_shadow(Built<kiln_shadow> v) const;
+        void inner_shadow(Built<kiln_shadow> v) const;
+        void drop_shadows(kiln_resolved_style* style, kiln_style_property* property) const;
+        void inner_shadows(kiln_resolved_style* style, kiln_style_property* property) const;
+    private:
+        kiln_appearance_scope* m_H;
+    };
+    class BoundsScope {
+    public:
+        BoundsScope(kiln_bounds_scope* h = nullptr) : m_H(h) {}
+        operator kiln_bounds_scope*() const { return m_H; }
+        kiln_bounds_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void left(float v) const;
+        void right(float v) const;
+        void top(float v) const;
+        void bottom(float v) const;
+        void min_width(float v) const;
+        void max_width(float v) const;
+        void min_height(float v) const;
+        void max_height(float v) const;
+        void width(Built<kiln_style_breadth> v) const;
+        void height(Built<kiln_style_breadth> v) const;
+    private:
+        kiln_bounds_scope* m_H;
     };
     class BringIntoViewRequester {
     public:
@@ -1216,6 +1269,25 @@ namespace kpp {
     private:
         kiln_polygon_shape_transform_scope* m_H;
     };
+    class ResolvedStyle {
+    public:
+        ResolvedStyle(kiln_resolved_style* h = nullptr) : m_H(h) {}
+        operator kiln_resolved_style*() const { return m_H; }
+        kiln_resolved_style* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        bool has(kiln_style_property* property) const;
+        float number(kiln_style_property* property) const;
+        kiln_color color(kiln_style_property* property) const;
+        kiln_style_fill fill(kiln_style_property* property) const;
+        const kiln_shape* shape(kiln_style_property* property) const;
+        int32_t shadow_count(kiln_style_property* property) const;
+        kiln_shadow shadow(kiln_style_property* property, int32_t index = 0) const;
+        kiln_style_breadth breadth(kiln_style_property* property) const;
+        const kiln_text_style* text(kiln_style_property* property) const;
+        bool flag(kiln_style_property* property) const;
+    private:
+        kiln_resolved_style* m_H;
+    };
     class SavedTexts {
     public:
         SavedTexts(kiln_saved_texts* h = nullptr) : m_H(h) {}
@@ -1291,6 +1363,78 @@ namespace kpp {
         float calculate_snap_offset(float velocity) const;
     private:
         kiln_snap_layout_info_provider* m_H;
+    };
+    class StyleProperty {
+    public:
+        StyleProperty(kiln_style_property* h = nullptr) : m_H(h) {}
+        operator kiln_style_property*() const { return m_H; }
+        kiln_style_property* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::string name() const;
+        bool is_inherited() const;
+    private:
+        kiln_style_property* m_H;
+    };
+    class StyleScope {
+    public:
+        StyleScope(kiln_style_scope* h = nullptr) : m_H(h) {}
+        operator kiln_style_scope*() const { return m_H; }
+        kiln_style_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void number(kiln_style_property* property, float value) const;
+        void color(kiln_style_property* property, kiln_color value) const;
+        void fill(kiln_style_property* property, Built<kiln_style_fill> value) const;
+        void shape(kiln_style_property* property, ShapeArg value) const;
+        void shadow(kiln_style_property* property, Built<kiln_shadow> value) const;
+        void shadows(kiln_style_property* property, BuiltList<kiln_shadow> value) const;
+        void breadth(kiln_style_property* property, Built<kiln_style_breadth> value) const;
+        void text(kiln_style_property* property, StyleArg value) const;
+        void flag(kiln_style_property* property, bool value) const;
+        void pressed(Callback<kiln_fn> block) const;
+        void hovered(Callback<kiln_fn> block) const;
+        void focused(Callback<kiln_fn> block) const;
+        void selected(Callback<kiln_fn> block) const;
+        void disabled(Callback<kiln_fn> block) const;
+        void checked(Callback<kiln_fn> block) const;
+        void indeterminate(Callback<kiln_fn> block) const;
+        void unchecked(Callback<kiln_fn> block) const;
+        void on(Words custom, Callback<kiln_fn> block) const;
+        float state_number(Words custom) const;
+        void animate(Callback<kiln_fn> block, const kiln_anim_spec* spec = {}) const;
+        void animate_there_and_back(Callback<kiln_fn> block, const kiln_anim_spec* there, const kiln_anim_spec* back) const;
+        void layer(Callback<kiln_fn> block) const;
+        void apply(kiln_style* style) const;
+        void provide_nested(Words name, kiln_style* style) const;
+        void apply_nested(Words name) const;
+        float density() const;
+    private:
+        kiln_style_scope* m_H;
+    };
+    class StyleState {
+    public:
+        StyleState(kiln_style_state* h = nullptr) : m_H(h) {}
+        operator kiln_style_state*() const { return m_H; }
+        kiln_style_state* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        bool is_pressed() const;
+        bool is_hovered() const;
+        bool is_focused() const;
+        bool is_selected() const;
+        bool is_enabled() const;
+        kiln_toggleable_state toggle() const;
+        bool is_on(Words custom) const;
+        float number(Words custom) const;
+        void set_pressed(bool v) const;
+        void set_hovered(bool v) const;
+        void set_focused(bool v) const;
+        void set_selected(bool v) const;
+        void set_enabled(bool v) const;
+        void set_checked(bool v) const;
+        void set_toggle(kiln_toggleable_state v) const;
+        void set_on(Words custom, bool on) const;
+        void set_number(Words custom, float value) const;
+    private:
+        kiln_style_state* m_H;
     };
     class TextAutoSize {
     public:
@@ -1460,6 +1604,24 @@ namespace kpp {
     inline kiln_exit_transition AnimatedContentTransitionScope::slide_out_of_container(kiln_animated_content_transition_scope_slide_direction towards, const kiln_anim_spec* spec, Callback<kiln_fn_int_to_int> target_offset) const { kiln_exit_transition o; kiln_exit_transition_init(&o); kiln_animated_content_transition_scope_slide_out_of_container(m_H, towards, spec, target_offset.release(), &o); return o; }
     inline float AnimatedNumber::value() const { return kiln_animated_number_value(m_H); }
     inline kiln_color AnimatedTint::value() const { return kiln_animated_tint_value(m_H); }
+    inline void AppearanceScope::shape(ShapeArg v) const { kiln_appearance_scope_shape(m_H, v.get()); }
+    inline void AppearanceScope::background(Built<kiln_style_fill> v) const { kiln_appearance_scope_background(m_H, v.get()); }
+    inline void AppearanceScope::foreground(Built<kiln_style_fill> v) const { kiln_appearance_scope_foreground(m_H, v.get()); }
+    inline void AppearanceScope::border(float width, Built<kiln_style_fill> v) const { kiln_appearance_scope_border(m_H, width, v.get()); }
+    inline void AppearanceScope::drop_shadow(Built<kiln_shadow> v) const { kiln_appearance_scope_drop_shadow(m_H, v.get()); }
+    inline void AppearanceScope::inner_shadow(Built<kiln_shadow> v) const { kiln_appearance_scope_inner_shadow(m_H, v.get()); }
+    inline void AppearanceScope::drop_shadows(kiln_resolved_style* style, kiln_style_property* property) const { kiln_appearance_scope_drop_shadows(m_H, style, property); }
+    inline void AppearanceScope::inner_shadows(kiln_resolved_style* style, kiln_style_property* property) const { kiln_appearance_scope_inner_shadows(m_H, style, property); }
+    inline void BoundsScope::left(float v) const { kiln_bounds_scope_left(m_H, v); }
+    inline void BoundsScope::right(float v) const { kiln_bounds_scope_right(m_H, v); }
+    inline void BoundsScope::top(float v) const { kiln_bounds_scope_top(m_H, v); }
+    inline void BoundsScope::bottom(float v) const { kiln_bounds_scope_bottom(m_H, v); }
+    inline void BoundsScope::min_width(float v) const { kiln_bounds_scope_min_width(m_H, v); }
+    inline void BoundsScope::max_width(float v) const { kiln_bounds_scope_max_width(m_H, v); }
+    inline void BoundsScope::min_height(float v) const { kiln_bounds_scope_min_height(m_H, v); }
+    inline void BoundsScope::max_height(float v) const { kiln_bounds_scope_max_height(m_H, v); }
+    inline void BoundsScope::width(Built<kiln_style_breadth> v) const { kiln_bounds_scope_width(m_H, v.get()); }
+    inline void BoundsScope::height(Built<kiln_style_breadth> v) const { kiln_bounds_scope_height(m_H, v.get()); }
     inline void BringIntoViewRequester::bring_into_view(const kiln_rect* rect) const { kiln_bring_into_view_requester_bring_into_view(m_H, rect); }
     inline float BringIntoViewSpec::calculate_scroll_distance(float offset, float size, float container_size) const { return kiln_bring_into_view_spec_calculate_scroll_distance(m_H, offset, size, container_size); }
     inline kiln_size CachedDrawing::size() const { return kiln_cached_drawing_size(m_H); }
@@ -1572,6 +1734,16 @@ namespace kpp {
     inline void PolygonShapeTransformScope::translate(float x, float y) const { kiln_polygon_shape_transform_scope_translate(m_H, x, y); }
     inline void PolygonShapeTransformScope::scale(float scale_x, float scale_y, kiln_offset pivot) const { kiln_polygon_shape_transform_scope_scale(m_H, scale_x, scale_y, pivot); }
     inline void PolygonShapeTransformScope::scale_to_fit(Built<kiln_content_scaling> content_scale, Alignment alignment) const { kiln_polygon_shape_transform_scope_scale_to_fit(m_H, content_scale.get(), alignment); }
+    inline bool ResolvedStyle::has(kiln_style_property* property) const { return kiln_resolved_style_has(m_H, property); }
+    inline float ResolvedStyle::number(kiln_style_property* property) const { return kiln_resolved_style_number(m_H, property); }
+    inline kiln_color ResolvedStyle::color(kiln_style_property* property) const { return kiln_resolved_style_color(m_H, property); }
+    inline kiln_style_fill ResolvedStyle::fill(kiln_style_property* property) const { kiln_style_fill o; kiln_style_fill_init(&o); kiln_resolved_style_fill(m_H, property, &o); return o; }
+    inline const kiln_shape* ResolvedStyle::shape(kiln_style_property* property) const { return kiln_resolved_style_shape(m_H, property); }
+    inline int32_t ResolvedStyle::shadow_count(kiln_style_property* property) const { return kiln_resolved_style_shadow_count(m_H, property); }
+    inline kiln_shadow ResolvedStyle::shadow(kiln_style_property* property, int32_t index) const { kiln_shadow o; kiln_shadow_init(&o); kiln_resolved_style_shadow(m_H, property, index, &o); return o; }
+    inline kiln_style_breadth ResolvedStyle::breadth(kiln_style_property* property) const { kiln_style_breadth o; kiln_style_breadth_init(&o); kiln_resolved_style_breadth(m_H, property, &o); return o; }
+    inline const kiln_text_style* ResolvedStyle::text(kiln_style_property* property) const { return kiln_resolved_style_text(m_H, property); }
+    inline bool ResolvedStyle::flag(kiln_style_property* property) const { return kiln_resolved_style_flag(m_H, property); }
     inline std::optional<std::string> SavedTexts::get(Words name) const { return kpp::detail::Opt(kiln_saved_texts_get(m_H, name.c_str())); }
     inline void SavedTexts::set(Words name, Words value) const { kiln_saved_texts_set(m_H, name.c_str(), value.c_str()); }
     inline void SavedTexts::remove(Words name) const { kiln_saved_texts_remove(m_H, name.c_str()); }
@@ -1595,6 +1767,51 @@ namespace kpp {
     inline bool SharedArea::is_transition_active() const { return kiln_shared_area_is_transition_active(m_H); }
     inline float SnapLayoutInfoProvider::calculate_approach_offset(float velocity, float decay_offset) const { return kiln_snap_layout_info_provider_calculate_approach_offset(m_H, velocity, decay_offset); }
     inline float SnapLayoutInfoProvider::calculate_snap_offset(float velocity) const { return kiln_snap_layout_info_provider_calculate_snap_offset(m_H, velocity); }
+    inline std::string StyleProperty::name() const { return std::string(kpp::detail::Nz(kiln_style_property_name(m_H))); }
+    inline bool StyleProperty::is_inherited() const { return kiln_style_property_is_inherited(m_H); }
+    inline void StyleScope::number(kiln_style_property* property, float value) const { kiln_style_scope_number(m_H, property, value); }
+    inline void StyleScope::color(kiln_style_property* property, kiln_color value) const { kiln_style_scope_color(m_H, property, value); }
+    inline void StyleScope::fill(kiln_style_property* property, Built<kiln_style_fill> value) const { kiln_style_scope_fill(m_H, property, value.get()); }
+    inline void StyleScope::shape(kiln_style_property* property, ShapeArg value) const { kiln_style_scope_shape(m_H, property, value.get()); }
+    inline void StyleScope::shadow(kiln_style_property* property, Built<kiln_shadow> value) const { kiln_style_scope_shadow(m_H, property, value.get()); }
+    inline void StyleScope::shadows(kiln_style_property* property, BuiltList<kiln_shadow> value) const { kiln_style_scope_shadows(m_H, property, value.data(), value.size()); }
+    inline void StyleScope::breadth(kiln_style_property* property, Built<kiln_style_breadth> value) const { kiln_style_scope_breadth(m_H, property, value.get()); }
+    inline void StyleScope::text(kiln_style_property* property, StyleArg value) const { kiln_style_scope_text(m_H, property, value.get()); }
+    inline void StyleScope::flag(kiln_style_property* property, bool value) const { kiln_style_scope_flag(m_H, property, value); }
+    inline void StyleScope::pressed(Callback<kiln_fn> block) const { kiln_style_scope_pressed(m_H, block.release()); }
+    inline void StyleScope::hovered(Callback<kiln_fn> block) const { kiln_style_scope_hovered(m_H, block.release()); }
+    inline void StyleScope::focused(Callback<kiln_fn> block) const { kiln_style_scope_focused(m_H, block.release()); }
+    inline void StyleScope::selected(Callback<kiln_fn> block) const { kiln_style_scope_selected(m_H, block.release()); }
+    inline void StyleScope::disabled(Callback<kiln_fn> block) const { kiln_style_scope_disabled(m_H, block.release()); }
+    inline void StyleScope::checked(Callback<kiln_fn> block) const { kiln_style_scope_checked(m_H, block.release()); }
+    inline void StyleScope::indeterminate(Callback<kiln_fn> block) const { kiln_style_scope_indeterminate(m_H, block.release()); }
+    inline void StyleScope::unchecked(Callback<kiln_fn> block) const { kiln_style_scope_unchecked(m_H, block.release()); }
+    inline void StyleScope::on(Words custom, Callback<kiln_fn> block) const { kiln_style_scope_on(m_H, custom.c_str(), block.release()); }
+    inline float StyleScope::state_number(Words custom) const { return kiln_style_scope_state_number(m_H, custom.c_str()); }
+    inline void StyleScope::animate(Callback<kiln_fn> block, const kiln_anim_spec* spec) const { kiln_style_scope_animate(m_H, block.release(), spec); }
+    inline void StyleScope::animate_there_and_back(Callback<kiln_fn> block, const kiln_anim_spec* there, const kiln_anim_spec* back) const { kiln_style_scope_animate_there_and_back(m_H, block.release(), there, back); }
+    inline void StyleScope::layer(Callback<kiln_fn> block) const { kiln_style_scope_layer(m_H, block.release()); }
+    inline void StyleScope::apply(kiln_style* style) const { kiln_style_scope_apply(m_H, style); }
+    inline void StyleScope::provide_nested(Words name, kiln_style* style) const { kiln_style_scope_provide_nested(m_H, name.c_str(), style); }
+    inline void StyleScope::apply_nested(Words name) const { kiln_style_scope_apply_nested(m_H, name.c_str()); }
+    inline float StyleScope::density() const { return kiln_style_scope_density(m_H); }
+    inline bool StyleState::is_pressed() const { return kiln_style_state_is_pressed(m_H); }
+    inline bool StyleState::is_hovered() const { return kiln_style_state_is_hovered(m_H); }
+    inline bool StyleState::is_focused() const { return kiln_style_state_is_focused(m_H); }
+    inline bool StyleState::is_selected() const { return kiln_style_state_is_selected(m_H); }
+    inline bool StyleState::is_enabled() const { return kiln_style_state_is_enabled(m_H); }
+    inline kiln_toggleable_state StyleState::toggle() const { return kiln_style_state_toggle(m_H); }
+    inline bool StyleState::is_on(Words custom) const { return kiln_style_state_is_on(m_H, custom.c_str()); }
+    inline float StyleState::number(Words custom) const { return kiln_style_state_number(m_H, custom.c_str()); }
+    inline void StyleState::set_pressed(bool v) const { kiln_style_state_set_pressed(m_H, v); }
+    inline void StyleState::set_hovered(bool v) const { kiln_style_state_set_hovered(m_H, v); }
+    inline void StyleState::set_focused(bool v) const { kiln_style_state_set_focused(m_H, v); }
+    inline void StyleState::set_selected(bool v) const { kiln_style_state_set_selected(m_H, v); }
+    inline void StyleState::set_enabled(bool v) const { kiln_style_state_set_enabled(m_H, v); }
+    inline void StyleState::set_checked(bool v) const { kiln_style_state_set_checked(m_H, v); }
+    inline void StyleState::set_toggle(kiln_toggleable_state v) const { kiln_style_state_set_toggle(m_H, v); }
+    inline void StyleState::set_on(Words custom, bool on) const { kiln_style_state_set_on(m_H, custom.c_str(), on); }
+    inline void StyleState::set_number(Words custom, float value) const { kiln_style_state_set_number(m_H, custom.c_str(), value); }
     inline kiln_text_unit TextAutoSize::get_font_size(kiln_text_auto_size_layout_scope* scope_, kiln_int_constraints constraints, const kiln_annotated_string* text) const { return kiln_text_auto_size_get_font_size(m_H, scope_, constraints, text); }
     inline kpp::TextLayout TextAutoSizeLayoutScope::perform_layout(kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) const { return kpp::TextLayout(kiln_text_auto_size_layout_scope_perform_layout(m_H, constraints, text, font_size)); }
     inline float TextAutoSizeLayoutScope::to_px(kiln_text_unit unit) const { return kiln_text_auto_size_layout_scope_to_px(m_H, unit); }
@@ -2328,6 +2545,20 @@ namespace kpp {
     inline void on_lifecycle_event(kiln_lifecycle_event event, Callback<kiln_fn> on_event, kpp::Key key = {}) { kiln_on_lifecycle_event(key, event, on_event.release()); }
     inline void while_started(kpp::Key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_started(key, input, start.release(), stop.release()); }
     inline void while_resumed(kpp::Key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_resumed(key, input, start.release(), stop.release()); }
+    inline StyleProperty style_number_property(Words name, float default_value = 0.0f, bool inherited = false) { return StyleProperty(kiln_style_number_property(name.c_str(), default_value, inherited)); }
+    inline StyleProperty style_number_property_by(Words name, float default_value, bool inherited, Callback<kiln_fn_interpolate> interpolate) { return StyleProperty(kiln_style_number_property_by(name.c_str(), default_value, inherited, interpolate.release())); }
+    inline StyleProperty style_color_property(Words name, kiln_color default_value = {}, bool inherited = false) { return StyleProperty(kiln_style_color_property(name.c_str(), default_value, inherited)); }
+    inline StyleProperty style_fill_property(Words name, bool inherited = false) { return StyleProperty(kiln_style_fill_property(name.c_str(), inherited)); }
+    inline StyleProperty style_shape_property(Words name, bool inherited = false) { return StyleProperty(kiln_style_shape_property(name.c_str(), inherited)); }
+    inline StyleProperty style_shadows_property(Words name, bool inherited = false) { return StyleProperty(kiln_style_shadows_property(name.c_str(), inherited)); }
+    inline StyleProperty style_breadth_property(Words name, bool inherited = false) { return StyleProperty(kiln_style_breadth_property(name.c_str(), inherited)); }
+    inline StyleProperty style_text_property(Words name, bool inherited = false) { return StyleProperty(kiln_style_text_property(name.c_str(), inherited)); }
+    inline StyleProperty style_flag_property(Words name, bool default_value = false, bool inherited = false) { return StyleProperty(kiln_style_flag_property(name.c_str(), default_value, inherited)); }
+    inline StyleState remember_style_state(kiln_interaction_source* interaction_source = {}, kpp::Key key = {}) { return StyleState(kiln_remember_style_state(key, interaction_source)); }
+    inline kiln_style* style_of(Callback<kiln_fn_style_scope> block) { return kiln_style_of(block.release()); }
+    inline kiln_style* style_then(kiln_style* style, kiln_style* next) { return kiln_style_then(style, next); }
+    inline ResolvedStyle remember_resolved_style(kiln_style* style, kpp::Key key = {}) { return ResolvedStyle(kiln_remember_resolved_style(key, style)); }
+    inline ResolvedStyle remember_resolved_style_with_state(kiln_style* style, kiln_style_state* state, kpp::Key key = {}) { return ResolvedStyle(kiln_remember_resolved_style_with_state(key, style, state)); }
     inline kiln_input_transformation* input_by(Callback<kiln_fn_text_edit> transform) { return kiln_input_by(transform.release()); }
     inline kiln_input_transformation* input_by_value(Callback<kiln_fn_text_change> transform) { return kiln_input_by_value(transform.release()); }
     inline kiln_input_transformation* input_all_caps(Words locale = nullptr) { return kiln_input_all_caps(locale.c_str()); }

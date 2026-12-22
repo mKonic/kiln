@@ -110,7 +110,7 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
+        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackStyle.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
         'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
         'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
@@ -128,7 +128,7 @@ BASE = Library(
         'text/BasicTextField.h': {'BasicTextField', 'BasicTextFieldOptions', 'LocalAutofillHighlightColor', 'BlockPlatformTextInput'},
         'text/Selection.h': {'SelectionState', 'RememberSelectionState', 'SelectionContainer', 'DisableSelection', 'TextSelectionColors', 'LocalTextSelectionColors'},
     },
-    opaque=('kiln::foundation::InputTransformation', 'kiln::foundation::OutputTransformation', 'kiln::foundation::Indication'),
+    opaque=('kiln::foundation::InputTransformation', 'kiln::foundation::OutputTransformation', 'kiln::foundation::Indication', 'kiln::foundation::CommonStyle'),
     statics=('kiln::gfx::Brush', 'kiln::text::FontFamily', 'kiln::text::Font', 'kiln::text::LineBreak', 'kiln::foundation::TextFieldLineLimits'),
     handles=('AnimatedContentTransitionScope',),   # its methods need the sizes it shares with the layout
     skip=('SelectionState::SelectedTexts', 'SelectionState::GetSelectableTexts', 'Painter::Equals', 'Painter::Draw', 'TextMeasurer::Measure', 'TextMeasurer::Backend', 'PolygonShapeTransformScope::Reset',
@@ -152,7 +152,10 @@ BASE = Library(
         'StateTransition': 'transition', 'RepeatingTransition': 'infinite_transition',
         'RememberStateTransition': 'remember_transition', 'RememberRepeatingTransition': 'remember_infinite_transition',
         'RememberDeferredStateTransition': 'remember_deferred_transition', 'AnimateBoundsIn': 'animate_bounds',
+        'StyleSlot': 'style_property', 'ElementStyleState': 'style_state', 'RememberElementStyleState': 'remember_style_state', 'CommonStyle': 'style',
+        'StyleValuesScope': 'style_scope', 'LookScope': 'appearance_scope', 'RememberResolvedStyle': ['remember_resolved_style', 'remember_resolved_style_with_state'],
         # Settings: kiln_mod_<name>.
+        'PlacementBy': 'placement', 'AppearanceBy': 'appearance',
         'WrapContent': 'wrap_content_along', 'OffsetMod': [None, 'offset_by'], 'SemanticsOf': 'semantics', 'Background': [None, None, None, 'background_brush'],
         'GraphicsLayer': ['graphics_layer', 'graphics_layer_scoped', None], 'ShadowMod': 'shadow_with', 'Clickable': ['combined_clickable', None],
         'Toggleable': 'toggleable_with', 'Selectable': 'selectable_with', 'AnchoredDraggableBy': 'anchored_draggable', 'Scrollable2D': 'scrollable_2d',
@@ -186,6 +189,7 @@ BASE = Library(
         'GridConfigurationScope::Row': ['row', 'row_fr', 'row_part', 'row_of'],
         # Callbacks.
         'fn_particle_moment_particle_data': 'fn_spawn_particle', 'fn_particle_moment_particle_data_to_bool': 'fn_update_particle',
+        'fn_look_scope': 'fn_appearance_scope', 'fn_style_values_scope': 'fn_style_scope', 'fn_float_float_float_to_float': 'fn_interpolate',
         'fn_string_string_to_string': 'fn_text_change', 'fn_text_menu_item_kind_string_to_bool': 'fn_text_menu_filter',
         'fn_long_long_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
         'fn_animated_content_transition_scope_to_content_transform': 'fn_content_transition',
@@ -2015,7 +2019,7 @@ class Generator:
             if t == 'const kiln_shape*':
                 return 'impl Into<Shape>', '{keep}.shape({x})'
             if t == 'const kiln_text_style*':
-                return 'TextStyle', '{keep}.style({x})'
+                return 'impl Into<TextStyle>', '{keep}.style({x})'
             if t == 'kiln_text_unit':
                 return 'impl Num', 'sys::kiln_text_unit { value: {x}.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }'
             if t == 'kiln_alignment':

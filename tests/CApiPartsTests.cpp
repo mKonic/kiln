@@ -4,6 +4,7 @@
 #include "capi/LanguageScreen.h"
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
+#include "capi/StyleScreen.h"
 #include "capi/TextScreen.h"
 
 #include <kiln/kiln_db.h>
@@ -50,6 +51,7 @@ void kpp_language_screen();
 void kpp_motion_screen();
 void kpp_drawing_screen();
 void kpp_text_screen();
+void kpp_style_screen();
 
 namespace {
     struct Screen {
@@ -226,3 +228,5 @@ TEST(KilnppAnimation) { CheckMotionScreen(kpp_motion_screen); }
 TEST(KilnppDrawing) { CheckDrawingScreen(kpp_drawing_screen); }
 
 TEST(KilnppEditingAndStylingText) { CheckTextScreen(kpp_text_screen); }
+
+TEST(KilnppStyles) { CheckStyleScreen(kpp_style_screen); }

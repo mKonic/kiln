@@ -102,8 +102,8 @@ impl Keep {
         self.0.push(Box::new(s));
         p
     }
-    pub fn style(&mut self, s: TextStyle) -> *const sys::kiln_text_style {
-        let s = RawTextStyle::new(&s);
+    pub fn style(&mut self, s: impl Into<TextStyle>) -> *const sys::kiln_text_style {
+        let s = RawTextStyle::new(&s.into());
         let p: *const sys::kiln_text_style = s.0;
         self.0.push(Box::new(s));
         p
@@ -498,6 +498,11 @@ fn draw_callback(mut on_draw: impl FnMut(DrawScope) + 'static) -> sys::kiln_fn_d
     (move |d: DrawScope| on_draw(d)).into_callback()
 }
 
+// A colour is a fill, a number of dp a breadth.
+impl From<Color> for crate::StyleFill { fn from(c: Color) -> Self { crate::StyleFill::new().color(c) } }
+impl From<f32> for crate::StyleBreadth { fn from(dp: f32) -> Self { crate::StyleBreadth::new().distance(dp) } }
+impl From<i32> for crate::StyleBreadth { fn from(dp: i32) -> Self { crate::StyleBreadth::new().distance(dp) } }
+
 // --- Text -----------------------------------------------------------------------------------
 
 /// How text looks: what is not set comes from around it.
@@ -518,6 +523,7 @@ impl TextStyle {
         self.1 = Some(own);
     }
 }
+impl From<*const sys::kiln_text_style> for TextStyle { fn from(style: *const sys::kiln_text_style) -> Self { TextStyle::from_raw(style) } }
 impl Default for TextStyle { fn default() -> Self { TextStyle::new() } }
 /// A style as C has it, alive while this is.
 pub struct RawTextStyle(pub(crate) *mut sys::kiln_text_style);
@@ -532,7 +538,7 @@ pub trait Styled: Sized {
     #[doc(hidden)]
     fn __style(&mut self) -> &mut TextStyle;
     /// All of a style's settings, in place of those so far.
-    fn style(mut self, s: TextStyle) -> Self { *self.__style() = s; self }
+    fn style(mut self, s: impl Into<TextStyle>) -> Self { *self.__style() = s.into(); self }
     /// sp: it grows with the text size chosen in the phone's settings.
     fn font_size(mut self, sp: impl Num) -> Self { self.__style().0.font_size_sp = sp.num(); self }
     /// 100 (thin) to 900 (black); 400 is regular.

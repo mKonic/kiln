@@ -3,6 +3,7 @@ mod drawing;
 mod motion;
 mod parts;
 mod screen;
+mod style;
 mod text;
 
 use kiln::glass::{self, Look};

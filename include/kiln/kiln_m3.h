@@ -342,11 +342,6 @@ typedef enum kiln_m3_wide_navigation_rail_value {
     KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_COLLAPSED = 0,
     KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED = 1,
 } kiln_m3_wide_navigation_rail_value;
-typedef enum kiln_toggleable_state {
-    KILN_TOGGLEABLE_STATE_OFF = 0,
-    KILN_TOGGLEABLE_STATE_ON = 1,
-    KILN_TOGGLEABLE_STATE_INDETERMINATE = 2,
-} kiln_toggleable_state;
 
 /* Lists handed to callbacks (valid during the call) */
 typedef struct kiln_m3_tab_position_list { const kiln_m3_tab_position* items; size_t count; } kiln_m3_tab_position_list;
