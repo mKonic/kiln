@@ -340,7 +340,7 @@ namespace kiln::test {
         CheckUiThread();
         auto& d = rt::Dispatcher::Main();
         const auto timer = d.NextTimer();
-        return rt::Observation::HasPendingChanges() || m_Composition->HasInvalidScopes() || m_Owner.NeedsMeasureOrLayout() ||
+        return rt::Observation::HasPendingChanges() || m_Composition->HasInvalidScopes() || rt::Composition::AnyHasInvalidScopes() || m_Owner.NeedsMeasureOrLayout() ||
             d.HasFrameWaiters() || (timer && *timer <= d.Now());
     }
     void ComposeUiTest::RegisterIdlingResource(IdlingResource& resource) {
@@ -359,7 +359,7 @@ namespace kiln::test {
         for (int frames = 0;;) {
             for (int i = 0; i < 100 && Pump(); ++i) {}
             ThrowSnapshotFailure();
-            if (m_Clock.autoAdvance && (rt::Dispatcher::Main().HasFrameWaiters() || m_Composition->HasInvalidScopes() || rt::Observation::HasPendingChanges())) {
+            if (m_Clock.autoAdvance && (rt::Dispatcher::Main().HasFrameWaiters() || m_Composition->HasInvalidScopes() || rt::Composition::AnyHasInvalidScopes() || rt::Observation::HasPendingChanges())) {
                 if (++frames > kMaxFrames)
                     throw ComposeNotIdleException("WaitForIdle: frames were still wanted after a minute of the clock (an endless animation?)");
                 RunFrame();

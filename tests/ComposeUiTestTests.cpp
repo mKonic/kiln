@@ -17,6 +17,7 @@
 #include "kiln/foundation/Lazy.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Semantics.h"
+#include "kiln/foundation/Subcompose.h"
 #include "kiln/foundation/text/BasicText.h"
 #include "kiln/material3/Button.h"
 #include "kiln/material3/Checkbox.h"
@@ -71,6 +72,22 @@ TEST(UiTestClicksAButtonAndSeesTheText) {
     t.OnNode(HasAnyChild(HasText("Add")), true).Assert(HasTestTag("add"));
     t.OnNodeWithText("Add").PerformClick().PerformClick();
     t.OnNodeWithTag("label").AssertTextContains("3 times", true);
+}
+
+TEST(UiTestWaitsForContentComposedDuringMeasure) {
+    ComposeUiTest t;
+    rt::State<int> count{ 0 };
+    t.SetContent([&] {
+        foundation::BoxWithConstraints({}, ui::Alignment::TopStart(), false, [&](const foundation::BoxWithConstraintsScope&) {
+            BasicText(std::to_string(count.Get()), TestTag({}, "count"));
+        });
+    });
+    // From a task of the main thread, as a loader's answer comes.
+    for (int i = 1; i <= 2; ++i) {
+        rt::Dispatcher::Main().Post([&, i] { count.Set(i); });
+        t.WaitForIdle();
+        t.OnNodeWithTag("count").AssertTextEquals({ std::to_string(i) });
+    }
 }
 
 TEST(UiTestReportsWhatFailed) {

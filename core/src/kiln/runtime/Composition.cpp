@@ -240,6 +240,10 @@ namespace kiln::rt {
         if (!m_ParentContext) Invalidate(scope);
     }
 
+    bool Composition::AnyHasInvalidScopes() {
+        return std::ranges::any_of(t_All, [](const Composition* c) { return c->HasInvalidScopes(); });
+    }
+
     bool Composition::RecomposeAll() {
         bool any = false;
         const bool outer = t_BatchDepth == 0;

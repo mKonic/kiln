@@ -229,6 +229,8 @@ namespace kiln::rt {
         // Returns whether anything recomposed.
         bool Recompose();
         bool HasInvalidScopes() const { return !m_Pending.empty(); }
+        // Any of this thread's compositions, those made during measure (lazy items) included.
+        static bool AnyHasInvalidScopes();
 
         Dispatcher& GetDispatcher() { return m_Dispatcher; }
         // currentCompositeKeyHash for a call at `key` in the current scope: stable across runs and
