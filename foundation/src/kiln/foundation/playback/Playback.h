@@ -249,15 +249,13 @@ namespace kiln::foundation::playback {
         // reached the end, and reading what was not prepared.
         void PlayOrPause() { m_P.PlayOrPause(); }
         // Whether that button says "play" now. Content that asks runs again when it changes.
-        bool ShowsPlayButton() {
-            const PlayerState s = Status();
-            return !s.playWhenReady || s.state == media::PlaybackState::Idle || s.state == media::PlaybackState::Ended;
-        }
+        bool ShowsPlayButton();
         // Reads what plays without starting it.
         void Prepare() { m_P.Prepare(); }
         // Stops and lets go of what it read; the playlist stays.
         void Stop() { m_P.Stop(); }
-        // Content that asks runs again when it changes.
+        // Everything at once. Content that asks runs again when any of it changes, so with the position, a few
+        // times a second: content that only wants to know what plays asks for that.
         PlayerState Status();
 
         // --- What plays
@@ -358,7 +356,6 @@ namespace kiln::foundation::playback {
 
         KILN_INTERNAL media::Player& Get() { return m_P; }
     private:
-        const media::PlayerState& Read();
         media::Player m_P;
     };
     // It plays while the content shows, and is let go then.

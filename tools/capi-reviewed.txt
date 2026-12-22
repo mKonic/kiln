@@ -230,7 +230,6 @@ core/media/OverlayEffect.h
 
 core/media/Player.h
     Player: AddMediaItem*2 GetPlaybackParameters GetRepeatMode HasNextMediaItem HasPreviousMediaItem IsCommandAvailable IsCurrentMediaItemDynamic IsCurrentMediaItemLive IsCurrentMediaItemSeekable MoveMediaItem PressPlay RemoveMediaItem ReplaceMediaItem SetMediaItem*2 SetPlayWhenReady SetPlaybackSpeed SetRepeat ShouldShowPlayButton ShuffleModeEnabled
-    PlayerState: playlistVersion
     PositionInfo: mediaId
 
 core/media/TrackSelection.h
@@ -261,7 +260,7 @@ core/runtime/CoroutineScope.h
     CoroutineScope: context gate jobs
 
 core/runtime/Flow.h
-    functions: CollectAsState*2 Combine Drop First Merge OnStart Take ToList Transform
+    functions: CollectAsState*2 CollectPartAsState Combine Drop First Merge OnStart Take ToList Transform
     Flow: Collect Create Identity
 
 core/runtime/Saveable.h

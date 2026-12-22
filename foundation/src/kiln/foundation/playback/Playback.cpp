@@ -69,11 +69,26 @@ namespace kiln::foundation::playback {
         return out;
     }
 
-    const media::PlayerState& Player::Read() {
-        return rt::Composition::Current() ? rt::CollectAsState(m_P.StateFlow()).Get() : m_P.State();
+    namespace {
+        // A part of the player's state; content that asks runs again when that part changes.
+        template<typename F>
+        auto Part(media::Player& p, F part) {
+            return rt::Composition::Current() ? rt::CollectPartAsState(p.StateFlow(), part).Get() : part(p.State());
+        }
+        // The playlist, and where it is in it.
+        void FollowPlaylist(media::Player& p) {
+            (void)Part(p, [](const media::PlayerState& s) {
+                return std::tuple(s.playlistVersion, s.mediaItemCount, s.currentMediaItemIndex, s.currentMediaId, s.repeatMode, s.shuffleModeEnabled);
+            });
+        }
+    }
+    bool Player::ShowsPlayButton() {
+        return Part(m_P, [](const media::PlayerState& s) {
+            return !s.playWhenReady || s.state == media::PlaybackState::Idle || s.state == media::PlaybackState::Ended;
+        });
     }
     PlayerState Player::Status() {
-        const media::PlayerState& s = Read();
+        const media::PlayerState& s = rt::Composition::Current() ? rt::CollectAsState(m_P.StateFlow()).Get() : m_P.State();
         PlayerState o;
         o.state = s.state;
         o.playWhenReady = s.playWhenReady;
@@ -130,21 +145,21 @@ namespace kiln::foundation::playback {
         else m_P.AddMediaItems(index, ToMediaItems(items));
     }
     void Player::ReplaceItems(int from, int to, const std::vector<MediaItem>& items) { m_P.ReplaceMediaItems(from, to, ToMediaItems(items)); }
-    int Player::ItemCount() { return Read().mediaItemCount; }
+    int Player::ItemCount() { return Part(m_P, [](const media::PlayerState& s) { return s.mediaItemCount; }); }
     std::optional<MediaItemDetails> Player::ItemAt(int index) {
-        (void)Read();
+        FollowPlaylist(m_P);
         if (index < 0 || index >= m_P.MediaItemCount()) return std::nullopt;
         return MediaItemDetails(m_P.MediaItemAt(index));
     }
     std::optional<MediaItemDetails> Player::CurrentItem() {
-        (void)Read();
+        FollowPlaylist(m_P);
         auto item = m_P.CurrentMediaItem();
         return item ? std::optional(MediaItemDetails(std::move(*item))) : std::nullopt;
     }
-    int Player::NextIndex() { return (void)Read(), m_P.NextMediaItemIndex(); }
-    int Player::PreviousIndex() { return (void)Read(), m_P.PreviousMediaItemIndex(); }
-    MediaDetails Player::PlaylistDetails() { return (void)Read(), MediaDetails(m_P.PlaylistMetadata()); }
-    MediaDetails Player::Details() { return MediaDetails(Read().mediaMetadata); }
+    int Player::NextIndex() { return FollowPlaylist(m_P), m_P.NextMediaItemIndex(); }
+    int Player::PreviousIndex() { return FollowPlaylist(m_P), m_P.PreviousMediaItemIndex(); }
+    MediaDetails Player::PlaylistDetails() { return FollowPlaylist(m_P), MediaDetails(m_P.PlaylistMetadata()); }
+    MediaDetails Player::Details() { return MediaDetails(Part(m_P, [](const media::PlayerState& s) { return s.mediaMetadata; })); }
 
     void Player::SetSeekSteps(const SeekSteps& s) {
         m_P.SetSeekBackIncrementMs(s.backMs);
@@ -159,10 +174,10 @@ namespace kiln::foundation::playback {
         if (int(order.size()) != m_P.MediaItemCount()) throw std::invalid_argument("a shuffle order is as long as the playlist");
         m_P.SetShuffleOrder(media::ShuffleOrder(order, seed));
     }
-    bool Player::Can(media::PlayerCommand command) { return Read().availableCommands.Contains(command); }
-    media::MediaItem::LiveConfiguration Player::LiveSettings() { return Read().currentLiveConfiguration.value_or(media::MediaItem::LiveConfiguration{}); }
+    bool Player::Can(media::PlayerCommand command) { return Part(m_P, [command](const media::PlayerState& s) { return s.availableCommands.Contains(command); }); }
+    media::MediaItem::LiveConfiguration Player::LiveSettings() { return Part(m_P, [](const media::PlayerState& s) { return s.currentLiveConfiguration.value_or(media::MediaItem::LiveConfiguration{}); }); }
 
-    TrackGroups Player::Tracks() { return TrackGroups(Read().tracks); }
+    TrackGroups Player::Tracks() { return TrackGroups(Part(m_P, [](const media::PlayerState& s) { return s.tracks; })); }
     void Player::SelectTrack(media::TrackType type, const std::string& groupId, int track) {
         auto p = TrackSelection();
         p.SetOverrideForType({ .type = type, .groupId = groupId, .trackIndices = track < 0 ? std::vector<int>{} : std::vector<int>{ track } });
@@ -188,7 +203,7 @@ namespace kiln::foundation::playback {
         p.preferredTextLanguages = languages;
         m_P.SetTrackSelectionParameters(std::move(p));
     }
-    CueList Player::Cues() { return CueList(Read().currentCues); }
+    CueList Player::Cues() { return CueList(Part(m_P, [](const media::PlayerState& s) { return s.currentCues; })); }
     int Player::AddListener(PlayerEvents events) { return m_P.AddListener(ListenerOf(m_P, std::move(events))); }
 
     Player& RememberPlayer(rt::Key key) { return rt::Composition::Current()->RememberNew<Player>({}, key); }

@@ -286,8 +286,7 @@ namespace kiln::foundation {
     }
 
     void Subtitles(const Modifier& modifier, media::Player& player, SubtitleViewOptions options) {
-        const media::PlayerState& s = rt::CollectAsState(player.StateFlow()).Get();
-        Subtitles(modifier, s.currentCues, std::move(options));
+        Subtitles(modifier, rt::CollectPartAsState(player.StateFlow(), [](const media::PlayerState& s) { return s.currentCues; }).Get(), std::move(options));
     }
 
 }

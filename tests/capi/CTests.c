@@ -296,3 +296,30 @@ KILN_TEST(CTest_layoutsKnowTheWindow) {
         kiln_test_close(t);
     }
 }
+
+/* Content that asks what plays runs again when that changes, not with every step of the position. */
+static int asked;
+static void what_plays_screen(void* user) {
+    (void)user;
+    playing = kiln_remember_player(KILN_HERE);
+    ++asked;
+    const char* text = kiln_player_shows_play_button(playing) ? "play" : "pause";
+    kiln_m3_text(KILN_HERE, kiln_player_item_count(playing) && kiln_player_item(playing) ? text : "nothing", kiln_mod_test_tag(NULL, "now"), NULL);
+}
+
+KILN_TEST(CTest_asksOnlyWhatPlays) {
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_sound(t, "https://example.com/*", 60000);
+    kiln_test_set_content(t, (kiln_fn){ .call = what_plays_screen });
+    kiln_test_node* now = kiln_test_tag(t, "now");
+    KILN_CHECK(strcmp(kiln_test_node_content(now), "nothing") == 0);
+    kiln_player_set_uri(playing, "https://example.com/one.mp3");
+    kiln_player_prepare(playing);
+    kiln_player_play(playing);
+    KILN_CHECK(kiln_test_advance(t, 2000) && strcmp(kiln_test_node_content(now), "pause") == 0);
+    asked = 0;
+    KILN_CHECK(kiln_test_advance(t, 20000) && asked == 0);
+    kiln_player_pause(playing);
+    KILN_CHECK(kiln_test_advance(t, 100) && asked == 1 && strcmp(kiln_test_node_content(now), "play") == 0);
+    kiln_test_close(t);
+}

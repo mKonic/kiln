@@ -768,6 +768,19 @@ namespace kiln::rt {
     }
     template<typename T>
     State<T>& CollectAsState(const MutableStateFlow<T>& flow, Key key = {}) { return CollectAsState<T>(flow, flow.Value(), key); }
+    // What `part` says of the flow's latest value: content that reads it runs again only when that changes,
+    // however often the rest of the value does.
+    template<typename T, typename F>
+    auto CollectPartAsState(const MutableStateFlow<T>& flow, F part, Key key = {}) -> State<std::decay_t<std::invoke_result_t<F, const T&>>>& {
+        using R = std::decay_t<std::invoke_result_t<F, const T&>>;
+        auto& c = *Composition::Current();
+        auto& state = c.Remember<std::shared_ptr<State<R>>>([&] { return std::make_shared<State<R>>(part(flow.Value())); }, {}, key);
+        std::shared_ptr<State<R>> out = state;
+        c.LaunchedEffect(Keys(reinterpret_cast<std::uintptr_t>(flow.Identity())), [flow, out, part] {
+            return flow.Collect(kiln::Function<void(const T&)>([out, part](const T& v) { out->Set(part(v)); }));
+        }, key);
+        return *state;
+    }
     template<typename T>
     State<T>& CollectAsState(const SharedStateFlow<T>& flow, Key key = {}) { return CollectAsState<T>(flow, flow.Value(), key); }
 

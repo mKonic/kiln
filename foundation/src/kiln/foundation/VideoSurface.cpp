@@ -21,15 +21,16 @@ namespace kiln::foundation {
     }
 
     void VideoSurface(const Modifier& modifier, media::Player& player, VideoSurfaceOptions options) {
-        const media::PlayerState& s = rt::CollectAsState(player.StateFlow()).Get();
-        Modifier m = modifier;
-        if (options.keepAspectRatio && s.videoSize.width > 0 && s.videoSize.height > 0) {
+        // Only its shape: the position changes a few times a second.
+        const float shape = rt::CollectPartAsState(player.StateFlow(), [](const media::PlayerState& s) {
             // PlayerView: the shown size with its pixel aspect ratio.
-            m = AspectRatio(m, float(s.videoSize.width) * s.videoSize.pixelWidthHeightRatio / float(s.videoSize.height));
-        } else if (options.keepAspectRatio && s.videoWidth > 0 && s.videoHeight > 0) {
+            if (s.videoSize.width > 0 && s.videoSize.height > 0) return float(s.videoSize.width) * s.videoSize.pixelWidthHeightRatio / float(s.videoSize.height);
+            if (s.videoWidth <= 0 || s.videoHeight <= 0) return 0.0f;
             const bool turned = s.rotationDegrees % 180 != 0;
-            m = AspectRatio(m, turned ? float(s.videoHeight) / float(s.videoWidth) : float(s.videoWidth) / float(s.videoHeight));
-        }
+            return turned ? float(s.videoHeight) / float(s.videoWidth) : float(s.videoWidth) / float(s.videoHeight);
+        }).Get();
+        Modifier m = modifier;
+        if (options.keepAspectRatio && shape > 0) m = AspectRatio(m, shape);
         media::Player* p = &player;
         // PlayerView: the subtitles over the picture, in the same frame.
         Box(m, Alignment::TopStart(), false, [p, options = std::move(options)] {
