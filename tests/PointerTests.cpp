@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scrollable2D.h"
 #include "kiln/ui/IndirectPointer.h"
@@ -1067,4 +1068,47 @@ TEST(PointerSharesWithSiblingsUnderIt) {
         std::vector<std::string> expect = share ? std::vector<std::string>{ "bottom", "top" } : std::vector<std::string>{ "top" };
         CHECK(log == expect);
     }
+}
+
+// Compose hits and draws siblings in one order: zIndex, then the order they were placed in.
+TEST(ATapGoesToTheSiblingPlacedLast) {
+    struct Reversed final : MeasurePolicy {
+        MeasureResult Measure(MeasureScope& s, std::span<Measurable* const> children, const Constraints& c) override {
+            std::vector<Placeable*> ps;
+            for (Measurable* m : children) ps.push_back(&m->Measure(c));
+            return s.Layout(c.maxWidth, c.maxHeight, [ps](PlacementScope& p) {
+                for (auto it = ps.rbegin(); it != ps.rend(); ++it) p.Place(**it, 0, 0);
+            });
+        }
+    };
+    Harness h;
+    std::string tapped, drawn;
+    rt::State<int> width{ 40 };
+    auto child = [&](std::string name) {
+        Modifier m = SizeMod(Modifier{}, Dp(float(name == "first" ? 50 : width.Get())), Dp(50));
+        Box(Clickable(DrawBehind(m, [&drawn, name](DrawScope&) { drawn = name; }), [&tapped, name] { tapped = name; }));
+    };
+    auto policy = std::make_shared<Reversed>();
+    h.Run([&] {
+        Layout({}, policy, [&] {
+            rt::Composition::Current()->Child([&] { child("first"); }, rt::Key(1));
+            rt::Composition::Current()->Child([&] { child("second"); }, rt::Key(2));
+        });
+    });
+    auto check = [&](const char* expected, std::int64_t t) {
+        tapped = drawn = "";
+        Owner::SetDrawRetention(false);   // every child draws, not what changed
+        h.owner.Draw(DrawTarget{});
+        Owner::SetDrawRetention(true);
+        h.Touch(PointerEventType::Press, 10, 10, true, t);
+        h.Touch(PointerEventType::Release, 10, 10, false, t + 10);
+        CHECK_EQ(drawn, expected);
+        CHECK_EQ(tapped, expected);
+    };
+    check("first", 1000);
+    // One of them laid out again on its own stays where it was in the order.
+    width.Set(45);
+    rt::Composition::RecomposeAll();
+    h.owner.MeasureAndLayout({ 100, 100 });
+    check("first", 3000);
 }

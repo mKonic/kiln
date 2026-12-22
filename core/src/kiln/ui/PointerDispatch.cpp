@@ -124,10 +124,7 @@ namespace kiln::ui {
         }
 
         // Children in reverse draw order (zIndex, then placement order).
-        std::vector<LayoutNode*> order(n.Children().begin(), n.Children().end());
-        std::stable_sort(order.begin(), order.end(), [](const LayoutNode* a, const LayoutNode* b) {
-            return a->ZIndex() < b->ZIndex();
-        });
+        const std::vector<LayoutNode*> order = n.ZSortedChildren();
         // A hit child whose pointer input shares with siblings lets the ones under it be hit
         // too: their hits continue the accepted path (InnerNodeCoordinator.hitTestChild,
         // HitTestResult.acceptHits).

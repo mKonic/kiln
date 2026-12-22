@@ -6,6 +6,7 @@
 #include "kiln/ui/MyersDiff.h"
 
 #include <cmath>
+#include <limits>
 #include "kiln/ui/NestedScroll.h"
 
 #include <algorithm>
@@ -802,10 +803,21 @@ namespace kiln::ui {
 
     std::vector<LayoutNode*> LayoutNode::ZSortedChildren() const {
         std::vector<LayoutNode*> v(Children().begin(), Children().end());
-        std::stable_sort(v.begin(), v.end(), [](const LayoutNode* a, const LayoutNode* b) {
-            if (a->ZIndex() != b->ZIndex()) return a->ZIndex() < b->ZIndex();
-            return a->PlaceOrder() < b->PlaceOrder();
-        });
+        // Nearly always in order as they are, and drawing asks for every node in every frame.
+        float z = -std::numeric_limits<float>::infinity();
+        int order = std::numeric_limits<int>::min();
+        for (const LayoutNode* n : v) {
+            const float nz = n->ZIndex();
+            if (nz < z || (nz == z && n->PlaceOrder() < order)) {
+                std::stable_sort(v.begin(), v.end(), [](const LayoutNode* a, const LayoutNode* b) {
+                    const float za = a->ZIndex(), zb = b->ZIndex();
+                    return za != zb ? za < zb : a->PlaceOrder() < b->PlaceOrder();
+                });
+                break;
+            }
+            z = nz;
+            order = n->PlaceOrder();
+        }
         return v;
     }
 
@@ -834,6 +846,10 @@ namespace kiln::ui {
         // unchanged. Identity includes copied elements whose lambda params lack equality.
         if (m_RetainedMeasure && std::equal(next.begin(), next.end(), m_Elements.begin(), m_Elements.end(),
             [](const auto& a, const auto& b) { return a == b || a->Equals(*b); })) return;
+        // What a change asks for (autoInvalidateUpdatedNode): recomposing with an equal chain
+        // costs no measure and no drawing, and a new click handler none either. A node not laid
+        // out yet, or coming back from being recycled, starts over.
+        bool measure = !m_Owner || !m_Measured, draw = measure, parentData = measure, positioned = false;
         bool structural = next.size() != m_Elements.size();
         bool updated = false;
         bool semanticsUpdated = false;   // autoInvalidateUpdatedNode: only a semantics node's update changes the configuration
@@ -881,7 +897,12 @@ namespace kiln::ui {
             if (!m_Elements[o]->Equals(*next[n])) {
                 next[n]->Update(*m_Nodes[o]);
                 updated = true;
-                if (m_Nodes[o]->AsSemantics()) semanticsUpdated = true;
+                ModifierNode& node = *m_Nodes[o];
+                if (node.AsLayout() || node.AsLayoutAware()) measure = true;
+                if (node.AsDraw()) draw = true;
+                if (node.AsParentData()) parentData = true;
+                if (node.AsGlobalPositionAware()) positioned = true;
+                if (node.AsSemantics()) semanticsUpdated = true;
                 if (focusKind(*m_Nodes[o])) focusChanged = true;
             }
         }
@@ -915,10 +936,11 @@ namespace kiln::ui {
         if (m_Owner && (structural || updated)) m_Owner->TrackPositionAware(*this);
         // Other updates can still move or clip what accessibility shows: its bounds are refreshed.
         if (m_Owner && (structural || updated)) m_Owner->InvalidateSemantics(!structural && !semanticsUpdated);
-        // Parent data may have changed: the parent measures with it.
-        UpdateParentData();
-        RequestRemeasure();
-        InvalidateDraw();
+        if (structural || !attach.empty()) measure = draw = parentData = true;
+        if (parentData) UpdateParentData();   // the parent measures with it
+        if (measure) RequestRemeasure();
+        if (draw) InvalidateDraw();
+        if (positioned && m_Owner) m_Owner->RequestOnPositionedCallback();
     }
 
     void LayoutNode::UpdateParentData() {
@@ -1266,6 +1288,15 @@ namespace kiln::ui {
             LookaheadMeasureNode(c);
             if (m_Lookahead && m_Lookahead->placed) LookaheadLayoutIfNeeded();
         }
+        // Reached by the parent's main pass with a lookahead of its own still to do (a child left
+        // while something else made the parent measure): it comes first, for its results may still
+        // place what is gone.
+        else if (m_Lookahead && m_Lookahead->measured && m_Lookahead->measureDirty) {
+            const IntSize before = La(0).Size();
+            LookaheadMeasureNode(m_Lookahead->constraints);
+            if (La(0).Size() != before && m_Parent) m_Parent->RequestLookaheadRemeasure();
+            else if (m_Lookahead->placed) LookaheadLayoutIfNeeded();
+        }
         Coordinator& outer = *m_Coordinators.front();
         if (m_Measured && !m_MeasureDirty && c == m_LastConstraints) return outer;
         const IntSize before = Size(), realBefore = outer.MeasuredSize();
@@ -1277,7 +1308,7 @@ namespace kiln::ui {
         m_MeasureDirty = false;
         m_LayoutDirty = true;
         if (m_Owner) {
-            m_Owner->m_MeasureDirty.erase(this);
+            if (!m_Lookahead || !m_Lookahead->measureDirty) m_Owner->m_MeasureDirty.erase(this);
             m_Owner->m_LayoutDirty.insert(this);
         }
         if (before != Size() || realBefore != outer.MeasuredSize()) InvalidateDraw();
@@ -1984,13 +2015,8 @@ namespace kiln::ui {
 
     void LayoutNode::DrawChildren(ContentDrawScope& scope) {
         // Children in zIndex order, ties by placement order (spec 03 §layout).
-        std::vector<LayoutNode*> order;
-        for (LayoutNode* ch : m_Children) if (ch->m_Placed) order.push_back(ch);
-        std::stable_sort(order.begin(), order.end(), [](const LayoutNode* a, const LayoutNode* b) {
-            const float za = a->ZIndex(), zb = b->ZIndex();
-            return za != zb ? za < zb : a->m_PlaceOrder < b->m_PlaceOrder;
-        });
-        for (LayoutNode* ch : order) {
+        for (LayoutNode* ch : ZSortedChildren()) {
+            if (!ch->m_Placed) continue;
             const Offset p{ float(ch->m_Position.x), float(ch->m_Position.y) };
             scope.Translate(p);
             ch->Draw(scope);
