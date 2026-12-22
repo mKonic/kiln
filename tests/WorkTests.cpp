@@ -546,6 +546,33 @@ TEST(WorkIsKeptInADatabase) {
     std::filesystem::remove(path);
 }
 
+TEST(WorkThatRanWhenTheProcessDiedRunsAgain) {
+    const std::string path = (std::filesystem::temp_directory_path() / ("kiln_work_died_" + std::to_string(getpid()))).string();
+    std::filesystem::remove(path);
+    int runs = 0;
+    RegisterWorker("dies", [&](WorkContext) -> rt::Task<Result> {
+        if (++runs == 1) co_await rt::Delay(1'000'000'000);
+        co_return Result::Success();
+    });
+    {
+        FakeScheduler sched(path);
+        EnqueueUniqueWork("once", ExistingWorkPolicy::Keep, { .worker = "dies" });
+        const std::string id = IdOf("once");
+        sched.Start(id);
+        CHECK(Info(id).state == State::Running);
+        std::filesystem::copy_file(path, path + ".then");   // as the file is when the process dies
+        CancelWorkById(id);
+        SetWorkHost({});
+        std::filesystem::rename(path + ".then", path);
+        FakeScheduler again(path);
+        CHECK(Info(id).state == State::Enqueued && Info(id).runAttemptCount == 1);
+        again.now += 3'600'000;                             // past its backoff
+        again.Start(id);
+        CHECK(runs == 2 && Info(id).state == State::Succeeded);
+    }
+    std::filesystem::remove(path);
+}
+
 TEST(WorkKeepsItsDatabaseThroughDirectBoot) {
     // WorkManager in Direct Boot: nothing is read, or lost, before the first unlock.
     const std::string path = (std::filesystem::temp_directory_path() / ("kiln_work_locked_" + std::to_string(getpid()))).string();

@@ -159,6 +159,13 @@ namespace kiln::work {
                 log::Error("kiln", "work: the works in {} cannot be read ({}); starting empty", db.path, e.what());
                 db.specs.clear();
             }
+            // ForceStopRunnable.cleanUp: what ran when the process died runs again. Its job is kept
+            // until its run ends, so the platform has it still, or KilnWork schedules it again.
+            for (WorkSpec& s : db.specs)
+                if (s.state == State::Running) {
+                    s.state = State::Enqueued;
+                    s.stopReason = kStopReasonUnknown;
+                }
             PruneOnOpen(db);
             return db;
         }
