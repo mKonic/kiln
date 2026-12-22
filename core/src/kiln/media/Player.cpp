@@ -20,6 +20,7 @@
 #include <map>
 #include <ranges>
 #include <stdexcept>
+#include <thread>
 #include <variant>
 
 namespace kiln::media {
@@ -152,7 +153,10 @@ namespace kiln::media {
         int stuckBufferingMs = 600'000, stuckPlayingMs = 10'000, stuckNotEndingMs = 60'000, stuckSuppressedMs = 600'000;
         bool stuckDetected = false;
 
-        ~Shared() { SetPlaybackLocks(lockId, false, false); }
+        ~Shared() {
+            SetPlaybackLocks(lockId, false, false);
+            if (engine && !engine->Quit()) std::thread([e = std::move(engine)]() mutable { e.reset(); }).detach();
+        }
 
         AudioFocusManager focus{ { .setVolumeMultiplier = [this](float) { ApplyVolume(); },
                                    .executePlayerCommand = [this](Command c) { Update(playWhenReady, c, reason); } } };

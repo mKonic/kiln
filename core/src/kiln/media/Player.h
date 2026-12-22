@@ -176,6 +176,9 @@ namespace kiln::media {
     class PlayerEngine {
     public:
         virtual ~PlayerEngine() = default;
+        // The player is going away. False: the engine is still busy (connecting), and is destroyed
+        // on another thread, so that its player does not hold up the app.
+        virtual bool Quit() { return true; }
         virtual void Load(EngineLoad load) = 0;
         virtual void SetPlayWhenReady(bool play) = 0;
         // kTimeUnset: the default position (a live stream's live edge less its target offset).

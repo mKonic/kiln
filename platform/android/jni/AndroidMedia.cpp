@@ -921,6 +921,16 @@ namespace kiln::android {
         public:
             Engine() : m_Thread([this] { Run(); }) {}
             ~Engine() override {
+                AskToQuit();
+                m_Thread.join();
+            }
+            // The platform's extractor cannot be interrupted while it connects.
+            bool Quit() override {
+                AskToQuit();
+                std::unique_lock lock(m_Mutex);
+                return m_Cv.wait_for(lock, std::chrono::milliseconds(500), [this] { return m_Stopped; });   // ExoPlayer.DEFAULT_RELEASE_TIMEOUT_MS
+            }
+            void AskToQuit() {
                 std::shared_ptr<net::HttpCall> drm, renewal;
                 {
                     std::lock_guard lock(m_Mutex);
@@ -931,7 +941,6 @@ namespace kiln::android {
                 if (drm) drm->Cancel();
                 if (renewal) renewal->Cancel();
                 m_Cv.notify_all();
-                m_Thread.join();
             }
 
             void Load(media::EngineLoad load) override {
@@ -993,7 +1002,9 @@ namespace kiln::android {
                 const auto generation = ++m_SurfaceGeneration;
                 m_Cv.notify_all();
                 // An ordinary surface owner can release its BufferQueue after returning.
-                if (waitForRetirement) m_Cv.wait(lock, [&] { return m_AppliedSurface >= generation || m_Quit; });
+                // While an item opens there is no decoder to use it. ExoPlayer.DEFAULT_DETACH_SURFACE_TIMEOUT_MS.
+                if (waitForRetirement)
+                    m_Cv.wait_for(lock, std::chrono::seconds(2), [&] { return m_AppliedSurface >= generation || m_Opening || m_Quit; });
             }
 
             using DrmWake = media::detail::DrmRenewalInbox;
@@ -1090,12 +1101,14 @@ namespace kiln::android {
                         VideoOutput previous;
                         if (surfaceChanged) previous = std::exchange(m_LastOutput, std::move(output));
                         Open(load->uri, m_StartUs);
+                        std::lock_guard l(m_Mutex);
+                        m_Opening = false;
                     }
                     if (surfaceChanged) {
                         if (!load) ApplySurface(std::move(output));
                         {
                             std::lock_guard l(m_Mutex);
-                            m_AppliedSurface = generation;
+                            m_AppliedSurface = std::max(m_AppliedSurface, generation);   // opening may have taken a newer one
                         }
                         m_Cv.notify_all();
                     }
@@ -1118,6 +1131,7 @@ namespace kiln::android {
                 }
                 Close();
                 m_LastOutput = {};
+                Command([this] { m_Stopped = true; });
             }
 
             bool NeedsDecoding() const {
@@ -1198,6 +1212,7 @@ namespace kiln::android {
             // flush straight after start loses a decoder's output on some codecs).
             void Open(const std::string& uri, std::int64_t startUs) {
                 Close();
+                Command([this] { m_Opening = true; });
                 m_State = {};
                 m_State.playWhenReady = m_PlayingWanted;
                 if (uri.empty()) return;
@@ -1233,6 +1248,16 @@ namespace kiln::android {
                         }
                         if (encrypted) OpenProtectedWebm(*m_Source);
                     }
+                }
+                bool abandoned;
+                {
+                    std::lock_guard lock(m_Mutex);
+                    abandoned = m_Quit || m_UriChanged;
+                }
+                if (abandoned) {
+                    if (probe) AMediaExtractor_delete(probe);
+                    if (probeSource) AMediaDataSource_delete(probeSource);
+                    return Close();
                 }
                 if (!probe) {
                     if (probeSource) AMediaDataSource_delete(probeSource);
@@ -1741,6 +1766,16 @@ namespace kiln::android {
 
             void FinishOpen(std::int64_t startUs) {
                 if (!PrepareDrm()) return;
+                VideoOutput previous;   // released outside the lock
+                {
+                    // The output may have changed while the item opened.
+                    std::lock_guard lock(m_Mutex);
+                    m_Opening = false;
+                    if (m_AppliedSurface != m_SurfaceGeneration) {
+                        previous = std::exchange(m_LastOutput, m_Output);
+                        m_AppliedSurface = m_SurfaceGeneration;
+                    }
+                }
                 m_DecodedVideoSize = {};
                 const bool renderVideo = m_Video && (!m_Adaptive || m_StreamSelection.renderVideo);
                 if (renderVideo) {
@@ -3895,7 +3930,8 @@ namespace kiln::android {
             const std::shared_ptr<DrmWake> m_DrmWake = std::make_shared<DrmWake>();
             std::mutex& m_Mutex = m_DrmWake->mutex;
             std::condition_variable& m_Cv = m_DrmWake->changed;
-            bool m_Quit = false;
+            bool m_Quit = false, m_Stopped = false;
+            bool m_Opening = false;   // an item connects and loads; no decoder has the output
             media::EngineLoad m_Load;
             std::shared_ptr<net::HttpCall> m_DrmHttp; // m_Mutex protects cancellation on a replacement load
             bool m_UriChanged = false;

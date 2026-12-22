@@ -12,6 +12,8 @@
 #include "kiln/media/stream/DrmInitData.h"
 #include "kiln/runtime/Task.h"
 
+#include <future>
+#include <latch>
 #include <chrono>
 #include <map>
 #include <stdexcept>
@@ -88,6 +90,30 @@ namespace {
         void SetVolume(float v) override { volume = v; }
         void SetSurface(ui::PlatformSurface s) override { window = s.nativeWindow; }
     };
+}
+
+TEST(APlayerDoesNotWaitForAnEngineThatIsStillConnecting) {
+    struct Busy final : FakeEngine {
+        std::latch* connected;
+        std::promise<std::thread::id>* gone;
+        bool Quit() override { return false; }
+        ~Busy() override {
+            connected->wait();
+            gone->set_value(std::this_thread::get_id());
+        }
+    };
+    std::latch connected(1);
+    std::promise<std::thread::id> gone;
+    SetPlayerEngineFactory([&] {
+        auto e = std::make_unique<Busy>();
+        e->connected = &connected;
+        e->gone = &gone;
+        return std::unique_ptr<PlayerEngine>(std::move(e));
+    });
+    { Player p; p.SetMediaUri("https://a.test/a.mp4"); }   // would never return
+    connected.count_down();
+    CHECK(gone.get_future().get() != std::this_thread::get_id());
+    SetPlayerEngineFactory({});
 }
 
 TEST(MediaPlayerReachesItsEngineAndReportsOnTheMainThread) {
