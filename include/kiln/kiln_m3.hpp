@@ -1405,11 +1405,12 @@ namespace kpp::m3 {
     };
     template<int = 0> class SnackbarHost : public kpp::Element<SnackbarHost<>> {
     public:
-        SnackbarHost(kiln_m3_snackbar_host_state* host_state, kpp::Callback<kiln_m3_fn_snackbar_data> snackbar, const kpp::Key& key) : kpp::Element<SnackbarHost<>>(key) { m_host_state = host_state; m_snackbar = snackbar.release(); }
+        SnackbarHost(kiln_m3_snackbar_host_state* host_state, const kpp::Key& key) : kpp::Element<SnackbarHost<>>(key) { m_host_state = host_state; }
         ~SnackbarHost() { kiln_m3_snackbar_host(this->m_Key, m_host_state, this->m_M, m_snackbar); }
+        SnackbarHost& snackbar(kpp::Callback<kiln_m3_fn_snackbar_data> v) { kpp::detail::put(m_snackbar, std::move(v)); return *this; }
     private:
         kiln_m3_snackbar_host_state* m_host_state;
-        kiln_m3_fn_snackbar_data m_snackbar;
+        kiln_m3_fn_snackbar_data m_snackbar{};
     };
     template<int = 0> class BottomSheetScaffold : public kpp::Element<BottomSheetScaffold<>> {
     public:
@@ -2417,9 +2418,10 @@ namespace kpp::m3 {
     };
     template<int = 0> class ExtendedFabText : public kpp::Element<ExtendedFabText<>> {
     public:
-        ExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, const kpp::Key& key) : kpp::Element<ExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); m_expanded = expanded; kiln_m3_fab_options_init(&m_options); }
+        ExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, const kpp::Key& key) : kpp::Element<ExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); kiln_m3_fab_options_init(&m_options); }
         ~ExtendedFabText() { kiln_m3_extended_fab_text(this->m_Key, m_text, m_icon, m_on_click, this->m_M, m_expanded, &m_options); }
         ExtendedFabText& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
+        ExtendedFabText& expanded(bool v) { m_expanded = v; return *this; }
         ExtendedFabText& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         ExtendedFabText& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         ExtendedFabText& content_color(kiln_color v) { m_options.content_color = v; return *this; }
@@ -2429,14 +2431,15 @@ namespace kpp::m3 {
         kiln_fn m_text;
         kiln_fn m_icon;
         kiln_fn m_on_click{};
-        bool m_expanded;
+        bool m_expanded = true;
         kiln_m3_fab_options m_options;
     };
     template<int = 0> class SmallExtendedFabText : public kpp::Element<SmallExtendedFabText<>> {
     public:
-        SmallExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, const kpp::Key& key) : kpp::Element<SmallExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); m_expanded = expanded; kiln_m3_fab_options_init(&m_options); }
+        SmallExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, const kpp::Key& key) : kpp::Element<SmallExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); kiln_m3_fab_options_init(&m_options); }
         ~SmallExtendedFabText() { kiln_m3_small_extended_fab_text(this->m_Key, m_text, m_icon, m_on_click, this->m_M, m_expanded, &m_options); }
         SmallExtendedFabText& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
+        SmallExtendedFabText& expanded(bool v) { m_expanded = v; return *this; }
         SmallExtendedFabText& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         SmallExtendedFabText& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         SmallExtendedFabText& content_color(kiln_color v) { m_options.content_color = v; return *this; }
@@ -2446,14 +2449,15 @@ namespace kpp::m3 {
         kiln_fn m_text;
         kiln_fn m_icon;
         kiln_fn m_on_click{};
-        bool m_expanded;
+        bool m_expanded = true;
         kiln_m3_fab_options m_options;
     };
     template<int = 0> class MediumExtendedFabText : public kpp::Element<MediumExtendedFabText<>> {
     public:
-        MediumExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, const kpp::Key& key) : kpp::Element<MediumExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); m_expanded = expanded; kiln_m3_fab_options_init(&m_options); }
+        MediumExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, const kpp::Key& key) : kpp::Element<MediumExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); kiln_m3_fab_options_init(&m_options); }
         ~MediumExtendedFabText() { kiln_m3_medium_extended_fab_text(this->m_Key, m_text, m_icon, m_on_click, this->m_M, m_expanded, &m_options); }
         MediumExtendedFabText& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
+        MediumExtendedFabText& expanded(bool v) { m_expanded = v; return *this; }
         MediumExtendedFabText& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         MediumExtendedFabText& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         MediumExtendedFabText& content_color(kiln_color v) { m_options.content_color = v; return *this; }
@@ -2463,14 +2467,15 @@ namespace kpp::m3 {
         kiln_fn m_text;
         kiln_fn m_icon;
         kiln_fn m_on_click{};
-        bool m_expanded;
+        bool m_expanded = true;
         kiln_m3_fab_options m_options;
     };
     template<int = 0> class LargeExtendedFabText : public kpp::Element<LargeExtendedFabText<>> {
     public:
-        LargeExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, const kpp::Key& key) : kpp::Element<LargeExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); m_expanded = expanded; kiln_m3_fab_options_init(&m_options); }
+        LargeExtendedFabText(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, const kpp::Key& key) : kpp::Element<LargeExtendedFabText<>>(key) { m_text = text.release(); m_icon = icon.release(); kiln_m3_fab_options_init(&m_options); }
         ~LargeExtendedFabText() { kiln_m3_large_extended_fab_text(this->m_Key, m_text, m_icon, m_on_click, this->m_M, m_expanded, &m_options); }
         LargeExtendedFabText& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
+        LargeExtendedFabText& expanded(bool v) { m_expanded = v; return *this; }
         LargeExtendedFabText& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         LargeExtendedFabText& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         LargeExtendedFabText& content_color(kiln_color v) { m_options.content_color = v; return *this; }
@@ -2480,7 +2485,7 @@ namespace kpp::m3 {
         kiln_fn m_text;
         kiln_fn m_icon;
         kiln_fn m_on_click{};
-        bool m_expanded;
+        bool m_expanded = true;
         kiln_m3_fab_options m_options;
     };
     template<int = 0> class FabMenu : public kpp::Element<FabMenu<>> {
@@ -2990,11 +2995,12 @@ namespace kpp::m3 {
     };
     template<int = 0> class DropdownMenuGroupLabel : public kpp::Element<DropdownMenuGroupLabel<>> {
     public:
-        DropdownMenuGroupLabel(kpp::Alignment content_alignment, kiln_padding padding, const kpp::Key& key) : kpp::Element<DropdownMenuGroupLabel<>>(key) { m_content_alignment = content_alignment; m_padding = padding; }
+        DropdownMenuGroupLabel(kiln_padding padding, const kpp::Key& key) : kpp::Element<DropdownMenuGroupLabel<>>(key) { m_padding = padding; }
         ~DropdownMenuGroupLabel() { kiln_m3_dropdown_menu_group_label(this->m_Key, this->m_M, m_content_alignment, m_padding, m_content); }
+        DropdownMenuGroupLabel& content_alignment(kpp::Alignment v) { m_content_alignment = v; return *this; }
         DropdownMenuGroupLabel& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
-        kiln_alignment m_content_alignment;
+        kiln_alignment m_content_alignment = kpp::Alignment::CenterStart;
         kiln_padding m_padding;
         kiln_fn m_content{};
     };
@@ -3223,32 +3229,34 @@ namespace kpp::m3 {
     };
     template<int = 0> class ModalDrawerSheet : public kpp::Element<ModalDrawerSheet<>> {
     public:
-        ModalDrawerSheet(kiln_m3_drawer_state* drawer_state, const kpp::Key& key) : kpp::Element<ModalDrawerSheet<>>(key) { kiln_m3_drawer_sheet_options_init(&m_options); m_drawer_state = drawer_state; }
+        explicit ModalDrawerSheet(const kpp::Key& key) : kpp::Element<ModalDrawerSheet<>>(key) { kiln_m3_drawer_sheet_options_init(&m_options); }
         ~ModalDrawerSheet() { kiln_m3_modal_drawer_sheet(this->m_Key, this->m_M, &m_options, m_drawer_state, m_content); }
         ModalDrawerSheet& drawer_shape(kpp::ShapeArg v) { m_options.drawer_shape = this->m_Keep.shape(std::move(v)); return *this; }
         ModalDrawerSheet& drawer_container_color(kiln_color v) { m_options.drawer_container_color = v; return *this; }
         ModalDrawerSheet& drawer_content_color(kiln_color v) { m_options.drawer_content_color = v; return *this; }
         ModalDrawerSheet& drawer_tonal_elevation(float v) { m_options.drawer_tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         ModalDrawerSheet& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        ModalDrawerSheet& drawer_state(kiln_m3_drawer_state* v) { m_drawer_state = v; return *this; }
         ModalDrawerSheet& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_m3_drawer_sheet_options m_options;
-        kiln_m3_drawer_state* m_drawer_state;
+        kiln_m3_drawer_state* m_drawer_state{};
         kiln_fn m_content{};
     };
     template<int = 0> class DismissibleDrawerSheet : public kpp::Element<DismissibleDrawerSheet<>> {
     public:
-        DismissibleDrawerSheet(kiln_m3_drawer_state* drawer_state, const kpp::Key& key) : kpp::Element<DismissibleDrawerSheet<>>(key) { kiln_m3_drawer_sheet_options_init(&m_options); m_drawer_state = drawer_state; }
+        explicit DismissibleDrawerSheet(const kpp::Key& key) : kpp::Element<DismissibleDrawerSheet<>>(key) { kiln_m3_drawer_sheet_options_init(&m_options); }
         ~DismissibleDrawerSheet() { kiln_m3_dismissible_drawer_sheet(this->m_Key, this->m_M, &m_options, m_drawer_state, m_content); }
         DismissibleDrawerSheet& drawer_shape(kpp::ShapeArg v) { m_options.drawer_shape = this->m_Keep.shape(std::move(v)); return *this; }
         DismissibleDrawerSheet& drawer_container_color(kiln_color v) { m_options.drawer_container_color = v; return *this; }
         DismissibleDrawerSheet& drawer_content_color(kiln_color v) { m_options.drawer_content_color = v; return *this; }
         DismissibleDrawerSheet& drawer_tonal_elevation(float v) { m_options.drawer_tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         DismissibleDrawerSheet& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        DismissibleDrawerSheet& drawer_state(kiln_m3_drawer_state* v) { m_drawer_state = v; return *this; }
         DismissibleDrawerSheet& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_m3_drawer_sheet_options m_options;
-        kiln_m3_drawer_state* m_drawer_state;
+        kiln_m3_drawer_state* m_drawer_state{};
         kiln_fn m_content{};
     };
     template<int = 0> class PermanentDrawerSheet : public kpp::Element<PermanentDrawerSheet<>> {
@@ -3462,14 +3470,16 @@ namespace kpp::m3 {
     };
     template<int = 0> class ScrollFieldItem : public kpp::Element<ScrollFieldItem<>> {
     public:
-        ScrollFieldItem(int32_t index, bool selected, bool enabled, const kiln_anim_spec* selection_animation_spec, const kpp::Key& key) : kpp::Element<ScrollFieldItem<>>(key) { m_index = index; m_selected = selected; m_enabled = enabled; m_selection_animation_spec = selection_animation_spec; }
+        ScrollFieldItem(int32_t index, bool selected, const kpp::Key& key) : kpp::Element<ScrollFieldItem<>>(key) { m_index = index; m_selected = selected; }
         ~ScrollFieldItem() { kiln_m3_scroll_field_item(this->m_Key, m_index, m_selected, this->m_M, m_enabled, m_selection_animation_spec, m_colors); }
+        ScrollFieldItem& enabled(bool v) { m_enabled = v; return *this; }
+        ScrollFieldItem& selection_animation_spec(const kiln_anim_spec* v) { m_selection_animation_spec = v; return *this; }
         ScrollFieldItem& colors(kiln_m3_scroll_field_colors v) { m_colors = this->m_Keep.put(v); return *this; }
     private:
         int32_t m_index;
         bool m_selected;
-        bool m_enabled;
-        const kiln_anim_spec* m_selection_animation_spec;
+        bool m_enabled = true;
+        const kiln_anim_spec* m_selection_animation_spec{};
         const kiln_m3_scroll_field_colors* m_colors{};
     };
     template<int = 0> class ScrollField : public kpp::Element<ScrollField<>> {
@@ -3581,18 +3591,20 @@ namespace kpp::m3 {
     };
     template<int = 0> class TopSearchBar : public kpp::Element<TopSearchBar<>> {
     public:
-        TopSearchBar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, const kiln_window_insets* window_insets, kiln_m3_search_bar_behavior* scroll_behavior, const kpp::Key& key) : kpp::Element<TopSearchBar<>>(key) { m_state = state; m_input_field = input_field.release(); kiln_m3_search_bar_options_init(&m_options); m_window_insets = window_insets; m_scroll_behavior = scroll_behavior; }
+        TopSearchBar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, const kpp::Key& key) : kpp::Element<TopSearchBar<>>(key) { m_state = state; m_input_field = input_field.release(); kiln_m3_search_bar_options_init(&m_options); }
         ~TopSearchBar() { kiln_m3_top_search_bar(this->m_Key, m_state, m_input_field, this->m_M, &m_options, m_window_insets, m_scroll_behavior); }
         TopSearchBar& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         TopSearchBar& colors(kiln_m3_search_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         TopSearchBar& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         TopSearchBar& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
+        TopSearchBar& window_insets(const kiln_window_insets* v) { m_window_insets = v; return *this; }
+        TopSearchBar& scroll_behavior(kiln_m3_search_bar_behavior* v) { m_scroll_behavior = v; return *this; }
     private:
         kiln_m3_search_bar_state* m_state;
         kiln_fn m_input_field;
         kiln_m3_search_bar_options m_options;
-        const kiln_window_insets* m_window_insets;
-        kiln_m3_search_bar_behavior* m_scroll_behavior;
+        const kiln_window_insets* m_window_insets{};
+        kiln_m3_search_bar_behavior* m_scroll_behavior{};
     };
     template<int = 0> class FullScreenSearchBar : public kpp::Element<FullScreenSearchBar<>> {
     public:
@@ -3704,20 +3716,22 @@ namespace kpp::m3 {
     };
     template<int = 0> class SingleChoiceSegmentedButtonRow : public kpp::Element<SingleChoiceSegmentedButtonRow<>> {
     public:
-        SingleChoiceSegmentedButtonRow(float space, const kpp::Key& key) : kpp::Element<SingleChoiceSegmentedButtonRow<>>(key) { m_space = space; }
+        explicit SingleChoiceSegmentedButtonRow(const kpp::Key& key) : kpp::Element<SingleChoiceSegmentedButtonRow<>>(key) { }
         ~SingleChoiceSegmentedButtonRow() { kiln_m3_single_choice_segmented_button_row(this->m_Key, this->m_M, m_space, m_content); }
+        SingleChoiceSegmentedButtonRow& space(float v) { m_space = v; return *this; }
         SingleChoiceSegmentedButtonRow& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
-        float m_space;
+        float m_space = 1.0f;
         kiln_fn m_content{};
     };
     template<int = 0> class MultiChoiceSegmentedButtonRow : public kpp::Element<MultiChoiceSegmentedButtonRow<>> {
     public:
-        MultiChoiceSegmentedButtonRow(float space, const kpp::Key& key) : kpp::Element<MultiChoiceSegmentedButtonRow<>>(key) { m_space = space; }
+        explicit MultiChoiceSegmentedButtonRow(const kpp::Key& key) : kpp::Element<MultiChoiceSegmentedButtonRow<>>(key) { }
         ~MultiChoiceSegmentedButtonRow() { kiln_m3_multi_choice_segmented_button_row(this->m_Key, this->m_M, m_space, m_content); }
+        MultiChoiceSegmentedButtonRow& space(float v) { m_space = v; return *this; }
         MultiChoiceSegmentedButtonRow& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
-        float m_space;
+        float m_space = 1.0f;
         kiln_fn m_content{};
     };
     template<int = 0> class SegmentedButton : public kpp::Element<SegmentedButton<>> {
@@ -3805,7 +3819,7 @@ namespace kpp::m3 {
     };
     template<int = 0> class VerticalSlider : public kpp::Element<VerticalSlider<>> {
     public:
-        VerticalSlider(kiln_m3_slider_state* state, bool top_to_bottom, const kpp::Key& key) : kpp::Element<VerticalSlider<>>(key) { m_state = state; kiln_m3_slider_options_init(&m_options); m_top_to_bottom = top_to_bottom; }
+        VerticalSlider(kiln_m3_slider_state* state, const kpp::Key& key) : kpp::Element<VerticalSlider<>>(key) { m_state = state; kiln_m3_slider_options_init(&m_options); }
         ~VerticalSlider() { kiln_m3_vertical_slider(this->m_Key, m_state, m_on_value_change, this->m_M, &m_options, m_top_to_bottom); }
         VerticalSlider& on_value_change(kpp::Callback<kiln_fn_float> v) { kpp::detail::put(m_on_value_change, std::move(v)); return *this; }
         VerticalSlider& enabled(bool v) { m_options.enabled = v; return *this; }
@@ -3814,11 +3828,12 @@ namespace kpp::m3 {
         VerticalSlider& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         VerticalSlider& thumb(kpp::Callback<kiln_m3_fn_slider_state> v) { kpp::detail::put(m_options.thumb, std::move(v)); return *this; }
         VerticalSlider& track(kpp::Callback<kiln_m3_fn_slider_state> v) { kpp::detail::put(m_options.track, std::move(v)); return *this; }
+        VerticalSlider& top_to_bottom(bool v) { m_top_to_bottom = v; return *this; }
     private:
         kiln_m3_slider_state* m_state;
         kiln_fn_float m_on_value_change{};
         kiln_m3_slider_options m_options;
-        bool m_top_to_bottom;
+        bool m_top_to_bottom = true;
     };
     template<int = 0> class RangeSlider : public kpp::Element<RangeSlider<>> {
     public:
@@ -4091,7 +4106,7 @@ namespace kpp::m3 {
     };
     template<int = 0> class SurfaceOnClick : public kpp::Element<SurfaceOnClick<>> {
     public:
-        SurfaceOnClick(bool enabled, const kpp::Key& key) : kpp::Element<SurfaceOnClick<>>(key) { kiln_m3_surface_options_init(&m_options); m_enabled = enabled; }
+        explicit SurfaceOnClick(const kpp::Key& key) : kpp::Element<SurfaceOnClick<>>(key) { kiln_m3_surface_options_init(&m_options); }
         ~SurfaceOnClick() { kiln_m3_surface_on_click(this->m_Key, m_on_click, this->m_M, &m_options, m_enabled, m_interaction_source, m_content); }
         SurfaceOnClick& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
         SurfaceOnClick& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
@@ -4100,18 +4115,19 @@ namespace kpp::m3 {
         SurfaceOnClick& tonal_elevation(float v) { m_options.tonal_elevation = v; return *this; }
         SurfaceOnClick& shadow_elevation(float v) { m_options.shadow_elevation = v; return *this; }
         SurfaceOnClick& border(kiln_border_stroke v) { m_options.border = this->m_Keep.put(v); return *this; }
+        SurfaceOnClick& enabled(bool v) { m_enabled = v; return *this; }
         SurfaceOnClick& interaction_source(kiln_interaction_source* v) { m_interaction_source = v; return *this; }
         SurfaceOnClick& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_fn m_on_click{};
         kiln_m3_surface_options m_options;
-        bool m_enabled;
+        bool m_enabled = true;
         kiln_interaction_source* m_interaction_source{};
         kiln_fn m_content{};
     };
     template<int = 0> class SurfaceSelected : public kpp::Element<SurfaceSelected<>> {
     public:
-        SurfaceSelected(bool selected, bool enabled, const kpp::Key& key) : kpp::Element<SurfaceSelected<>>(key) { m_selected = selected; kiln_m3_surface_options_init(&m_options); m_enabled = enabled; }
+        SurfaceSelected(bool selected, const kpp::Key& key) : kpp::Element<SurfaceSelected<>>(key) { m_selected = selected; kiln_m3_surface_options_init(&m_options); }
         ~SurfaceSelected() { kiln_m3_surface_selected(this->m_Key, m_selected, m_on_click, this->m_M, &m_options, m_enabled, m_interaction_source, m_content); }
         SurfaceSelected& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
         SurfaceSelected& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
@@ -4120,19 +4136,20 @@ namespace kpp::m3 {
         SurfaceSelected& tonal_elevation(float v) { m_options.tonal_elevation = v; return *this; }
         SurfaceSelected& shadow_elevation(float v) { m_options.shadow_elevation = v; return *this; }
         SurfaceSelected& border(kiln_border_stroke v) { m_options.border = this->m_Keep.put(v); return *this; }
+        SurfaceSelected& enabled(bool v) { m_enabled = v; return *this; }
         SurfaceSelected& interaction_source(kiln_interaction_source* v) { m_interaction_source = v; return *this; }
         SurfaceSelected& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         bool m_selected;
         kiln_fn m_on_click{};
         kiln_m3_surface_options m_options;
-        bool m_enabled;
+        bool m_enabled = true;
         kiln_interaction_source* m_interaction_source{};
         kiln_fn m_content{};
     };
     template<int = 0> class SurfaceChecked : public kpp::Element<SurfaceChecked<>> {
     public:
-        SurfaceChecked(bool checked, bool enabled, const kpp::Key& key) : kpp::Element<SurfaceChecked<>>(key) { m_checked = checked; kiln_m3_surface_options_init(&m_options); m_enabled = enabled; }
+        SurfaceChecked(bool checked, const kpp::Key& key) : kpp::Element<SurfaceChecked<>>(key) { m_checked = checked; kiln_m3_surface_options_init(&m_options); }
         ~SurfaceChecked() { kiln_m3_surface_checked(this->m_Key, m_checked, m_on_checked_change, this->m_M, &m_options, m_enabled, m_interaction_source, m_content); }
         SurfaceChecked& on_checked_change(kpp::Callback<kiln_fn_bool> v) { kpp::detail::put(m_on_checked_change, std::move(v)); return *this; }
         SurfaceChecked& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
@@ -4141,13 +4158,14 @@ namespace kpp::m3 {
         SurfaceChecked& tonal_elevation(float v) { m_options.tonal_elevation = v; return *this; }
         SurfaceChecked& shadow_elevation(float v) { m_options.shadow_elevation = v; return *this; }
         SurfaceChecked& border(kiln_border_stroke v) { m_options.border = this->m_Keep.put(v); return *this; }
+        SurfaceChecked& enabled(bool v) { m_enabled = v; return *this; }
         SurfaceChecked& interaction_source(kiln_interaction_source* v) { m_interaction_source = v; return *this; }
         SurfaceChecked& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         bool m_checked;
         kiln_fn_bool m_on_checked_change{};
         kiln_m3_surface_options m_options;
-        bool m_enabled;
+        bool m_enabled = true;
         kiln_interaction_source* m_interaction_source{};
         kiln_fn m_content{};
     };
@@ -4230,23 +4248,26 @@ namespace kpp::m3 {
     };
     template<int = 0> class TabRowPrimaryIndicator : public kpp::Element<TabRowPrimaryIndicator<>> {
     public:
-        TabRowPrimaryIndicator(float width, float height, const kpp::Key& key) : kpp::Element<TabRowPrimaryIndicator<>>(key) { m_width = width; m_height = height; }
+        explicit TabRowPrimaryIndicator(const kpp::Key& key) : kpp::Element<TabRowPrimaryIndicator<>>(key) { }
         ~TabRowPrimaryIndicator() { kiln_m3_tab_row_primary_indicator(this->m_Key, this->m_M, m_width, m_height, m_color, m_shape); }
+        TabRowPrimaryIndicator& width(float v) { m_width = v; return *this; }
+        TabRowPrimaryIndicator& height(float v) { m_height = v; return *this; }
         TabRowPrimaryIndicator& color(kiln_color v) { m_color = v; return *this; }
         TabRowPrimaryIndicator& shape(kpp::ShapeArg v) { m_shape = this->m_Keep.shape(std::move(v)); return *this; }
     private:
-        float m_width;
-        float m_height;
+        float m_width = 24.0f;
+        float m_height = 3.0f;
         kiln_color m_color{};
         const kiln_shape* m_shape{};
     };
     template<int = 0> class TabRowSecondaryIndicator : public kpp::Element<TabRowSecondaryIndicator<>> {
     public:
-        TabRowSecondaryIndicator(float height, const kpp::Key& key) : kpp::Element<TabRowSecondaryIndicator<>>(key) { m_height = height; }
+        explicit TabRowSecondaryIndicator(const kpp::Key& key) : kpp::Element<TabRowSecondaryIndicator<>>(key) { }
         ~TabRowSecondaryIndicator() { kiln_m3_tab_row_secondary_indicator(this->m_Key, this->m_M, m_height, m_color); }
+        TabRowSecondaryIndicator& height(float v) { m_height = v; return *this; }
         TabRowSecondaryIndicator& color(kiln_color v) { m_color = v; return *this; }
     private:
-        float m_height;
+        float m_height = 3.0f;
         kiln_color m_color{};
     };
     template<int = 0> class PrimaryTabRow : public kpp::Element<PrimaryTabRow<>> {
@@ -4719,7 +4740,7 @@ namespace kpp::m3 {
     template<int = 0> elements::BottomSheet<> bottom_sheet(kpp::Key key = {}) { return elements::BottomSheet<>(key); }
     template<int = 0> elements::Snackbar<> snackbar(kpp::Key key = {}) { return elements::Snackbar<>(key); }
     template<int = 0> elements::SnackbarForData<> snackbar_for_data(kiln_m3_snackbar_data* data, kpp::Key key = {}) { return elements::SnackbarForData<>(data, key); }
-    template<int = 0> elements::SnackbarHost<> snackbar_host(kiln_m3_snackbar_host_state* host_state, kpp::Callback<kiln_m3_fn_snackbar_data> snackbar, kpp::Key key = {}) { return elements::SnackbarHost<>(host_state, std::move(snackbar), key); }
+    template<int = 0> elements::SnackbarHost<> snackbar_host(kiln_m3_snackbar_host_state* host_state, kpp::Key key = {}) { return elements::SnackbarHost<>(host_state, key); }
     template<int = 0> elements::BottomSheetScaffold<> bottom_sheet_scaffold(kpp::Callback<kiln_fn> sheet_content, kpp::Key key = {}) { return elements::BottomSheetScaffold<>(std::move(sheet_content), key); }
     template<int = 0> elements::Button<> button(kpp::Key key = {}) { return elements::Button<>(key); }
     template<int = 0> elements::ElevatedButton<> elevated_button(kpp::Key key = {}) { return elements::ElevatedButton<>(key); }
@@ -4777,10 +4798,10 @@ namespace kpp::m3 {
     template<int = 0> elements::SmallExtendedFab<> small_extended_fab(kpp::Key key = {}) { return elements::SmallExtendedFab<>(key); }
     template<int = 0> elements::MediumExtendedFab<> medium_extended_fab(kpp::Key key = {}) { return elements::MediumExtendedFab<>(key); }
     template<int = 0> elements::LargeExtendedFab<> large_extended_fab(kpp::Key key = {}) { return elements::LargeExtendedFab<>(key); }
-    template<int = 0> elements::ExtendedFabText<> extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, kpp::Key key = {}) { return elements::ExtendedFabText<>(std::move(text), std::move(icon), expanded, key); }
-    template<int = 0> elements::SmallExtendedFabText<> small_extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, kpp::Key key = {}) { return elements::SmallExtendedFabText<>(std::move(text), std::move(icon), expanded, key); }
-    template<int = 0> elements::MediumExtendedFabText<> medium_extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, kpp::Key key = {}) { return elements::MediumExtendedFabText<>(std::move(text), std::move(icon), expanded, key); }
-    template<int = 0> elements::LargeExtendedFabText<> large_extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, bool expanded, kpp::Key key = {}) { return elements::LargeExtendedFabText<>(std::move(text), std::move(icon), expanded, key); }
+    template<int = 0> elements::ExtendedFabText<> extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::ExtendedFabText<>(std::move(text), std::move(icon), key); }
+    template<int = 0> elements::SmallExtendedFabText<> small_extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::SmallExtendedFabText<>(std::move(text), std::move(icon), key); }
+    template<int = 0> elements::MediumExtendedFabText<> medium_extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::MediumExtendedFabText<>(std::move(text), std::move(icon), key); }
+    template<int = 0> elements::LargeExtendedFabText<> large_extended_fab_text(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::LargeExtendedFabText<>(std::move(text), std::move(icon), key); }
     template<int = 0> elements::FabMenu<> fab_menu(bool expanded, kpp::Callback<kiln_fn> button, float horizontal_alignment, kpp::Key key = {}) { return elements::FabMenu<>(expanded, std::move(button), horizontal_alignment, key); }
     template<int = 0> elements::FabMenuItem<> fab_menu_item(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::FabMenuItem<>(std::move(text), std::move(icon), key); }
     template<int = 0> elements::ToggleFab<> toggle_fab(bool checked, kpp::Key key = {}) { return elements::ToggleFab<>(checked, key); }
@@ -4810,7 +4831,7 @@ namespace kpp::m3 {
     template<int = 0> elements::MaterialTheme<> material_theme(kpp::Key key = {}) { return elements::MaterialTheme<>(key); }
     template<int = 0> elements::MaterialExpressiveTheme<> material_expressive_theme(kpp::Key key = {}) { return elements::MaterialExpressiveTheme<>(key); }
     template<int = 0> elements::WithTextStyle<> with_text_style(kpp::Key key = {}) { return elements::WithTextStyle<>(key); }
-    template<int = 0> elements::DropdownMenuGroupLabel<> dropdown_menu_group_label(kpp::Alignment content_alignment, kiln_padding padding, kpp::Key key = {}) { return elements::DropdownMenuGroupLabel<>(std::move(content_alignment), std::move(padding), key); }
+    template<int = 0> elements::DropdownMenuGroupLabel<> dropdown_menu_group_label(kiln_padding padding, kpp::Key key = {}) { return elements::DropdownMenuGroupLabel<>(std::move(padding), key); }
     template<int = 0> elements::DropdownMenuItemTrailingLabel<> dropdown_menu_item_trailing_label(kpp::Key key = {}) { return elements::DropdownMenuItemTrailingLabel<>(key); }
     template<int = 0> elements::MenuTrailingLabelPadding<> menu_trailing_label_padding(kiln_padding padding, kpp::Key key = {}) { return elements::MenuTrailingLabelPadding<>(std::move(padding), key); }
     template<int = 0> elements::DropdownMenu<> dropdown_menu(bool expanded, kpp::Key key = {}) { return elements::DropdownMenu<>(expanded, key); }
@@ -4825,8 +4846,8 @@ namespace kpp::m3 {
     template<int = 0> elements::ModalNavigationDrawer<> modal_navigation_drawer(kpp::Callback<kiln_fn> drawer_content, kpp::Key key = {}) { return elements::ModalNavigationDrawer<>(std::move(drawer_content), key); }
     template<int = 0> elements::DismissibleNavigationDrawer<> dismissible_navigation_drawer(kpp::Callback<kiln_fn> drawer_content, kpp::Key key = {}) { return elements::DismissibleNavigationDrawer<>(std::move(drawer_content), key); }
     template<int = 0> elements::PermanentNavigationDrawer<> permanent_navigation_drawer(kpp::Callback<kiln_fn> drawer_content, kpp::Key key = {}) { return elements::PermanentNavigationDrawer<>(std::move(drawer_content), key); }
-    template<int = 0> elements::ModalDrawerSheet<> modal_drawer_sheet(kiln_m3_drawer_state* drawer_state, kpp::Key key = {}) { return elements::ModalDrawerSheet<>(drawer_state, key); }
-    template<int = 0> elements::DismissibleDrawerSheet<> dismissible_drawer_sheet(kiln_m3_drawer_state* drawer_state, kpp::Key key = {}) { return elements::DismissibleDrawerSheet<>(drawer_state, key); }
+    template<int = 0> elements::ModalDrawerSheet<> modal_drawer_sheet(kpp::Key key = {}) { return elements::ModalDrawerSheet<>(key); }
+    template<int = 0> elements::DismissibleDrawerSheet<> dismissible_drawer_sheet(kpp::Key key = {}) { return elements::DismissibleDrawerSheet<>(key); }
     template<int = 0> elements::PermanentDrawerSheet<> permanent_drawer_sheet(kpp::Key key = {}) { return elements::PermanentDrawerSheet<>(key); }
     template<int = 0> elements::NavigationDrawerItem<> navigation_drawer_item(kpp::Callback<kiln_fn> label, bool selected, kpp::Key key = {}) { return elements::NavigationDrawerItem<>(std::move(label), selected, key); }
     template<int = 0> elements::NavigationRail<> navigation_rail(kpp::Key key = {}) { return elements::NavigationRail<>(key); }
@@ -4842,27 +4863,27 @@ namespace kpp::m3 {
     template<int = 0> elements::RadioButton<> radio_button(bool selected, kpp::Key key = {}) { return elements::RadioButton<>(selected, key); }
     template<int = 0> elements::Scaffold<> scaffold(kpp::Key key = {}) { return elements::Scaffold<>(key); }
     template<int = 0> elements::Scrim<> scrim(kpp::Key key = {}) { return elements::Scrim<>(key); }
-    template<int = 0> elements::ScrollFieldItem<> scroll_field_item(int32_t index, bool selected, bool enabled, const kiln_anim_spec* selection_animation_spec, kpp::Key key = {}) { return elements::ScrollFieldItem<>(index, selected, enabled, selection_animation_spec, key); }
+    template<int = 0> elements::ScrollFieldItem<> scroll_field_item(int32_t index, bool selected, kpp::Key key = {}) { return elements::ScrollFieldItem<>(index, selected, key); }
     template<int = 0> elements::ScrollField<> scroll_field(kiln_m3_scroll_field_state* state, kpp::Key key = {}) { return elements::ScrollField<>(state, key); }
     template<int = 0> elements::SearchBarInputField<> search_bar_input_field(kiln_text_field_state* text_field_state, kiln_m3_search_bar_state* search_bar_state, kpp::Key key = {}) { return elements::SearchBarInputField<>(text_field_state, search_bar_state, key); }
     template<int = 0> elements::SearchBarInputFieldState<> search_bar_input_field_state(kiln_text_field_state* state, bool expanded, kpp::Key key = {}) { return elements::SearchBarInputFieldState<>(state, expanded, key); }
     template<int = 0> elements::SearchBar<> search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::SearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::AppBarWithSearch<> app_bar_with_search(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::AppBarWithSearch<>(state, std::move(input_field), key); }
-    template<int = 0> elements::TopSearchBar<> top_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, const kiln_window_insets* window_insets, kiln_m3_search_bar_behavior* scroll_behavior, kpp::Key key = {}) { return elements::TopSearchBar<>(state, std::move(input_field), window_insets, scroll_behavior, key); }
+    template<int = 0> elements::TopSearchBar<> top_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::TopSearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::FullScreenSearchBar<> full_screen_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::FullScreenSearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::FullScreenContainedSearchBar<> full_screen_contained_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::FullScreenContainedSearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::ExpandedDockedSearchBar<> expanded_docked_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::ExpandedDockedSearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::ExpandedDockedSearchBarWithGap<> expanded_docked_search_bar_with_gap(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::ExpandedDockedSearchBarWithGap<>(state, std::move(input_field), key); }
     template<int = 0> elements::SearchBarExpanded<> search_bar_expanded(kpp::Callback<kiln_fn> input_field, bool expanded, kpp::Key key = {}) { return elements::SearchBarExpanded<>(std::move(input_field), expanded, key); }
     template<int = 0> elements::DockedSearchBar<> docked_search_bar(kpp::Callback<kiln_fn> input_field, bool expanded, kpp::Key key = {}) { return elements::DockedSearchBar<>(std::move(input_field), expanded, key); }
-    template<int = 0> elements::SingleChoiceSegmentedButtonRow<> single_choice_segmented_button_row(float space, kpp::Key key = {}) { return elements::SingleChoiceSegmentedButtonRow<>(space, key); }
-    template<int = 0> elements::MultiChoiceSegmentedButtonRow<> multi_choice_segmented_button_row(float space, kpp::Key key = {}) { return elements::MultiChoiceSegmentedButtonRow<>(space, key); }
+    template<int = 0> elements::SingleChoiceSegmentedButtonRow<> single_choice_segmented_button_row(kpp::Key key = {}) { return elements::SingleChoiceSegmentedButtonRow<>(key); }
+    template<int = 0> elements::MultiChoiceSegmentedButtonRow<> multi_choice_segmented_button_row(kpp::Key key = {}) { return elements::MultiChoiceSegmentedButtonRow<>(key); }
     template<int = 0> elements::SegmentedButton<> segmented_button(bool selected, kpp::Callback<kiln_fn> label, kpp::Key key = {}) { return elements::SegmentedButton<>(selected, std::move(label), key); }
     template<int = 0> elements::SegmentedButtonChecked<> segmented_button_checked(bool checked, kpp::Callback<kiln_fn> label, kpp::Key key = {}) { return elements::SegmentedButtonChecked<>(checked, std::move(label), key); }
     template<int = 0> elements::ShortNavigationBar<> short_navigation_bar(kpp::Key key = {}) { return elements::ShortNavigationBar<>(key); }
     template<int = 0> elements::ShortNavigationBarItem<> short_navigation_bar_item(bool selected, kpp::Callback<kiln_fn> icon, kpp::Callback<kiln_fn> label, kpp::Key key = {}) { return elements::ShortNavigationBarItem<>(selected, std::move(icon), std::move(label), key); }
     template<int = 0> elements::Slider<> slider(kiln_m3_slider_state* state, kpp::Key key = {}) { return elements::Slider<>(state, key); }
-    template<int = 0> elements::VerticalSlider<> vertical_slider(kiln_m3_slider_state* state, bool top_to_bottom, kpp::Key key = {}) { return elements::VerticalSlider<>(state, top_to_bottom, key); }
+    template<int = 0> elements::VerticalSlider<> vertical_slider(kiln_m3_slider_state* state, kpp::Key key = {}) { return elements::VerticalSlider<>(state, key); }
     template<int = 0> elements::RangeSlider<> range_slider(kiln_m3_range_slider_state* state, kpp::Key key = {}) { return elements::RangeSlider<>(state, key); }
     template<int = 0> elements::SliderThumb<> slider_thumb(kpp::Key key = {}) { return elements::SliderThumb<>(key); }
     template<int = 0> elements::SliderTrack<> slider_track(kiln_m3_slider_state* state, kpp::Key key = {}) { return elements::SliderTrack<>(state, key); }
@@ -4879,16 +4900,16 @@ namespace kpp::m3 {
     template<int = 0> elements::SplitButtonElevatedTrailing<> split_button_elevated_trailing(bool checked, kpp::Key key = {}) { return elements::SplitButtonElevatedTrailing<>(checked, key); }
     template<int = 0> elements::SplitButtonLayout<> split_button_layout(kpp::Callback<kiln_fn> leading_button, kpp::Callback<kiln_fn> trailing_button, float spacing, kpp::Key key = {}) { return elements::SplitButtonLayout<>(std::move(leading_button), std::move(trailing_button), spacing, key); }
     template<int = 0> elements::Surface<> surface(kpp::Key key = {}) { return elements::Surface<>(key); }
-    template<int = 0> elements::SurfaceOnClick<> surface_on_click(bool enabled, kpp::Key key = {}) { return elements::SurfaceOnClick<>(enabled, key); }
-    template<int = 0> elements::SurfaceSelected<> surface_selected(bool selected, bool enabled, kpp::Key key = {}) { return elements::SurfaceSelected<>(selected, enabled, key); }
-    template<int = 0> elements::SurfaceChecked<> surface_checked(bool checked, bool enabled, kpp::Key key = {}) { return elements::SurfaceChecked<>(checked, enabled, key); }
+    template<int = 0> elements::SurfaceOnClick<> surface_on_click(kpp::Key key = {}) { return elements::SurfaceOnClick<>(key); }
+    template<int = 0> elements::SurfaceSelected<> surface_selected(bool selected, kpp::Key key = {}) { return elements::SurfaceSelected<>(selected, key); }
+    template<int = 0> elements::SurfaceChecked<> surface_checked(bool checked, kpp::Key key = {}) { return elements::SurfaceChecked<>(checked, key); }
     template<int = 0> elements::SwipeToDismiss<> swipe_to_dismiss(kiln_m3_swipe_to_dismiss_state* state, kpp::Callback<kiln_fn> background_content, kpp::Key key = {}) { return elements::SwipeToDismiss<>(state, std::move(background_content), key); }
     template<int = 0> elements::Switch<> switch_(bool checked, kpp::Key key = {}) { return elements::Switch<>(checked, key); }
     template<int = 0> elements::Tab<> tab(bool selected, kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::Tab<>(selected, std::move(text), std::move(icon), key); }
     template<int = 0> elements::LeadingIconTab<> leading_icon_tab(bool selected, kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::LeadingIconTab<>(selected, std::move(text), std::move(icon), key); }
     template<int = 0> elements::TabContent<> tab_content(bool selected, kpp::Key key = {}) { return elements::TabContent<>(selected, key); }
-    template<int = 0> elements::TabRowPrimaryIndicator<> tab_row_primary_indicator(float width, float height, kpp::Key key = {}) { return elements::TabRowPrimaryIndicator<>(width, height, key); }
-    template<int = 0> elements::TabRowSecondaryIndicator<> tab_row_secondary_indicator(float height, kpp::Key key = {}) { return elements::TabRowSecondaryIndicator<>(height, key); }
+    template<int = 0> elements::TabRowPrimaryIndicator<> tab_row_primary_indicator(kpp::Key key = {}) { return elements::TabRowPrimaryIndicator<>(key); }
+    template<int = 0> elements::TabRowSecondaryIndicator<> tab_row_secondary_indicator(kpp::Key key = {}) { return elements::TabRowSecondaryIndicator<>(key); }
     template<int = 0> elements::PrimaryTabRow<> primary_tab_row(int32_t selected_tab_index, kpp::Callback<kiln_fn> tabs, kpp::Key key = {}) { return elements::PrimaryTabRow<>(selected_tab_index, std::move(tabs), key); }
     template<int = 0> elements::SecondaryTabRow<> secondary_tab_row(int32_t selected_tab_index, kpp::Callback<kiln_fn> tabs, kpp::Key key = {}) { return elements::SecondaryTabRow<>(selected_tab_index, std::move(tabs), key); }
     template<int = 0> elements::PrimaryScrollableTabRow<> primary_scrollable_tab_row(int32_t selected_tab_index, kpp::Callback<kiln_fn> tabs, kpp::Key key = {}) { return elements::PrimaryScrollableTabRow<>(selected_tab_index, std::move(tabs), key); }

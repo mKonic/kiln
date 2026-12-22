@@ -16219,3 +16219,27 @@ TEST(PaneExpansionStateRestoresUnsetProportionsAndSkipsUnknownPanes) {
                     if (auto* l = std::get_if<rt::SavedValue::List>(&e.v); l && l->size() == 8) { (*l)[0] = 1; (*l)[1] = 9; }
     CHECK(std::isnan(RestoreSaved(unknown, proportion)));
 }
+
+TEST(SegmentedButtonsWithoutAShapeTakeTheOneOfTheirPlace) {
+    rt::State<int> count{ 3 };
+    Harness h;
+    int tapped = -1;
+    h.Run([&] { MaterialTheme([&] { SingleChoiceSegmentedButtonRow({}, [&] {
+        for (int i = 0; i < count.Get(); ++i) SegmentedButton(i == 0, [&tapped, i] { tapped = i; }, {}, [] { ListTestLeaf(40, 20); });
+    }); }); });
+    // A press at a round corner is outside the button.
+    const auto corners = [&] {
+        std::string out;
+        for (auto* button : h.owner.Root().Children()[0]->Children()) {
+            const auto r = button->InnerRectInRoot();
+            const auto takes = [&](float x) { tapped = -1; TapAt(h, x, r.top + 2); return tapped >= 0; };
+            out += takes(r.left + 2) ? "[" : "(";
+            out += takes(r.right - 2) ? "]" : ")";
+        }
+        return out;
+    };
+    CHECK_EQ(corners(), std::string("(][][)"));
+    count.Set(1);
+    rt::Composition::RecomposeAll(); h.owner.MeasureAndLayout({ 300, 300 });
+    CHECK_EQ(corners(), std::string("()"));
+}

@@ -35,6 +35,8 @@ namespace kiln::material3 {
     void SingleChoiceSegmentedButtonRow(const ui::Modifier& modifier, kiln::Function<void()> content, ui::Dp space = ui::Dp(1));
     void MultiChoiceSegmentedButtonRow(const ui::Modifier& modifier, kiln::Function<void()> content, ui::Dp space = ui::Dp(1));
     // Use inside the matching row. Each button receives equal weight automatically.
+    // Without a shape, a button has the one of its place: the row's ends are round. (Compose asks for
+    // SegmentedButtonDefaults.itemShape each time.)
     void SegmentedButton(bool selected, kiln::Function<void()> onClick, foundation::ShapePtr shape, kiln::Function<void()> label,
                          const ui::Modifier& modifier = {}, const SegmentedButtonOptions& options = {});
     void SegmentedButton(bool checked, kiln::Function<void(bool)> onCheckedChange, foundation::ShapePtr shape, kiln::Function<void()> label,

@@ -10,6 +10,8 @@
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/OutlinedSegmentedButtonTokens.h"
 
+#include <algorithm>
+
 namespace kiln::material3 {
     using namespace foundation;
     using namespace ui;
@@ -17,8 +19,21 @@ namespace kiln::material3 {
 
     namespace {
         using Content = kiln::Function<void()>;
+        // Where a button is in its row, known once the row is laid out, and the shape that comes of it.
+        struct RowPlace { int index = 0, count = 1; };
+        class PlacedShape final : public gfx::Shape {
+        public:
+            explicit PlacedShape(std::shared_ptr<const CornerBasedShape> base) : m_Base(std::move(base)) {}
+            gfx::Outline CreateOutline(ui::Size size, LayoutDirection dir, const Density& density) const override {
+                return SegmentedButtonDefaults::itemShape(place->index, place->count, m_Base)->CreateOutline(size, dir, density);
+            }
+            const std::shared_ptr<RowPlace> place = std::make_shared<RowPlace>();
+        private:
+            std::shared_ptr<const CornerBasedShape> m_Base;
+        };
         struct ZParams {
             bool active;
+            std::shared_ptr<RowPlace> place;
             std::shared_ptr<rt::State<int>> interactions;
             bool operator==(const ZParams&) const = default;
         };
@@ -28,6 +43,10 @@ namespace kiln::material3 {
             void OnParamsChanged() { InvalidateMeasure(); }
             LayoutModifier* AsLayout() override { return this; }
             MeasureResult Measure(MeasureScope& s, Measurable& child, const Constraints& c) override {
+                if (const auto* parent = Owner()->Parent(); parent && params.place) {
+                    const auto& all = parent->Children();
+                    *params.place = { int(std::find(all.begin(), all.end(), Owner()) - all.begin()), int(all.size()) };
+                }
                 auto* p = &child.Measure(c);
                 const auto state = params;
                 return s.Layout(p->Width(), p->Height(), [p, state](PlacementScope& scope) {
@@ -121,9 +140,17 @@ namespace kiln::material3 {
                 });
             });
         }
-        Modifier ButtonModifier(Modifier m, bool active, const std::shared_ptr<MutableInteractionSource>& source) {
+        // Without a shape, the button takes the one of its place in the row.
+        Modifier ButtonModifier(Modifier m, bool active, const std::shared_ptr<MutableInteractionSource>& source, ShapePtr& shape) {
+            std::shared_ptr<RowPlace> place;
+            if (!shape) {
+                auto base = SegmentedButtonDefaults::baseShape();
+                auto& placed = rt::Composition::Current()->Remember<std::shared_ptr<PlacedShape>>([&] { return std::make_shared<PlacedShape>(base); }, rt::Keys(std::uintptr_t(base.get())));
+                place = placed->place;
+                shape = placed;
+            }
             m = Weight(m, 1);
-            m = m.With<InteractionZNode>(ZParams{ active, InteractionCount(source) });
+            m = m.With<InteractionZNode>(ZParams{ active, std::move(place), InteractionCount(source) });
             return DefaultMinSize(m, ButtonDefaults::MinWidth, ButtonDefaults::MinHeight());
         }
         SurfaceOptions Options(bool active, ShapePtr shape, const SegmentedButtonOptions& o) {
@@ -146,13 +173,14 @@ namespace kiln::material3 {
     void MultiChoiceSegmentedButtonRow(const Modifier& modifier, Content content, Dp space) { ButtonRow(false, modifier, std::move(content), space); }
     void SegmentedButton(bool selected, Content onClick, ShapePtr shape, Content label, const Modifier& modifier, const SegmentedButtonOptions& o) {
         const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-        const auto m = Semantics(ButtonModifier(modifier, selected, source), [](SemanticsConfiguration& config) { config.role = Role::RadioButton; });
+        const auto m = Semantics(ButtonModifier(modifier, selected, source, shape), [](SemanticsConfiguration& config) { config.role = Role::RadioButton; });
         Surface(selected, std::move(onClick), m, Options(selected, std::move(shape), o),
                 [=] { ButtonContent(IconContent(selected, o), label, o.contentPadding.value_or(SegmentedButtonDefaults::ContentPadding)); }, o.enabled, source);
     }
     void SegmentedButton(bool checked, kiln::Function<void(bool)> onChange, ShapePtr shape, Content label, const Modifier& modifier, const SegmentedButtonOptions& o) {
         const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-        Surface(checked, std::move(onChange), ButtonModifier(modifier, checked, source), Options(checked, std::move(shape), o),
+        const auto m = ButtonModifier(modifier, checked, source, shape);
+        Surface(checked, std::move(onChange), m, Options(checked, std::move(shape), o),
                 [=] { ButtonContent(IconContent(checked, o), label, o.contentPadding.value_or(SegmentedButtonDefaults::ContentPadding)); }, o.enabled, source);
     }
 }

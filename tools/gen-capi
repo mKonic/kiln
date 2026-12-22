@@ -2330,7 +2330,7 @@ class Generator:
                         else:
                             method(fn, ft, slot)
                     continue
-                default = self.default_value(name, n, t) if LIB.pre else None
+                default = self.default_value(name, n, t)
                 if default or self.is_setting(name, t, n, cbs, structs):
                     zero = default[0] if default else 'null()' if t.startswith('const ') else 'null_mut()' if t.endswith('*') else 'Default::default()'
                     fields.append(f'{rn}: {rty(t)} = {zero}')
@@ -2446,7 +2446,7 @@ class Generator:
                         else:
                             method(fn, ft, f'{slot}.{fn}')
                 else:
-                    default = self.default_value(name, n, t) if LIB.pre else None
+                    default = self.default_value(name, n, t)
                     if default or self.is_setting(name, t, n, cbs, structs):
                         fields.append(f'{t} {slot}{" = " + default[1] if default and default[1] != "{}" else "{}"};')
                         method(n, t, slot)
