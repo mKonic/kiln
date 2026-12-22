@@ -49,6 +49,10 @@ KILN_API const char* kiln_test_tree(kiln_test* t);
  * as they do without a connection. An address that ends in * is for all that start so. status 0: this one fails too. */
 KILN_API void kiln_test_answer(kiln_test* t, const char* address, int32_t status, const void* body, size_t size);
 
+/* What the app's players play at this address (or all that start so, with * at the end): silence as long as this, by the
+ * clock of the test. What has no sound here fails as without a connection. */
+KILN_API void kiln_test_sound(kiln_test* t, const char* address, int64_t duration_ms);
+
 /* --- Time --- */
 /* Animations run to their end by themselves, unless the clock is stopped; then only kiln_test_advance moves it. */
 KILN_API void kiln_test_set_clock_stopped(kiln_test* t, bool stopped);

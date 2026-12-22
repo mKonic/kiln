@@ -849,7 +849,8 @@ impl Ruler {
     /// For a side that `fit_inside` leaves alone.
     pub fn none() -> Ruler { Ruler(std::ptr::null()) }
     /// The left, top, right and bottom edge of the system's insets, for `fit_inside`.
-    pub fn insets(of: sys::kiln_window_insets_type) -> [Ruler; 4] {
+    pub fn insets(of: impl Into<sys::kiln_window_insets_type>) -> [Ruler; 4] {
+        let of = of.into();
         [sys::KILN_SIDES_LEFT, sys::KILN_SIDES_TOP, sys::KILN_SIDES_RIGHT, sys::KILN_SIDES_BOTTOM].map(|side| Ruler(unsafe { sys::kiln_window_insets_ruler(of, side) }))
     }
 }
@@ -1034,9 +1035,9 @@ pub fn alarm_register_handler(name: &str, mut f: impl FnMut(&str, &str, i64) + '
     unsafe { sys::kiln_alarm_register_handler(n.ptr(), IntoCallback::<sys::kiln_fn_alarm>::into_callback(cb)) }
 }
 /// Sets the alarm `name` (replacing one of that name); false when refused (see kiln_alarm_schedule).
-pub fn alarm_schedule(name: &str, trigger_at_ms: i64, kind: sys::kiln_alarm_kind, payload: &str) -> bool {
+pub fn alarm_schedule(name: &str, trigger_at_ms: i64, kind: impl Into<sys::kiln_alarm_kind>, payload: &str) -> bool {
     let (n, p) = (CStrBuf::new(name), CStrBuf::new(payload));
-    let a = sys::kiln_alarm { name: n.ptr(), trigger_at_ms, kind, window_length_ms: 0, payload: p.ptr(), show_uri: std::ptr::null() };
+    let a = sys::kiln_alarm { name: n.ptr(), trigger_at_ms, kind: kind.into(), window_length_ms: 0, payload: p.ptr(), show_uri: std::ptr::null() };
     unsafe { sys::kiln_alarm_schedule(&a) }
 }
 pub fn alarm_cancel(name: &str) { let n = CStrBuf::new(name); unsafe { sys::kiln_alarm_cancel(n.ptr()) } }

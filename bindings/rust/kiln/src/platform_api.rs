@@ -791,7 +791,7 @@ built! { WorkFilter kiln_work_filter kiln_work_filter_init
     pub fn ids(mut self, v: &[&str]) -> Self { self.0.ids = self.1.strs(v); self.0.ids_count = v.len(); self }
     pub fn names(mut self, v: &[&str]) -> Self { self.0.names = self.1.strs(v); self.0.names_count = v.len(); self }
     pub fn tags(mut self, v: &[&str]) -> Self { self.0.tags = self.1.strs(v); self.0.tags_count = v.len(); self }
-    pub fn states(mut self, v: &[sys::kiln_work_state]) -> Self { self.0.states = self.1.list(v); self.0.states_count = v.len(); self }
+    pub fn states(mut self, v: impl IntoIterator<Item = impl Into<sys::kiln_work_state>>) -> Self { let v: Vec<sys::kiln_work_state> = v.into_iter().map(Into::into).collect(); self.0.states = self.1.list(&v); self.0.states_count = v.len(); self }
     pub fn unfinished_only(mut self, v: bool) -> Self { self.0.unfinished_only = v; self }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

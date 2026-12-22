@@ -35,6 +35,7 @@ and listen to it.
     core/media/MediaItem.h: PlaybackParameters VideoSize
     core/media/Player.h: SetPlayerEngineFactory DecideFrameRelease Commands EngineLoad PlayerEngine FrameRelease FrameTiming
     core/media/TrackSelection.h: MaxVideoSizeInViewport SelectVideoTracks NormalizeLanguageCode FormatLanguageScore SelectAudioTrack OverrideForType SelectTextTrack VideoSelection
+    foundation/foundation/Lazy.h: LazyItemFadeReader
 
 Android's side, which kiln's own code (or a test) puts in place and calls. An app never does.
     core/jvm/*: *
@@ -299,6 +300,7 @@ Styles are written with kiln_style_* and properties by name.
     foundation/foundation/style/StyleState.h: RememberUpdatedStyleState StyleStateKeyBase StyleStateKeys StyleState
 
 Typed in C++; C pages by number or by text key and makes its own items, headers and separators.
+    paging/paging/LazyPagingItems.h: ItemKey ItemContentType
     paging/paging/LoadState.h: LoadStates
     paging/paging/PagingData.h: PagingData
     paging/paging/PagingDataPresenter.h: CachedIn AsItemSnapshotListFlow AwaitNotLoading ItemSnapshotList PagingDataEvent PagingDataPresenter
@@ -331,14 +333,15 @@ The back stack of navigation 3 by its C++ parts. C has a back stack with texts a
     navigation3/navigation3/DecoratedNavEntries.h: RememberDecoratedNavEntries SaveableStateHolderNavEntryDecorator
     navigation3/navigation3/DeepLink.h: MakeRequestExtras MimeTypeFilter ActionFilter WithBackStack RequestExtrasKey RequestExtras DeepLinkMatcher StaticKeyDeepLinkMatcher BackStackMatch BackStackMatcher
     navigation3/navigation3/NavDisplay.h: DefaultTransitionSpec DefaultPopTransitionSpec DefaultPredictivePopTransitionSpec
-    navigation3/navigation3/NavEntry.h: DefaultContentKey Metadata NavKeyTraits NavMetadataKey MetadataScope EntryProviderScope
+    navigation3/navigation3/NavEntry.h: DefaultContentKey Metadata NavKeyTraits NavMetadataKey MetadataScope EntryProviderScope EntryProvider
     navigation3/navigation3/ResultEventBus.h: CurrentResultEventBus RememberResultEventBus ConflateAsState RememberResultEventBusNavEntryDecorator
     navigation3/navigation3/Scene.h: SameScene CalculateSceneWithSinglePaneFallback RememberSceneSetupNavEntryDecorator NavAnimatedContentScope RememberSharedEntryInSceneNavEntryDecorator RememberBackStackAwareLifecycleNavEntryDecorator OverlayScene SceneStrategy SceneDecoratorStrategy SinglePaneScene DialogScene SceneInfo CurrentScene
     navigation3/navigation3/SceneState.h: RememberSceneState SceneState
     navigation3/navigation3/ViewModelStoreNavEntryDecorator.h: RememberViewModelStoreNavEntryDecorator ViewModelStoreNavEntryDecorator
 
 C has it under another name (kiln_log, kiln_trace_*, kiln_mod_align_by, kiln_lazy_list_state_shown_items,
-kiln_current_held_keys ...), or it is a helper around plain values that C fills in itself.
+kiln_current_held_keys, kiln_current_lifecycle_state ...), or it is a helper around plain values that C fills in itself.
+    core/lifecycle/LifecycleCompose.h: DropUnlessStarted DropUnlessResumed
     core/Log.h: Print Verbose Debug Warn
     core/Trace.h: CurrentTracer Tracer
     core/Uri.h: DecodeDataUri

@@ -81,7 +81,7 @@ fn recording_screen() {
         true
     });
     let camera = kiln::remember_camera_with("0", kiln::CameraOptions::new()
-        .video(VideoCaptureOptions::new().qualities(&[Quality::Fhd.into()]).video_bitrate(5_000_000).sound_steps([
+        .video(VideoCaptureOptions::new().qualities([Quality::Fhd]).video_bitrate(5_000_000).sound_steps([
             RecordedSoundStep::new().on_start(|f| { f.channels = 1; true }).on_sound(|s| s.set_bytes(&s.bytes().chunks_exact(4).flat_map(|c| [c[0], c[1]]).collect::<Vec<u8>>())),
         ]))
         .effects([CameraEffect::new().video(true).on_start(move |s| {

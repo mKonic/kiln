@@ -4,6 +4,7 @@
 #include "kiln/test/Check.h"
 #include "kiln/test/ComposeUiTest.h"
 #include "kiln/test/InputInjection.h"
+#include "kiln/test/SilentPlayers.h"
 
 #include <kiln/kiln_test.h>
 
@@ -59,6 +60,7 @@ struct kiln_test {
     kiln::Function<void(const std::string&)> onFailure;
     std::shared_ptr<net::HttpEngine> realWeb;
     std::shared_ptr<Answers> answers;
+    test::SilentPlayers sounds;
     std::string lent;
 
     kiln_test_node* Node(SemanticsMatcher what, bool unmerged, int index = -1) { return &nodes.emplace_back(kiln_test_node{ this, std::move(what), unmerged, index }); }
@@ -150,6 +152,8 @@ KILN_API void kiln_test_answer(kiln_test* t, const char* address, int32_t status
     t->answers->Add(Text(address), status, std::string(static_cast<const char*>(body), body ? size : 0));
 }
 
+KILN_API void kiln_test_sound(kiln_test* t, const char* address, int64_t durationMs) { t->sounds.Add(Text(address), durationMs); }
+
 KILN_API void kiln_test_set_clock_stopped(kiln_test* t, bool stopped) { t->ui->MainClock().autoAdvance = !stopped; }
 KILN_API bool kiln_test_advance(kiln_test* t, int64_t ms) {
     return t->Try([&] { t->ui->MainClock().AdvanceTimeBy(ms); });
@@ -207,9 +211,11 @@ KILN_API bool kiln_test_node_swipe(kiln_test_node* n, float dx, float dy) {
     const float d = n->t->ui->Density();
     return Act(n, [&](auto node) {
         node.PerformTouchInput([&](test::TouchInjectionScope& s) {
-            // Room on the side it goes to.
-            const ui::Offset by{ dx * d, dy * d }, middle = s.Center();
-            s.Swipe({ middle.x - by.x / 2, middle.y - by.y / 2 }, { middle.x + by.x / 2, middle.y + by.y / 2 });
+            // From the side it comes from, for room, but on the node.
+            const ui::Offset by{ dx * d, dy * d };
+            const auto from = [](float size, float way) { return std::clamp((size - way) / 2, std::min(1.f, size / 2), std::max(size - 1, size / 2)); };
+            const ui::Offset start{ from(float(s.Width()), by.x), from(float(s.Height()), by.y) };
+            s.Swipe(start, { start.x + by.x, start.y + by.y });
         });
     });
 }

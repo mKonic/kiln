@@ -298,7 +298,7 @@ built! { BasicTextFieldOptions kiln_basic_text_field_options kiln_basic_text_fie
 }
 built! { BasicTextOptions kiln_basic_text_options kiln_basic_text_options_init
     pub fn on_text_layout<R: crate::elements::Shown>(mut self, v: impl FnMut(*const sys::kiln_text_layout_result) -> R + 'static) -> Self { put(&mut self.0.on_text_layout, v.into_callback()); self }
-    pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.0.overflow = v; self }
+    pub fn overflow(mut self, v: impl Into<sys::kiln_text_overflow>) -> Self { self.0.overflow = v.into(); self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.0.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.0.max_lines = v; self }
     pub fn min_lines(mut self, v: i32) -> Self { self.0.min_lines = v; self }
@@ -337,7 +337,7 @@ built! { ChangeSizeConfig kiln_change_size_config kiln_change_size_config_init
 }
 built! { ClickableOptions kiln_clickable_options kiln_clickable_options_init
     pub fn enabled(mut self, v: bool) -> Self { self.0.enabled = v; self }
-    pub fn role(mut self, v: sys::kiln_role) -> Self { self.0.role = self.1.put(v); self }
+    pub fn role(mut self, v: impl Into<sys::kiln_role>) -> Self { self.0.role = self.1.put(v.into()); self }
     pub fn on_click_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_click_label = self.1.str(v.to_string()); self }
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.0.interaction_source = v.hold(&mut self.1); self }
     pub fn indication(mut self, v: impl crate::Handle<sys::kiln_indication>) -> Self { self.0.indication = v.hold(&mut self.1); self }
@@ -412,7 +412,7 @@ built! { DragAnchor kiln_drag_anchor kiln_drag_anchor_init
     pub fn position(mut self, v: impl Num) -> Self { self.0.position = v.num(); self }
 }
 built! { DragGestures kiln_drag_gestures kiln_drag_gestures_init
-    pub fn orientation(mut self, v: sys::kiln_orientation) -> Self { self.0.orientation = self.1.put(v); self }
+    pub fn orientation(mut self, v: impl Into<sys::kiln_orientation>) -> Self { self.0.orientation = self.1.put(v.into()); self }
     pub fn after_long_press(mut self, v: bool) -> Self { self.0.after_long_press = v; self }
     pub fn on_drag_start<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_offset) -> R + 'static) -> Self { put(&mut self.0.on_drag_start, v.into_callback()); self }
     pub fn on_drag<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_offset, sys::kiln_offset) -> R + 'static) -> Self { put(&mut self.0.on_drag, v.into_callback()); self }
@@ -651,10 +651,10 @@ built! { KeyEvent kiln_key_event kiln_key_event_init
     pub fn from_keyboard_source(mut self, v: bool) -> Self { self.0.from_keyboard_source = v; self }
 }
 built! { KeyboardOptions kiln_keyboard_options kiln_keyboard_options_init
-    pub fn capitalization(mut self, v: sys::kiln_capitalization) -> Self { self.0.capitalization = self.1.put(v); self }
+    pub fn capitalization(mut self, v: impl Into<sys::kiln_capitalization>) -> Self { self.0.capitalization = self.1.put(v.into()); self }
     pub fn auto_correct_enabled(mut self, v: bool) -> Self { self.0.auto_correct_enabled = sys::kiln_opt_bool { set: true, value: v }; self }
-    pub fn keyboard_type(mut self, v: sys::kiln_keyboard_type) -> Self { self.0.keyboard_type = self.1.put(v); self }
-    pub fn ime_action(mut self, v: sys::kiln_ime_action) -> Self { self.0.ime_action = self.1.put(v); self }
+    pub fn keyboard_type(mut self, v: impl Into<sys::kiln_keyboard_type>) -> Self { self.0.keyboard_type = self.1.put(v.into()); self }
+    pub fn ime_action(mut self, v: impl Into<sys::kiln_ime_action>) -> Self { self.0.ime_action = self.1.put(v.into()); self }
     pub fn show_keyboard_on_focus(mut self, v: bool) -> Self { self.0.show_keyboard_on_focus = sys::kiln_opt_bool { set: true, value: v }; self }
     pub fn hint_locales(mut self, v: &[&str]) -> Self { self.0.hint_locales = self.1.strs(v); self.0.hint_locales_count = v.len(); self }
     pub fn platform_ime_options(mut self, v: impl Into<crate::PlatformImeOptions>) -> Self { self.0.platform_ime_options = self.1.built(v); self }
@@ -769,7 +769,7 @@ built! { MarqueeOptions kiln_marquee_options kiln_marquee_options_init
 built! { MarqueeSpacing kiln_marquee_spacing kiln_marquee_spacing_init
 }
 built! { MeasureTextOptions kiln_measure_text_options kiln_measure_text_options_init
-    pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.0.overflow = v; self }
+    pub fn overflow(mut self, v: impl Into<sys::kiln_text_overflow>) -> Self { self.0.overflow = v.into(); self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.0.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.0.max_lines = v; self }
     pub fn constraints(mut self, v: sys::kiln_int_constraints) -> Self { self.0.constraints = v; self }
@@ -984,7 +984,7 @@ built! { SemanticsProperties kiln_semantics_properties kiln_semantics_properties
     pub fn hidden(mut self, v: bool) -> Self { self.0.hidden = v; self }
     pub fn selected(mut self, v: bool) -> Self { self.0.selected = sys::kiln_opt_bool { set: true, value: v }; self }
     pub fn toggleable_state(mut self, v: i32) -> Self { self.0.toggleable_state = sys::kiln_opt_int { set: true, value: v }; self }
-    pub fn live_region(mut self, v: sys::kiln_live_region_mode) -> Self { self.0.live_region = self.1.put(v); self }
+    pub fn live_region(mut self, v: impl Into<sys::kiln_live_region_mode>) -> Self { self.0.live_region = self.1.put(v.into()); self }
     pub fn traversal_index(mut self, v: impl Num) -> Self { self.0.traversal_index = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn is_traversal_group(mut self, v: bool) -> Self { self.0.is_traversal_group = sys::kiln_opt_bool { set: true, value: v }; self }
     pub fn on_click_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_click_label = self.1.str(v.to_string()); self }
@@ -1214,7 +1214,7 @@ built! { TextStyleDetails kiln_text_style_details kiln_text_style_details_init
     pub fn letter_spacing(mut self, v: sys::kiln_text_unit) -> Self { self.0.letter_spacing = self.1.put(v); self }
     pub fn line_height(mut self, v: sys::kiln_text_unit) -> Self { self.0.line_height = self.1.put(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.0.font_family = self.1.built(v); self }
-    pub fn font_synthesis(mut self, v: sys::kiln_font_synthesis) -> Self { self.0.font_synthesis = self.1.put(v); self }
+    pub fn font_synthesis(mut self, v: impl Into<sys::kiln_font_synthesis>) -> Self { self.0.font_synthesis = self.1.put(v.into()); self }
     pub fn font_features(mut self, v: impl std::fmt::Display) -> Self { self.0.font_features = self.1.str(v.to_string()); self }
     pub fn baseline_shift(mut self, v: impl Num) -> Self { self.0.baseline_shift = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn transform(mut self, v: impl Into<crate::TextGeometricTransform>) -> Self { self.0.transform = self.1.built(v); self }
@@ -1226,9 +1226,9 @@ built! { TextStyleDetails kiln_text_style_details kiln_text_style_details_init
     pub fn line_height_style(mut self, v: impl Into<crate::LineHeightStyle>) -> Self { self.0.line_height_style = self.1.built(v); self }
     pub fn line_break(mut self, v: impl Into<crate::LineBreak>) -> Self { self.0.line_break = self.1.built(v); self }
     pub fn hyphens(mut self, v: impl Into<sys::kiln_hyphens>) -> Self { self.0.hyphens = v.into(); self }
-    pub fn motion(mut self, v: sys::kiln_text_motion) -> Self { self.0.motion = self.1.put(v); self }
+    pub fn motion(mut self, v: impl Into<sys::kiln_text_motion>) -> Self { self.0.motion = self.1.put(v.into()); self }
     pub fn include_font_padding(mut self, v: bool) -> Self { self.0.include_font_padding = sys::kiln_opt_bool { set: true, value: v }; self }
-    pub fn emoji_support(mut self, v: sys::kiln_emoji_support_match) -> Self { self.0.emoji_support = self.1.put(v); self }
+    pub fn emoji_support(mut self, v: impl Into<sys::kiln_emoji_support_match>) -> Self { self.0.emoji_support = self.1.put(v.into()); self }
 }
 built! { TransformByHand kiln_transform_by_hand kiln_transform_by_hand_init
     pub fn block<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_transform, sys::kiln_int_size) -> R + 'static) -> Self { put(&mut self.0.block, v.into_callback()); self }
@@ -1872,7 +1872,7 @@ impl crate::TextFieldState {
 
 /// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.
 impl crate::Draw {
-    pub fn draw_text_with(self, layout: &crate::TextLayout, color: sys::kiln_color, top_left: impl crate::Coords<sys::kiln_offset>, alpha: impl Num, shadow: impl Into<crate::TextShadow>, text_decoration: sys::kiln_text_decoration, draw_style: impl Into<crate::TextDrawStyle>, blend_mode: impl Into<sys::kiln_blend_mode>) { let mut keep = Keep::default(); unsafe { sys::kiln_draw_text(self.0, layout.raw(), color, top_left.coords(), alpha.num(), keep.built(shadow), keep.put(text_decoration), keep.built(draw_style), blend_mode.into()) } }
+    pub fn draw_text_with(self, layout: &crate::TextLayout, color: sys::kiln_color, top_left: impl crate::Coords<sys::kiln_offset>, alpha: impl Num, shadow: impl Into<crate::TextShadow>, text_decoration: impl Into<sys::kiln_text_decoration>, draw_style: impl Into<crate::TextDrawStyle>, blend_mode: impl Into<sys::kiln_blend_mode>) { let mut keep = Keep::default(); unsafe { sys::kiln_draw_text(self.0, layout.raw(), color, top_left.coords(), alpha.num(), keep.built(shadow), keep.put(text_decoration.into()), keep.built(draw_style), blend_mode.into()) } }
     pub fn draw_text(self, layout: &crate::TextLayout, color: sys::kiln_color, top_left: impl crate::Coords<sys::kiln_offset>, alpha: impl Num) { unsafe { sys::kiln_draw_text(self.0, layout.raw(), color, top_left.coords(), alpha.num(), null(), null(), null(), sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_OVER) } }
     pub fn paint_rect(self, top_left: impl crate::Coords<sys::kiln_offset>, size: impl crate::Coords<sys::kiln_size>, paint: impl Into<crate::DrawPaint>) { let mut keep = Keep::default(); unsafe { sys::kiln_paint_rect(self.0, top_left.coords(), size.coords(), keep.built(paint)) } }
     pub fn paint_round_rect(self, top_left: impl crate::Coords<sys::kiln_offset>, size: impl crate::Coords<sys::kiln_size>, radius: impl crate::Coords<sys::kiln_offset>, paint: impl Into<crate::DrawPaint>) { let mut keep = Keep::default(); unsafe { sys::kiln_paint_round_rect(self.0, top_left.coords(), size.coords(), radius.coords(), keep.built(paint)) } }
@@ -2115,14 +2115,14 @@ impl PolygonShapeTransformMethods for *mut sys::kiln_polygon_shape_transform {
 pub trait DraggableStateMethods: Copy {
     fn dispatch_raw_delta(self, delta: impl Num);
     fn is_dragging(self) -> bool;
-    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
     fn drag<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static);
     fn set_on_delta<R: crate::elements::Shown>(self, f: impl FnMut(f32) -> R + 'static);
 }
 impl DraggableStateMethods for *mut sys::kiln_draggable_state {
     fn dispatch_raw_delta(self, delta: impl Num) { unsafe { sys::kiln_draggable_state_dispatch_raw_delta(self, delta.num()) } }
     fn is_dragging(self) -> bool { unsafe { sys::kiln_draggable_state_is_dragging(self) } }
-    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), priority, done.into_callback()) } }
+    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), priority.into(), done.into_callback()) } }
     fn drag<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT, Default::default()) } }
     fn set_on_delta<R: crate::elements::Shown>(self, f: impl FnMut(f32) -> R + 'static) { unsafe { sys::kiln_draggable_state_set_on_delta(self, f.into_callback()) } }
 }
@@ -2164,7 +2164,7 @@ pub trait TransformableStateMethods: Copy {
     fn transform_by(self);
     fn transform_around_with(self, centroid: impl crate::Coords<sys::kiln_offset>, zoom_change: impl Num, pan_change: impl crate::Coords<sys::kiln_offset>, rotation_change: impl Num);
     fn transform_around(self, centroid: impl crate::Coords<sys::kiln_offset>);
-    fn stop_transformation_with(self, priority: sys::kiln_mutate_priority);
+    fn stop_transformation_with(self, priority: impl Into<sys::kiln_mutate_priority>);
     fn stop_transformation(self);
 }
 impl TransformableStateMethods for *mut sys::kiln_transformable_state {
@@ -2173,7 +2173,7 @@ impl TransformableStateMethods for *mut sys::kiln_transformable_state {
     fn transform_by(self) { unsafe { sys::kiln_transformable_state_transform_by(self, 1.0, Default::default(), 0.0) } }
     fn transform_around_with(self, centroid: impl crate::Coords<sys::kiln_offset>, zoom_change: impl Num, pan_change: impl crate::Coords<sys::kiln_offset>, rotation_change: impl Num) { unsafe { sys::kiln_transformable_state_transform_around(self, centroid.coords(), zoom_change.num(), pan_change.coords(), rotation_change.num()) } }
     fn transform_around(self, centroid: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_transformable_state_transform_around(self, centroid.coords(), 1.0, Default::default(), 0.0) } }
-    fn stop_transformation_with(self, priority: sys::kiln_mutate_priority) { unsafe { sys::kiln_transformable_state_stop_transformation(self, priority) } }
+    fn stop_transformation_with(self, priority: impl Into<sys::kiln_mutate_priority>) { unsafe { sys::kiln_transformable_state_stop_transformation(self, priority.into()) } }
     fn stop_transformation(self) { unsafe { sys::kiln_transformable_state_stop_transformation(self, sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT) } }
 }
 /// What a `*mut sys::kiln_anchored_drag_state` can do.
@@ -2746,7 +2746,7 @@ pub trait Scrollable2dStateMethods: Copy {
     fn dispatch_raw_delta(self, delta: impl crate::Coords<sys::kiln_offset>) -> sys::kiln_offset;
     fn is_scroll_in_progress(self) -> bool;
     fn can_scroll(self, delta: impl crate::Coords<sys::kiln_offset>) -> bool;
-    fn stop_scroll_with(self, priority: sys::kiln_mutate_priority);
+    fn stop_scroll_with(self, priority: impl Into<sys::kiln_mutate_priority>);
     fn stop_scroll(self);
 }
 impl Scrollable2dStateMethods for *mut sys::kiln_scrollable_2d_state {
@@ -2754,7 +2754,7 @@ impl Scrollable2dStateMethods for *mut sys::kiln_scrollable_2d_state {
     fn dispatch_raw_delta(self, delta: impl crate::Coords<sys::kiln_offset>) -> sys::kiln_offset { unsafe { sys::kiln_scrollable_2d_state_dispatch_raw_delta(self, delta.coords()) } }
     fn is_scroll_in_progress(self) -> bool { unsafe { sys::kiln_scrollable_2d_state_is_scroll_in_progress(self) } }
     fn can_scroll(self, delta: impl crate::Coords<sys::kiln_offset>) -> bool { unsafe { sys::kiln_scrollable_2d_state_can_scroll(self, delta.coords()) } }
-    fn stop_scroll_with(self, priority: sys::kiln_mutate_priority) { unsafe { sys::kiln_scrollable_2d_state_stop_scroll(self, priority) } }
+    fn stop_scroll_with(self, priority: impl Into<sys::kiln_mutate_priority>) { unsafe { sys::kiln_scrollable_2d_state_stop_scroll(self, priority.into()) } }
     fn stop_scroll(self) { unsafe { sys::kiln_scrollable_2d_state_stop_scroll(self, sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT) } }
 }
 /// What a `*mut sys::kiln_flex_box_scope` can do.
@@ -2914,13 +2914,13 @@ impl VelocityMeterMethods for *mut sys::kiln_velocity_meter {
 }
 /// What a `*mut sys::kiln_turn` can do.
 pub trait TurnMethods: Copy {
-    fn begin(self, priority: sys::kiln_mutate_priority, interrupted: impl IntoCallback<sys::kiln_fn>) -> u64;
+    fn begin(self, priority: impl Into<sys::kiln_mutate_priority>, interrupted: impl IntoCallback<sys::kiln_fn>) -> u64;
     fn end(self, turn: u64);
     fn is_taken(self) -> bool;
     fn has(self, turn: u64) -> bool;
 }
 impl TurnMethods for *mut sys::kiln_turn {
-    fn begin(self, priority: sys::kiln_mutate_priority, interrupted: impl IntoCallback<sys::kiln_fn>) -> u64 { unsafe { sys::kiln_turn_begin(self, priority, interrupted.into_callback()) } }
+    fn begin(self, priority: impl Into<sys::kiln_mutate_priority>, interrupted: impl IntoCallback<sys::kiln_fn>) -> u64 { unsafe { sys::kiln_turn_begin(self, priority.into(), interrupted.into_callback()) } }
     fn end(self, turn: u64) { unsafe { sys::kiln_turn_end(self, turn) } }
     fn is_taken(self) -> bool { unsafe { sys::kiln_turn_is_taken(self) } }
     fn has(self, turn: u64) -> bool { unsafe { sys::kiln_turn_has(self, turn) } }

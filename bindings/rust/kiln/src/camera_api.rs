@@ -162,7 +162,7 @@ built! { CameraOverlayTargets kiln_camera_overlay_targets kiln_camera_overlay_ta
 }
 built! { CameraSessionQuestion kiln_camera_session_question kiln_camera_session_question_init
     pub fn streams(mut self, v: impl IntoIterator<Item = crate::CameraSessionStream>) -> Self { let v = self.1.all(v); self.0.streams = v.0; self.0.streams_count = v.1; self }
-    pub fn stabilization(mut self, v: sys::kiln_stabilization_mode) -> Self { self.0.stabilization = self.1.put(v); self }
+    pub fn stabilization(mut self, v: impl Into<sys::kiln_stabilization_mode>) -> Self { self.0.stabilization = self.1.put(v.into()); self }
     pub fn frame_rates(mut self, v: impl Into<crate::FrameRates>) -> Self { self.0.frame_rates = self.1.built(v); self }
     pub fn high_speed(mut self, v: bool) -> Self { self.0.high_speed = v; self }
 }
@@ -373,7 +373,7 @@ built! { TakeImageOptions kiln_take_image_options kiln_take_image_options_init
     pub fn display_rotation(mut self, v: i32) -> Self { self.0.display_rotation = v; self }
 }
 built! { VideoCaptureOptions kiln_video_capture_options kiln_video_capture_options_init
-    pub fn qualities(mut self, v: &[sys::kiln_quality]) -> Self { self.0.qualities = self.1.list(v); self.0.qualities_count = v.len(); self }
+    pub fn qualities(mut self, v: impl IntoIterator<Item = impl Into<sys::kiln_quality>>) -> Self { let v: Vec<sys::kiln_quality> = v.into_iter().map(Into::into).collect(); self.0.qualities = self.1.list(&v); self.0.qualities_count = v.len(); self }
     pub fn fallback(mut self, v: impl Into<sys::kiln_fallback_rule>) -> Self { self.0.fallback = v.into(); self }
     pub fn fallback_quality(mut self, v: impl Into<sys::kiln_quality>) -> Self { self.0.fallback_quality = v.into(); self }
     pub fn video_bitrate(mut self, v: i32) -> Self { self.0.video_bitrate = v; self }

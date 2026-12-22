@@ -405,6 +405,10 @@ OPTS = {'kiln_opt_bool': ('bool', 'bool'), 'kiln_opt_int': ('i32', 'int32_t'), '
         'kiln_opt_f64': ('f64', 'double')}
 
 
+# kiln.h's enums that elements.rs names in Rust.
+RUST_ENUMS = {'kiln_text_align', 'kiln_text_overflow', 'kiln_text_decoration', 'kiln_mutate_priority', 'kiln_window_insets_type', 'kiln_placeholder_vertical_align', 'kiln_alarm_kind'}
+
+
 def field_name(n):
     f = FIELDS.get(snake(n), snake(n))
     return f + '_value' if f == 'size' else f
@@ -1876,6 +1880,9 @@ class Generator:
                         if item in structs:
                             out.append(f'    pub fn {ident(f)}(mut self, v: impl IntoIterator<Item = {self.rust_path(item)}>) -> Self {{ '
                                        f'let v = self.1.all(v); self.0.{f} = v.0; self.0.{f}_count = v.1; self }}')
+                        elif item in {e.c for e in self.enums.values()} | RUST_ENUMS:
+                            out.append(f'    pub fn {ident(f)}(mut self, v: impl IntoIterator<Item = impl Into<{rty(item)}>>) -> Self {{ '
+                                       f'let v: Vec<{rty(item)}> = v.into_iter().map(Into::into).collect(); self.0.{f} = self.1.list(&v); self.0.{f}_count = v.len(); self }}')
                         else:
                             out.append(f'    pub fn {ident(f)}(mut self, v: &[{rty(item)}]) -> Self {{ self.0.{f} = self.1.list(v); self.0.{f}_count = v.len(); self }}')
                     else:
@@ -2182,7 +2189,7 @@ class Generator:
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
                    'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', **RUST_GIVEN,
                    'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path', 'const kiln_layout_coordinates*': '&crate::LayoutCoordinates'}
-        constants = {e.c for e in self.enums.values()}
+        constants = {e.c for e in self.enums.values()} | RUST_ENUMS
 
         def value(t):
             base = t.removeprefix('const ').removesuffix('*')
@@ -2223,7 +2230,9 @@ class Generator:
                 rt, e = value(opt[1][0])
                 return rt, f'sys::{t} {{ set: true, value: {e} }}'
             m = re.match(r'^const (\w+)\*$', t)
-            if m and (m.group(1) in structs or m.group(1) in constants | {'kiln_text_align', 'kiln_text_decoration'} or LIB.pre and m.group(1) == 'kiln_offset'):
+            if m and m.group(1) in constants:
+                return f'impl Into<sys::{m.group(1)}>', '{keep}.put({x}.into())'
+            if m and (m.group(1) in structs or LIB.pre and m.group(1) == 'kiln_offset'):
                 return f'sys::{m.group(1)}', '{keep}.put({x})'
             return rty(t), '{x}'
         return value
@@ -3039,7 +3048,7 @@ def unreached():
             if f in made_from or '/detail/' in f or '/internal/' in f:
                 continue
             text = code(f)
-            names = re.findall(r'^ {4}(?! )(?:template<[^\n]*>\s*)?[\w:][\w:<>,&* ]*?[ &*]([A-Z]\w+)\(', text, re.M)
+            names = re.findall(r'^ {4}(?! )(?:template<[^\n]*>\s*)?(?:[\w:][\w:<>,&* ]*?|[\w:]+<[^\n;]*?\)>+)[ &*]([A-Z]\w+)\(', text, re.M)
             names += re.findall(r'^ {4}(?:class|struct|enum class) ([A-Z]\w+)[^;\n]*$', text, re.M)
             names = [n for n in dict.fromkeys(names) if n not in reached]
             if names:

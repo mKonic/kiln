@@ -626,10 +626,10 @@ pub trait Styled: Sized {
     fn color(mut self, c: Color) -> Self { self.__style().0.color = c; self }
     fn letter_spacing(mut self, sp: impl Num) -> Self { self.__style().0.letter_spacing_sp = sp.num(); self }
     fn line_height(mut self, sp: impl Num) -> Self { self.__style().0.line_height_sp = sp.num(); self }
-    fn text_align(mut self, a: sys::kiln_text_align) -> Self { self.__style().0.text_align = a; self }
+    fn text_align(mut self, a: impl Into<sys::kiln_text_align>) -> Self { self.__style().0.text_align = a.into(); self }
     /// Behind the letters.
     fn text_background(mut self, c: Color) -> Self { self.__style().0.background = c; self }
-    fn decoration(mut self, d: sys::kiln_text_decoration) -> Self { self.__style().0.decoration = d; self }
+    fn decoration(mut self, d: impl Into<sys::kiln_text_decoration>) -> Self { self.__style().0.decoration = d.into(); self }
     /// The letters filled with a gradient, in place of a colour.
     fn text_brush(self, b: impl Handle<sys::kiln_brush>) -> Self { self.details(crate::TextStyleDetails::new().brush(b)) }
     /// `font_family_serif()`, `font_family_system("..")` or `font_family_of(fonts)`.
@@ -962,3 +962,20 @@ macro_rules! lazy_arrange { ($($t:ident)*; $($g:ident)*; $($s:ident)*) => {
 lazy_arrange! { LazyColumn LazyRow; LazyGridView LazyGridRow; StaggeredGridView StaggeredGridRow }
 impl LazyColumn { pub fn align_items(mut self, a: Align) -> Self { self.options.alignment = a.c(); self } }
 impl LazyRow { pub fn align_items(mut self, a: Align) -> Self { self.options.alignment = a.c(); self } }
+
+/// An enum of kiln.h in the names of Rust.
+macro_rules! named { ($($n:ident $c:ident { $($v:ident $k:ident),* })*) => { $(
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum $n { $($v),* }
+    impl From<$n> for sys::$c { fn from(v: $n) -> Self { match v { $($n::$v => sys::$c::$k),* } } }
+    impl PartialEq<$n> for sys::$c { fn eq(&self, other: &$n) -> bool { *self == sys::$c::from(*other) } }
+)* } }
+named! {
+    TextAlign kiln_text_align { Unspecified KILN_TEXT_ALIGN_UNSPECIFIED, Left KILN_TEXT_ALIGN_LEFT, Right KILN_TEXT_ALIGN_RIGHT, Center KILN_TEXT_ALIGN_CENTER, Justify KILN_TEXT_ALIGN_JUSTIFY, Start KILN_TEXT_ALIGN_START, End KILN_TEXT_ALIGN_END }
+    TextOverflow kiln_text_overflow { Clip KILN_TEXT_OVERFLOW_CLIP, Ellipsis KILN_TEXT_OVERFLOW_ELLIPSIS, Visible KILN_TEXT_OVERFLOW_VISIBLE, StartEllipsis KILN_TEXT_OVERFLOW_START_ELLIPSIS, MiddleEllipsis KILN_TEXT_OVERFLOW_MIDDLE_ELLIPSIS }
+    TextDecoration kiln_text_decoration { Unset KILN_TEXT_DECORATION_UNSET, None KILN_TEXT_DECORATION_NONE, Underline KILN_TEXT_DECORATION_UNDERLINE, LineThrough KILN_TEXT_DECORATION_LINE_THROUGH, Both KILN_TEXT_DECORATION_BOTH }
+    MutatePriority kiln_mutate_priority { Default KILN_MUTATE_PRIORITY_DEFAULT, UserInput KILN_MUTATE_PRIORITY_USER_INPUT, PreventUserInput KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT }
+    WindowInsetsType kiln_window_insets_type { None KILN_INSETS_NONE, SystemBars KILN_INSETS_SYSTEM_BARS, StatusBars KILN_INSETS_STATUS_BARS, NavigationBars KILN_INSETS_NAVIGATION_BARS, CaptionBar KILN_INSETS_CAPTION_BAR, Ime KILN_INSETS_IME, DisplayCutout KILN_INSETS_DISPLAY_CUTOUT, SafeDrawing KILN_INSETS_SAFE_DRAWING, SafeGestures KILN_INSETS_SAFE_GESTURES, SafeContent KILN_INSETS_SAFE_CONTENT, SystemGestures KILN_INSETS_SYSTEM_GESTURES, MandatorySystemGestures KILN_INSETS_MANDATORY_SYSTEM_GESTURES, TappableElement KILN_INSETS_TAPPABLE_ELEMENT, Waterfall KILN_INSETS_WATERFALL }
+    PlaceholderAlign kiln_placeholder_vertical_align { AboveBaseline KILN_PLACEHOLDER_ABOVE_BASELINE, Top KILN_PLACEHOLDER_TOP, Bottom KILN_PLACEHOLDER_BOTTOM, Center KILN_PLACEHOLDER_CENTER, TextTop KILN_PLACEHOLDER_TEXT_TOP, TextBottom KILN_PLACEHOLDER_TEXT_BOTTOM, TextCenter KILN_PLACEHOLDER_TEXT_CENTER }
+    AlarmKind kiln_alarm_kind { ExactWhileIdle KILN_ALARM_EXACT_WHILE_IDLE, Exact KILN_ALARM_EXACT, AlarmClock KILN_ALARM_ALARM_CLOCK, Inexact KILN_ALARM_INEXACT, InexactWhileIdle KILN_ALARM_INEXACT_WHILE_IDLE, Window KILN_ALARM_WINDOW }
+}

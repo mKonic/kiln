@@ -30,7 +30,7 @@ fn works(said: State<String>) {
             .then([Work::new().worker("add").tags(&["sum"]).merger("sum").requires_charging(true)]).enqueue();
     });
     button("find work", move || {
-        let done = work_find_with(WorkFilter::new().tags(&["sum"]).states(&[KILN_WORK_STATE_SUCCEEDED]));
+        let done = work_find_with(WorkFilter::new().tags(&["sum"]).states([WorkState::Succeeded]));
         let adding: Vec<i32> = (0..done.count()).filter(|&i| done.worker(i) == "add").collect();
         said.set(format!("{} done, {} runs add, needs charging {}", done.count(), adding.len(), adding.iter().any(|&i| done.requirements(i).requires_charging)));
     });

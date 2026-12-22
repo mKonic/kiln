@@ -806,3 +806,36 @@ TEST(MediaSessionButtonsQueueRatingsAndRequestsAsMedia3) {
     SetPlayerEngineFactory({});
     d.RunPending();
 }
+
+// ExoPlayerImpl.updatePlaybackInfo: the player is as its listeners are told, and one may change it.
+TEST(APlayersListenerFindsTheStateItIsToldOf) {
+    FakeEngine* engine = nullptr;
+    auto real = SetPlayerEngineFactory([&] {
+        auto e = std::make_unique<FakeEngine>();
+        engine = e.get();
+        return std::unique_ptr<PlayerEngine>(std::move(e));
+    });
+    {
+        Player p;
+        std::vector<int> seen;
+        p.AddListener({ .onMediaItemTransition = [&](const std::optional<MediaItem>&, MediaItemTransitionReason) {
+                            const int at = p.State().currentMediaItemIndex;
+                            seen.push_back(at);
+                            if (at > 0) p.RemoveMediaItems(0, at);      // what played is done
+                        },
+                        .onPositionDiscontinuity = [&](const PositionInfo&, const PositionInfo& now, DiscontinuityReason) {
+                            CHECK_EQ(p.State().currentMediaItemIndex, now.mediaItemIndex);
+                        } });
+        p.SetMediaItems({ { .mediaId = "a", .uri = "a" }, { .mediaId = "b", .uri = "b" }, { .mediaId = "c", .uri = "c" } });
+        p.Prepare();
+        p.Play();
+        p.SeekToNextMediaItem();
+        CHECK(seen == std::vector<int>({ 0, 1 }));
+        CHECK(p.State().mediaItemCount == 2 && p.State().currentMediaId == "b");
+        // The next one by itself.
+        engine->Report({ .state = PlaybackState::Ended });
+        kiln::rt::Dispatcher::Main().RunPending();
+        CHECK(p.State().mediaItemCount == 1 && p.State().currentMediaId == "c" && p.State().currentMediaItemIndex == 0);
+    }
+    SetPlayerEngineFactory(std::move(real));
+}

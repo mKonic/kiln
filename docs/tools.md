@@ -257,6 +257,10 @@ KILN_TEST(counts_presses) {
 }
 ```
 
+An app that plays something is given silence of a length you choose, by the test's clock:
+`t.sound("https://example.com/*", 60_000)` in Rust, `kiln_test_sound` in C, and in C++ a
+`kiln::test::SilentPlayers` made before the player. `advance` then plays an hour at once.
+
 What follows is the C++ one, which kiln++ apps use too. The other two have the parts of it that an
 app's tests need most.
 

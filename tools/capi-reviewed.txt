@@ -179,7 +179,6 @@ core/lifecycle/Lifecycle.h
     Lifecycle: AddObserver CoroutineScope CurrentState CurrentStateFlow RemoveObserver
 
 core/lifecycle/LifecycleCompose.h
-    functions: DropUnlessResumed DropUnlessStarted
     LifecycleResumePauseEffectScope: GetLifecycle
     LifecycleStartStopEffectScope: GetLifecycle
 
@@ -283,7 +282,6 @@ core/runtime/Task.h
     NextFrame: time
     Task: Handle*2 Release*2 await_suspend
     Task::promise_type: value
-
 
 core/speech/SpeechRecognizer.h
     functions: ToString
@@ -639,7 +637,6 @@ foundation/foundation/Layouts.h
     TransformOrigin: Center
 
 foundation/foundation/Lazy.h
-    functions: LazyItemFadeReader
     GridCells: CellSizes
     LazyGridLayoutInfo: afterContentPadding beforeContentPadding maxSpan orientation reverseLayout viewportEndOffset viewportSize viewportStartOffset
     LazyGridScope: intervals
@@ -1103,7 +1100,7 @@ navigation3/navigation3/NavDisplay.h
     NavDisplayOptions: contentAlignment entryDecorators onBack popTransitionSpec predictivePopTransformSpec predictivePopTransitionSpec sceneDecoratorStrategies sceneStrategies sharedTransitionScope sizeTransform transitionSpec
 
 navigation3/navigation3/NavEntry.h
-    functions: Contains EntryProvider Get
+    functions: Contains Get
     NavEntry: Metadata
     NavEntryDecorator: Decorate OnPop
 
@@ -1121,7 +1118,7 @@ navigation3/navigation3/SceneState.h
     functions: NavigationBackHandler RememberNavigationEventState
 
 paging/paging/LazyPagingItems.h
-    functions: CollectAsLazyPagingItems ItemContentType ItemKey
+    functions: CollectAsLazyPagingItems
     LazyPagingItems: CollectLoadState CollectPagingData ItemSnapshot
 
 paging/paging/LoadState.h

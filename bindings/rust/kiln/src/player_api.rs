@@ -45,8 +45,8 @@ built! { CommandButton kiln_command_button kiln_command_button_init
     pub fn icon_resource(mut self, v: impl std::fmt::Display) -> Self { self.0.icon_resource = self.1.str(v.to_string()); self }
     pub fn display_name(mut self, v: impl std::fmt::Display) -> Self { self.0.display_name = self.1.str(v.to_string()); self }
     pub fn custom_action(mut self, v: impl std::fmt::Display) -> Self { self.0.custom_action = self.1.str(v.to_string()); self }
-    pub fn player_command(mut self, v: sys::kiln_player_command) -> Self { self.0.player_command = self.1.put(v); self }
-    pub fn slots(mut self, v: &[sys::kiln_command_button_slot]) -> Self { self.0.slots = self.1.list(v); self.0.slots_count = v.len(); self }
+    pub fn player_command(mut self, v: impl Into<sys::kiln_player_command>) -> Self { self.0.player_command = self.1.put(v.into()); self }
+    pub fn slots(mut self, v: impl IntoIterator<Item = impl Into<sys::kiln_command_button_slot>>) -> Self { let v: Vec<sys::kiln_command_button_slot> = v.into_iter().map(Into::into).collect(); self.0.slots = self.1.list(&v); self.0.slots_count = v.len(); self }
     pub fn enabled(mut self, v: bool) -> Self { self.0.enabled = v; self }
     pub fn compact_view_index(mut self, v: i32) -> Self { self.0.compact_view_index = v; self }
 }
@@ -54,8 +54,8 @@ built! { Cue kiln_cue kiln_cue_init
     pub fn text(mut self, v: impl crate::Handle<sys::kiln_annotated_string>) -> Self { self.0.text = v.hold(&mut self.1); self }
     pub fn bitmap(mut self, v: impl crate::Handle<sys::kiln_image_bitmap>) -> Self { self.0.bitmap = v.hold(&mut self.1); self }
     pub fn bitmap_height(mut self, v: impl Num) -> Self { self.0.bitmap_height = v.num(); self }
-    pub fn text_alignment(mut self, v: sys::kiln_cue_alignment) -> Self { self.0.text_alignment = self.1.put(v); self }
-    pub fn multi_row_alignment(mut self, v: sys::kiln_cue_alignment) -> Self { self.0.multi_row_alignment = self.1.put(v); self }
+    pub fn text_alignment(mut self, v: impl Into<sys::kiln_cue_alignment>) -> Self { self.0.text_alignment = self.1.put(v.into()); self }
+    pub fn multi_row_alignment(mut self, v: impl Into<sys::kiln_cue_alignment>) -> Self { self.0.multi_row_alignment = self.1.put(v.into()); self }
     pub fn line(mut self, v: impl Num) -> Self { self.0.line = v.num(); self }
     pub fn line_type(mut self, v: i32) -> Self { self.0.line_type = v; self }
     pub fn line_anchor(mut self, v: i32) -> Self { self.0.line_anchor = v; self }
@@ -169,7 +169,7 @@ built! { MediaMetadata kiln_media_metadata kiln_media_metadata_init
     pub fn genre(mut self, v: impl std::fmt::Display) -> Self { self.0.genre = self.1.str(v.to_string()); self }
     pub fn compilation(mut self, v: impl std::fmt::Display) -> Self { self.0.compilation = self.1.str(v.to_string()); self }
     pub fn station(mut self, v: impl std::fmt::Display) -> Self { self.0.station = self.1.str(v.to_string()); self }
-    pub fn media_type(mut self, v: sys::kiln_media_type) -> Self { self.0.media_type = self.1.put(v); self }
+    pub fn media_type(mut self, v: impl Into<sys::kiln_media_type>) -> Self { self.0.media_type = self.1.put(v.into()); self }
 }
 built! { MediaSessionExtra kiln_media_session_extra kiln_media_session_extra_init
     pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
@@ -334,7 +334,7 @@ built! { TrackSelectionParameters kiln_track_selection_parameters kiln_track_sel
     pub fn ignored_text_selection_flags(mut self, v: i32) -> Self { self.0.ignored_text_selection_flags = v; self }
     pub fn select_text_by_default(mut self, v: bool) -> Self { self.0.select_text_by_default = v; self }
     pub fn use_preferred_text_languages_and_role_flags_from_captioning_manager(mut self, v: bool) -> Self { self.0.use_preferred_text_languages_and_role_flags_from_captioning_manager = v; self }
-    pub fn disabled_track_types(mut self, v: &[sys::kiln_track_type]) -> Self { self.0.disabled_track_types = self.1.list(v); self.0.disabled_track_types_count = v.len(); self }
+    pub fn disabled_track_types(mut self, v: impl IntoIterator<Item = impl Into<sys::kiln_track_type>>) -> Self { let v: Vec<sys::kiln_track_type> = v.into_iter().map(Into::into).collect(); self.0.disabled_track_types = self.1.list(&v); self.0.disabled_track_types_count = v.len(); self }
     pub fn overrides(mut self, v: impl IntoIterator<Item = crate::TrackSelectionOverride>) -> Self { let v = self.1.all(v); self.0.overrides = v.0; self.0.overrides_count = v.1; self }
 }
 built! { VideoSurfaceOptions kiln_video_surface_options kiln_video_surface_options_init

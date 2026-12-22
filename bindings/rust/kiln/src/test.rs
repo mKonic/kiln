@@ -125,6 +125,12 @@ impl Test {
         let (address, body) = (CString::new(address).expect("an address without a NUL"), body.as_ref());
         unsafe { sys::kiln_test_answer(self.t, address.as_ptr(), status, body.as_ptr().cast(), body.len()) }
     }
+    /// What the app's players play at this address (or all that start so, with `*` at the end): silence as long as this,
+    /// by the clock of the test. What has no sound here fails as without a connection.
+    pub fn sound(&self, address: &str, duration_ms: i64) {
+        let address = CString::new(address).expect("an address without a NUL");
+        unsafe { sys::kiln_test_sound(self.t, address.as_ptr(), duration_ms) }
+    }
     /// Stops the clock that animations run by; then only [`advance`](Self::advance) moves it.
     pub fn stop_clock(&self) { unsafe { sys::kiln_test_set_clock_stopped(self.t, true) } }
     pub fn start_clock(&self) { unsafe { sys::kiln_test_set_clock_stopped(self.t, false) } }

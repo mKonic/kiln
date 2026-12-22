@@ -309,12 +309,12 @@ impl SnackbarDataMethods for *mut sys::kiln_m3_snackbar_data {
 /// What a `*mut sys::kiln_m3_snackbar_host_state` can do.
 pub trait SnackbarHostStateMethods: Copy {
     fn data(self) -> *mut sys::kiln_m3_snackbar_data;
-    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: sys::kiln_m3_snackbar_duration, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
+    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
     fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
 }
 impl SnackbarHostStateMethods for *mut sys::kiln_m3_snackbar_host_state {
     fn data(self) -> *mut sys::kiln_m3_snackbar_data { unsafe { sys::kiln_m3_snackbar_host_state_data(self) } }
-    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: sys::kiln_m3_snackbar_duration, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration), done.into_callback()) } }
+    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration.into()), done.into_callback()) } }
     fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_visuals(self, keep.put(visuals), done.into_callback()) } }
 }
 /// What a `*mut sys::kiln_m3_button_group_menu_state` can do.
@@ -357,7 +357,7 @@ pub trait CarouselStateMethods: Copy {
     fn is_scrolling(self) -> bool;
     fn scroll_to_item(self, item: i32);
     fn dispatch_raw_delta(self, delta: impl Num) -> f32;
-    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
     fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
     fn pager(self) -> *mut sys::kiln_pager_state;
 }
@@ -366,7 +366,7 @@ impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
     fn is_scrolling(self) -> bool { unsafe { sys::kiln_m3_carousel_state_is_scrolling(self) } }
     fn scroll_to_item(self, item: i32) { unsafe { sys::kiln_m3_carousel_state_scroll_to_item(self, item) } }
     fn dispatch_raw_delta(self, delta: impl Num) -> f32 { unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(self, delta.num()) } }
-    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority, done.into_callback()) } }
+    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority.into(), done.into_callback()) } }
     fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec.hold(&mut keep), done.into_callback()) } }
     fn pager(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager(self) } }
 }
@@ -529,7 +529,7 @@ pub trait TooltipStateMethods: Copy {
     fn transition(self) -> *mut sys::kiln_transition_state;
     fn is_visible(self) -> bool;
     fn is_persistent(self) -> bool;
-    fn show(self, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn show(self, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
     fn dismiss(self);
     fn on_dispose(self);
 }
@@ -537,7 +537,7 @@ impl TooltipStateMethods for *mut sys::kiln_m3_tooltip_state {
     fn transition(self) -> *mut sys::kiln_transition_state { unsafe { sys::kiln_m3_tooltip_state_transition(self) } }
     fn is_visible(self) -> bool { unsafe { sys::kiln_m3_tooltip_state_is_visible(self) } }
     fn is_persistent(self) -> bool { unsafe { sys::kiln_m3_tooltip_state_is_persistent(self) } }
-    fn show(self, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_tooltip_state_show(self, priority, done.into_callback()) } }
+    fn show(self, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_tooltip_state_show(self, priority.into(), done.into_callback()) } }
     fn dismiss(self) { unsafe { sys::kiln_m3_tooltip_state_dismiss(self) } }
     fn on_dispose(self) { unsafe { sys::kiln_m3_tooltip_state_on_dispose(self) } }
 }
@@ -693,7 +693,7 @@ pub trait SliderStateMethods: Copy {
     fn dispatch_raw_delta_with(self, delta: impl Num, on_change: impl IntoCallback<sys::kiln_fn_float>);
     fn dispatch_raw_delta(self, delta: impl Num);
     fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>);
-    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
     fn configure(self, orientation: impl Into<sys::kiln_orientation>, rtl: bool, reverse_vertical: bool);
     fn update_dimensions(self, width: i32, height: i32, thumb_width: i32, thumb_height: i32);
     fn on_press(self, position: impl crate::Coords<sys::kiln_offset>);
@@ -717,7 +717,7 @@ impl SliderStateMethods for *mut sys::kiln_m3_slider_state {
     fn dispatch_raw_delta_with(self, delta: impl Num, on_change: impl IntoCallback<sys::kiln_fn_float>) { unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(self, delta.num(), on_change.into_callback()) } }
     fn dispatch_raw_delta(self, delta: impl Num) { unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(self, delta.num(), Default::default()) } }
     fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag(self, block.into_callback(), done.into_callback()) } }
-    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag_priority(self, block.into_callback(), priority, done.into_callback()) } }
+    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag_priority(self, block.into_callback(), priority.into(), done.into_callback()) } }
     fn configure(self, orientation: impl Into<sys::kiln_orientation>, rtl: bool, reverse_vertical: bool) { unsafe { sys::kiln_m3_slider_state_configure(self, orientation.into(), rtl, reverse_vertical) } }
     fn update_dimensions(self, width: i32, height: i32, thumb_width: i32, thumb_height: i32) { unsafe { sys::kiln_m3_slider_state_update_dimensions(self, width, height, thumb_width, thumb_height) } }
     fn on_press(self, position: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_m3_slider_state_on_press(self, position.coords()) } }
@@ -3792,14 +3792,14 @@ impl Text {
     pub fn color_by(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_by, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
     pub fn font_size(mut self, v: impl TextSize) -> Self { self.options.font_size = v.unit(); self }
-    pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
+    pub fn font_style(mut self, v: impl Into<sys::kiln_font_style>) -> Self { self.options.font_style = self.keep.put(v.into()); self }
     pub fn font_weight(mut self, v: impl Into<crate::FontWeight>) -> Self { self.options.font_weight = self.keep.built(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.options.font_family = self.keep.built(v); self }
     pub fn letter_spacing(mut self, v: impl TextSize) -> Self { self.options.letter_spacing = v.unit(); self }
-    pub fn text_decoration(mut self, v: sys::kiln_text_decoration) -> Self { self.options.text_decoration = self.keep.put(v); self }
-    pub fn text_align(mut self, v: sys::kiln_text_align) -> Self { self.options.text_align = self.keep.put(v); self }
+    pub fn text_decoration(mut self, v: impl Into<sys::kiln_text_decoration>) -> Self { self.options.text_decoration = self.keep.put(v.into()); self }
+    pub fn text_align(mut self, v: impl Into<sys::kiln_text_align>) -> Self { self.options.text_align = self.keep.put(v.into()); self }
     pub fn line_height(mut self, v: impl TextSize) -> Self { self.options.line_height = v.unit(); self }
-    pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.options.overflow = v; self }
+    pub fn overflow(mut self, v: impl Into<sys::kiln_text_overflow>) -> Self { self.options.overflow = v.into(); self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.options.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
     pub fn min_lines(mut self, v: i32) -> Self { self.options.min_lines = v; self }
@@ -3814,14 +3814,14 @@ impl AnnotatedText {
     pub fn color_by(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_by, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
     pub fn font_size(mut self, v: impl TextSize) -> Self { self.options.font_size = v.unit(); self }
-    pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
+    pub fn font_style(mut self, v: impl Into<sys::kiln_font_style>) -> Self { self.options.font_style = self.keep.put(v.into()); self }
     pub fn font_weight(mut self, v: impl Into<crate::FontWeight>) -> Self { self.options.font_weight = self.keep.built(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.options.font_family = self.keep.built(v); self }
     pub fn letter_spacing(mut self, v: impl TextSize) -> Self { self.options.letter_spacing = v.unit(); self }
-    pub fn text_decoration(mut self, v: sys::kiln_text_decoration) -> Self { self.options.text_decoration = self.keep.put(v); self }
-    pub fn text_align(mut self, v: sys::kiln_text_align) -> Self { self.options.text_align = self.keep.put(v); self }
+    pub fn text_decoration(mut self, v: impl Into<sys::kiln_text_decoration>) -> Self { self.options.text_decoration = self.keep.put(v.into()); self }
+    pub fn text_align(mut self, v: impl Into<sys::kiln_text_align>) -> Self { self.options.text_align = self.keep.put(v.into()); self }
     pub fn line_height(mut self, v: impl TextSize) -> Self { self.options.line_height = v.unit(); self }
-    pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.options.overflow = v; self }
+    pub fn overflow(mut self, v: impl Into<sys::kiln_text_overflow>) -> Self { self.options.overflow = v.into(); self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.options.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
     pub fn min_lines(mut self, v: i32) -> Self { self.options.min_lines = v; self }
@@ -3871,7 +3871,7 @@ element! { TimePicker time_picker(state: *mut sys::kiln_m3_time_picker_state) |k
     |s| sys::kiln_m3_time_picker(s.key, s.state, s.modifier.raw(), &s.options) }
 impl TimePicker {
     pub fn colors(mut self, v: sys::kiln_m3_time_picker_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn layout_type(mut self, v: sys::kiln_m3_time_picker_layout_type) -> Self { self.options.layout_type = self.keep.put(v); self }
+    pub fn layout_type(mut self, v: impl Into<sys::kiln_m3_time_picker_layout_type>) -> Self { self.options.layout_type = self.keep.put(v.into()); self }
     pub fn shapes(mut self, v: sys::kiln_m3_time_picker_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
 }
 element! { TimeInput time_input(state: *mut sys::kiln_m3_time_picker_state) |keep| { state: *mut sys::kiln_m3_time_picker_state = state, options: sys::kiln_m3_time_input_options = init(sys::kiln_m3_time_input_options_init) }
@@ -4028,7 +4028,7 @@ element! { WideRailItem wide_rail_item(selected: bool, icon: impl IntoCallback<s
 impl WideRailItem {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
-    pub fn icon_position(mut self, v: sys::kiln_m3_navigation_item_icon_position) -> Self { self.options.icon_position = self.keep.put(v); self }
+    pub fn icon_position(mut self, v: impl Into<sys::kiln_m3_navigation_item_icon_position>) -> Self { self.options.icon_position = self.keep.put(v.into()); self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn collapsed_indicator_padding(mut self, v: sys::kiln_padding) -> Self { self.options.collapsed_indicator_padding = self.keep.put(v); self }

@@ -36,7 +36,7 @@ namespace kiln::media {
         constexpr std::int64_t kDefaultMaxSeekToPreviousMs = 3'000;      // C.DEFAULT_MAX_SEEK_TO_PREVIOUS_POSITION_MS
     }
 
-    void SetPlayerEngineFactory(kiln::Function<std::unique_ptr<PlayerEngine>()> factory) { Factory() = std::move(factory); }
+    kiln::Function<std::unique_ptr<PlayerEngine>()> SetPlayerEngineFactory(kiln::Function<std::unique_ptr<PlayerEngine>()> factory) { return std::exchange(Factory(), std::move(factory)); }
 
     namespace {
         // The parser for a subtitle (DefaultSubtitleParserFactory's formats that are ported), by
@@ -418,6 +418,7 @@ namespace kiln::media {
 
         template<typename F>
         void Notify(F&& f) {
+            Refresh();   // a listener that asks the player finds what it is told of
             // A listener may add or remove listeners, itself too: notify a snapshot of the ids, and a copy.
             std::vector<int> ids;
             for (auto& [id, l] : listeners) ids.push_back(id);
@@ -502,7 +503,8 @@ namespace kiln::media {
 
         PlaybackState toldState = PlaybackState::Idle;
         bool toldPlaying = false;
-        void Publish() {
+        // The state as it is now, for all who read it.
+        const PlayerState& Refresh() {
             PlayerState s = engineState;
             s.state = CurrentPlaybackState();
             const bool hasItem = current < Count();
@@ -547,7 +549,6 @@ namespace kiln::media {
             s.playWhenReadyChangeReason = reason;
             s.suppression = suppression;
             s.isPlaying = s.state == PlaybackState::Ready && playWhenReady && suppression == PlaybackSuppression::None && engineState.isPlaying;
-            UpdateCues();
             s.currentCues = cues;
             if (deviceVolume) {
                 s.deviceInfo = { DeviceInfo::PlaybackType::Local, deviceVolume->MinVolume(), deviceVolume->MaxVolume() };
@@ -573,9 +574,14 @@ namespace kiln::media {
             s.availableCommands.Add(C::SeekForward, seekable);
             for (C c : { C::GetDeviceVolume, C::SetDeviceVolume, C::SetDeviceVolumeWithFlags, C::AdjustDeviceVolume, C::AdjustDeviceVolumeWithFlags })
                 s.availableCommands.Add(c, deviceVolume != nullptr);
+            state.SetValue(std::move(s));
+            return state.Value();
+        }
+        void Publish() {
+            UpdateCues();
+            const PlayerState s = Refresh();
             UpdateLocks(s);
             UpdateStuck(s);
-            state.SetValue(s);
             // Each is noted before it is told, for a listener may change the player.
             if (std::exchange(toldState, s.state) != s.state) Notify([&](PlayerListener& l) { if (l.onPlaybackStateChanged) l.onPlaybackStateChanged(s.state); });
             if (std::exchange(toldPlaying, s.isPlaying) != s.isPlaying) Notify([&](PlayerListener& l) { if (l.onIsPlayingChanged) l.onIsPlayingChanged(s.isPlaying); });

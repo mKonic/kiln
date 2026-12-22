@@ -94,11 +94,11 @@ impl Styled for AnnotatedText { fn __style(&mut self) -> &mut TextStyle { &mut s
 impl AnnotatedText {
     /// The element at the place `TextBuilder::inline_content(id, ..)` made, `width` x `height` sp.
     /// `content` is given the text that stands for it.
-    pub fn inline_content<R: Shown>(mut self, id: &str, width: impl Num, height: impl Num, align: sys::kiln_placeholder_vertical_align,
+    pub fn inline_content<R: Shown>(mut self, id: &str, width: impl Num, height: impl Num, align: impl Into<sys::kiln_placeholder_vertical_align>,
                                     content: impl FnMut(&str) -> R + 'static) -> Self {
         let sp = |value| sys::kiln_text_unit { value, type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP };
         let id = self.keep.str(id);
-        self.inline.push(sys::kiln_inline_content { id, width: sp(width.num()), height: sp(height.num()), vertical_align: align, content: content.into_callback() });
+        self.inline.push(sys::kiln_inline_content { id, width: sp(width.num()), height: sp(height.num()), vertical_align: align.into(), content: content.into_callback() });
         self
     }
 }
@@ -115,7 +115,7 @@ macro_rules! text_settings { ($($t:ident)*) => { $(impl $t {
     pub fn min_lines(mut self, n: i32) -> Self { self.options.min_lines = n; self }
     pub fn no_wrap(mut self) -> Self { self.options.soft_wrap = false; self }
     /// What happens to text there is no room for.
-    pub fn overflow(mut self, o: sys::kiln_text_overflow) -> Self { self.options.overflow = o; self }
+    pub fn overflow(mut self, o: impl Into<sys::kiln_text_overflow>) -> Self { self.options.overflow = o.into(); self }
     /// After each layout.
     pub fn on_text_layout<R: Shown>(mut self, mut f: impl FnMut(&TextLayout) -> R + 'static) -> Self {
         let c = move |l: *const sys::kiln_text_layout_result| f(&TextLayout::of(l));

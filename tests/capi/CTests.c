@@ -1,6 +1,7 @@
 /* kiln_test.h from C: tests as an app has them, on a screen of its own. */
 #include <kiln/kiln_m3.h>
 #include <kiln/kiln_platform.h>
+#include <kiln/kiln_player.h>
 #include <kiln/kiln_test.h>
 
 #include <stdio.h>
@@ -138,5 +139,47 @@ KILN_TEST(CTest_scrolls) {
     KILN_CHECK(kiln_test_node_is_shown(kiln_test_text(t, "Row 150")) && !kiln_test_node_exists(kiln_test_text(t, "Row 0")));
     KILN_CHECK(kiln_test_node_swipe(list, 0, 150));
     KILN_CHECK(kiln_test_node_exists(kiln_test_text(t, "Row 147")));
+    kiln_test_close(t);
+}
+
+static kiln_player* playing;
+static void player_screen(void* user) {
+    (void)user;
+    playing = kiln_remember_player(KILN_HERE);
+    kiln_player_state now;
+    kiln_player_state_init(&now);
+    kiln_player_status(playing, &now);
+    char text[80];
+    snprintf(text, sizeof text, "%d %d of %d%s", now.item_index, (int)now.position_ms / 1000, (int)now.duration_ms / 1000, now.is_playing ? "" : now.error_code ? " failed" : " stopped");
+    kiln_m3_text(KILN_HERE, text, kiln_mod_test_tag(NULL, "now"), NULL);
+}
+
+KILN_TEST(CTest_playsByTheTestsClock) {
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_sound(t, "https://example.com/*", 60000);
+    kiln_test_set_content(t, (kiln_fn){ .call = player_screen });
+    kiln_test_node* now = kiln_test_tag(t, "now");
+    kiln_test_tree(t);
+    kiln_media_item items[2];
+    kiln_media_item_init(&items[0]);
+    kiln_media_item_init(&items[1]);
+    items[0].uri = "https://example.com/one.mp3";
+    items[1].uri = "https://example.com/two.mp3";
+    kiln_player_set_items(playing, items, 2, 0, 30000);
+    kiln_player_prepare(playing);
+    kiln_player_play(playing);
+    KILN_CHECK(kiln_test_advance(t, 10000));
+    KILN_CHECK(strncmp(kiln_test_node_content(now), "0 40 of 60", 10) == 0 || strncmp(kiln_test_node_content(now), "0 39 of 60", 10) == 0);
+    kiln_player_set_speed(playing, 2, 1);
+    KILN_CHECK(kiln_test_advance(t, 9000));
+    KILN_CHECK(strncmp(kiln_test_node_content(now), "0 5", 3) == 0);   /* twice as fast */
+    KILN_CHECK(kiln_test_advance(t, 5000));     /* the first ends, the other goes on */
+    KILN_CHECK(kiln_test_node_content(now)[0] == '1');
+    kiln_player_pause(playing);
+    KILN_CHECK(kiln_test_advance(t, 60000));
+    KILN_CHECK(strstr(kiln_test_node_content(now), "stopped"));
+    kiln_player_set_uri(playing, "https://elsewhere.example/a.mp3");
+    KILN_CHECK(kiln_test_advance(t, 100));
+    KILN_CHECK(strstr(kiln_test_node_content(now), "failed"));
     kiln_test_close(t);
 }

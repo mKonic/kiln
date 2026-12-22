@@ -210,8 +210,8 @@ namespace kiln::media {
         kiln::Function<void(std::vector<CuesWithTiming> cues, bool reset, std::uint64_t loadId, std::uint64_t selection,
                             std::optional<CueReplacementBehavior> mode)> onCues;
     };
-    // The platform's engines (Android installs one; tests install their own).
-    void SetPlayerEngineFactory(kiln::Function<std::unique_ptr<PlayerEngine>()> factory);
+    // The platform's engines (Android installs one; tests install their own). Gives the one before.
+    kiln::Function<std::unique_ptr<PlayerEngine>()> SetPlayerEngineFactory(kiln::Function<std::unique_ptr<PlayerEngine>()> factory);
 
     class Player {
     public:

@@ -860,7 +860,7 @@ fn uploads(file: String) {
     on_work(WorkFilter::new().tags(&["upload"]).unfinished_only(true), move |works| running.set(works.count()));
     text(format!("{} left", running.get())).on_click(move || {
         work_start(Work::new().worker("upload").tags(&["upload"])
-            .network(sys::kiln_network_type::KILN_NETWORK_TYPE_CONNECTED)
+            .network(NetworkType::Connected)
             .input([Extra::new().name("file").text(&file)]));
     });
 }
