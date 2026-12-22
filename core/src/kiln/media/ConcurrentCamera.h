@@ -51,8 +51,11 @@ namespace kiln::media {
         bool SetCompositionSettings(const std::array<CameraCompositionSettings, 2>& settings);
         Recording StartRecording(RecordingDestination output, RecordingStartOptions options,
                                  kiln::Function<void(const VideoRecordEvent&)> listener);
+        // For content that may outlive this: empty once it is closed. Its address is not used again while it is held.
+        std::weak_ptr<ConcurrentCameraComposition*> Weak() const { return m_Self; }
     private:
         ConcurrentCameraComposition() = default;
+        std::shared_ptr<ConcurrentCameraComposition*> m_Self = std::make_shared<ConcurrentCameraComposition*>(this);
         std::shared_ptr<detail::CameraCompositor> m_Compositor;
         std::unique_ptr<ConcurrentCamera> m_Pair;
     };

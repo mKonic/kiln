@@ -243,22 +243,23 @@ namespace kiln::foundation {
         const auto size = camera.PreviewSize(rotation);
         if (size.width <= 0 || size.height <= 0) return;
         struct Binding { ui::PlatformSurface window; int rotation = 0; };
-        auto* cam = &camera;
-        const auto key = rt::Key(std::int64_t(reinterpret_cast<std::intptr_t>(cam)));
+        // The camera may close before this content lets go of its window.
+        const auto weak = camera.Weak();
+        const auto key = rt::Key(std::int64_t(reinterpret_cast<std::intptr_t>(weak.lock().get())));
         auto binding = c.Remember<std::shared_ptr<Binding>>([] { return std::make_shared<Binding>(); }, {}, key);
-        c.SideEffect([cam, binding, rotation] {
+        c.SideEffect([weak, binding, rotation] {
             if (std::exchange(binding->rotation, rotation) != rotation && binding->window.nativeWindow)
-                cam->SetPreviewSurface(binding->window, rotation);
+                if (const auto cam = weak.lock()) (*cam)->SetPreviewSurface(binding->window, rotation);
         });
         auto m = AspectRatio(ClipToBounds(modifier), float(size.width) / float(size.height));
-        AndroidEmbeddedExternalSurface(m, true, size, {}, [cam, binding](AndroidExternalSurfaceScope& scope) {
-            scope.OnSurface([cam, binding](SurfaceCoroutineScope& lifetime, Surface window, int, int) -> rt::Task<> {
+        AndroidEmbeddedExternalSurface(m, true, size, {}, [weak, binding](AndroidExternalSurfaceScope& scope) {
+            scope.OnSurface([weak, binding](SurfaceCoroutineScope& lifetime, Surface window, int, int) -> rt::Task<> {
                 binding->window = window;
-                cam->SetPreviewSurface(window, binding->rotation);
-                lifetime.OnDestroyed([cam, binding](Surface destroyed) {
+                if (const auto cam = weak.lock()) (*cam)->SetPreviewSurface(window, binding->rotation);
+                lifetime.OnDestroyed([weak, binding](Surface destroyed) {
                     if (binding->window != destroyed) return;
                     binding->window = {};
-                    cam->SetPreviewSurface({});
+                    if (const auto cam = weak.lock()) (*cam)->SetPreviewSurface({});
                 });
                 co_return;
             });

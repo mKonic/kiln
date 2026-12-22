@@ -31,6 +31,7 @@
 #include "kiln/runtime/Composition.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/runtime/Task.h"
+#include "kiln/test/ComposeUiTest.h"
 #include "kiln/ui/Sensors.h"
 #include <kiln/kiln.h>
 #include <kiln/kiln_camera.h>
@@ -4291,6 +4292,59 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
     CHECK(released.size() == 3);
     producerLeases[0].reset();
     CHECK((released == std::vector<int>{ 1, 2, 4, 3 }));
+}
+
+// Another input opens another mix after the first is closed. The preview of the first lets go of its window
+// without it, and the second gets a window of its own.
+TEST(CameraMixPreviewFollowsAReplacedMix) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
+    struct Stage final : media::detail::CameraCompositor {
+        int window = 0;
+        void* preview = nullptr;
+        ui::PlatformSurface Input(int) const override { return { const_cast<int*>(&window) }; }
+        bool SetPreview(ui::PlatformSurface s, const media::detail::CameraLayerTransforms&) override { preview = s.nativeWindow; return true; }
+        bool SetEncoder(ui::PlatformSurface, const media::detail::CameraLayerTransforms&) override { return true; }
+        bool SetComposition(std::span<const CameraCompositionSettings>) override { return true; }
+        void Close() override {}
+    };
+    std::vector<std::shared_ptr<Stage>> stages;
+    SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{ { "0", "1" } }; });
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "0", .facing = LensFacing::Back, .sensorOrientation = 90, .previewSizes = { { 640, 480 } } },
+            { .id = "1", .facing = LensFacing::Front, .sensorOrientation = 270, .previewSizes = { { 640, 480 } } },
+        }; },
+        .open = [](const std::string& id, CameraHost::Callbacks) { return std::uint64_t(id == "0" ? 1 : 2); },
+        .configure = [](std::uint64_t, const CameraOutputs&, const CameraRequest&) { return true; },
+        .close = [](std::uint64_t) {},
+        .createCompositor = [&](std::span<const ui::IntSize>, kiln::Function<void()>) { return stages.emplace_back(std::make_shared<Stage>()); },
+    });
+    std::vector<int> made, released;
+    rt::State<int> input{ 0 };
+    kiln::test::ComposeUiTest rule({ .windowSize = { 400, 800 } });
+    ui::ExternalSurfaceHost surfaces;
+    surfaces.create = [&](int id, const ui::ExternalSurfaceConfig&) { made.push_back(id); };
+    surfaces.update = [](int, const ui::ExternalSurfaceConfig&) {};
+    surfaces.release = [&](int id) { released.push_back(id); };
+    rule.Owner().SetExternalSurfaceHost(surfaces);
+    rule.SetContent([&] {
+        rt::Composition::Current()->Provide(ui::LocalOwner, &rule.Owner(), [&] {
+            auto* mix = kiln_remember_camera_mix(KILN_HERE, "0", "1", nullptr, kiln_key_i64(input.Get()));
+            kiln_camera_mix_viewfinder(KILN_HERE, nullptr, mix);
+        });
+    });
+    std::array<int, 3> windows{};
+    for (int i = 0; i < 3; ++i) {
+        input.Set(i);
+        rule.WaitForIdle();
+        CHECK_EQ(stages.size(), std::size_t(i + 1));
+        CHECK_EQ(made.size(), std::size_t(i + 1));
+        CHECK_EQ(released.size(), std::size_t(i));
+        if (stages.size() != std::size_t(i + 1) || made.size() != stages.size()) return;
+        rule.Owner().DispatchExternalSurfaceCreated(made.back(), ui::PlatformSurface{ &windows[i] }, 400, 300);
+        rule.WaitForIdle();
+        CHECK(stages.back()->preview == &windows[i]);
+    }
 }
 
 TEST(CameraConcurrentEffectsRouteOnlyTheirTargetWithSingleRotation) {

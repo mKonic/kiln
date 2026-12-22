@@ -216,7 +216,7 @@ core/media/CameraHdrVideo.h
     functions: AvailableHdrVideoProfiles
 
 core/media/ConcurrentCamera.h
-    ConcurrentCameraComposition: PreviewSize SetPreviewSurface State StateFlow
+    ConcurrentCameraComposition: PreviewSize SetPreviewSurface State StateFlow Weak
 
 core/media/MediaItem.h
     MediaMetadata: MaybeSetArtworkData Populate
