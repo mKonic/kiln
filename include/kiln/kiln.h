@@ -223,6 +223,15 @@ KILN_API kiln_state_i64* kiln_remember_saveable_i64(kiln_key key, int64_t initia
 KILN_API kiln_state_f64* kiln_remember_saveable_f64(kiln_key key, double initial);
 KILN_API kiln_state_str* kiln_remember_saveable_str(kiln_key key, const char* initial);
 
+/* A state kept outside content, for the whole app or an object of yours: free it when nothing shows
+ * it any more. Content that reads one runs again when it changes. */
+KILN_API kiln_state_i64* kiln_state_i64_new(int64_t initial);
+KILN_API void kiln_state_i64_free(kiln_state_i64* state);
+KILN_API kiln_state_f64* kiln_state_f64_new(double initial);
+KILN_API void kiln_state_f64_free(kiln_state_f64* state);
+KILN_API kiln_state_str* kiln_state_str_new(const char* initial);
+KILN_API void kiln_state_str_free(kiln_state_str* state);
+
 KILN_API int64_t kiln_state_i64_get(const kiln_state_i64* state);
 KILN_API void kiln_state_i64_set(kiln_state_i64* state, int64_t value);
 KILN_API double kiln_state_f64_get(const kiln_state_f64* state);
@@ -239,6 +248,21 @@ typedef struct kiln_remember_init {
     void (*drop_value)(void* value);
 } kiln_remember_init;
 KILN_API void* kiln_remember(kiln_key key, const uint64_t* keys, size_t key_count, kiln_remember_init init);
+
+/* A value of your own for all the content inside, such as the app's theme (a CompositionLocal). Make
+ * the local once, as the app starts. Content that asks for its value runs again when it is another:
+ * equals(a, b) says whether two are the same (NULL: only when they are the same pointer), and
+ * drop(value), which may be NULL, frees one that is no longer used.
+ * kiln_local_current: NULL where none is given. */
+typedef struct kiln_local kiln_local;
+typedef struct kiln_local_value {
+    void* value;
+    bool (*equals)(const void* a, const void* b);
+    void (*drop)(void* value);
+} kiln_local_value;
+KILN_API kiln_local* kiln_local_new(void);
+KILN_API void kiln_local_provide(kiln_key key, kiln_local* local, kiln_local_value value, kiln_fn content);
+KILN_API void* kiln_local_current(const kiln_local* local);
 
 /* An interaction source (pressed, hovered, focused, dragged), for components that take one. */
 typedef struct kiln_interaction_source kiln_interaction_source;

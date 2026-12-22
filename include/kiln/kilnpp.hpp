@@ -257,12 +257,40 @@ namespace kpp {
 
     // --- State ----------------------------------------------------------------------------------
 
-    template<typename T> class State;
+    // A value of a type of your own (it needs ==): content that reads it runs again when it changes. Numbers,
+    // bool and std::string have their own below.
+    template<typename T> class State {
+    public:
+        struct Shared {
+            explicit Shared(T v) : value(std::move(v)), version(kiln_state_i64_new(0)) {}
+            ~Shared() { kiln_state_i64_free(version); }
+            Shared(const Shared&) = delete;
+            Shared& operator=(const Shared&) = delete;
+            T value;
+            kiln_state_i64* version;
+            int64_t changes = 0;
+        };
+        explicit State(Shared* s = nullptr) : m_S(s) {}
+        // The reference is valid until it is set.
+        const T& get() const { kiln_state_i64_get(m_S->version); return m_S->value; }   // observes
+        void set(T v) const {
+            if (m_S->value == v) return;
+            m_S->value = std::move(v);
+            kiln_state_i64_set(m_S->version, ++m_S->changes);
+        }
+        // Changes it in place: update([](auto& list) { list.push_back(1); }).
+        template<typename F> void update(F&& change) const { change(m_S->value); kiln_state_i64_set(m_S->version, ++m_S->changes); }
+        // Frees one made with state_for_app, once no content shows it and no copy of it is used again.
+        void free() const { delete m_S; }
+    private:
+        Shared* m_S;
+    };
     template<> class State<int64_t> {
     public:
         explicit State(kiln_state_i64* s = nullptr) : m_S(s) {}
         int64_t get() const { return kiln_state_i64_get(m_S); }   // observes
         void set(int64_t v) const { kiln_state_i64_set(m_S, v); }
+        void free() const { kiln_state_i64_free(m_S); }   // one of state_for_app
         kiln_state_i64* handle() const { return m_S; }
     private:
         kiln_state_i64* m_S;
@@ -272,6 +300,7 @@ namespace kpp {
         explicit State(kiln_state_f64* s = nullptr) : m_S(s) {}
         double get() const { return kiln_state_f64_get(m_S); }
         void set(double v) const { kiln_state_f64_set(m_S, v); }
+        void free() const { kiln_state_f64_free(m_S); }   // one of state_for_app
         kiln_state_f64* handle() const { return m_S; }
     private:
         kiln_state_f64* m_S;
@@ -282,6 +311,7 @@ namespace kpp {
         bool get() const { return kiln_state_i64_get(m_S) != 0; }
         void set(bool v) const { kiln_state_i64_set(m_S, v ? 1 : 0); }
         void toggle() const { set(!get()); }
+        void free() const { kiln_state_i64_free(m_S); }   // one of state_for_app
         kiln_state_i64* handle() const { return m_S; }
     private:
         kiln_state_i64* m_S;
@@ -291,6 +321,7 @@ namespace kpp {
         explicit State(kiln_state_str* s = nullptr) : m_S(s) {}
         std::string get() const { return kiln_state_str_get(m_S); }
         void set(const std::string& v) const { kiln_state_str_set(m_S, v.c_str()); }
+        void free() const { kiln_state_str_free(m_S); }   // one of state_for_app
         kiln_state_str* handle() const { return m_S; }
     private:
         kiln_state_str* m_S;
@@ -299,14 +330,32 @@ namespace kpp {
     // Any integer is kept as an int64_t, float as a double.
     template<typename T>
     using StateOf = State<std::conditional_t<std::is_same_v<T, bool>, bool, std::conditional_t<std::is_integral_v<T>, int64_t,
-                                             std::conditional_t<std::is_floating_point_v<T>, double, std::string>>>>;
-    // remember { mutableStateOf(initial) } for numbers, bool and std::string.
+                                             std::conditional_t<std::is_floating_point_v<T>, double,
+                                             std::conditional_t<std::is_convertible_v<T, std::string>, std::string, T>>>>>;
+    // remember { mutableStateOf(initial) }: a number, bool, text, or a value of a type of your own with ==.
     template<typename T>
     StateOf<T> remember_state(const T& initial, Key key = {}) {
         if constexpr (std::is_same_v<T, bool>) return State<bool>(kiln_remember_state_i64(key, initial ? 1 : 0));
         else if constexpr (std::is_integral_v<T>) return State<int64_t>(kiln_remember_state_i64(key, int64_t(initial)));
         else if constexpr (std::is_floating_point_v<T>) return State<double>(kiln_remember_state_f64(key, double(initial)));
-        else return State<std::string>(kiln_remember_state_str(key, std::string(initial).c_str()));
+        else if constexpr (std::is_convertible_v<T, std::string>) return State<std::string>(kiln_remember_state_str(key, std::string(initial).c_str()));
+        else {
+            using Shared = typename State<T>::Shared;
+            kiln_remember_init ri{};
+            ri.call = [](void* u) -> void* { return new Shared(*static_cast<const T*>(u)); };
+            ri.user = const_cast<T*>(&initial);
+            ri.drop_value = [](void* v) { delete static_cast<Shared*>(v); };
+            return State<T>(static_cast<Shared*>(kiln_remember(key, nullptr, 0, ri)));
+        }
+    }
+    // One outside content, kept until free().
+    template<typename T>
+    StateOf<T> state_for_app(const T& initial) {
+        if constexpr (std::is_same_v<T, bool>) return State<bool>(kiln_state_i64_new(initial ? 1 : 0));
+        else if constexpr (std::is_integral_v<T>) return State<int64_t>(kiln_state_i64_new(int64_t(initial)));
+        else if constexpr (std::is_floating_point_v<T>) return State<double>(kiln_state_f64_new(double(initial)));
+        else if constexpr (std::is_convertible_v<T, std::string>) return State<std::string>(kiln_state_str_new(std::string(initial).c_str()));
+        else return State<T>(new typename State<T>::Shared(initial));
     }
     inline State<std::string> remember_state(const char* initial, Key key = {}) { return State<std::string>(kiln_remember_state_str(key, initial)); }
     // rememberSaveable: survives the activity being recreated.
@@ -329,6 +378,82 @@ namespace kpp {
         ri.drop_value = [](void* v) { delete static_cast<T*>(v); };
         return *static_cast<T*>(kiln_remember(key, keys.begin(), keys.size(), ri));
     }
+
+    // rememberSaveable for a type of your own: save(value) gives a text, restore(text) an std::optional<T>.
+    template<typename T, typename Save, typename Restore>
+    State<T> remember_saveable(const T& initial, Save save, Restore restore, Key key = {}) {
+        using Shared = typename State<T>::Shared;
+        struct Slot { Shared* shared = nullptr; };
+        auto& slot = remember<Slot>([] { return Slot{}; }, {}, key);
+        const auto saved = detail::Opt(kiln_remember_saved_text(key, fn<kiln_fn_to_string>([&slot, save] { return std::string(save(slot.shared->value)); })));
+        struct Made { const T* initial; const std::optional<std::string>& saved; Restore* restore; Slot* slot; } made{ &initial, saved, &restore, &slot };
+        kiln_remember_init ri{};
+        ri.call = [](void* u) -> void* {
+            auto& m = *static_cast<Made*>(u);
+            std::optional<T> back;
+            if (m.saved) back = (*m.restore)(*m.saved);
+            return m.slot->shared = new Shared(back ? std::move(*back) : *m.initial);
+        };
+        ri.user = &made;
+        ri.drop_value = [](void* v) { delete static_cast<Shared*>(v); };
+        return State<T>(static_cast<Shared*>(kiln_remember(key, nullptr, 0, ri)));
+    }
+
+    // derivedStateOf: a value made from states. Content that reads it runs again when the value is another,
+    // not whenever they change. The first `compute` is kept until `input` changes.
+    template<typename T>
+    class Derived {
+    public:
+        struct Made { std::optional<T> value; int64_t changes = 0; kiln_derived_number* number = nullptr; };
+        explicit Derived(Made* m) : m_M(m) {}
+        const T& get() const { kiln_derived_number_get(m_M->number); return *m_M->value; }   // observes
+    private:
+        Made* m_M;
+    };
+    template<typename F>
+    auto remember_derived(F compute, Key input = Key(0), Key key = {}) {
+        using T = std::decay_t<decltype(compute())>;
+        using Made = typename Derived<T>::Made;
+        auto& made = *remember<std::shared_ptr<Made>>([] { return std::make_shared<Made>(); }, {}, key);
+        made.number = kiln_remember_derived_number(key, input, fn<kiln_fn_to_long>([made = &made, compute]() mutable {
+            T next = compute();
+            if (!made->value || !(*made->value == next)) { made->value = std::move(next); ++made->changes; }
+            return made->changes;
+        }));
+        return Derived<T>(&made);
+    }
+
+    // snapshotFlow: changed(value) runs with what read() gives, now and when a state it read makes it another,
+    // without the content running again. The first of each are kept until `input` changes.
+    template<typename Read, typename Changed>
+    void on_change(Read read, Changed changed, Key input = Key(0), Key key = {}) {
+        using T = std::decay_t<decltype(read())>;
+        struct Last { std::optional<T> value; int64_t changes = 0; };
+        auto last = std::make_shared<Last>();
+        kiln_on_number_change(key, input, fn<kiln_fn_to_long>([last, read]() mutable {
+            T next = read();
+            if (!last->value || !(*last->value == next)) { last->value = std::move(next); ++last->changes; }
+            return last->changes;
+        }), fn<kiln_fn_long>([last, changed](int64_t) mutable { changed(*last->value); }));
+    }
+
+    // A value of your own (it needs ==) for all the content inside, such as the app's theme. Make it once:
+    // inline kpp::Local<Theme> theme{ Theme{} };
+    template<typename T>
+    class Local {
+    public:
+        explicit Local(T otherwise) : m_Otherwise(std::move(otherwise)), m_L(kiln_local_new()) {}
+        const T& current() const { const void* v = kiln_local_current(m_L); return v ? *static_cast<const T*>(v) : m_Otherwise; }   // observes
+        template<typename F>
+        void provide(T value, F&& content, Key key = {}) const {
+            kiln_local_provide(key, m_L, { new T(std::move(value)),
+                                           [](const void* a, const void* b) { return *static_cast<const T*>(a) == *static_cast<const T*>(b); },
+                                           [](void* v) { delete static_cast<T*>(v); } }, fn<kiln_fn>(std::forward<F>(content)));
+        }
+    private:
+        T m_Otherwise;
+        kiln_local* m_L;
+    };
 
     // --- Effects --------------------------------------------------------------------------------
 

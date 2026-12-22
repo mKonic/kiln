@@ -14,6 +14,7 @@
 #include "kiln/foundation/CallbackInput.h"
 #include "kiln/foundation/CallbackLayout.h"
 #include "kiln/foundation/CallbackLifecycle.h"
+#include "kiln/foundation/CallbackState.h"
 #include "kiln/foundation/CallbackStyle.h"
 #include "kiln/foundation/CallbackText.h"
 #include "kiln/foundation/CallbackTransition.h"
@@ -67,6 +68,7 @@ struct kiln_bring_into_view_spec : kiln::capi::Handle<kiln::foundation::BringInt
 struct kiln_cached_drawing : kiln::capi::Handle<kiln::foundation::CachedDrawing> {};
 struct kiln_color_animatable : kiln::capi::Handle<kiln::foundation::ColorAnimatable> {};
 struct kiln_deferred_states : kiln::capi::Handle<kiln::foundation::DeferredStates> {};
+struct kiln_derived_number : kiln::capi::Handle<kiln::foundation::DerivedNumber> {};
 struct kiln_draggable_2d_state : kiln::capi::Handle<kiln::foundation::Draggable2DState> {};
 struct kiln_draggable_state : kiln::capi::Handle<kiln::foundation::DraggableState> {};
 struct kiln_flex_box_scope : kiln::capi::Handle<kiln::foundation::FlexBoxConfigScope> {};
@@ -82,6 +84,7 @@ struct kiln_light_anchor_state : kiln::capi::Handle<kiln::foundation::LightAncho
 struct kiln_lookahead_area : kiln::capi::Handle<kiln::foundation::LookaheadArea> {};
 struct kiln_measurables : kiln::capi::Handle<kiln::foundation::Measurables> {};
 struct kiln_mesh_gradient_scope : kiln::capi::Handle<kiln::foundation::MeshGradientScope> {};
+struct kiln_movable_content : kiln::capi::Handle<kiln::foundation::MovableContent> {};
 struct kiln_moving_target : kiln::capi::Handle<kiln::foundation::MovingTarget> {};
 struct kiln_nested_scroller : kiln::capi::Handle<kiln::foundation::NestedScroller> {};
 struct kiln_offset_animatable : kiln::capi::Handle<kiln::foundation::OffsetAnimatable> {};
@@ -94,6 +97,7 @@ struct kiln_polygon_shape_transform_scope : kiln::capi::Handle<kiln::foundation:
 struct kiln_received_content : kiln::capi::Handle<kiln::foundation::ReceivedContent> {};
 struct kiln_rect_on_screen : kiln::capi::Handle<kiln::foundation::RectOnScreen> {};
 struct kiln_resolved_style : kiln::capi::Handle<kiln::foundation::ResolvedStyle> {};
+struct kiln_saved_sections : kiln::capi::Handle<kiln::foundation::SavedSections> {};
 struct kiln_saved_texts : kiln::capi::Handle<kiln::foundation::SavedTexts> {};
 struct kiln_scroll_animator : kiln::capi::Handle<kiln::foundation::ScrollAnimator> {};
 struct kiln_scrollable_2d_state : kiln::capi::Handle<kiln::foundation::Scrollable2DState> {};
@@ -587,6 +591,10 @@ bool CallCpp_kiln_fn_offset_to_bool(void*, kiln_offset);
 [[maybe_unused]] kiln::Function<kiln::ui::MeasureResult (kiln::ui::MeasureScope &, kiln::ui::Measurable &, kiln::ui::Constraints, kiln::ui::Constraints, kiln::ui::IntSize)> ToCpp_kiln_fn_measure_approach(kiln_fn_measure_approach f);
 [[maybe_unused]] kiln::Function<void (kiln::foundation::RectOnScreen &)> ToCpp_kiln_fn_rect_on_screen(kiln_fn_rect_on_screen f);
 [[maybe_unused]] kiln::Function<long (kiln::foundation::SavedTexts &)> ToCpp_kiln_fn_saved_texts_to_long(kiln_fn_saved_texts_to_long f);
+[[maybe_unused]] kiln::Function<long ()> ToCpp_kiln_fn_to_long(kiln_fn_to_long f);
+int64_t CallCpp_kiln_fn_to_long(void*);
+[[maybe_unused]] kiln::Function<std::basic_string<char> ()> ToCpp_kiln_fn_to_string(kiln_fn_to_string f);
+const char* CallCpp_kiln_fn_to_string(void*);
 [[maybe_unused]] kiln::Function<float (float, float, float)> ToCpp_kiln_fn_interpolate(kiln_fn_interpolate f);
 float CallCpp_kiln_fn_interpolate(void*, float, float, float);
 [[maybe_unused]] kiln::Function<void (kiln::foundation::StyleValuesScope &)> ToCpp_kiln_fn_style_scope(kiln_fn_style_scope f);
@@ -1426,6 +1434,26 @@ kiln::Function<long (kiln::foundation::SavedTexts &)> ToCpp_kiln_fn_saved_texts_
         auto* h52 = kiln::capi::HandleTo<kiln_saved_texts>(x0);
         auto r = o->f.call(o->f.user, h52);
         return r;
+    };
+}
+kiln::Function<long ()> ToCpp_kiln_fn_to_long(kiln_fn_to_long f) {
+    if (f.call == CallCpp_kiln_fn_to_long && !f.drop) return *static_cast<kiln::Function<long ()>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o]() -> long {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user);
+        return r;
+    };
+}
+kiln::Function<std::basic_string<char> ()> ToCpp_kiln_fn_to_string(kiln_fn_to_string f) {
+    if (f.call == CallCpp_kiln_fn_to_string && !f.drop) return *static_cast<kiln::Function<std::basic_string<char> ()>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o]() -> std::basic_string<char> {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user);
+        return kiln::capi::ToString(r);
     };
 }
 kiln::Function<float (float, float, float)> ToCpp_kiln_fn_interpolate(kiln_fn_interpolate f) {
@@ -2816,6 +2844,52 @@ bool CallCpp_kiln_fn_offset_to_bool(void* u, kiln_offset a0) {
     auto kept = std::make_shared<kiln::Function<bool (kiln::ui::Offset)>>(std::move(fn));
     c.user = kept.get();
     c.call = CallCpp_kiln_fn_offset_to_bool;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+int64_t CallCpp_kiln_fn_to_long(void* u) {
+    using F = kiln::Function<long ()>;
+    const auto r = (*static_cast<F*>(u))();
+    return int64_t(r);
+}
+[[maybe_unused]] kiln_fn_to_long FromCpp_kiln_fn_to_long(kiln::Function<long ()> fn) {
+    using F = kiln::Function<long ()>;
+    kiln_fn_to_long c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_to_long;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_to_long Lend_kiln_fn_to_long(kiln::Function<long ()> fn) {
+    kiln_fn_to_long c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<long ()>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_to_long;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+const char* CallCpp_kiln_fn_to_string(void* u) {
+    using F = kiln::Function<std::basic_string<char> ()>;
+    const auto r = (*static_cast<F*>(u))();
+    return kiln::capi::TransientString(std::string(r));
+}
+[[maybe_unused]] kiln_fn_to_string FromCpp_kiln_fn_to_string(kiln::Function<std::basic_string<char> ()> fn) {
+    using F = kiln::Function<std::basic_string<char> ()>;
+    kiln_fn_to_string c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_to_string;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_to_string Lend_kiln_fn_to_string(kiln::Function<std::basic_string<char> ()> fn) {
+    kiln_fn_to_string c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<std::basic_string<char> ()>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_to_string;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -10060,6 +10134,85 @@ KILN_API void kiln_while_resumed(kiln_key key, kiln_key input, kiln_fn start, ki
         kiln::foundation::WhileResumed(a0, a1, a2, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
+KILN_API kiln_derived_number* kiln_remember_derived_number(kiln_key key, kiln_key input, kiln_fn_to_long compute) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToKey(input);
+        auto&& a1 = ToCpp_kiln_fn_to_long(compute);
+        std::remove_reference_t<decltype(kiln::foundation::RememberDerivedNumber(a0, a1, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_derived_number* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberDerivedNumber(a0, a1, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_derived_number>([] { return kiln_derived_number{}; });
+            h.ptr = const_cast<kiln::foundation::DerivedNumber*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_on_number_change(kiln_key key, kiln_key input, kiln_fn_to_long read, kiln_fn_long changed) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToKey(input);
+        auto&& a1 = ToCpp_kiln_fn_to_long(read);
+        auto&& a2 = ToCpp_kiln_fn_long(changed);
+        kiln::foundation::OnNumberChange(a0, a1, a2, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_untracked(kiln_fn block) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::Fn(block);
+        kiln::foundation::Untracked(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_movable_content* kiln_remember_movable_content(kiln_key key, kiln_fn content) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::Fn(content);
+        std::remove_reference_t<decltype(kiln::foundation::RememberMovableContent(a0, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_movable_content* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberMovableContent(a0, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_movable_content>([] { return kiln_movable_content{}; });
+            h.ptr = const_cast<kiln::foundation::MovableContent*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_saved_sections* kiln_remember_saved_sections(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::remove_reference_t<decltype(kiln::foundation::RememberSavedSections(kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_saved_sections* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberSavedSections(kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_saved_sections>([] { return kiln_saved_sections{}; });
+            h.ptr = const_cast<kiln::foundation::SavedSections*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_remember_saved_text(kiln_key key, kiln_fn_to_string save) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp_kiln_fn_to_string(save);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberSavedText(a0, kiln::capi::ToKey(key)))>> r;
+        r.emplace(kiln::foundation::RememberSavedText(a0, kiln::capi::ToKey(key)));
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
 KILN_API kiln_style_property* kiln_style_number_property(const char* name, float default_value, bool inherited) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToString(name);
@@ -14697,6 +14850,35 @@ KILN_API bool kiln_moving_target_is_idle(const kiln_moving_target* self) {
         r.emplace(self->ptr->IsIdle());
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_derived_number_get(kiln_derived_number* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Get())>> r;
+        r.emplace(self->ptr->Get());
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_movable_content_show(const kiln_movable_content* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Show();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_saved_sections_section(kiln_saved_sections* self, const char* name, kiln_fn content) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = kiln::capi::Fn(content);
+        self->ptr->Section(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_saved_sections_forget(kiln_saved_sections* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        self->ptr->Forget(a0);
+    } KILN_CAPI_CATCH()
 }
 KILN_API const char* kiln_style_property_name(const kiln_style_property* self) {
     KILN_CAPI_TRY {

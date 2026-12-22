@@ -3,7 +3,7 @@
 #include "capi/LanguageScreen.h"
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
-#include "capi/PlatformScreen.h"
+#include "capi/StateScreen.h"
 #include "capi/TextScreen.h"
 
 #include "kiln/test/ComposeUiTest.h"
@@ -37,6 +37,7 @@ extern "C" {
     void rust_layout_screen();
     void rust_input_screen();
     void rust_platform_screen(const char* folder);
+    void rust_state_screen();
 }
 
 TEST(RustElementsShowInOrderWithTheirSettings) {
@@ -223,3 +224,5 @@ TEST(RustLayouts) { CheckLayoutScreen([] { rust_layout_screen(); }); }
 TEST(RustInput) { CheckInputScreen([] { rust_input_screen(); }); }
 
 TEST(RustPlatform) { CheckPlatformScreen([](const char* folder) { rust_platform_screen(folder); }); }
+
+TEST(RustState) { CheckStateScreen(rust_state_screen); }

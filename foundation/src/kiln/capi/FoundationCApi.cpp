@@ -496,6 +496,13 @@ KILN_API kiln_state_str* kiln_remember_saveable_str(kiln_key key, const char* in
     } CATCH(nullptr)
 }
 
+KILN_API kiln_state_i64* kiln_state_i64_new(int64_t initial) { TRY { return StateHandle<kiln_state_i64>(*new rt::State<std::int64_t>(initial)); } CATCH(nullptr) }
+KILN_API void kiln_state_i64_free(kiln_state_i64* s) { delete Cell(s); }
+KILN_API kiln_state_f64* kiln_state_f64_new(double initial) { TRY { return StateHandle<kiln_state_f64>(*new rt::State<double>(initial)); } CATCH(nullptr) }
+KILN_API void kiln_state_f64_free(kiln_state_f64* s) { delete Cell(s); }
+KILN_API kiln_state_str* kiln_state_str_new(const char* initial) { TRY { return StateHandle<kiln_state_str>(*new rt::State<std::string>(ToString(initial))); } CATCH(nullptr) }
+KILN_API void kiln_state_str_free(kiln_state_str* s) { delete Cell(s); }
+
 KILN_API int64_t kiln_state_i64_get(const kiln_state_i64* s) { return s ? Cell(s)->Get() : 0; }
 KILN_API void kiln_state_i64_set(kiln_state_i64* s, int64_t v) { TRY { if (s) Cell(s)->Set(v); } CATCH_VOID }
 KILN_API double kiln_state_f64_get(const kiln_state_f64* s) { return s ? Cell(s)->Get() : 0; }
@@ -520,6 +527,35 @@ KILN_API void* kiln_remember(kiln_key key, const uint64_t* keys, size_t keyCount
             return out;
         }, ToKeys(keys, keyCount), ToKey(key));
         return v->value;
+    } CATCH(nullptr)
+}
+
+namespace {
+    // One is equal to another when the app says so: its readers do not run again.
+    struct LocalValue {
+        std::shared_ptr<void> value;
+        bool (*equals)(const void*, const void*) = nullptr;
+        bool operator==(const LocalValue& o) const {
+            if (value == o.value) return true;
+            if (!value || !o.value || !equals) return false;
+            CallbackScope s;
+            return equals(value.get(), o.value.get());
+        }
+    };
+}
+struct kiln_local { rt::Local<LocalValue> local{ LocalValue{} }; };
+KILN_API kiln_local* kiln_local_new(void) { return new kiln_local; }
+KILN_API void kiln_local_provide(kiln_key key, kiln_local* local, kiln_local_value v, kiln_fn content) {
+    TRY {
+        auto fn = Fn(content);
+        LocalValue value{ std::shared_ptr<void>(v.value, [drop = v.drop](void* p) { if (drop && p) drop(p); }), v.equals };
+        Current().Provide(local->local, std::move(value), [fn] { if (fn) fn(); }, ToKey(key));
+    } CATCH_VOID
+}
+KILN_API void* kiln_local_current(const kiln_local* local) {
+    TRY {
+        auto* c = rt::Composition::Current();
+        return c && local ? c->Read(local->local).value.get() : nullptr;
     } CATCH(nullptr)
 }
 

@@ -108,7 +108,9 @@ crate::__kiln_callback!(sys::kiln_fn_to_content_transform, () -> built sys::kiln
 crate::__kiln_callback!(sys::kiln_fn_to_decay_spec, () -> kept *mut sys::kiln_decay_spec);
 crate::__kiln_callback!(sys::kiln_fn_to_drag_source, () -> built sys::kiln_drag_source, crate::DragSource);
 crate::__kiln_callback!(sys::kiln_fn_to_float, () -> f32);
+crate::__kiln_callback!(sys::kiln_fn_to_long, () -> i64);
 crate::__kiln_callback!(sys::kiln_fn_to_offset, () -> sys::kiln_offset);
+crate::__kiln_callback!(sys::kiln_fn_to_string, () -> kept *const std::ffi::c_char);
 crate::__kiln_callback!(sys::kiln_fn_transform_gesture, (a0: sys::kiln_offset, a1: sys::kiln_offset, a2: f32, a3: f32) -> ());
 crate::__kiln_callback!(sys::kiln_fn_transform_scope_int_size, (a0: *mut sys::kiln_transform_scope, a1: sys::kiln_int_size) -> ());
 crate::__kiln_callback!(sys::kiln_fn_transformation, (a0: sys::kiln_offset, a1: f32, a2: sys::kiln_offset, a3: f32) -> ());
@@ -130,6 +132,7 @@ pub type CachedDrawing = sys::kiln_cached_drawing;
 pub type ColorAnimatable = sys::kiln_color_animatable;
 pub type DecaySpec = sys::kiln_decay_spec;
 pub type DeferredStates = sys::kiln_deferred_states;
+pub type DerivedNumber = sys::kiln_derived_number;
 pub type Draggable2dState = sys::kiln_draggable_2d_state;
 pub type DraggableState = sys::kiln_draggable_state;
 pub type FlexBoxScope = sys::kiln_flex_box_scope;
@@ -147,6 +150,7 @@ pub type LightAnchorState = sys::kiln_light_anchor_state;
 pub type LookaheadArea = sys::kiln_lookahead_area;
 pub type Measurables = sys::kiln_measurables;
 pub type MeshGradientScope = sys::kiln_mesh_gradient_scope;
+pub type MovableContent = sys::kiln_movable_content;
 pub type MovingTarget = sys::kiln_moving_target;
 pub type NestedScroller = sys::kiln_nested_scroller;
 pub type OffsetAnimatable = sys::kiln_offset_animatable;
@@ -162,6 +166,7 @@ pub type PopupPositionProvider = sys::kiln_popup_position_provider;
 pub type ReceivedContent = sys::kiln_received_content;
 pub type RectOnScreen = sys::kiln_rect_on_screen;
 pub type ResolvedStyle = sys::kiln_resolved_style;
+pub type SavedSections = sys::kiln_saved_sections;
 pub type SavedTexts = sys::kiln_saved_texts;
 pub type ScrollAnimator = sys::kiln_scroll_animator;
 pub type Scrollable2dState = sys::kiln_scrollable_2d_state;
@@ -2583,6 +2588,29 @@ impl MovingTargetMethods for *mut sys::kiln_moving_target {
     fn dimensions(self, target: impl crate::Coords<sys::kiln_int_size>) -> sys::kiln_int_size { unsafe { sys::kiln_moving_target_dimensions(self, target.coords(), null()) } }
     fn is_idle(self) -> bool { unsafe { sys::kiln_moving_target_is_idle(self) } }
 }
+/// What a `*mut sys::kiln_derived_number` can do.
+pub trait DerivedNumberMethods: Copy {
+    fn get(self) -> i64;
+}
+impl DerivedNumberMethods for *mut sys::kiln_derived_number {
+    fn get(self) -> i64 { unsafe { sys::kiln_derived_number_get(self) } }
+}
+/// What a `*mut sys::kiln_movable_content` can do.
+pub trait MovableContentMethods: Copy {
+    fn show(self);
+}
+impl MovableContentMethods for *mut sys::kiln_movable_content {
+    fn show(self) { unsafe { sys::kiln_movable_content_show(self) } }
+}
+/// What a `*mut sys::kiln_saved_sections` can do.
+pub trait SavedSectionsMethods: Copy {
+    fn section(self, name: impl std::fmt::Display, content: impl IntoCallback<sys::kiln_fn>);
+    fn forget(self, name: impl std::fmt::Display);
+}
+impl SavedSectionsMethods for *mut sys::kiln_saved_sections {
+    fn section(self, name: impl std::fmt::Display, content: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_saved_sections_section(self, keep.str(name.to_string()), content.into_callback()) } }
+    fn forget(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_saved_sections_forget(self, keep.str(name.to_string())) } }
+}
 /// What a `*mut sys::kiln_style_property` can do.
 pub trait StylePropertyMethods: Copy {
     fn name(self) -> String;
@@ -3043,6 +3071,12 @@ pub fn current_lifecycle_state() -> sys::kiln_lifecycle_state { unsafe { sys::ki
 #[track_caller] pub fn on_lifecycle_event(event: impl Into<sys::kiln_lifecycle_event>, on_event: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_on_lifecycle_event(crate::here(), event.into(), on_event.into_callback()) } }
 #[track_caller] pub fn while_started(input: impl crate::ToKey, start: impl IntoCallback<sys::kiln_fn>, stop: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_while_started(crate::here(), input.to_key(), start.into_callback(), stop.into_callback()) } }
 #[track_caller] pub fn while_resumed(input: impl crate::ToKey, start: impl IntoCallback<sys::kiln_fn>, stop: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_while_resumed(crate::here(), input.to_key(), start.into_callback(), stop.into_callback()) } }
+#[track_caller] pub fn remember_derived_number(input: impl crate::ToKey, compute: impl IntoCallback<sys::kiln_fn_to_long>) -> *mut sys::kiln_derived_number { unsafe { sys::kiln_remember_derived_number(crate::here(), input.to_key(), compute.into_callback()) } }
+#[track_caller] pub fn on_number_change<R: crate::elements::Shown>(input: impl crate::ToKey, read: impl IntoCallback<sys::kiln_fn_to_long>, changed: impl FnMut(i64) -> R + 'static) { unsafe { sys::kiln_on_number_change(crate::here(), input.to_key(), read.into_callback(), changed.into_callback()) } }
+pub fn untracked(block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_untracked(block.into_callback()) } }
+#[track_caller] pub fn remember_movable_content(content: impl IntoCallback<sys::kiln_fn>) -> *mut sys::kiln_movable_content { unsafe { sys::kiln_remember_movable_content(crate::here(), content.into_callback()) } }
+#[track_caller] pub fn remember_saved_sections() -> *mut sys::kiln_saved_sections { unsafe { sys::kiln_remember_saved_sections(crate::here()) } }
+#[track_caller] pub fn remember_saved_text(save: impl IntoCallback<sys::kiln_fn_to_string>) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_remember_saved_text(crate::here(), save.into_callback()) }) }
 pub fn style_number_property_with(name: impl std::fmt::Display, default_value: impl Num, inherited: bool) -> *mut sys::kiln_style_property { let mut keep = Keep::default(); unsafe { sys::kiln_style_number_property(keep.str(name.to_string()), default_value.num(), inherited) } }
 pub fn style_number_property(name: impl std::fmt::Display) -> *mut sys::kiln_style_property { let mut keep = Keep::default(); unsafe { sys::kiln_style_number_property(keep.str(name.to_string()), 0.0, false) } }
 pub fn style_number_property_by(name: impl std::fmt::Display, default_value: impl Num, inherited: bool, interpolate: impl FnMut(f32, f32, f32) -> f32 + 'static) -> *mut sys::kiln_style_property { let mut keep = Keep::default(); unsafe { sys::kiln_style_number_property_by(keep.str(name.to_string()), default_value.num(), inherited, interpolate.into_callback()) } }

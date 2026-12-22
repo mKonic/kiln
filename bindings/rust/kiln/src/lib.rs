@@ -449,15 +449,23 @@ pub(crate) fn listed_texts(write: impl Fn(*mut *const std::ffi::c_char, usize) -
 
 // --- State ----------------------------------------------------------------------------------
 
-/// Values a [`State`] can hold.
+/// Values a [`State`] can hold: numbers, `bool`, `String`, and what is a [`Value`].
 pub trait StateValue: Sized {
     type Handle;
+    fn new(initial: Self) -> *mut Self::Handle;
+    /// # Safety
+    /// Nothing may use the handle afterwards, and it was made with `new`.
+    unsafe fn free(h: *mut Self::Handle);
+    fn with<R>(h: *mut Self::Handle, read: impl FnOnce(&Self) -> R) -> R { read(&Self::get(h)) }
+    fn update(h: *mut Self::Handle, change: impl FnOnce(&mut Self)) { let mut v = Self::get(h); change(&mut v); Self::set(h, v); }
     fn remember(key: sys::kiln_key, initial: Self, saveable: bool) -> *mut Self::Handle;
     fn get(h: *mut Self::Handle) -> Self;
     fn set(h: *mut Self::Handle, v: Self);
 }
 impl StateValue for i64 {
     type Handle = sys::kiln_state_i64;
+    fn new(v: i64) -> *mut Self::Handle { unsafe { sys::kiln_state_i64_new(v) } }
+    unsafe fn free(h: *mut Self::Handle) { unsafe { sys::kiln_state_i64_free(h) } }
     fn remember(k: sys::kiln_key, v: i64, s: bool) -> *mut Self::Handle {
         unsafe { if s { sys::kiln_remember_saveable_i64(k, v) } else { sys::kiln_remember_state_i64(k, v) } }
     }
@@ -466,12 +474,16 @@ impl StateValue for i64 {
 }
 impl StateValue for bool {
     type Handle = sys::kiln_state_i64;
+    fn new(v: bool) -> *mut Self::Handle { i64::new(v as i64) }
+    unsafe fn free(h: *mut Self::Handle) { unsafe { i64::free(h) } }
     fn remember(k: sys::kiln_key, v: bool, s: bool) -> *mut Self::Handle { i64::remember(k, v as i64, s) }
     fn get(h: *mut Self::Handle) -> bool { i64::get(h) != 0 }
     fn set(h: *mut Self::Handle, v: bool) { i64::set(h, v as i64) }
 }
 impl StateValue for f64 {
     type Handle = sys::kiln_state_f64;
+    fn new(v: f64) -> *mut Self::Handle { unsafe { sys::kiln_state_f64_new(v) } }
+    unsafe fn free(h: *mut Self::Handle) { unsafe { sys::kiln_state_f64_free(h) } }
     fn remember(k: sys::kiln_key, v: f64, s: bool) -> *mut Self::Handle {
         unsafe { if s { sys::kiln_remember_saveable_f64(k, v) } else { sys::kiln_remember_state_f64(k, v) } }
     }
@@ -480,6 +492,8 @@ impl StateValue for f64 {
 }
 macro_rules! whole_number_states { ($($t:ty),*) => { $(impl StateValue for $t {
     type Handle = sys::kiln_state_i64;
+    fn new(v: $t) -> *mut Self::Handle { i64::new(v as i64) }
+    unsafe fn free(h: *mut Self::Handle) { unsafe { i64::free(h) } }
     fn remember(k: sys::kiln_key, v: $t, s: bool) -> *mut Self::Handle { i64::remember(k, v as i64, s) }
     fn get(h: *mut Self::Handle) -> $t { i64::get(h) as $t }
     fn set(h: *mut Self::Handle, v: $t) { i64::set(h, v as i64) }
@@ -487,12 +501,16 @@ macro_rules! whole_number_states { ($($t:ty),*) => { $(impl StateValue for $t {
 whole_number_states!(i32, u32, u64, usize);
 impl StateValue for f32 {
     type Handle = sys::kiln_state_f64;
+    fn new(v: f32) -> *mut Self::Handle { f64::new(v as f64) }
+    unsafe fn free(h: *mut Self::Handle) { unsafe { f64::free(h) } }
     fn remember(k: sys::kiln_key, v: f32, s: bool) -> *mut Self::Handle { f64::remember(k, v as f64, s) }
     fn get(h: *mut Self::Handle) -> f32 { f64::get(h) as f32 }
     fn set(h: *mut Self::Handle, v: f32) { f64::set(h, v as f64) }
 }
 impl StateValue for String {
     type Handle = sys::kiln_state_str;
+    fn new(v: String) -> *mut Self::Handle { let c = CStrBuf::new(&v); unsafe { sys::kiln_state_str_new(c.ptr()) } }
+    unsafe fn free(h: *mut Self::Handle) { unsafe { sys::kiln_state_str_free(h) } }
     fn remember(k: sys::kiln_key, v: String, s: bool) -> *mut Self::Handle {
         let c = CStrBuf::new(&v);
         unsafe { if s { sys::kiln_remember_saveable_str(k, c.ptr()) } else { sys::kiln_remember_state_str(k, c.ptr()) } }
@@ -504,6 +522,55 @@ impl StateValue for String {
     }
 }
 
+/// A type of your own that a [`State`] can hold: `impl kiln::Value for Note {}`. Lists, maps and options
+/// of such values are values too.
+pub trait Value: Clone + PartialEq + 'static {}
+impl<T: Clone + PartialEq + 'static> Value for Vec<T> {}
+impl<T: Clone + PartialEq + 'static> Value for Option<T> {}
+impl<T: Clone + PartialEq + 'static> Value for std::rc::Rc<T> {}
+impl<T: Clone + PartialEq + 'static> Value for std::sync::Arc<T> {}
+impl<K: Clone + Eq + std::hash::Hash + 'static, V: Clone + PartialEq + 'static> Value for std::collections::HashMap<K, V> {}
+impl<K: Clone + Ord + 'static, V: Clone + PartialEq + 'static> Value for std::collections::BTreeMap<K, V> {}
+impl<T: Clone + Eq + std::hash::Hash + 'static> Value for std::collections::HashSet<T> {}
+impl<T: Clone + Ord + 'static> Value for std::collections::BTreeSet<T> {}
+impl<A: Clone + PartialEq + 'static, B: Clone + PartialEq + 'static> Value for (A, B) {}
+impl<A: Clone + PartialEq + 'static, B: Clone + PartialEq + 'static, C: Clone + PartialEq + 'static> Value for (A, B, C) {}
+
+/// A [`Value`], and the number that tells kiln that it changed.
+#[doc(hidden)]
+pub struct Shared<T> { value: std::cell::RefCell<T>, changes: std::cell::Cell<i64>, version: *mut sys::kiln_state_i64 }
+impl<T> Shared<T> {
+    fn make(value: T) -> Self { Shared { value: value.into(), changes: 0.into(), version: unsafe { sys::kiln_state_i64_new(0) } } }
+    fn read(&self) -> std::cell::Ref<'_, T> { i64::get(self.version); self.value.borrow() }
+    fn changed(&self) { self.changes.set(self.changes.get() + 1); i64::set(self.version, self.changes.get()); }
+}
+impl<T> Drop for Shared<T> { fn drop(&mut self) { unsafe { sys::kiln_state_i64_free(self.version) } } }
+impl<T: Value> StateValue for T {
+    type Handle = Shared<T>;
+    fn new(v: T) -> *mut Shared<T> { Box::into_raw(Box::new(Shared::make(v))) }
+    unsafe fn free(h: *mut Self::Handle) { drop(unsafe { Box::from_raw(h) }) }
+    fn remember(k: sys::kiln_key, v: T, _: bool) -> *mut Shared<T> { remember_at(k, || Shared::make(v)) }
+    fn get(h: *mut Shared<T>) -> T { unsafe { &*h }.read().clone() }
+    fn set(h: *mut Shared<T>, v: T) {
+        let s = unsafe { &*h };
+        if *s.value.borrow() == v { return; }
+        // The old value is dropped after the borrow: dropping it may read states.
+        let _old = s.value.replace(v);
+        s.changed();
+    }
+    fn with<R>(h: *mut Shared<T>, read: impl FnOnce(&T) -> R) -> R { read(&unsafe { &*h }.read()) }
+    fn update(h: *mut Shared<T>, change: impl FnOnce(&mut T)) {
+        let s = unsafe { &*h };
+        change(&mut s.value.borrow_mut());
+        s.changed();
+    }
+}
+
+/// Values that come back after the system ended the app (see [`remember_saveable`]).
+pub trait Saveable: StateValue {}
+macro_rules! saveable { ($($t:ty),*) => { $(impl Saveable for $t {})* } }
+saveable!(i64, bool, f64, i32, u32, u64, usize, f32, String);
+
 /// An observable value remembered at its call. Reading it in content subscribes that content.
 pub struct State<T: StateValue>(*mut T::Handle);
 impl<T: StateValue> Clone for State<T> { fn clone(&self) -> Self { *self } }
@@ -511,6 +578,16 @@ impl<T: StateValue> Copy for State<T> {}
 impl<T: StateValue> State<T> {
     pub fn get(&self) -> T { T::get(self.0) }
     pub fn set(&self, v: T) { T::set(self.0, v) }
+    /// Reads it without a copy.
+    pub fn with<R>(&self, read: impl FnOnce(&T) -> R) -> R { T::with(self.0, read) }
+    /// Changes it in place: `list.update(|l| l.push(1))`.
+    pub fn update(&self, change: impl FnOnce(&mut T)) { T::update(self.0, change) }
+    /// One outside content, kept for as long as the app runs.
+    pub fn for_app(initial: T) -> Self { State(T::new(initial)) }
+    /// Frees one made with [`State::for_app`], as for something that is closed.
+    /// # Safety
+    /// No content shows it any more, and no copy of it is used again.
+    pub unsafe fn free(self) { unsafe { T::free(self.0) } }
 }
 
 /// `remember { mutableStateOf(initial) }`
@@ -518,12 +595,13 @@ impl<T: StateValue> State<T> {
 pub fn remember_state<T: StateValue>(initial: T) -> State<T> { State(T::remember(here(), initial, false)) }
 /// `rememberSaveable { mutableStateOf(initial) }`
 #[track_caller]
-pub fn remember_saveable<T: StateValue>(initial: T) -> State<T> { State(T::remember(here(), initial, true)) }
+pub fn remember_saveable<T: Saveable>(initial: T) -> State<T> { State(T::remember(here(), initial, true)) }
 
 /// `remember { init() }`: a value of any type kept while the call stays. The reference is valid
 /// for the current composition of this call.
 #[track_caller]
-pub fn remember<T: 'static, I: FnOnce() -> T>(init: I) -> &'static mut T {
+pub fn remember<T: 'static, I: FnOnce() -> T>(init: I) -> &'static mut T { unsafe { &mut *remember_at(here(), init) } }
+fn remember_at<T: 'static, I: FnOnce() -> T>(key: sys::kiln_key, init: I) -> *mut T {
     struct Ctx<I>(Option<I>);
     unsafe extern "C" fn make<T, I: FnOnce() -> T>(u: *mut c_void) -> *mut c_void {
         let ctx = unsafe { &mut *(u as *mut Ctx<I>) };
@@ -536,7 +614,90 @@ pub fn remember<T: 'static, I: FnOnce() -> T>(init: I) -> &'static mut T {
         user: &mut ctx as *mut _ as *mut c_void,
         drop_value: Some(drop_value::<T>),
     };
-    unsafe { &mut *(sys::kiln_remember(here(), std::ptr::null(), 0, ri) as *mut T) }
+    unsafe { sys::kiln_remember(key, std::ptr::null(), 0, ri) as *mut T }
+}
+
+/// [`remember_saveable`] for a value of your own: `save` gives a text, and `restore` makes the value of it
+/// again (`None`: `initial`).
+#[track_caller]
+pub fn remember_saveable_as<T: Value>(initial: T, save: impl Fn(&T) -> String + 'static, restore: impl FnOnce(&str) -> Option<T>) -> State<T> {
+    type Slot<T> = std::rc::Rc<std::cell::Cell<*const Shared<T>>>;
+    let key = here();
+    let slot: Slot<T> = unsafe { &*remember_at(key, || Slot::<T>::new(std::ptr::null::<Shared<T>>().into())) }.clone();
+    let kept = slot.clone();
+    let save = move || save(&unsafe { &*kept.get() }.value.borrow());
+    let saved = from_c_opt(unsafe { sys::kiln_remember_saved_text(key, save.into_callback()) });
+    let state = remember_at(key, || Shared::make(saved.and_then(|s| restore(&s)).unwrap_or(initial)));
+    slot.set(state);
+    State(state)
+}
+
+/// A value made from states (`derivedStateOf`).
+pub struct Derived<T: 'static>(*mut sys::kiln_derived_number, &'static std::cell::RefCell<(Option<T>, i64)>);
+impl<T> Clone for Derived<T> { fn clone(&self) -> Self { *self } }
+impl<T> Copy for Derived<T> {}
+impl<T: Clone> Derived<T> {
+    pub fn get(&self) -> T { self.with(T::clone) }
+}
+impl<T> Derived<T> {
+    pub fn with<R>(&self, read: impl FnOnce(&T) -> R) -> R {
+        unsafe { sys::kiln_derived_number_get(self.0) };
+        read(self.1.borrow().0.as_ref().unwrap())
+    }
+}
+/// Content that reads it runs again when the value is another, not whenever the states `compute` reads
+/// change. The first `compute` is kept: give it states, not their values.
+#[track_caller]
+pub fn remember_derived<T: PartialEq + 'static>(compute: impl FnMut() -> T + 'static) -> Derived<T> { remember_derived_with(0, compute) }
+/// The first `compute` is kept until `input` changes.
+#[track_caller]
+pub fn remember_derived_with<T: PartialEq + 'static>(input: impl ToKey, mut compute: impl FnMut() -> T + 'static) -> Derived<T> {
+    type Made<T> = std::rc::Rc<std::cell::RefCell<(Option<T>, i64)>>;
+    let key = here();
+    let made: &'static Made<T> = unsafe { &*remember_at(key, || Made::<T>::new((None, 0).into())) };
+    let kept = made.clone();
+    let count = move || -> i64 { changes_of(&kept, compute()) };
+    Derived(unsafe { sys::kiln_remember_derived_number(key, input.to_key(), count.into_callback()) }, made)
+}
+/// How often a value has been another, kept with it.
+fn changes_of<T: PartialEq>(last: &std::cell::RefCell<(Option<T>, i64)>, next: T) -> i64 {
+    let mut last = last.borrow_mut();
+    if last.0.as_ref() != Some(&next) { *last = (Some(next), last.1 + 1); }
+    last.1
+}
+
+/// `changed` runs with what `read` gives, now and when a state it read makes it another, without the
+/// content running again (`snapshotFlow`). The first of each are kept.
+#[track_caller]
+pub fn on_change<T: PartialEq + 'static>(read: impl FnMut() -> T + 'static, changed: impl FnMut(&T) + 'static) { on_change_with(0, read, changed) }
+/// The first of each are kept until `input` changes.
+#[track_caller]
+pub fn on_change_with<T: PartialEq + 'static>(input: impl ToKey, mut read: impl FnMut() -> T + 'static, mut changed: impl FnMut(&T) + 'static) {
+    let last = std::rc::Rc::new(std::cell::RefCell::new((None, 0)));
+    let kept = last.clone();
+    let count = move || -> i64 { changes_of(&kept, read()) };
+    let call = move |_: i64| changed(last.borrow().0.as_ref().unwrap());
+    unsafe { sys::kiln_on_number_change(here(), input.to_key(), count.into_callback(), call.into_callback()) }
+}
+
+/// A value of your own for all the content inside, such as the app's theme (a `CompositionLocal`):
+/// `static THEME: Local<Theme> = Local::new(Theme::light);`
+pub struct Local<T> { otherwise: fn() -> T, handle: std::sync::OnceLock<usize> }
+impl<T: Clone + PartialEq + 'static> Local<T> {
+    /// `otherwise` gives the value where none is provided.
+    pub const fn new(otherwise: fn() -> T) -> Self { Local { otherwise, handle: std::sync::OnceLock::new() } }
+    fn raw(&self) -> *mut sys::kiln_local { *self.handle.get_or_init(|| unsafe { sys::kiln_local_new() } as usize) as *mut _ }
+    /// Content that asks runs again when it is another.
+    pub fn current(&self) -> T {
+        unsafe { (sys::kiln_local_current(self.raw()) as *const T).as_ref() }.map_or_else(self.otherwise, T::clone)
+    }
+    #[track_caller]
+    pub fn provide(&self, value: T, content: impl IntoCallback<sys::kiln_fn>) {
+        unsafe extern "C" fn equals<T: PartialEq>(a: *const c_void, b: *const c_void) -> bool { guard(|| unsafe { *(a as *const T) == *(b as *const T) }) }
+        unsafe extern "C" fn drop_value<T>(v: *mut c_void) { drop(unsafe { Box::from_raw(v as *mut T) }) }
+        let value = sys::kiln_local_value { value: Box::into_raw(Box::new(value)) as *mut c_void, equals: Some(equals::<T>), drop: Some(drop_value::<T>) };
+        unsafe { sys::kiln_local_provide(here(), self.raw(), value, content.into_callback()) }
+    }
 }
 
 // --- Effects --------------------------------------------------------------------------------

@@ -945,6 +945,7 @@ namespace kpp {
     class CachedDrawing;
     class ColorAnimatable;
     class DeferredStates;
+    class DerivedNumber;
     class Draggable2dState;
     class DraggableState;
     class FlexBoxScope;
@@ -960,6 +961,7 @@ namespace kpp {
     class LookaheadArea;
     class Measurables;
     class MeshGradientScope;
+    class MovableContent;
     class MovingTarget;
     class NestedScroller;
     class OffsetAnimatable;
@@ -972,6 +974,7 @@ namespace kpp {
     class ReceivedContent;
     class RectOnScreen;
     class ResolvedStyle;
+    class SavedSections;
     class SavedTexts;
     class ScrollAnimator;
     class Scrollable2dState;
@@ -1146,6 +1149,15 @@ namespace kpp {
         void animate_to(int64_t target) const;
     private:
         kiln_deferred_states* m_H;
+    };
+    class DerivedNumber {
+    public:
+        DerivedNumber(kiln_derived_number* h = nullptr) : m_H(h) {}
+        operator kiln_derived_number*() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int64_t get() const;
+    private:
+        kiln_derived_number* m_H;
     };
     class Draggable2dState {
     public:
@@ -1359,6 +1371,16 @@ namespace kpp {
     private:
         kiln_mesh_gradient_scope* m_H;
     };
+    class MovableContent {
+    public:
+        MovableContent(kiln_movable_content* h = nullptr) : m_H(h) {}
+        operator kiln_movable_content*() const { return m_H; }
+        kiln_movable_content* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void show() const;
+    private:
+        kiln_movable_content* m_H;
+    };
     class MovingTarget {
     public:
         MovingTarget(kiln_moving_target* h = nullptr) : m_H(h) {}
@@ -1525,6 +1547,17 @@ namespace kpp {
         bool flag(kiln_style_property* property) const;
     private:
         kiln_resolved_style* m_H;
+    };
+    class SavedSections {
+    public:
+        SavedSections(kiln_saved_sections* h = nullptr) : m_H(h) {}
+        operator kiln_saved_sections*() const { return m_H; }
+        kiln_saved_sections* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void section(Words name, Callback<kiln_fn> content) const;
+        void forget(Words name) const;
+    private:
+        kiln_saved_sections* m_H;
     };
     class SavedTexts {
     public:
@@ -1924,6 +1957,7 @@ namespace kpp {
     inline kiln_opt_i64 DeferredStates::pending_target_state() const { return kiln_deferred_states_pending_target_state(m_H); }
     inline void DeferredStates::defer(int64_t target) const { kiln_deferred_states_defer(m_H, target); }
     inline void DeferredStates::animate_to(int64_t target) const { kiln_deferred_states_animate_to(m_H, target); }
+    inline int64_t DerivedNumber::get() const { return kiln_derived_number_get(m_H); }
     inline void Draggable2dState::dispatch_raw_delta(kiln_offset delta) const { kiln_draggable_2d_state_dispatch_raw_delta(m_H, delta); }
     inline bool Draggable2dState::is_dragging() const { return kiln_draggable_2d_state_is_dragging(m_H); }
     inline void Draggable2dState::set_on_delta(Callback<kiln_fn_offset> f) const { kiln_draggable_2d_state_set_on_delta(m_H, f.release()); }
@@ -2001,6 +2035,7 @@ namespace kpp {
     inline int32_t MeshGradientScope::rows() const { return kiln_mesh_gradient_scope_rows(m_H); }
     inline int32_t MeshGradientScope::columns() const { return kiln_mesh_gradient_scope_columns(m_H); }
     inline void MeshGradientScope::set_vertex(int32_t row, int32_t column, kiln_offset position, kiln_color color, const kiln_offset* left_control_point, const kiln_offset* top_control_point, const kiln_offset* right_control_point, const kiln_offset* bottom_control_point) const { kiln_mesh_gradient_scope_set_vertex(m_H, row, column, position, color, left_control_point, top_control_point, right_control_point, bottom_control_point); }
+    inline void MovableContent::show() const { kiln_movable_content_show(m_H); }
     inline float MovingTarget::number(float target, const kiln_anim_spec* spec) const { return kiln_moving_target_number(m_H, target, spec); }
     inline kiln_offset MovingTarget::position(kiln_offset target, const kiln_anim_spec* spec) const { return kiln_moving_target_position(m_H, target, spec); }
     inline kiln_int_size MovingTarget::dimensions(kiln_int_size target, const kiln_anim_spec* spec) const { return kiln_moving_target_dimensions(m_H, target, spec); }
@@ -2060,6 +2095,8 @@ namespace kpp {
     inline kiln_style_breadth ResolvedStyle::breadth(kiln_style_property* property) const { kiln_style_breadth o; kiln_style_breadth_init(&o); kiln_resolved_style_breadth(m_H, property, &o); return o; }
     inline const kiln_text_style* ResolvedStyle::text(kiln_style_property* property) const { return kiln_resolved_style_text(m_H, property); }
     inline bool ResolvedStyle::flag(kiln_style_property* property) const { return kiln_resolved_style_flag(m_H, property); }
+    inline void SavedSections::section(Words name, Callback<kiln_fn> content) const { kiln_saved_sections_section(m_H, name.c_str(), content.release()); }
+    inline void SavedSections::forget(Words name) const { kiln_saved_sections_forget(m_H, name.c_str()); }
     inline std::optional<std::string> SavedTexts::get(Words name) const { return kpp::detail::Opt(kiln_saved_texts_get(m_H, name.c_str())); }
     inline void SavedTexts::set(Words name, Words value) const { kiln_saved_texts_set(m_H, name.c_str(), value.c_str()); }
     inline void SavedTexts::remove(Words name) const { kiln_saved_texts_remove(m_H, name.c_str()); }
@@ -2982,6 +3019,12 @@ namespace kpp {
     inline void on_lifecycle_event(kiln_lifecycle_event event, Callback<kiln_fn> on_event, kpp::Key key = {}) { kiln_on_lifecycle_event(key, event, on_event.release()); }
     inline void while_started(kpp::Key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_started(key, input, start.release(), stop.release()); }
     inline void while_resumed(kpp::Key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_resumed(key, input, start.release(), stop.release()); }
+    inline DerivedNumber remember_derived_number(kpp::Key input, Callback<kiln_fn_to_long> compute, kpp::Key key = {}) { return DerivedNumber(kiln_remember_derived_number(key, input, compute.release())); }
+    inline void on_number_change(kpp::Key input, Callback<kiln_fn_to_long> read, Callback<kiln_fn_long> changed, kpp::Key key = {}) { kiln_on_number_change(key, input, read.release(), changed.release()); }
+    inline void untracked(Callback<kiln_fn> block) { kiln_untracked(block.release()); }
+    inline MovableContent remember_movable_content(Callback<kiln_fn> content, kpp::Key key = {}) { return MovableContent(kiln_remember_movable_content(key, content.release())); }
+    inline SavedSections remember_saved_sections(kpp::Key key = {}) { return SavedSections(kiln_remember_saved_sections(key)); }
+    inline std::optional<std::string> remember_saved_text(Callback<kiln_fn_to_string> save, kpp::Key key = {}) { return kpp::detail::Opt(kiln_remember_saved_text(key, save.release())); }
     inline StyleProperty style_number_property(Words name, float default_value = 0.0f, bool inherited = false) { return StyleProperty(kiln_style_number_property(name.c_str(), default_value, inherited)); }
     inline StyleProperty style_number_property_by(Words name, float default_value, bool inherited, Callback<kiln_fn_interpolate> interpolate) { return StyleProperty(kiln_style_number_property_by(name.c_str(), default_value, inherited, interpolate.release())); }
     inline StyleProperty style_color_property(Words name, kiln_color default_value = {}, bool inherited = false) { return StyleProperty(kiln_style_color_property(name.c_str(), default_value, inherited)); }

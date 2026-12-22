@@ -1,0 +1,70 @@
+// One screen, written in kiln++ (KilnppState.cpp) and in Rust (rust/src/state.rs), that must do the same in
+// both: state of any type, values made from states, locals, and content that is moved or saved.
+#pragma once
+
+#include "PlatformScreen.h"
+#include "kiln/foundation/Compose.h"
+#include "kiln/runtime/Saveable.h"
+
+inline void CheckStateScreen(void (*content)()) {
+    using std::string;
+    using namespace kiln;
+    rt::SaveableStateRegistry::Values saved;
+    const auto show = [&](const std::function<void(kiln::test::ComposeUiTest&, const std::function<void(const char*)>&, const std::function<string(const char*)>&)>& check) {
+        rt::SaveableStateRegistry registry(saved);
+        {
+            kiln::test::ComposeUiTest rule;
+            rule.SetContent([&] { rt::Composition::Current()->Provide(rt::LocalSaveableStateRegistry, &registry, [&] { foundation::Column({}, [&] { content(); }); }); });
+            rule.WaitForIdle();
+            check(rule, [&](const char* tag) { rule.OnNodeWithTag(tag).PerformClick(); rule.WaitForIdle(); },
+                  [&](const char* tag) { return rule.OnNodeWithTag(tag).FetchSemanticsNode().config.text.front(); });
+            saved = registry.PerformSave();
+        }
+    };
+    show([](auto&, const auto& click, const auto& text) {
+        // A list; what is made from it; and what hears of it.
+        CHECK_EQ(text("list"), string("0:"));
+        CHECK_EQ(text("many"), string("few, run 1"));
+        CHECK_EQ(text("heard"), string("0"));
+        click("add");
+        click("add");
+        CHECK_EQ(text("list"), string("2: 1 2"));
+        CHECK_EQ(text("many"), string("few, run 1"));      // the same value: its reader did not run
+        CHECK_EQ(text("heard"), string("0 1 2"));
+        click("add");
+        CHECK_EQ(text("many"), string("many, run 2"));
+
+        // A local: nothing, then given.
+        CHECK_EQ(text("outside"), string("plain 1"));
+        CHECK_EQ(text("inside"), string("fancy 2"));
+        click("same theme");
+        CHECK_EQ(text("inside"), string("fancy 2"));
+        click("other theme");
+        CHECK_EQ(text("inside"), string("fancy 3"));
+
+        // Moved, with what it remembers.
+        click("moved");
+        click("moved");
+        CHECK_EQ(text("moved"), string("2 in the first"));
+        click("move");
+        CHECK_EQ(text("moved"), string("2 in the second"));
+
+        // What a tab keeps.
+        click("count");
+        CHECK_EQ(text("count"), string("a 1"));
+        click("tab");
+        CHECK_EQ(text("count"), string("b 0"));
+        click("tab");
+        CHECK_EQ(text("count"), string("a 1"));
+
+        click("point");
+        CHECK_EQ(text("point"), string("4, 2"));
+        click("app");
+    });
+    show([](auto&, const auto&, const auto& text) {
+        CHECK_EQ(text("list"), string("0:"));
+        CHECK_EQ(text("count"), string("a 1"));
+        CHECK_EQ(text("point"), string("4, 2"));       // it came back
+        CHECK_EQ(text("app"), string("1"));            // outside content
+    });
+}

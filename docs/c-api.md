@@ -614,6 +614,64 @@ void chip(std::string label, bool on) {
 A property is known by its name: the same name gives the same property. The values are there once the
 element is, not while it is first composed.
 
+## State of your own
+
+A state holds a number, `bool`, text, or a value of a type of your own that can be compared. In Rust it
+says `impl Value for`; lists, maps and options of values are values already. `update` changes one in place:
+
+```rust
+use kiln::*;
+
+#[derive(Clone, PartialEq)]
+struct Note { title: String, done: bool }
+impl Value for Note {}
+
+#[derive(Clone, PartialEq)]
+struct Look { accent: u32 }
+static LOOK: Local<Look> = Local::new(|| Look { accent: 0xff6750a4 });
+
+fn notes() {
+    let notes = remember_state(vec![Note { title: "Milk".into(), done: false }]);
+    // Its readers run again when the count is another, not at every change of a note.
+    let left = remember_derived(move || notes.with(|n| n.iter().filter(|n| !n.done).count()));
+    on_change(move || left.get(), |n| println!("{n} left"));
+
+    LOOK.provide(Look { accent: 0xff006a6a }, move || {
+        text(format!("{} left", left.get())).color(argb(LOOK.current().accent));
+        text("Done").on_click(move || notes.update(|n| n.iter_mut().for_each(|n| n.done = true)));
+    });
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+struct Look {
+    kiln_color accent;
+    bool operator==(const Look&) const = default;
+};
+const kpp::Local<Look> look(Look{ 0xff6750a4 });
+
+void names() {
+    const auto names = kpp::remember_state(std::vector<std::string>{ "Ada" });
+    const auto many = kpp::remember_derived([=] { return names.get().size() > 3; });
+    look.provide({ 0xff006a6a }, [=] {
+        kpp::text(many.get() ? "Many" : "A few").color(look.current().accent);
+        kpp::text("Add").on_click([=] { names.update([](auto& n) { n.push_back("Grace"); }); });
+    });
+}
+```
+
+Also here:
+
+- `State::for_app` (`kpp::state_for_app`; `kiln_state_i64_new` and the like in C) makes a state outside
+  content, for the whole app.
+- `remember_saveable` keeps a number or text when the system ends the app in the background, and
+  `remember_saveable_as` a value of your own, as a text (in kiln++, `remember_saveable` with two functions).
+- `remember_movable_content` keeps what its content remembers when it shows somewhere else.
+  `remember_saved_sections` keeps what each tab saved while another shows.
+- `untracked` reads states without running again when they change.
+
 ## Layouts and input of your own
 
 `layout_with` takes the rules of a layout: how it measures, and how wide or high it wants to be when a
