@@ -1234,12 +1234,14 @@ namespace kiln::android {
                     probeSource = nullptr;
                     probe = NewExtractor(*m_Source, &probeSource);
                 }
+                bool moved = false;
                 // The extractor flags every frame of an encrypted WebM track, the clear ones too.
                 if (FormatPtr container(probe ? AMediaExtractor_getFileFormat(probe) : nullptr); container) {
                     const char* mime = nullptr;
                     AMediaFormat_getString(container.get(), AMEDIAFORMAT_KEY_MIME, &mime);
                     const std::string_view type(mime ? mime : "");
                     if (type.find("matroska") != std::string_view::npos || type.ends_with("/webm")) {
+                        moved = true;
                         bool encrypted = false;
                         for (size_t i = 0, n = AMediaExtractor_getTrackCount(probe); i < n && !encrypted; ++i) {
                             if (AMediaExtractor_selectTrack(probe, i) != AMEDIA_OK) continue;
@@ -1303,14 +1305,31 @@ namespace kiln::android {
                         }
                     }
                 }
-                AMediaExtractor_delete(probe);
-                if (probeSource) AMediaDataSource_delete(probeSource);
+                // The first track is read by the extractor that is open already: another one connects
+                // again, with every redirect on the way. (WebM's was moved to look for encryption, and
+                // may read another source now.)
+                struct Ready {
+                    AMediaExtractor* extractor;
+                    AMediaDataSource* dataSource;
+                    ~Ready() {
+                        if (extractor) AMediaExtractor_delete(extractor);
+                        if (dataSource) AMediaDataSource_delete(dataSource);
+                    }
+                } ready{ probe, probeSource };
+                if (moved) {
+                    AMediaExtractor_delete(std::exchange(ready.extractor, nullptr));
+                    if (probeSource) AMediaDataSource_delete(std::exchange(ready.dataSource, nullptr));
+                }
+                const auto open = [&](int index) {
+                    AMediaDataSource* source = ready.extractor ? std::exchange(ready.dataSource, nullptr) : nullptr;
+                    return OpenTrack(index, std::exchange(ready.extractor, nullptr), source);
+                };
                 if (!anyAudioOrVideo) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
                 const auto [videoIndex, audioIndex] = SelectTracks();
                 ReportTracks(videoIndex, audioIndex);
-                if (videoIndex >= 0 && !(m_Video = OpenTrack(videoIndex)))
+                if (videoIndex >= 0 && !(m_Video = open(videoIndex)))
                     return Fail("cannot read the video of " + uri, media::PlaybackException::ParsingContainerMalformed);
-                if (audioIndex >= 0 && !(m_Audio = OpenTrack(audioIndex)))
+                if (audioIndex >= 0 && !(m_Audio = open(audioIndex)))
                     return Fail("cannot read the audio of " + uri, media::PlaybackException::ParsingContainerMalformed);
                 for (Track* t : { m_Video.get(), m_Audio.get() }) {
                     if (!t) continue;
@@ -1801,11 +1820,14 @@ namespace kiln::android {
                 if (!m_Adaptive && !m_TextGroup.empty()) ApplyTextTrack(m_TextGroup, m_TextTrack, m_TextGeneration);
             }
 
-            std::unique_ptr<Track> OpenTrack(int index) {
+            // ready: an extractor of the source that nothing was read from; the track takes it.
+            std::unique_ptr<Track> OpenTrack(int index, AMediaExtractor* ready = nullptr, AMediaDataSource* readySource = nullptr) {
                 auto t = std::make_unique<Track>();
                 t->index = index;
                 t->video = m_Types[std::size_t(index)] == media::TrackType::Video;
-                t->extractor = NewExtractor(*m_Source, &t->dataSource);
+                t->extractor = ready;
+                t->dataSource = readySource;
+                if (!ready) t->extractor = NewExtractor(*m_Source, &t->dataSource);
                 if (!t->extractor) return nullptr;
                 if (AMediaExtractor_selectTrack(t->extractor, size_t(index)) != AMEDIA_OK) return nullptr;
                 t->format = AMediaExtractor_getTrackFormat(t->extractor, size_t(index));
