@@ -202,7 +202,8 @@ pub extern "C" fn kiln_main(app: *mut sys::kiln_app) {
   when the variable goes away, so finish it there: `let b = m3::button(); b.label("Add");`.
 * **Names.** Compose's `Box` is `stack()`, as Rust has a `Box` of its own. `size` is an element's
   box and `font_size` its text.
-* **Numbers** are dp, or sp for text, and can be whole: `.padding(16)`.
+* **Numbers** are dp, or sp for text, and can be whole: `.padding(16)`. A text size that follows the text
+  around it is `em(1.2)` (kiln++: `kpp::em(1.2f)`).
 * **Your own.** An element is a function that shows others. To take settings from its caller, let
   it return its outermost element: `fn round(says: &str) -> m3::Button { ... }`.
 * **Keys** come from the line that makes the element. In a loop use `key(key_int(id), || ...)`.
@@ -889,6 +890,9 @@ fn summary(notes: i64) {
 }
 ```
 
+`start_streaming` gives an answer from the network in pieces as they arrive, and `start_sensor` what a
+sensor measures until `stop_sensor`.
+
 A picture gives colours for what is around it, and a transfer says how far it is:
 
 ```cpp
@@ -1482,6 +1486,9 @@ fn contact() {
     });
 }
 ```
+
+A `Size` gives an element's width or height another rule, such as a part of the parent's; `min_wrap_content`
+and `max_wrap_content` keep it no smaller, or no larger, than what it holds.
 
 ```cpp
 #include <kiln/kiln_constraint.hpp>
