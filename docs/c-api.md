@@ -66,15 +66,17 @@ void kiln_main(kiln_app* a) {
   `_init` function, such as `kiln_row_options_init(&o)`, before setting fields. A zeroed
   struct is not valid. `NULL` means the defaults.
 * **Modifiers.** `kiln_mod_*` functions chain, starting from `NULL`:
-  `kiln_mod_padding_all(kiln_mod_fill_max_width(NULL, 1), 16)`. A modifier is valid
-  until the content callback that made it returns.
-* **Handles.** Shapes, text styles, animation specs and images are reference counted:
-  the call that creates one returns a reference, and `_release` drops it.
-* **Strings** are UTF-8 and copied. A string that kiln returns stays valid until the next
-  call on that thread that returns a string.
+  `kiln_mod_padding_all(kiln_mod_fill_max_width(NULL, 1), 16)`.
+* **What a call gives is lent.** Modifiers, shapes, text styles, animation specs, images and
+  strings live until the callback that is running returns, so
+  `kiln_mod_clip(m, kiln_shape_rounded(8))` needs no cleaning up. For longer, `_keep` makes
+  one that stays and `_free` gives it back. On a thread of your own, or in a long loop, put the
+  calls between `kiln_pool_begin()` and `kiln_pool_end()`: what they gave goes at the end.
+* **What is yours.** What `_new` makes is yours until its `_free`, and what `_open` opens until its
+  `_close`. What `kiln_remember_*` gives lives as long as its call stays in the content.
+* **Strings** you pass are UTF-8 and copied.
 * **Callback objects.** What a callback receives (a draw scope, measurables and
-  placeables, layout coordinates, a text layout result) is valid until it returns. A text
-  layout result can be kept with `kiln_text_layout_result_retain`.
+  placeables, layout coordinates, a text layout result) is valid until it returns.
 * **Threads.** Composable calls work only inside content, on the main thread. States are set there too:
   `kiln_post` runs a callback on it from any other thread.
 * **Errors.** No C++ exception crosses the API. A call that fails logs and does nothing.
@@ -476,7 +478,7 @@ void album() {
 | A value read only where it draws | `remember_animated_number`, `remember_transition_number` |
 
 What the `anim_` functions return is lent for the callback that is running. To keep one, use
-`AnimSpec::keep` in Rust and `kpp::AnimSpec::retain` in kiln++. `spring` and `tween` return one that
+`AnimSpec::keep` in Rust and in kiln++. `spring` and `tween` return one that
 is yours. In C all of these have the prefix `kiln_`.
 
 ## Drawing

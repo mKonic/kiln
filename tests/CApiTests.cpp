@@ -967,7 +967,7 @@ TEST(CApiDrawScopeDrawsCanvasesAndWrapsContent) {
 }
 
 TEST(CApiTextLayoutResultDescribesTheLinesAndCanBeKept) {
-    static const kiln_text_layout_result* kept;
+    static kiln_text_layout_result* kept;
     static int layouts, m3Layouts;
     kept = nullptr;
     layouts = m3Layouts = 0;
@@ -979,8 +979,8 @@ TEST(CApiTextLayoutResultDescribesTheLinesAndCanBeKept) {
                 kiln_text_options_init(&o);
                 o.on_text_layout = kiln_fn_text_layout{ [](void*, const kiln_text_layout_result* l) {
                     ++layouts;
-                    if (kept) kiln_text_layout_result_release(kept);
-                    kept = kiln_text_layout_result_retain(l);
+                    kiln_text_layout_result_free(kept);
+                    kept = kiln_text_layout_result_keep(l);
                 }, nullptr, nullptr };
                 kiln_basic_text(KILN_HERE, "ab\ncd", NULL, NULL, &o);
                 kiln_m3_text_options mo;
@@ -1002,7 +1002,7 @@ TEST(CApiTextLayoutResultDescribesTheLinesAndCanBeKept) {
     const kiln_rect box = kiln_text_layout_result_bounding_box(kept, 1);
     CHECK(box.right > box.left);
     CHECK(!kiln_text_layout_result_has_visual_overflow(kept));
-    kiln_text_layout_result_release(kept);
+    kiln_text_layout_result_free(kept);
     }
 }
 
@@ -1032,7 +1032,6 @@ TEST(CApiInlineContentComposesInItsPlaceholder) {
         kpp::column().content([t, &o] {
             kiln_basic_text_annotated(KILN_HERE, t, NULL, NULL, &o);
         });
-        kiln_annotated_string_release(t);
     });
     CHECK(alternate == "[icon]");
     const ui::LayoutNode* icon = h.Find(h.owner.Root(), "icon");

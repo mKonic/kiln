@@ -165,7 +165,7 @@ namespace kiln::capi {
     inline ui::Alignment ToAlignment(kiln_alignment a) { return { a.horizontal, a.vertical, a.absolute }; }
     inline std::string ToString(const char* s) { return s ? std::string(s) : std::string(); }
     inline std::optional<std::string> ToOptString(const char* s) { return s ? std::optional<std::string>(s) : std::nullopt; }
-    // A string handed back to C: valid until the next string returned on this thread.
+    // A string handed back to C, lent like the values below; on a thread of the app's outside a pool, until the next one.
     const char* ReturnString(std::string s);
 
     inline const ui::Modifier& ToModifier(const kiln_modifier* m) {
@@ -190,8 +190,6 @@ namespace kiln::capi {
 
     foundation::ShapePtr ToShape(const kiln_shape* s);   // null: null
     const text::TextStyle* ToTextStyle(const kiln_text_style* s);   // null: null
-    kiln_shape* NewShape(foundation::ShapePtr shape);
-    kiln_text_style* NewTextStyle(text::TextStyle style);
 
     template<typename T>
     T* Retain(T* h) {
@@ -203,8 +201,8 @@ namespace kiln::capi {
         if (h && h->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) delete h;
     }
 
-    // Handles inside values kiln returns (a struct of shapes, a theme's text styles): valid until
-    // the outermost callback returns, like modifiers; retain one to keep it.
+    // The values C gets (shapes, text styles, pictures ...): lent until the outermost callback returns
+    // or their pool ends, like modifiers; `_keep` makes one that stays.
     kiln_shape* TransientShape(foundation::ShapePtr shape);         // null: null
     kiln_text_style* TransientTextStyle(text::TextStyle style);
     kiln_anim_spec* TransientSpec(anim::SpecPtr spec);              // null: null
@@ -249,8 +247,9 @@ namespace kiln::capi {
     kiln_fling_behavior* TransientFling(foundation::FlingBehavior fling);
     kiln_fling_behavior* TransientFling(foundation::TargetedFlingBehavior fling);
     const kiln_layout_coordinates* TransientCoordinates(const ui::LayoutCoordinates& c);
-    const kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap);   // null for an empty one
-    const kiln_annotated_string* TransientAnnotated(text::AnnotatedString text);
+    kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap);   // null for an empty one
+    kiln_image_vector* TransientVector(gfx::vector::ImageVectorPtr vector);
+    kiln_annotated_string* TransientAnnotated(text::AnnotatedString text);
     const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r);   // null for an empty one
     template<typename T>
     T* NewTransient() {

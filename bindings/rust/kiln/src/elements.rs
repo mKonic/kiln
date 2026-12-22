@@ -594,7 +594,7 @@ impl TextStyle {
     }
     fn base(&mut self, style: *const sys::kiln_text_style) {
         if style.is_null() { return; }
-        let own = RawTextStyle(unsafe { sys::kiln_text_style_retain(style as *mut _) });
+        let own = RawTextStyle(unsafe { sys::kiln_text_style_keep(style) });
         self.0.base = own.0;
         self.1 = Some(own);
     }
@@ -604,10 +604,10 @@ impl Default for TextStyle { fn default() -> Self { TextStyle::new() } }
 /// A style as C has it, alive while this is.
 pub struct RawTextStyle(pub(crate) *mut sys::kiln_text_style);
 impl RawTextStyle {
-    pub fn new(s: &TextStyle) -> Self { RawTextStyle(unsafe { sys::kiln_text_style_new(&s.0) }) }
+    pub fn new(s: &TextStyle) -> Self { RawTextStyle(crate::lent!(kiln_text_style_keep, sys::kiln_text_style_of(&s.0))) }
     pub fn raw(&self) -> *const sys::kiln_text_style { self.0 }
 }
-impl Drop for RawTextStyle { fn drop(&mut self) { unsafe { sys::kiln_text_style_release(self.0) } } }
+impl Drop for RawTextStyle { fn drop(&mut self) { unsafe { sys::kiln_text_style_free(self.0) } } }
 
 /// What can be set on text, and on a [`TextStyle`].
 pub trait Styled: Sized {

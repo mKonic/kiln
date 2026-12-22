@@ -2582,9 +2582,9 @@ class Generator:
             if r in CPP_RETURNED:
                 return CPP_RETURNED[r], f'{CPP_RETURNED[r]}({expr})'
             if r == 'const kiln_image_bitmap*':
-                return 'kpp::ImageBitmap', f'kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>({expr}))'
+                return 'kpp::ImageBitmap', f'kpp::ImageBitmap::made([&] {{ return {expr}; }})'
             if r == 'const kiln_annotated_string*':
-                return 'kpp::AnnotatedString', f'kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>({expr}))'
+                return 'kpp::AnnotatedString', f'kpp::AnnotatedString::made([&] {{ return {expr}; }})'
             if r == 'const kiln_text_layout_result*':
                 return 'kpp::TextLayout', f'kpp::TextLayout({expr})'
             if r == 'kiln_measurable*':

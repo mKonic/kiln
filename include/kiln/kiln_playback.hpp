@@ -424,7 +424,7 @@ namespace kpp::playback {
     inline int32_t CueList::count() const { return kiln_playback_cue_list_count(m_H); }
     inline int64_t CueList::time_us() const { return kiln_playback_cue_list_time_us(m_H); }
     inline std::string CueList::text(int32_t index) const { return std::string(kpp::detail::Nz(kiln_playback_cue_list_text(m_H, index))); }
-    inline kpp::ImageBitmap CueList::picture(int32_t index) const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_playback_cue_list_picture(m_H, index))); }
+    inline kpp::ImageBitmap CueList::picture(int32_t index) const { return kpp::ImageBitmap::made([&] { return kiln_playback_cue_list_picture(m_H, index); }); }
     inline kiln_playback_cue_place CueList::place(int32_t index) const { kiln_playback_cue_place o; kiln_playback_cue_place_init(&o); kiln_playback_cue_list_place(m_H, index, &o); return o; }
     inline std::string Details::title() const { return std::string(kpp::detail::Nz(kiln_playback_details_title(m_H))); }
     inline std::string Details::artist() const { return std::string(kpp::detail::Nz(kiln_playback_details_artist(m_H))); }

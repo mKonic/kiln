@@ -123,16 +123,32 @@ namespace kiln::capi {
     }
 
     namespace {
+        // What C is lent: modifiers, values and text live until the outermost callback returns, or
+        // until the end of the pool they were made in (kiln_pool_begin).
         struct Arena {
+            struct Value { void* p; void (*drop)(void*); };
+            struct Mark { std::size_t modifiers, values, shared, strings; };
             int depth = 0;
             std::deque<kiln_modifier> modifiers;
-            std::vector<kiln_shape*> shapes;
-            std::vector<kiln_text_style*> styles;
-            std::vector<kiln_anim_spec*> specs;
-            std::vector<kiln_rounded_polygon*> polygons;
-            std::vector<kiln_window_insets*> insets;
+            std::vector<Value> values;
+            std::vector<std::shared_ptr<void>> shared;
             std::deque<std::string> strings;
-            std::vector<std::shared_ptr<void>> values;
+            std::vector<Mark> pools;
+            // One by one: dropping one can run code of the app's that makes or drops others.
+            void Truncate(const Mark& m) {
+                while (modifiers.size() > m.modifiers) modifiers.pop_back();
+                while (values.size() > m.values) {
+                    const Value v = values.back();
+                    values.pop_back();
+                    v.drop(v.p);
+                }
+                while (shared.size() > m.shared) {
+                    const auto last = std::move(shared.back());
+                    shared.pop_back();
+                }
+                while (strings.size() > m.strings) strings.pop_back();
+            }
+            ~Arena() { Truncate({}); }
         };
         thread_local Arena t_Arena;
         thread_local std::string t_ReturnedString;
@@ -140,41 +156,21 @@ namespace kiln::capi {
 
     CallbackScope::CallbackScope() { ++t_Arena.depth; }
     CallbackScope::~CallbackScope() {
-        if (--t_Arena.depth == 0) {
-            t_Arena.modifiers.clear();
-            for (auto* h : t_Arena.shapes) Release(h);
-            for (auto* h : t_Arena.styles) Release(h);
-            for (auto* h : t_Arena.specs) Release(h);
-            t_Arena.shapes.clear();
-            t_Arena.styles.clear();
-            t_Arena.specs.clear();
-            for (auto* h : t_Arena.polygons) Release(h);
-            for (auto* h : t_Arena.insets) Release(h);
-            t_Arena.polygons.clear();
-            t_Arena.insets.clear();
-            t_Arena.strings.clear();
-            t_Arena.values.clear();
+        // Inside a pool, what was there before it is still in use.
+        if (--t_Arena.depth == 0) t_Arena.Truncate(t_Arena.pools.empty() ? Arena::Mark{} : t_Arena.pools.back());
+    }
+
+    namespace {
+        template<typename T>
+        T* Lent(T* h) {
+            if (h) t_Arena.values.push_back({ h, [](void* p) { Release(static_cast<T*>(p)); } });
+            return h;
         }
     }
 
-    kiln_shape* TransientShape(fd::ShapePtr shape) {
-        if (!shape) return nullptr;
-        auto* h = NewShape(std::move(shape));
-        t_Arena.shapes.push_back(h);
-        return h;
-    }
-    kiln_text_style* TransientTextStyle(text::TextStyle style) {
-        auto* h = NewTextStyle(std::move(style));
-        t_Arena.styles.push_back(h);
-        return h;
-    }
-    kiln_anim_spec* TransientSpec(anim::SpecPtr spec) {
-        if (!spec) return nullptr;
-        auto* h = new kiln_anim_spec;
-        h->spec = std::move(spec);
-        t_Arena.specs.push_back(h);
-        return h;
-    }
+    kiln_shape* TransientShape(fd::ShapePtr shape) { return shape ? Lent(new kiln_shape{ { 1 }, std::move(shape) }) : nullptr; }
+    kiln_text_style* TransientTextStyle(text::TextStyle style) { return Lent(new kiln_text_style{ { 1 }, std::move(style) }); }
+    kiln_anim_spec* TransientSpec(anim::SpecPtr spec) { return spec ? Lent(new kiln_anim_spec{ { 1 }, std::move(spec) }) : nullptr; }
 
     fd::Arrangement ToArrangement(const kiln_arrangement& a, bool vertical) {
         if (a.rule) return fd::Arrangement::Custom(a.rule->policy);
@@ -204,7 +200,7 @@ namespace kiln::capi {
         t_Arena.strings.push_back(std::move(s));
         return t_Arena.strings.back().c_str();
     }
-    void KeepTransient(std::shared_ptr<void> value) { t_Arena.values.push_back(std::move(value)); }
+    void KeepTransient(std::shared_ptr<void> value) { t_Arena.shared.push_back(std::move(value)); }
     kiln_pager_state* TransientPager(const foundation::PagerState& state, std::shared_ptr<rt::CoroutineScope> scope, std::shared_ptr<const void> keep) {
         auto* p = NewTransient<kiln_pager_state>();
         p->state = const_cast<foundation::PagerState*>(&state);
@@ -222,22 +218,10 @@ namespace kiln::capi {
         static const Unknown unknown;
         return s ? *reinterpret_cast<const foundation::ScrollIndicatorState*>(s) : unknown;
     }
-    const kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap) {
-        if (!bitmap) return nullptr;
-        auto* h = new kiln_image_bitmap{ { 1 }, std::move(bitmap) };
-        KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_image_bitmap_release(static_cast<kiln_image_bitmap*>(p)); }));
-        return h;
-    }
-    const kiln_annotated_string* TransientAnnotated(text::AnnotatedString text) {
-        auto* h = new kiln_annotated_string{ { 1 }, std::move(text) };
-        KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_annotated_string_release(static_cast<kiln_annotated_string*>(p)); }));
-        return h;
-    }
-    const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r) {
-        auto* h = new kiln_text_layout_result{ { 1 }, r };   // the arena's reference
-        KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_text_layout_result_release(static_cast<kiln_text_layout_result*>(p)); }));
-        return h;
-    }
+    kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap) { return bitmap.Width() > 0 ? Lent(new kiln_image_bitmap{ { 1 }, std::move(bitmap) }) : nullptr; }
+    kiln_image_vector* TransientVector(gfx::vector::ImageVectorPtr vector) { return !vector ? nullptr : Lent(new kiln_image_vector{ { 1 }, std::move(vector) }); }
+    kiln_annotated_string* TransientAnnotated(text::AnnotatedString text) { return Lent(new kiln_annotated_string{ { 1 }, std::move(text) }); }
+    const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r) { return Lent(new kiln_text_layout_result{ { 1 }, r }); }
     const kiln_layout_coordinates* TransientCoordinates(const ui::LayoutCoordinates& c) {
         auto* h = NewTransient<kiln_layout_coordinates>();
         h->c = c;
@@ -267,18 +251,8 @@ namespace kiln::capi {
         return c;
     }
 
-    kiln_rounded_polygon* TransientPolygon(gfx::shapes::RoundedPolygon polygon) {
-        auto* h = new kiln_rounded_polygon{ {}, std::move(polygon) };
-        h->refs = 1;
-        t_Arena.polygons.push_back(h);
-        return h;
-    }
-    kiln_window_insets* TransientInsets(fd::WindowInsets insets) {
-        auto* h = new kiln_window_insets;
-        h->insets = std::move(insets);
-        t_Arena.insets.push_back(h);
-        return h;
-    }
+    kiln_rounded_polygon* TransientPolygon(gfx::shapes::RoundedPolygon polygon) { return Lent(new kiln_rounded_polygon{ { 1 }, std::move(polygon) }); }
+    kiln_window_insets* TransientInsets(fd::WindowInsets insets) { return Lent(new kiln_window_insets{ { 1 }, std::move(insets) }); }
     kiln_interaction_source* TransientSource(std::shared_ptr<fd::MutableInteractionSource> source) {
         if (!source) return nullptr;
         auto* h = NewTransient<kiln_interaction_source>();
@@ -350,7 +324,8 @@ namespace kiln::capi {
     }
 
     const char* ReturnString(std::string s) {
-        t_ReturnedString = std::move(s);
+        if (t_Arena.depth || !t_Arena.pools.empty()) return TransientString(std::move(s));
+        t_ReturnedString = std::move(s);      // a thread of the app's: until the next one
         return t_ReturnedString.c_str();
     }
 
@@ -405,16 +380,6 @@ namespace kiln::capi {
 
     fd::ShapePtr ToShape(const kiln_shape* s) { return s ? s->shape : nullptr; }
     const text::TextStyle* ToTextStyle(const kiln_text_style* s) { return s ? &s->style : nullptr; }
-    kiln_shape* NewShape(fd::ShapePtr shape) {
-        auto* s = new kiln_shape;
-        s->shape = std::move(shape);
-        return s;
-    }
-    kiln_text_style* NewTextStyle(text::TextStyle style) {
-        auto* s = new kiln_text_style;
-        s->style = std::move(style);
-        return s;
-    }
 
 }
 
@@ -673,29 +638,29 @@ KILN_API void kiln_task_drag_by(kiln_task* task, float pixels) {
 
 // --- Shapes, text styles, specs, images ---------------------------------------------------------
 
-KILN_API kiln_shape* kiln_shape_rectangle(void) { return NewShape(fd::RectangleShape()); }
-KILN_API kiln_shape* kiln_shape_circle(void) { return NewShape(fd::CircleShape()); }
-KILN_API kiln_shape* kiln_shape_rounded(float r) { return NewShape(fd::RoundedCorner(ui::Dp(r))); }
-KILN_API kiln_shape* kiln_shape_rounded_percent(float p) { return NewShape(fd::RoundedCornerPercent(p)); }
+KILN_API kiln_shape* kiln_shape_rectangle(void) { return TransientShape(fd::RectangleShape()); }
+KILN_API kiln_shape* kiln_shape_circle(void) { return TransientShape(fd::CircleShape()); }
+KILN_API kiln_shape* kiln_shape_rounded(float r) { return TransientShape(fd::RoundedCorner(ui::Dp(r))); }
+KILN_API kiln_shape* kiln_shape_rounded_percent(float p) { return TransientShape(fd::RoundedCornerPercent(p)); }
 KILN_API kiln_shape* kiln_shape_rounded_corners(float ts, float te, float be, float bs) {
     using fd::CornerSize;
-    return NewShape(fd::RoundedCorner(CornerSize::Of(ui::Dp(ts)), CornerSize::Of(ui::Dp(te)), CornerSize::Of(ui::Dp(be)), CornerSize::Of(ui::Dp(bs))));
+    return TransientShape(fd::RoundedCorner(CornerSize::Of(ui::Dp(ts)), CornerSize::Of(ui::Dp(te)), CornerSize::Of(ui::Dp(be)), CornerSize::Of(ui::Dp(bs))));
 }
-KILN_API kiln_shape* kiln_shape_cut(float s) { return NewShape(fd::CutCorner(ui::Dp(s))); }
+KILN_API kiln_shape* kiln_shape_cut(float s) { return TransientShape(fd::CutCorner(ui::Dp(s))); }
 KILN_API kiln_shape* kiln_shape_cut_corners(float ts, float te, float be, float bs) {
     using fd::CornerSize;
-    return NewShape(fd::CutCorner(CornerSize::Of(ui::Dp(ts)), CornerSize::Of(ui::Dp(te)), CornerSize::Of(ui::Dp(be)), CornerSize::Of(ui::Dp(bs))));
+    return TransientShape(fd::CutCorner(CornerSize::Of(ui::Dp(ts)), CornerSize::Of(ui::Dp(te)), CornerSize::Of(ui::Dp(be)), CornerSize::Of(ui::Dp(bs))));
 }
 KILN_API kiln_shape* kiln_shape_rounded_absolute(float tl, float tr, float br, float bl) {
     using fd::CornerSize;
-    return NewShape(fd::AbsoluteRoundedCorner(CornerSize::Of(ui::Dp(tl)), CornerSize::Of(ui::Dp(tr)), CornerSize::Of(ui::Dp(br)), CornerSize::Of(ui::Dp(bl))));
+    return TransientShape(fd::AbsoluteRoundedCorner(CornerSize::Of(ui::Dp(tl)), CornerSize::Of(ui::Dp(tr)), CornerSize::Of(ui::Dp(br)), CornerSize::Of(ui::Dp(bl))));
 }
 KILN_API kiln_shape* kiln_shape_cut_absolute(float tl, float tr, float br, float bl) {
     using fd::CornerSize;
-    return NewShape(fd::AbsoluteCutCorner(CornerSize::Of(ui::Dp(tl)), CornerSize::Of(ui::Dp(tr)), CornerSize::Of(ui::Dp(br)), CornerSize::Of(ui::Dp(bl))));
+    return TransientShape(fd::AbsoluteCutCorner(CornerSize::Of(ui::Dp(tl)), CornerSize::Of(ui::Dp(tr)), CornerSize::Of(ui::Dp(br)), CornerSize::Of(ui::Dp(bl))));
 }
-KILN_API kiln_shape* kiln_shape_retain(kiln_shape* s) { return Retain(s); }
-KILN_API void kiln_shape_release(kiln_shape* s) { Release(s); }
+KILN_API kiln_shape* kiln_shape_keep(const kiln_shape* s) { return Retain(const_cast<kiln_shape*>(s)); }
+KILN_API void kiln_shape_free(kiln_shape* s) { Release(s); }
 
 KILN_API void kiln_text_style_options_init(kiln_text_style_options* o) {
     if (!o) return;
@@ -705,7 +670,7 @@ KILN_API void kiln_text_style_options_init(kiln_text_style_options* o) {
     o->letter_spacing_sp = NAN;
     o->line_height_sp = NAN;
 }
-KILN_API kiln_text_style* kiln_text_style_new(const kiln_text_style_options* in) {
+KILN_API kiln_text_style* kiln_text_style_of(const kiln_text_style_options* in) {
     TRY {
         const auto o = ReadOptions(in, kiln_text_style_options_init);
         text::TextStyle s;
@@ -724,25 +689,23 @@ KILN_API kiln_text_style* kiln_text_style_new(const kiln_text_style_options* in)
         default: break;
         }
         s.span.background = ToColor(o.background);
-        return NewTextStyle(o.base ? o.base->style.Merge(s) : std::move(s));
+        return TransientTextStyle(o.base ? o.base->style.Merge(s) : std::move(s));
     } CATCH(nullptr)
 }
 KILN_API kiln_text_style* kiln_text_style_merge(const kiln_text_style* base, const kiln_text_style* other) {
     TRY {
         text::TextStyle s = base ? base->style : text::TextStyle{};
         if (other) s = s.Merge(other->style);
-        return NewTextStyle(std::move(s));
+        return TransientTextStyle(std::move(s));
     } CATCH(nullptr)
 }
-KILN_API kiln_text_style* kiln_text_style_retain(kiln_text_style* s) { return Retain(s); }
-KILN_API void kiln_text_style_release(kiln_text_style* s) { Release(s); }
+KILN_API kiln_text_style* kiln_text_style_keep(const kiln_text_style* s) { return Retain(const_cast<kiln_text_style*>(s)); }
+KILN_API void kiln_text_style_free(kiln_text_style* s) { Release(s); }
 
 KILN_API kiln_anim_spec* kiln_anim_spring(float damping, float stiffness) {
     TRY {
-        auto* s = new kiln_anim_spec;
-        s->spec = anim::Spring(std::isnan(damping) ? anim::spring::DampingRatioNoBouncy : damping,
-                               std::isnan(stiffness) ? anim::spring::StiffnessMedium : stiffness);
-        return s;
+        return TransientSpec(anim::Spring(std::isnan(damping) ? anim::spring::DampingRatioNoBouncy : damping,
+                                          std::isnan(stiffness) ? anim::spring::StiffnessMedium : stiffness));
     } CATCH(nullptr)
 }
 KILN_API kiln_anim_spec* kiln_anim_tween(int32_t duration, int32_t delay, kiln_easing easing) {
@@ -754,33 +717,23 @@ KILN_API kiln_anim_spec* kiln_anim_tween(int32_t duration, int32_t delay, kiln_e
         case KILN_EASING_LINEAR: e = anim::Linear(); break;
         default: e = anim::FastOutSlowIn(); break;
         }
-        auto* s = new kiln_anim_spec;
-        s->spec = anim::Tween(duration, delay, e);
-        return s;
+        return TransientSpec(anim::Tween(duration, delay, e));
     } CATCH(nullptr)
 }
-KILN_API kiln_anim_spec* kiln_anim_spec_retain(kiln_anim_spec* s) { return Retain(s); }
-KILN_API void kiln_anim_spec_release(kiln_anim_spec* s) { Release(s); }
+KILN_API kiln_anim_spec* kiln_anim_spec_keep(const kiln_anim_spec* s) { return Retain(const_cast<kiln_anim_spec*>(s)); }
+KILN_API void kiln_anim_spec_free(kiln_anim_spec* s) { Release(s); }
 
-namespace {
-    kiln_image_bitmap* NewBitmap(gfx::ImageBitmap b) {
-        if (b.Width() <= 0) return nullptr;
-        auto* h = new kiln_image_bitmap;
-        h->bitmap = std::move(b);
-        return h;
-    }
-}
 KILN_API kiln_image_bitmap* kiln_image_bitmap_decode(const uint8_t* bytes, size_t length) {
     TRY {
         if (!bytes) return nullptr;
-        return NewBitmap(gfx::ImageBitmap::Decode({ bytes, length }));
+        return TransientBitmap(gfx::ImageBitmap::Decode({ bytes, length }));
     } CATCH(nullptr)
 }
 KILN_API kiln_image_bitmap* kiln_image_bitmap_from_asset(const char* path) {
     TRY {
         if (!path) return nullptr;
         const auto bytes = ReadAsset(path);
-        return bytes ? NewBitmap(gfx::ImageBitmap::Decode(*bytes)) : nullptr;
+        return bytes ? TransientBitmap(gfx::ImageBitmap::Decode(*bytes)) : nullptr;
     } CATCH(nullptr)
 }
 KILN_API kiln_image_bitmap* kiln_image_bitmap_from_pixels(int32_t w, int32_t h, const uint32_t* argb) {
@@ -794,26 +747,21 @@ KILN_API kiln_image_bitmap* kiln_image_bitmap_from_pixels(int32_t w, int32_t h, 
             rgba[i * 4 + 2] = std::uint8_t(p);
             rgba[i * 4 + 3] = std::uint8_t(p >> 24);
         }
-        return NewBitmap(gfx::ImageBitmap::FromPixels(w, h, rgba));
+        return TransientBitmap(gfx::ImageBitmap::FromPixels(w, h, rgba));
     } CATCH(nullptr)
 }
 KILN_API int32_t kiln_image_bitmap_width(const kiln_image_bitmap* b) { return b ? b->bitmap.Width() : 0; }
 KILN_API int32_t kiln_image_bitmap_height(const kiln_image_bitmap* b) { return b ? b->bitmap.Height() : 0; }
-KILN_API kiln_image_bitmap* kiln_image_bitmap_retain(kiln_image_bitmap* b) { return Retain(b); }
-KILN_API void kiln_image_bitmap_release(kiln_image_bitmap* b) { Release(b); }
+KILN_API kiln_image_bitmap* kiln_image_bitmap_keep(const kiln_image_bitmap* b) { return Retain(const_cast<kiln_image_bitmap*>(b)); }
+KILN_API void kiln_image_bitmap_free(kiln_image_bitmap* b) { Release(b); }
 
 KILN_API kiln_shape* kiln_shape_from_polygon(const kiln_rounded_polygon* p, int32_t startAngle) {
-    TRY { return p ? NewShape(fd::ToShape(p->polygon, startAngle)) : nullptr; } CATCH(nullptr)
+    TRY { return p ? TransientShape(fd::ToShape(p->polygon, startAngle)) : nullptr; } CATCH(nullptr)
 }
-KILN_API kiln_rounded_polygon* kiln_rounded_polygon_retain(kiln_rounded_polygon* p) { return Retain(p); }
-KILN_API void kiln_rounded_polygon_release(kiln_rounded_polygon* p) { Release(p); }
+KILN_API kiln_rounded_polygon* kiln_rounded_polygon_keep(const kiln_rounded_polygon* p) { return Retain(const_cast<kiln_rounded_polygon*>(p)); }
+KILN_API void kiln_rounded_polygon_free(kiln_rounded_polygon* p) { Release(p); }
 
 namespace {
-    kiln_window_insets* NewInsets(fd::WindowInsets i) {
-        auto* h = new kiln_window_insets;
-        h->insets = std::move(i);
-        return h;
-    }
     const fd::WindowInsets& InsetsOf(const kiln_window_insets* h) {
         static const fd::WindowInsets none;
         return h ? h->insets : none;
@@ -823,40 +771,40 @@ KILN_API kiln_window_insets* kiln_window_insets_of(kiln_window_insets_type type)
     TRY {
         using W = fd::WindowInsets;
         switch (type) {
-        case KILN_INSETS_SYSTEM_BARS: return NewInsets(W::SystemBars());
-        case KILN_INSETS_STATUS_BARS: return NewInsets(W::StatusBars());
-        case KILN_INSETS_NAVIGATION_BARS: return NewInsets(W::NavigationBars());
-        case KILN_INSETS_CAPTION_BAR: return NewInsets(W::CaptionBar());
-        case KILN_INSETS_IME: return NewInsets(W::Ime());
-        case KILN_INSETS_DISPLAY_CUTOUT: return NewInsets(W::DisplayCutout());
-        case KILN_INSETS_SAFE_DRAWING: return NewInsets(W::SafeDrawing());
-        case KILN_INSETS_SAFE_GESTURES: return NewInsets(W::SafeGestures());
-        case KILN_INSETS_SAFE_CONTENT: return NewInsets(W::SafeContent());
-        case KILN_INSETS_SYSTEM_GESTURES: return NewInsets(W::SystemGestures());
-        case KILN_INSETS_MANDATORY_SYSTEM_GESTURES: return NewInsets(W::MandatorySystemGestures());
-        case KILN_INSETS_TAPPABLE_ELEMENT: return NewInsets(W::TappableElement());
-        case KILN_INSETS_WATERFALL: return NewInsets(W::Waterfall());
-        default: return NewInsets(W());
+        case KILN_INSETS_SYSTEM_BARS: return TransientInsets(W::SystemBars());
+        case KILN_INSETS_STATUS_BARS: return TransientInsets(W::StatusBars());
+        case KILN_INSETS_NAVIGATION_BARS: return TransientInsets(W::NavigationBars());
+        case KILN_INSETS_CAPTION_BAR: return TransientInsets(W::CaptionBar());
+        case KILN_INSETS_IME: return TransientInsets(W::Ime());
+        case KILN_INSETS_DISPLAY_CUTOUT: return TransientInsets(W::DisplayCutout());
+        case KILN_INSETS_SAFE_DRAWING: return TransientInsets(W::SafeDrawing());
+        case KILN_INSETS_SAFE_GESTURES: return TransientInsets(W::SafeGestures());
+        case KILN_INSETS_SAFE_CONTENT: return TransientInsets(W::SafeContent());
+        case KILN_INSETS_SYSTEM_GESTURES: return TransientInsets(W::SystemGestures());
+        case KILN_INSETS_MANDATORY_SYSTEM_GESTURES: return TransientInsets(W::MandatorySystemGestures());
+        case KILN_INSETS_TAPPABLE_ELEMENT: return TransientInsets(W::TappableElement());
+        case KILN_INSETS_WATERFALL: return TransientInsets(W::Waterfall());
+        default: return TransientInsets(W());
         }
     } CATCH(nullptr)
 }
 KILN_API kiln_window_insets* kiln_window_insets_fixed(float l, float t, float r, float b) {
-    TRY { return NewInsets(fd::WindowInsets::Fixed(ui::Dp(l), ui::Dp(t), ui::Dp(r), ui::Dp(b))); } CATCH(nullptr)
+    TRY { return TransientInsets(fd::WindowInsets::Fixed(ui::Dp(l), ui::Dp(t), ui::Dp(r), ui::Dp(b))); } CATCH(nullptr)
 }
 KILN_API kiln_window_insets* kiln_window_insets_union(const kiln_window_insets* a, const kiln_window_insets* b) {
-    TRY { return NewInsets(InsetsOf(a).Union(InsetsOf(b))); } CATCH(nullptr)
+    TRY { return TransientInsets(InsetsOf(a).Union(InsetsOf(b))); } CATCH(nullptr)
 }
 KILN_API kiln_window_insets* kiln_window_insets_add(const kiln_window_insets* a, const kiln_window_insets* b) {
-    TRY { return NewInsets(InsetsOf(a).Add(InsetsOf(b))); } CATCH(nullptr)
+    TRY { return TransientInsets(InsetsOf(a).Add(InsetsOf(b))); } CATCH(nullptr)
 }
 KILN_API kiln_window_insets* kiln_window_insets_exclude(const kiln_window_insets* a, const kiln_window_insets* b) {
-    TRY { return NewInsets(InsetsOf(a).Exclude(InsetsOf(b))); } CATCH(nullptr)
+    TRY { return TransientInsets(InsetsOf(a).Exclude(InsetsOf(b))); } CATCH(nullptr)
 }
 KILN_API kiln_window_insets* kiln_window_insets_only(const kiln_window_insets* i, uint32_t sides) {
-    TRY { return NewInsets(InsetsOf(i).Only(fd::WindowInsetsSides{ std::uint8_t(sides) })); } CATCH(nullptr)
+    TRY { return TransientInsets(InsetsOf(i).Only(fd::WindowInsetsSides{ std::uint8_t(sides) })); } CATCH(nullptr)
 }
-KILN_API kiln_window_insets* kiln_window_insets_retain(kiln_window_insets* i) { return Retain(i); }
-KILN_API void kiln_window_insets_release(kiln_window_insets* i) { Release(i); }
+KILN_API kiln_window_insets* kiln_window_insets_keep(const kiln_window_insets* i) { return Retain(const_cast<kiln_window_insets*>(i)); }
+KILN_API void kiln_window_insets_free(kiln_window_insets* i) { Release(i); }
 
 KILN_API const char* kiln_files_dir(void) { TRY { return ReturnString(ui::FilesDir()); } CATCH("") }
 KILN_API const char* kiln_cache_dir(void) { TRY { return ReturnString(ui::CacheDir()); } CATCH("") }
@@ -1133,9 +1081,7 @@ KILN_API kiln_image_vector* kiln_vector_resource(const char* name) {
         if (!name) return nullptr;
         auto* c = rt::Composition::Current();
         const float density = (c ? c->Read(ui::LocalDensity) : ui::LocalDensity.Default()).density;
-        auto* v = new kiln_image_vector;
-        v->vector = fd::BuildVectorResource(ui::ReadDrawableResource(ui::DrawableRes{ name }).vector, density);
-        return v;
+        return TransientVector(fd::BuildVectorResource(ui::ReadDrawableResource(ui::DrawableRes{ name }).vector, density));
     } CATCH(nullptr)
 }
 KILN_API kiln_image_bitmap* kiln_image_resource(const char* name) {
@@ -1144,7 +1090,7 @@ KILN_API kiln_image_bitmap* kiln_image_resource(const char* name) {
         const ui::DrawableResource d = ui::ReadDrawableResource(ui::DrawableRes{ name });
         if (d.IsVector()) return nullptr;
         gfx::ImageBitmap b = gfx::ImageBitmap::Decode(d.bitmap);
-        return b ? NewBitmap(std::move(b)) : nullptr;
+        return b ? TransientBitmap(std::move(b)) : nullptr;
     } CATCH(nullptr)
 }
 KILN_API kiln_image_vector* kiln_image_vector_from_paths(float w, float h, float vw, float vh, const char* const* paths, size_t count,
@@ -1153,18 +1099,13 @@ KILN_API kiln_image_vector* kiln_image_vector_from_paths(float w, float h, float
         gfx::vector::ImageVector::Builder b("", ui::Dp(w), ui::Dp(h), vw, vh, ui::Color::Unspecified(), gfx::BlendMode::SrcIn, autoMirror);
         for (size_t i = 0; paths && i < count; ++i)
             if (paths[i]) b.Path(gfx::vector::ParsePathString(paths[i]), gfx::Brush::SolidColor(ui::Color::Black()));
-        auto* v = new kiln_image_vector;
-        v->vector = b.Build();
-        return v;
+        return TransientVector(b.Build());
     } CATCH(nullptr)
 }
 KILN_API kiln_image_vector* kiln_image_vector_from_svg(const char* svg, bool autoMirror) {
     TRY {
         if (!svg) return nullptr;
-        auto image = gfx::vector::ParseSvg(svg, autoMirror);
-        auto* v = new kiln_image_vector;
-        v->vector = std::move(image);
-        return v;
+        return TransientVector(gfx::vector::ParseSvg(svg, autoMirror));
     } CATCH(nullptr)
 }
 KILN_API const kiln_image_vector* kiln_icon_vector(const char* icon) {
@@ -1177,8 +1118,8 @@ KILN_API const kiln_image_vector* kiln_icon_vector(const char* icon) {
         return &v;
     } CATCH(nullptr)
 }
-KILN_API kiln_image_vector* kiln_image_vector_retain(kiln_image_vector* v) { return Retain(v); }
-KILN_API void kiln_image_vector_release(kiln_image_vector* v) { Release(v); }
+KILN_API kiln_image_vector* kiln_image_vector_keep(const kiln_image_vector* v) { return Retain(const_cast<kiln_image_vector*>(v)); }
+KILN_API void kiln_image_vector_free(kiln_image_vector* v) { Release(v); }
 
 // --- Modifiers ----------------------------------------------------------------------------------
 
@@ -1412,7 +1353,7 @@ KILN_API void kiln_path_assign(kiln_path* p, const kiln_path* other) { if (p && 
 KILN_API kiln_shape* kiln_shape_path(kiln_fn_shape_path build) {
     auto o = Own(build);
     if (!o) return nullptr;
-    return NewShape(std::make_shared<gfx::GenericShape>([o](gfx::Path& out, ui::Size size, ui::LayoutDirection dir) {
+    return TransientShape(std::make_shared<gfx::GenericShape>([o](gfx::Path& out, ui::Size size, ui::LayoutDirection dir) {
         CallbackScope s;
         kiln_path path{};
         o->f.call(o->f.user, &path, { size.width, size.height }, dir == ui::LayoutDirection::Rtl);
@@ -1815,13 +1756,8 @@ KILN_API void kiln_text_options_init(kiln_text_options* o) {
     o->max_lines = INT32_MAX;
     o->min_lines = 1;
 }
-KILN_API const kiln_text_layout_result* kiln_text_layout_result_retain(const kiln_text_layout_result* l) {
-    if (l) const_cast<kiln_text_layout_result*>(l)->refs.fetch_add(1, std::memory_order_relaxed);
-    return l;
-}
-KILN_API void kiln_text_layout_result_release(const kiln_text_layout_result* l) {
-    if (l && const_cast<kiln_text_layout_result*>(l)->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) delete l;
-}
+KILN_API kiln_text_layout_result* kiln_text_layout_result_keep(const kiln_text_layout_result* l) { return Retain(const_cast<kiln_text_layout_result*>(l)); }
+KILN_API void kiln_text_layout_result_free(kiln_text_layout_result* l) { Release(l); }
 KILN_API kiln_int_size kiln_text_layout_result_size(const kiln_text_layout_result* l) {
     if (!l) return {};
     const ui::IntSize s = l->r.Size();
@@ -1947,26 +1883,22 @@ KILN_API void kiln_text_builder_append_inline_content(kiln_text_builder* b, cons
 }
 KILN_API kiln_annotated_string* kiln_text_builder_build(const kiln_text_builder* b) {
     TRY {
-        auto* s = new kiln_annotated_string;
-        if (b) s->text = b->b.ToAnnotatedString();
-        return s;
+        return TransientAnnotated(b ? b->b.ToAnnotatedString() : text::AnnotatedString{});
     } CATCH(nullptr)
 }
 KILN_API void kiln_text_builder_free(kiln_text_builder* b) { delete b; }
-KILN_API kiln_annotated_string* kiln_annotated_string_retain(kiln_annotated_string* s) { return Retain(s); }
-KILN_API void kiln_annotated_string_release(kiln_annotated_string* s) { Release(s); }
+KILN_API kiln_annotated_string* kiln_annotated_string_keep(const kiln_annotated_string* s) { return Retain(const_cast<kiln_annotated_string*>(s)); }
+KILN_API void kiln_annotated_string_free(kiln_annotated_string* s) { Release(s); }
 KILN_API kiln_annotated_string* kiln_annotated_string_change_case(const kiln_annotated_string* from, kiln_case_change change, const char* language) {
     TRY {
         if (!from) return nullptr;
         const std::string l = language && *language ? language : text::Locale::Current().ToLanguageTag();
-        auto* s = new kiln_annotated_string;
         switch (change) {
-            case KILN_CASE_UPPER: s->text = text::ToUpperCase(from->text, l); break;
-            case KILN_CASE_LOWER: s->text = text::ToLowerCase(from->text, l); break;
-            case KILN_CASE_CAPITALIZE: s->text = text::Capitalize(from->text, l); break;
-            default: s->text = text::Decapitalize(from->text, l); break;
+            case KILN_CASE_UPPER: return TransientAnnotated(text::ToUpperCase(from->text, l));
+            case KILN_CASE_LOWER: return TransientAnnotated(text::ToLowerCase(from->text, l));
+            case KILN_CASE_CAPITALIZE: return TransientAnnotated(text::Capitalize(from->text, l));
+            default: return TransientAnnotated(text::Decapitalize(from->text, l));
         }
-        return s;
     } CATCH(nullptr)
 }
 KILN_API kiln_annotated_string* kiln_annotated_string_from_html(const char* html, const kiln_text_style* linkStyle, kiln_fn_str onLink) {
@@ -1974,9 +1906,7 @@ KILN_API kiln_annotated_string* kiln_annotated_string_from_html(const char* html
         text::TextLinkStyles styles;
         if (linkStyle) styles.style = linkStyle->style.span;
         auto listener = LinkListener(onLink, true);
-        auto* s = new kiln_annotated_string;
-        s->text = text::FromHtml(ToString(html), styles, std::move(listener));
-        return s;
+        return TransientAnnotated(text::FromHtml(ToString(html), styles, std::move(listener)));
     } CATCH(nullptr)
 }
 KILN_API const char* kiln_annotated_string_text(const kiln_annotated_string* s) {
@@ -3167,8 +3097,8 @@ namespace {
                 emit({ .event = { .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress } }, KILN_CAMERA_FLASH_UNKNOWN, {});
             };
             events.onPostviewBitmapAvailable = [emit](const gfx::ImageBitmap& bitmap) {
-                std::unique_ptr<kiln_image_bitmap, decltype(&kiln_image_bitmap_release)> handle(NewBitmap(bitmap), kiln_image_bitmap_release);
-                if (handle) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() } }, KILN_CAMERA_FLASH_UNKNOWN, {});
+                CallbackScope s;
+                if (auto* handle = TransientBitmap(bitmap)) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle } }, KILN_CAMERA_FLASH_UNKNOWN, {});
             };
             events.onFinished = [emit](media::ImageCaptureResult result) {
                 emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(result.error), .rotation = result.rotationDegrees,
@@ -4708,3 +4638,17 @@ KILN_API bool kiln_notify(int32_t id, const char* channel, const char* title, co
 }
 KILN_API void kiln_cancel_notification(int32_t id) { TRY { kiln::ui::CancelNotification(id); } CATCH_VOID }
 KILN_API bool kiln_notifications_enabled(void) { TRY { return kiln::ui::AreNotificationsEnabled(); } CATCH(false) }
+
+// --- Pools ----------------------------------------------------------------------------------------
+
+KILN_API void kiln_pool_begin(void) {
+    auto& a = t_Arena;
+    a.pools.push_back({ a.modifiers.size(), a.values.size(), a.shared.size(), a.strings.size() });
+}
+KILN_API void kiln_pool_end(void) {
+    auto& a = t_Arena;
+    if (a.pools.empty()) return LogError(__func__, "no pool to end");
+    const auto mark = a.pools.back();
+    a.Truncate(mark);
+    a.pools.pop_back();
+}

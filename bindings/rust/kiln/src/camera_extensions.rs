@@ -182,10 +182,10 @@ impl PostviewBitmap {
     pub fn as_ptr(&self) -> *const sys::kiln_image_bitmap { self.0 }
 }
 impl Clone for PostviewBitmap {
-    fn clone(&self) -> Self { Self(unsafe { sys::kiln_image_bitmap_retain(self.0) }) }
+    fn clone(&self) -> Self { Self(unsafe { sys::kiln_image_bitmap_keep(self.0) }) }
 }
 impl Drop for PostviewBitmap {
-    fn drop(&mut self) { unsafe { sys::kiln_image_bitmap_release(self.0) } }
+    fn drop(&mut self) { unsafe { sys::kiln_image_bitmap_free(self.0) } }
 }
 
 pub enum PictureEvent<'a> {
@@ -210,7 +210,7 @@ fn picture_event(e: &sys::kiln_camera_picture_event) -> Option<PictureEvent<'_>>
         x if x == KILN_CAMERA_PICTURE_STARTED as i32 => PictureEvent::Started,
         x if x == KILN_CAMERA_PICTURE_PROGRESS as i32 => PictureEvent::Progress(e.progress),
         x if x == KILN_CAMERA_PICTURE_POSTVIEW as i32 && !e.postview.is_null() => {
-            PictureEvent::Postview(PostviewBitmap(unsafe { sys::kiln_image_bitmap_retain(e.postview) }))
+            PictureEvent::Postview(PostviewBitmap(unsafe { sys::kiln_image_bitmap_keep(e.postview) }))
         }
         x if x == KILN_CAMERA_PICTURE_FINISHED as i32 => {
             let jpeg = if e.jpeg.is_null() || e.jpeg_size == 0 { &[] } else {

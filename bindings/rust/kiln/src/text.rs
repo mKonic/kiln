@@ -70,7 +70,7 @@ impl TextBuilder {
         unsafe { sys::kiln_text_builder_append_annotated(self.0, t.0) };
         self
     }
-    pub fn build(self) -> AnnotatedString { AnnotatedString(unsafe { sys::kiln_text_builder_build(self.0) }) }
+    pub fn build(self) -> AnnotatedString { AnnotatedString(crate::lent!(kiln_annotated_string_keep, sys::kiln_text_builder_build(self.0))) }
     fn pop_after(self, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
         let b = part(self);
         unsafe { sys::kiln_text_builder_pop(b.0) };
@@ -127,12 +127,12 @@ text_settings!(Text AnnotatedText);
 
 /// How a text was laid out. Offsets count UTF-16 units, as Compose's do; positions are px in the
 /// text's space. It can be kept.
-pub struct TextLayout(*const sys::kiln_text_layout_result);
+pub struct TextLayout(*mut sys::kiln_text_layout_result);
 impl Clone for TextLayout { fn clone(&self) -> Self { TextLayout::of(self.0) } }
-impl Drop for TextLayout { fn drop(&mut self) { unsafe { sys::kiln_text_layout_result_release(self.0) } } }
+impl Drop for TextLayout { fn drop(&mut self) { unsafe { sys::kiln_text_layout_result_free(self.0) } } }
 impl TextLayout {
     /// From a raw one, valid now.
-    pub fn of(raw: *const sys::kiln_text_layout_result) -> Self { TextLayout(unsafe { sys::kiln_text_layout_result_retain(raw) }) }
+    pub fn of(raw: *const sys::kiln_text_layout_result) -> Self { TextLayout(unsafe { sys::kiln_text_layout_result_keep(raw) }) }
     pub fn raw(&self) -> *const sys::kiln_text_layout_result { self.0 }
     pub fn size(&self) -> sys::kiln_int_size { unsafe { sys::kiln_text_layout_result_size(self.0) } }
     pub fn first_baseline(&self) -> f32 { unsafe { sys::kiln_text_layout_result_first_baseline(self.0) } }
@@ -164,17 +164,17 @@ impl AnnotatedString {
     /// HTML as Android reads it: b, i, u, headings, lists, links ... `link_style`: how links look.
     pub fn from_html(html: &str, link_style: impl Into<TextStyle>) -> Self {
         let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style.into()));
-        AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), Default::default()) })
+        AnnotatedString(crate::lent!(kiln_annotated_string_keep, sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), Default::default())))
     }
     /// The same, with `on_link(address)` in place of opening it.
     pub fn from_html_with<R: Shown>(html: &str, link_style: impl Into<TextStyle>, on_link: impl FnMut(&str) -> R + 'static) -> Self {
         let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style.into()));
-        AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), on_link.into_callback()) })
+        AnnotatedString(crate::lent!(kiln_annotated_string_keep, sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), on_link.into_callback())))
     }
     /// In other letters (`KILN_CASE_UPPER` ...); its styles go with them. `language`: the user's when empty.
     pub fn change_case(&self, change: sys::kiln_case_change, language: &str) -> Self {
         let l = CStrBuf::new(language);
-        AnnotatedString(unsafe { sys::kiln_annotated_string_change_case(self.0, change, l.ptr()) })
+        AnnotatedString(crate::lent!(kiln_annotated_string_keep, sys::kiln_annotated_string_change_case(self.0, change, l.ptr())))
     }
     pub fn text(&self) -> String { from_c(unsafe { sys::kiln_annotated_string_text(self.0) }) }
     /// In UTF-16 units.
@@ -188,9 +188,9 @@ impl AnnotatedString {
 
 impl RawTextStyle {
     /// This, with what `other` sets in place of its own.
-    pub fn merge(&self, other: &RawTextStyle) -> RawTextStyle { RawTextStyle(unsafe { sys::kiln_text_style_merge(self.0, other.0) }) }
+    pub fn merge(&self, other: &RawTextStyle) -> RawTextStyle { RawTextStyle(crate::lent!(kiln_text_style_keep, sys::kiln_text_style_merge(self.0, other.0))) }
 }
-impl Clone for RawTextStyle { fn clone(&self) -> Self { RawTextStyle(unsafe { sys::kiln_text_style_retain(self.0) }) } }
+impl Clone for RawTextStyle { fn clone(&self) -> Self { RawTextStyle(unsafe { sys::kiln_text_style_keep(self.0) }) } }
 
 /// The texts of a string array resource; none when there is no such array.
 pub fn string_array_resource(name: &str) -> Vec<String> {

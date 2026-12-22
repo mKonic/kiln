@@ -15,19 +15,20 @@ impl<T, H: Handle<T>> Handle<T> for Option<H> {
     fn hold(self, keep: &mut Keep) -> *mut T { self.map_or(std::ptr::null_mut(), |h| h.hold(keep)) }
 }
 
-macro_rules! refcounted { ($($(#[$doc:meta])* $name:ident $c:ident $retain:ident $release:ident;)*) => { $(
+macro_rules! shared { ($($(#[$doc:meta])* $name:ident $c:ident $keep:ident $free:ident;)*) => { $(
     $(#[$doc])*
     pub struct $name(pub(crate) *mut sys::$c);
     impl $name {
         /// For the raw calls; good while this is.
         pub fn raw(&self) -> *const sys::$c { self.0 }
         /// Keeps one kiln lent for the callback that is running.
-        pub fn keep(p: *const sys::$c) -> Option<Self> { if p.is_null() { None } else { Self::made(unsafe { sys::$retain(p.cast_mut()) }) } }
+        pub fn keep(p: *const sys::$c) -> Option<Self> { let p = unsafe { sys::$keep(p) }; (!p.is_null()).then_some($name(p)) }
+        /// Makes one and keeps it.
         #[allow(dead_code)]
-        pub(crate) fn made(p: *mut sys::$c) -> Option<Self> { (!p.is_null()).then_some($name(p)) }
+        pub(crate) fn made(make: impl FnOnce() -> *mut sys::$c) -> Option<Self> { crate::pool(|| Self::keep(make())) }
     }
-    impl Clone for $name { fn clone(&self) -> Self { $name(unsafe { sys::$retain(self.0) }) } }
-    impl Drop for $name { fn drop(&mut self) { unsafe { sys::$release(self.0) } } }
+    impl Clone for $name { fn clone(&self) -> Self { $name(unsafe { sys::$keep(self.0) }) } }
+    impl Drop for $name { fn drop(&mut self) { unsafe { sys::$free(self.0) } } }
     impl crate::elements::Answer<*const sys::$c> for $name { type Kept = Self; fn answer(self) -> (*const sys::$c, Self) { (self.0, self) } }
     impl Handle<sys::$c> for $name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { let p = self.0; keep.put(self); p } }
     impl Handle<sys::$c> for &$name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { self.clone().hold(keep) } }
@@ -56,19 +57,19 @@ macro_rules! __kiln_kept { (sys::$c:ident, $keep:ident, $free:ident) => {
     }
 } }
 
-refcounted! {
+shared! {
     /// How a value moves to its target.
-    AnimSpec kiln_anim_spec kiln_anim_spec_retain kiln_anim_spec_release;
+    AnimSpec kiln_anim_spec kiln_anim_spec_keep kiln_anim_spec_free;
     /// A picture of pixels.
-    ImageBitmap kiln_image_bitmap kiln_image_bitmap_retain kiln_image_bitmap_release;
+    ImageBitmap kiln_image_bitmap kiln_image_bitmap_keep kiln_image_bitmap_free;
     /// A picture of paths, sharp at any size.
-    ImageVector kiln_image_vector kiln_image_vector_retain kiln_image_vector_release;
+    ImageVector kiln_image_vector kiln_image_vector_keep kiln_image_vector_free;
     /// The room the system's bars, the keyboard and cutouts take.
-    WindowInsets kiln_window_insets kiln_window_insets_retain kiln_window_insets_release;
+    WindowInsets kiln_window_insets kiln_window_insets_keep kiln_window_insets_free;
     /// A shape of rounded corners that can turn into another.
-    RoundedPolygon kiln_rounded_polygon kiln_rounded_polygon_retain kiln_rounded_polygon_release;
+    RoundedPolygon kiln_rounded_polygon kiln_rounded_polygon_keep kiln_rounded_polygon_free;
     /// Text with styled parts and links; [`TextBuilder`](crate::TextBuilder) makes one.
-    AnnotatedString kiln_annotated_string kiln_annotated_string_retain kiln_annotated_string_release;
+    AnnotatedString kiln_annotated_string kiln_annotated_string_keep kiln_annotated_string_free;
 }
 
 /// How fast an animation goes at each moment.
@@ -77,7 +78,7 @@ pub enum Easing { FastOutSlowIn, LinearOutSlowIn, FastOutLinearIn, Linear }
 
 /// A spring: `damping_ratio` 1 does not swing past its target, less does; a stiffer one is faster.
 /// `f32::NAN` for the usual.
-pub fn spring(damping_ratio: f32, stiffness: f32) -> AnimSpec { AnimSpec(unsafe { sys::kiln_anim_spring(damping_ratio, stiffness) }) }
+pub fn spring(damping_ratio: f32, stiffness: f32) -> AnimSpec { AnimSpec(crate::lent!(kiln_anim_spec_keep, sys::kiln_anim_spring(damping_ratio, stiffness))) }
 /// So many milliseconds.
 pub fn tween(millis: i32) -> AnimSpec { tween_with(millis, 0, Easing::FastOutSlowIn) }
 /// The same, after a delay and with an easing of your own.
@@ -87,26 +88,26 @@ pub fn tween_with(millis: i32, delay_millis: i32, easing: Easing) -> AnimSpec {
         Easing::FastOutSlowIn => KILN_EASING_FAST_OUT_SLOW_IN, Easing::LinearOutSlowIn => KILN_EASING_LINEAR_OUT_SLOW_IN,
         Easing::FastOutLinearIn => KILN_EASING_FAST_OUT_LINEAR_IN, Easing::Linear => KILN_EASING_LINEAR,
     };
-    AnimSpec(unsafe { sys::kiln_anim_tween(millis, delay_millis, e) })
+    AnimSpec(crate::lent!(kiln_anim_spec_keep, sys::kiln_anim_tween(millis, delay_millis, e)))
 }
 
 impl ImageBitmap {
     /// A PNG, JPEG or WebP file's bytes; `None` when they are not one.
-    pub fn decode(bytes: &[u8]) -> Option<Self> { Self::made(unsafe { sys::kiln_image_bitmap_decode(bytes.as_ptr(), bytes.len()) }) }
+    pub fn decode(bytes: &[u8]) -> Option<Self> { Self::made(|| unsafe { sys::kiln_image_bitmap_decode(bytes.as_ptr(), bytes.len()) }) }
     /// A file of the app's assets.
     pub fn from_asset(path: &str) -> Option<Self> {
         let p = CStrBuf::new(path);
-        Self::made(unsafe { sys::kiln_image_bitmap_from_asset(p.ptr()) })
+        Self::made(|| unsafe { sys::kiln_image_bitmap_from_asset(p.ptr()) })
     }
     /// `width` x `height` pixels, 0xAARRGGBB each, row by row.
     pub fn from_pixels(width: i32, height: i32, argb: &[u32]) -> Option<Self> {
         if width <= 0 || height <= 0 || argb.len() < width as usize * height as usize { return None; }
-        Self::made(unsafe { sys::kiln_image_bitmap_from_pixels(width, height, argb.as_ptr()) })
+        Self::made(|| unsafe { sys::kiln_image_bitmap_from_pixels(width, height, argb.as_ptr()) })
     }
     /// One of the app's drawables.
     pub fn from_resource(name: &str) -> Option<Self> {
         let n = CStrBuf::new(name);
-        Self::made(unsafe { sys::kiln_image_resource(n.ptr()) })
+        Self::made(|| unsafe { sys::kiln_image_resource(n.ptr()) })
     }
     /// Pixels.
     pub fn width(&self) -> i32 { unsafe { sys::kiln_image_bitmap_width(self.0) } }
@@ -118,18 +119,18 @@ impl ImageVector {
     pub fn from_paths(size: f32, viewport: f32, paths: &[&str]) -> Option<Self> {
         let mut keep = Keep::default();
         let p = keep.strs(paths);
-        Self::made(unsafe { sys::kiln_image_vector_from_paths(size, size, viewport, viewport, p, paths.len(), false) })
+        Self::made(|| unsafe { sys::kiln_image_vector_from_paths(size, size, viewport, viewport, p, paths.len(), false) })
     }
     /// An SVG document. `None`, with the reason in the log, for what kiln cannot draw. `mirrored`:
     /// turned around in languages written from right to left.
     pub fn from_svg(document: &str, mirrored: bool) -> Option<Self> {
         let d = CStrBuf::new(document);
-        Self::made(unsafe { sys::kiln_image_vector_from_svg(d.ptr(), mirrored) })
+        Self::made(|| unsafe { sys::kiln_image_vector_from_svg(d.ptr(), mirrored) })
     }
     /// One of the app's vector drawables.
     pub fn from_resource(name: &str) -> Option<Self> {
         let n = CStrBuf::new(name);
-        Self::made(unsafe { sys::kiln_vector_resource(n.ptr()) })
+        Self::made(|| unsafe { sys::kiln_vector_resource(n.ptr()) })
     }
 }
 
@@ -164,18 +165,18 @@ impl WindowInsets {
             Insets::SystemGestures => KILN_INSETS_SYSTEM_GESTURES, Insets::MandatorySystemGestures => KILN_INSETS_MANDATORY_SYSTEM_GESTURES,
             Insets::TappableElement => KILN_INSETS_TAPPABLE_ELEMENT, Insets::Waterfall => KILN_INSETS_WATERFALL,
         };
-        WindowInsets(unsafe { sys::kiln_window_insets_of(t) })
+        WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_of(t)))
     }
     /// dp.
-    pub fn fixed(left: f32, top: f32, right: f32, bottom: f32) -> Self { WindowInsets(unsafe { sys::kiln_window_insets_fixed(left, top, right, bottom) }) }
+    pub fn fixed(left: f32, top: f32, right: f32, bottom: f32) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_fixed(left, top, right, bottom))) }
     /// The larger of the two on each side.
-    pub fn union(&self, other: &WindowInsets) -> Self { WindowInsets(unsafe { sys::kiln_window_insets_union(self.0, other.0) }) }
+    pub fn union(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_union(self.0, other.0))) }
     /// The two together on each side.
-    pub fn plus(&self, other: &WindowInsets) -> Self { WindowInsets(unsafe { sys::kiln_window_insets_add(self.0, other.0) }) }
+    pub fn plus(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_add(self.0, other.0))) }
     /// What is left of this after `other`.
-    pub fn exclude(&self, other: &WindowInsets) -> Self { WindowInsets(unsafe { sys::kiln_window_insets_exclude(self.0, other.0) }) }
+    pub fn exclude(&self, other: &WindowInsets) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_exclude(self.0, other.0))) }
     /// Only some [`sides`].
-    pub fn only(&self, sides: u32) -> Self { WindowInsets(unsafe { sys::kiln_window_insets_only(self.0, sides) }) }
+    pub fn only(&self, sides: u32) -> Self { WindowInsets(crate::lent!(kiln_window_insets_keep, sys::kiln_window_insets_only(self.0, sides))) }
 }
 
 impl Shape {
@@ -183,6 +184,6 @@ impl Shape {
     pub fn polygon(polygon: impl Handle<sys::kiln_rounded_polygon>, turned: i32) -> Self {
         let mut keep = Keep::default();
         let p = polygon.hold(&mut keep);
-        Shape(unsafe { sys::kiln_shape_from_polygon(p, turned) })
+        Shape(crate::lent!(kiln_shape_keep, sys::kiln_shape_from_polygon(p, turned)))
     }
 }

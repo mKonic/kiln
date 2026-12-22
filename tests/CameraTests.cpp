@@ -3004,14 +3004,14 @@ TEST(CameraExtensionCEventsPreserveDeclaredSizesAndShotPayloads) {
         std::vector<std::uint8_t> bytes;
         int errors = 0, dropped = 0;
         kiln_image_bitmap* retained = nullptr;
-        ~ShotResult() { kiln_image_bitmap_release(retained); }
+        ~ShotResult() { kiln_image_bitmap_free(retained); }
     } result;
     kiln_camera_take_picture_with_events(camera, nullptr, 0, {
         .call = [](void* user, const kiln_camera_picture_event* e) {
             auto& r = *static_cast<ShotResult*>(user);
             r.events.push_back(e->kind);
             if (e->kind == KILN_CAMERA_PICTURE_PROGRESS) r.progress.push_back(e->progress);
-            if (e->kind == KILN_CAMERA_PICTURE_POSTVIEW) r.retained = kiln_image_bitmap_retain(e->postview);
+            if (e->kind == KILN_CAMERA_PICTURE_POSTVIEW) r.retained = kiln_image_bitmap_keep(e->postview);
             if (e->kind == KILN_CAMERA_PICTURE_FINISHED) {
                 if (e->error >= 0) ++r.errors;
                 CHECK(e->format == KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR && e->saved_uri && !*e->saved_uri);

@@ -2469,7 +2469,7 @@ namespace kpp {
     inline void GraphicsLayer::set_rect_outline(kiln_offset top_left, const kiln_size* size) const { kiln_graphics_layer_set_rect_outline(m_H, top_left, size); }
     inline void GraphicsLayer::set_round_rect_outline(float corner_radius, kiln_offset top_left, const kiln_size* size) const { kiln_graphics_layer_set_round_rect_outline(m_H, corner_radius, top_left, size); }
     inline void GraphicsLayer::set_path_outline(const kiln_path* path) const { kiln_graphics_layer_set_path_outline(m_H, path); }
-    inline kpp::ImageBitmap GraphicsLayer::to_image_bitmap() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_graphics_layer_to_image_bitmap(m_H))); }
+    inline kpp::ImageBitmap GraphicsLayer::to_image_bitmap() const { return kpp::ImageBitmap::made([&] { return kiln_graphics_layer_to_image_bitmap(m_H); }); }
     inline void GridScope::column(float size) const { kiln_grid_scope_column(m_H, size); }
     inline void GridScope::column_fr(float weight) const { kiln_grid_scope_column_fr(m_H, weight); }
     inline void GridScope::column_part(float percentage) const { kiln_grid_scope_column_part(m_H, percentage); }
@@ -2492,7 +2492,7 @@ namespace kpp {
     inline int32_t LazyExtras::pinned_index(int32_t which) const { return kiln_lazy_extras_pinned_index(m_H, which); }
     inline Measurables LazyMeasure::compose(int32_t index) const { return Measurables(kiln_lazy_measure_compose(m_H, index)); }
     inline kiln_image_load_state LoadedImage::state() const { return kiln_loaded_image_state(m_H); }
-    inline kpp::ImageBitmap LoadedImage::picture() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_loaded_image_picture(m_H))); }
+    inline kpp::ImageBitmap LoadedImage::picture() const { return kpp::ImageBitmap::made([&] { return kiln_loaded_image_picture(m_H); }); }
     inline std::string LoadedImage::error() const { return std::string(kpp::detail::Nz(kiln_loaded_image_error(m_H))); }
     inline kiln_data_source LoadedImage::from() const { return kiln_loaded_image_from(m_H); }
     inline bool LoadedImage::is_sampled() const { return kiln_loaded_image_is_sampled(m_H); }
@@ -2687,7 +2687,7 @@ namespace kpp {
     inline void TextMenuScope::item(Words label, Callback<kiln_fn> on_click, int32_t icon, bool keep_open) const { kiln_text_menu_scope_item(m_H, label.c_str(), on_click.release(), icon, keep_open); }
     inline void TextMenuScope::separator() const { kiln_text_menu_scope_separator(m_H); }
     inline std::optional<std::string> TextMenuScope::selected_text() const { return kpp::detail::Opt(kiln_text_menu_scope_selected_text(m_H)); }
-    inline kpp::ImageBitmap TextureAtlas::image() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_texture_atlas_image(m_H))); }
+    inline kpp::ImageBitmap TextureAtlas::image() const { return kpp::ImageBitmap::made([&] { return kiln_texture_atlas_image(m_H); }); }
     inline int32_t TextureAtlas::sprite_count() const { return kiln_texture_atlas_sprite_count(m_H); }
     inline kiln_int_rect TextureAtlas::get_sprite_bounds(int32_t sprite_index) const { kiln_int_rect o; kiln_int_rect_init(&o); kiln_texture_atlas_get_sprite_bounds(m_H, sprite_index, &o); return o; }
     inline int32_t TextureAtlas::get_sprite_left(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_left(m_H, sprite_index); }
@@ -3585,7 +3585,7 @@ namespace kpp {
     inline Painter remember_loaded_painter(Built<kiln_image_load> load, Built<kiln_loaded_image_options> options = {}, kpp::Key key = {}) { return Painter(kiln_remember_loaded_painter(key, load.get(), options.get())); }
     inline int64_t load_picture(Built<kiln_image_load> load, Callback<kiln_fn_loaded_image> done_ = {}) { return kiln_load_picture(load.get(), done_.release()); }
     inline void stop_loading_picture(int64_t load) { kiln_stop_loading_picture(load); }
-    inline kpp::ImageBitmap picture_in_memory(Built<kiln_image_load> load) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_picture_in_memory(load.get()))); }
+    inline kpp::ImageBitmap picture_in_memory(Built<kiln_image_load> load) { return kpp::ImageBitmap::made([&] { return kiln_picture_in_memory(load.get()); }); }
     inline bool keep_pictures(Words store, Built<kiln_picture_store> options = {}) { return kiln_keep_pictures(store.c_str(), options.get()); }
     inline kiln_image_cache_sizes current_image_cache_sizes(Words store = nullptr) { kiln_image_cache_sizes o; kiln_image_cache_sizes_init(&o); kiln_current_image_cache_sizes(store.c_str(), &o); return o; }
     inline void set_image_memory_limit(int64_t bytes, Words store = nullptr) { kiln_set_image_memory_limit(bytes, store.c_str()); }
@@ -3737,10 +3737,10 @@ namespace kpp {
     inline kiln_input_transformation* input_then(kiln_input_transformation* first, kiln_input_transformation* next) { return kiln_input_then(first, next); }
     inline kiln_input_transformation* input_with_keyboard(kiln_input_transformation* transformation, Built<kiln_keyboard_options> keyboard) { return kiln_input_with_keyboard(transformation, keyboard.get()); }
     inline kiln_output_transformation* output_by(Callback<kiln_fn_text_edit> transform) { return kiln_output_by(transform.release()); }
-    inline kpp::AnnotatedString highlighted_text(const kiln_annotated_string* text, Built<kiln_text_highlight> highlight, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_highlighted_text(text, highlight.get(), start, end))); }
-    inline kpp::AnnotatedString drawn_text(const kiln_annotated_string* text, Callback<kiln_fn_draw_scope_text_layout_result_text_range> on_draw, bool over = false, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_drawn_text(text, on_draw.release(), over, start, end))); }
-    inline kpp::AnnotatedString linked_text(const kiln_annotated_string* text, Built<kiln_text_link> link, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_linked_text(text, link.get(), start, end))); }
-    inline kpp::AnnotatedString bulleted_text(const kiln_annotated_string* text, Built<kiln_text_bullet> bullet, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_bulleted_text(text, bullet.get(), start, end))); }
+    inline kpp::AnnotatedString highlighted_text(const kiln_annotated_string* text, Built<kiln_text_highlight> highlight, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::made([&] { return kiln_highlighted_text(text, highlight.get(), start, end); }); }
+    inline kpp::AnnotatedString drawn_text(const kiln_annotated_string* text, Callback<kiln_fn_draw_scope_text_layout_result_text_range> on_draw, bool over = false, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::made([&] { return kiln_drawn_text(text, on_draw.release(), over, start, end); }); }
+    inline kpp::AnnotatedString linked_text(const kiln_annotated_string* text, Built<kiln_text_link> link, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::made([&] { return kiln_linked_text(text, link.get(), start, end); }); }
+    inline kpp::AnnotatedString bulleted_text(const kiln_annotated_string* text, Built<kiln_text_bullet> bullet, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::made([&] { return kiln_bulleted_text(text, bullet.get(), start, end); }); }
     inline const kiln_text_style* text_style_with(StyleArg style, Built<kiln_text_style_details> details) { return kiln_text_style_with(style.get(), details.get()); }
     inline const kiln_text_style* mixed_text_style(StyleArg from, StyleArg to, float part) { return kiln_mixed_text_style(from.get(), to.get(), part); }
     inline const kiln_brush* mixed_brush(const kiln_brush* from, const kiln_brush* to, float part) { return kiln_mixed_brush(from, to, part); }
@@ -3755,11 +3755,11 @@ namespace kpp {
     inline bool is_text_paragraph_rtl(const kiln_text_layout_result* layout, int32_t offset) { return kiln_is_text_paragraph_rtl(layout, offset); }
     inline bool is_text_rtl_at(const kiln_text_layout_result* layout, int32_t offset) { return kiln_is_text_rtl_at(layout, offset); }
     inline std::vector<kiln_rect> text_inline_content_rects(const kiln_text_layout_result* layout) { return kpp::detail::Listed<kiln_rect, kiln_rect>([&](kiln_rect* items, size_t capacity) { return kiln_text_inline_content_rects(layout, items, capacity); }); }
-    inline kpp::AnnotatedString styled_text_part(const kiln_annotated_string* text, kiln_text_range range) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_styled_text_part(text, range))); }
+    inline kpp::AnnotatedString styled_text_part(const kiln_annotated_string* text, kiln_text_range range) { return kpp::AnnotatedString::made([&] { return kiln_styled_text_part(text, range); }); }
     inline void each_text_note(const kiln_annotated_string* text, Callback<kiln_fn_string_string_text_range> visit) { kiln_each_text_note(text, visit.release()); }
     inline void each_text_link(const kiln_annotated_string* text, Callback<kiln_fn_string_bool_text_range> visit) { kiln_each_text_link(text, visit.release()); }
     inline void each_text_style(const kiln_annotated_string* text, Callback<kiln_fn_text_style_bool_text_range> visit) { kiln_each_text_style(text, visit.release()); }
-    inline kpp::AnnotatedString spoken_text(const kiln_annotated_string* text, Words spoken) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_spoken_text(text, spoken.c_str()))); }
+    inline kpp::AnnotatedString spoken_text(const kiln_annotated_string* text, Words spoken) { return kpp::AnnotatedString::made([&] { return kiln_spoken_text(text, spoken.c_str()); }); }
     inline TextAutoSize text_auto_size_by(Callback<kiln_fn_choose_text_size> choose) { return TextAutoSize(kiln_text_auto_size_by(choose.release())); }
     inline bool request_focus_from(kiln_focus_requester* requester, kiln_focus_direction direction) { return kiln_request_focus_from(requester, direction); }
     inline bool save_focused_child(kiln_focus_requester* requester) { return kiln_save_focused_child(requester); }
@@ -3767,7 +3767,7 @@ namespace kpp {
     inline bool capture_focus(kiln_focus_requester* requester) { return kiln_capture_focus(requester); }
     inline bool free_focus(kiln_focus_requester* requester) { return kiln_free_focus(requester); }
     inline std::vector<kiln_color> picture_pixels(const kiln_image_bitmap* picture, int32_t left = 0, int32_t top = 0, int32_t width = -1, int32_t height = -1) { return kpp::detail::Listed<kiln_color, kiln_color>([&](kiln_color* items, size_t capacity) { return kiln_picture_pixels(picture, left, top, width, height, items, capacity); }); }
-    inline kpp::ImageBitmap scaled_picture(const kiln_image_bitmap* picture, int32_t width, int32_t height) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_scaled_picture(picture, width, height))); }
+    inline kpp::ImageBitmap scaled_picture(const kiln_image_bitmap* picture, int32_t width, int32_t height) { return kpp::ImageBitmap::made([&] { return kiln_scaled_picture(picture, width, height); }); }
     inline kiln_window_insets_sides window_insets_sides_start() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_start(&o); return o; }
     inline kiln_window_insets_sides window_insets_sides_end() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_end(&o); return o; }
     inline kiln_window_insets_sides window_insets_sides_top() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_top(&o); return o; }
@@ -3842,7 +3842,7 @@ namespace kpp {
     inline void zoom_by(kiln_transformable_state* state, float zoom_factor, kiln_offset centroid = kiln_offset{ NAN, NAN }) { kiln_zoom_by(state, zoom_factor, centroid); }
     inline void rotate_by(kiln_transformable_state* state, float degrees, kiln_offset centroid = kiln_offset{ NAN, NAN }) { kiln_rotate_by(state, degrees, centroid); }
     inline void pan_by(kiln_transformable_state* state, kiln_offset offset, kiln_offset centroid = kiln_offset{ NAN, NAN }) { kiln_pan_by(state, offset, centroid); }
-    inline kpp::ImageBitmap draw_to_image_bitmap(const kiln_layout_coordinates* coordinates) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_draw_to_image_bitmap(coordinates))); }
+    inline kpp::ImageBitmap draw_to_image_bitmap(const kiln_layout_coordinates* coordinates) { return kpp::ImageBitmap::made([&] { return kiln_draw_to_image_bitmap(coordinates); }); }
     inline SelectionState remember_selection_state(kpp::Key key = {}) { return SelectionState(kiln_remember_selection_state(key)); }
     inline const kiln_brush* brush_image_shader(const kiln_image_bitmap* image, kiln_tile_mode tile_mode_x = KILN_TILE_MODE_CLAMP, kiln_tile_mode tile_mode_y = KILN_TILE_MODE_CLAMP) { return kiln_brush_image_shader(image, tile_mode_x, tile_mode_y); }
     inline const kiln_brush* brush_composite_shader(const kiln_brush* dst, const kiln_brush* src, kiln_blend_mode blend_mode) { return kiln_brush_composite_shader(dst, src, blend_mode); }

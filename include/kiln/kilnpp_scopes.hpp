@@ -186,10 +186,10 @@ namespace kpp {
     // text's space. It can be kept.
     class TextLayout {
     public:
-        TextLayout(const kiln_text_layout_result* l) : m_L(kiln_text_layout_result_retain(l)) {}
+        TextLayout(const kiln_text_layout_result* l) : m_L(kiln_text_layout_result_keep(l)) {}
         TextLayout(const TextLayout& o) : TextLayout(o.m_L) {}
         TextLayout& operator=(TextLayout o) noexcept { std::swap(m_L, o.m_L); return *this; }
-        ~TextLayout() { kiln_text_layout_result_release(m_L); }
+        ~TextLayout() { kiln_text_layout_result_free(m_L); }
         operator const kiln_text_layout_result*() const { return m_L; }
         kiln_int_size size() const { return kiln_text_layout_result_size(m_L); }
         float first_baseline() const { return kiln_text_layout_result_first_baseline(m_L); }
@@ -216,30 +216,30 @@ namespace kpp {
         kiln_rect bounding_box(int32_t offset) const { return kiln_text_layout_result_bounding_box(m_L, offset); }
         kiln_rect cursor_rect(int32_t offset) const { return kiln_text_layout_result_cursor_rect(m_L, offset); }
     private:
-        const kiln_text_layout_result* m_L;
+        kiln_text_layout_result* m_L;
     };
 
     // Text with styled parts and links, shown by text(..):
     //   kpp::TextBuilder().text("Read the ").link("https://example.com", "guide")
     //       .styled(kpp::TextStyle().bold(), [](kpp::TextBuilder& b) { b.text(" first"); }).build()
-    class AnnotatedString : public Ref<kiln_annotated_string, kiln_annotated_string_retain, kiln_annotated_string_release> {
+    class AnnotatedString : public Ref<kiln_annotated_string, kiln_annotated_string_keep, kiln_annotated_string_free> {
     public:
         AnnotatedString() = default;
         AnnotatedString(Ref r) : Ref(std::move(r)) {}
         // HTML as Android reads it: b, i, u, headings, lists, links ... link_style: how links look
         // (a kpp::TextStyle, or one of the theme's). on_link(address): in place of opening it.
-        static AnnotatedString from_html(Str html) { return Ref::adopt(kiln_annotated_string_from_html(html.c_str(), nullptr, {})); }
+        static AnnotatedString from_html(Str html) { return Ref::made([&] { return kiln_annotated_string_from_html(html.c_str(), nullptr, {}); }); }
         template<typename S> static AnnotatedString from_html(Str html, const S& link_style, Callback<kiln_fn_str> on_link = {}) {
             if constexpr (std::is_convertible_v<const S&, const kiln_text_style*>) {
-                return Ref::adopt(kiln_annotated_string_from_html(html.c_str(), link_style, on_link.release()));
+                return Ref::made([&] { return kiln_annotated_string_from_html(html.c_str(), link_style, on_link.release()); });
             } else {
-                return Ref::adopt(kiln_annotated_string_from_html(html.c_str(), TextStyleRef::adopt(kiln_text_style_new(&link_style.options())), on_link.release()));
+                return Ref::made([&] { return kiln_annotated_string_from_html(html.c_str(), kiln_text_style_of(&link_style.options()), on_link.release()); });
             }
         }
         std::string text() const { return kiln_annotated_string_text(*this); }
         int32_t length() const { return kiln_annotated_string_length(*this); }   // UTF-16 units
         // In other letters: KILN_CASE_UPPER ...; its styles go with them. language: the user's when empty.
-        AnnotatedString change_case(kiln_case_change change, Str language = "") const { return Ref::adopt(kiln_annotated_string_change_case(*this, change, language.c_str())); }
+        AnnotatedString change_case(kiln_case_change change, Str language = "") const { return Ref::made([&] { return kiln_annotated_string_change_case(*this, change, language.c_str()); }); }
         // Its value there; nullopt: none.
         std::optional<std::string> annotation(Str tag, int32_t offset) const {
             const char* v = kiln_annotated_string_annotation(*this, tag.c_str(), offset);
@@ -258,7 +258,7 @@ namespace kpp {
             if constexpr (std::is_convertible_v<const S&, const kiln_text_style*>) {
                 kiln_text_builder_push_style(m_B, style);
             } else {
-                kiln_text_builder_push_style(m_B, TextStyleRef::adopt(kiln_text_style_new(&style.options())));
+                kiln_text_builder_push_style(m_B, TextStyleRef::made([&] { return kiln_text_style_of(&style.options()); }));
             }
             return Rest(part);
         }
@@ -285,7 +285,7 @@ namespace kpp {
             if constexpr (std::is_convertible_v<const S&, const kiln_text_style*>) {
                 kiln_text_builder_push_paragraph(m_B, style);
             } else {
-                kiln_text_builder_push_paragraph(m_B, TextStyleRef::adopt(kiln_text_style_new(&style.options())));
+                kiln_text_builder_push_paragraph(m_B, TextStyleRef::made([&] { return kiln_text_style_of(&style.options()); }));
             }
             return Rest(part);
         }
@@ -297,13 +297,13 @@ namespace kpp {
             return Rest(part);
         }
         TextBuilder& append(const kiln_annotated_string* t) { kiln_text_builder_append_annotated(m_B, t); return *this; }
-        AnnotatedString build() const { return AnnotatedString::adopt(kiln_text_builder_build(m_B)); }
+        AnnotatedString build() const { return AnnotatedString::made([&] { return kiln_text_builder_build(m_B); }); }
     private:
         template<typename F> TextBuilder& Rest(F&& part) { part(*this); kiln_text_builder_pop(m_B); return *this; }
         kiln_text_builder* m_B;
     };
     // `base`, with what `other` sets in place of its own.
-    inline TextStyleRef merge(const kiln_text_style* base, const kiln_text_style* other) { return TextStyleRef::adopt(kiln_text_style_merge(base, other)); }
+    inline TextStyleRef merge(const kiln_text_style* base, const kiln_text_style* other) { return TextStyleRef::made([&] { return kiln_text_style_merge(base, other); }); }
 
     // --- What scrolls ---------------------------------------------------------------------------
 

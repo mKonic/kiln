@@ -2065,8 +2065,8 @@ namespace kpp::platform {
     inline bool share(Built<kiln_share_content> content, Words title = nullptr) { return kiln_platform_share(content.get(), title.c_str()); }
     inline SharedWithApp read_share(const kiln_intent* intent) { return SharedWithApp(kiln_platform_read_share(intent)); }
     inline std::optional<std::string> application_label(Words package_name) { return kpp::detail::Opt(kiln_platform_application_label(package_name.c_str())); }
-    inline kpp::ImageBitmap application_icon(Words package_name) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_platform_application_icon(package_name.c_str()))); }
-    inline kpp::ImageBitmap activity_icon(Words component) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_platform_activity_icon(component.c_str()))); }
+    inline kpp::ImageBitmap application_icon(Words package_name) { return kpp::ImageBitmap::made([&] { return kiln_platform_application_icon(package_name.c_str()); }); }
+    inline kpp::ImageBitmap activity_icon(Words component) { return kpp::ImageBitmap::made([&] { return kiln_platform_activity_icon(component.c_str()); }); }
     inline bool open_browser_tab(Words url, Built<kiln_custom_tabs_options> options = {}, Built<kiln_custom_tab_color_scheme_params> light = {}, Built<kiln_custom_tab_color_scheme_params> dark = {}) { return kiln_platform_open_browser_tab(url.c_str(), options.get(), light.get(), dark.get()); }
     inline std::optional<std::string> browser_package(StringList packages = {}, bool ignore_default = false) { return kpp::detail::Opt(kiln_platform_browser_package(packages.data(), packages.size(), ignore_default)); }
     inline bool browser_has_private_tabs(Words package_name) { return kiln_platform_browser_has_private_tabs(package_name.c_str()); }

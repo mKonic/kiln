@@ -12,12 +12,14 @@
  *   defaults.
  * - Callbacks are kiln_fn* structs { call, user, drop }. kiln owns them from the call that takes
  *   them and calls drop(user) once, when it no longer needs the callback. call == NULL: absent.
- * - Strings are UTF-8 and copied. A string kiln returns stays valid until the next call that
- *   returns a string on that thread.
- * - kiln_modifier* is transient: valid until the content callback that made it returns.
- *   kiln_shape*, kiln_text_style*, kiln_anim_spec* and kiln_image_bitmap* are refcounted: the
- *   creating call returns one reference, `_release` drops it, and kiln keeps its own while it
- *   uses one. Remembered state handles live as long as their call stays in the composition. */
+ * - Strings are UTF-8 and copied.
+ * - What a call gives is lent: modifiers, shapes, text styles, animation specs, images, text and
+ *   strings live until the callback of the app's that is running returns, so
+ *   kiln_mod_clip(m, kiln_shape_rounded(8)) needs nothing more. `_keep` makes one that stays, and
+ *   `_free` gives that back. On a thread of your own, or in a long loop, put the calls between
+ *   kiln_pool_begin and kiln_pool_end.
+ * - What `_new` makes is the app's until its `_free`; what `_open` opens stays open for good or
+ *   until its `_close`. What kiln_remember_* gives lives as long as its call stays in the content. */
 #ifndef KILN_H
 #define KILN_H
 
@@ -324,8 +326,14 @@ typedef enum kiln_mutate_priority {
 KILN_API float kiln_task_scroll_by(kiln_task* task, float pixels);
 KILN_API void kiln_task_drag_by(kiln_task* task, float pixels);
 
+/* What kiln lends between these two is given back at the second, not when the callback returns.
+ * They nest, and both belong on one thread. Text from kiln on a thread of your own, outside a pool,
+ * lasts until the next text there; other things until the thread ends. */
+KILN_API void kiln_pool_begin(void);
+KILN_API void kiln_pool_end(void);
+
 /* ---------------------------------------------------------------------------------------------
- * Shapes, text styles, animation specs, images (refcounted)
+ * Shapes, text styles, animation specs, images
  * ------------------------------------------------------------------------------------------- */
 
 typedef struct kiln_shape kiln_shape;
@@ -339,8 +347,8 @@ KILN_API kiln_shape* kiln_shape_cut_corners(float top_start, float top_end, floa
 /* The same with corners that stay where they are when the text runs right to left. */
 KILN_API kiln_shape* kiln_shape_rounded_absolute(float top_left, float top_right, float bottom_right, float bottom_left);
 KILN_API kiln_shape* kiln_shape_cut_absolute(float top_left, float top_right, float bottom_right, float bottom_left);
-KILN_API kiln_shape* kiln_shape_retain(kiln_shape* shape);
-KILN_API void kiln_shape_release(kiln_shape* shape);
+KILN_API kiln_shape* kiln_shape_keep(const kiln_shape* shape);
+KILN_API void kiln_shape_free(kiln_shape* shape);
 
 typedef enum kiln_text_align {
     KILN_TEXT_ALIGN_UNSPECIFIED, KILN_TEXT_ALIGN_LEFT, KILN_TEXT_ALIGN_RIGHT, KILN_TEXT_ALIGN_CENTER,
@@ -372,11 +380,11 @@ typedef struct kiln_text_style_options {
     const kiln_text_style* base;
 } kiln_text_style_options;
 KILN_API void kiln_text_style_options_init(kiln_text_style_options* options);
-KILN_API kiln_text_style* kiln_text_style_new(const kiln_text_style_options* options);
+KILN_API kiln_text_style* kiln_text_style_of(const kiln_text_style_options* options);
 /* base.merge(other): other's set fields win. */
 KILN_API kiln_text_style* kiln_text_style_merge(const kiln_text_style* base, const kiln_text_style* other);
-KILN_API kiln_text_style* kiln_text_style_retain(kiln_text_style* style);
-KILN_API void kiln_text_style_release(kiln_text_style* style);
+KILN_API kiln_text_style* kiln_text_style_keep(const kiln_text_style* style);
+KILN_API void kiln_text_style_free(kiln_text_style* style);
 
 typedef enum kiln_easing {
     KILN_EASING_FAST_OUT_SLOW_IN, KILN_EASING_LINEAR_OUT_SLOW_IN, KILN_EASING_FAST_OUT_LINEAR_IN,
@@ -386,8 +394,8 @@ typedef struct kiln_anim_spec kiln_anim_spec;
 /* spring(dampingRatio, stiffness): NaN takes Compose's default (no bounce, medium stiffness). */
 KILN_API kiln_anim_spec* kiln_anim_spring(float damping_ratio, float stiffness);
 KILN_API kiln_anim_spec* kiln_anim_tween(int32_t duration_millis, int32_t delay_millis, kiln_easing easing);
-KILN_API kiln_anim_spec* kiln_anim_spec_retain(kiln_anim_spec* spec);
-KILN_API void kiln_anim_spec_release(kiln_anim_spec* spec);
+KILN_API kiln_anim_spec* kiln_anim_spec_keep(const kiln_anim_spec* spec);
+KILN_API void kiln_anim_spec_free(kiln_anim_spec* spec);
 
 typedef struct kiln_image_bitmap kiln_image_bitmap;
 /* PNG / JPEG / WebP bytes, or an app asset (assets/ in the APK, next to the binary on the
@@ -398,14 +406,14 @@ KILN_API kiln_image_bitmap* kiln_image_bitmap_from_asset(const char* path);
 KILN_API kiln_image_bitmap* kiln_image_bitmap_from_pixels(int32_t width, int32_t height, const uint32_t* argb);
 KILN_API int32_t kiln_image_bitmap_width(const kiln_image_bitmap* bitmap);
 KILN_API int32_t kiln_image_bitmap_height(const kiln_image_bitmap* bitmap);
-KILN_API kiln_image_bitmap* kiln_image_bitmap_retain(kiln_image_bitmap* bitmap);
-KILN_API void kiln_image_bitmap_release(kiln_image_bitmap* bitmap);
+KILN_API kiln_image_bitmap* kiln_image_bitmap_keep(const kiln_image_bitmap* bitmap);
+KILN_API void kiln_image_bitmap_free(kiln_image_bitmap* bitmap);
 
 /* Rounded polygons (MaterialShapes' shapes): as a shape to clip or fill with. */
 typedef struct kiln_rounded_polygon kiln_rounded_polygon;
 KILN_API kiln_shape* kiln_shape_from_polygon(const kiln_rounded_polygon* polygon, int32_t start_angle_degrees);
-KILN_API kiln_rounded_polygon* kiln_rounded_polygon_retain(kiln_rounded_polygon* polygon);
-KILN_API void kiln_rounded_polygon_release(kiln_rounded_polygon* polygon);
+KILN_API kiln_rounded_polygon* kiln_rounded_polygon_keep(const kiln_rounded_polygon* polygon);
+KILN_API void kiln_rounded_polygon_free(kiln_rounded_polygon* polygon);
 
 /* Window insets: the system's (by type) or fixed ones, combined per side. */
 typedef enum kiln_window_insets_type {
@@ -430,8 +438,8 @@ KILN_API kiln_window_insets* kiln_window_insets_union(const kiln_window_insets* 
 KILN_API kiln_window_insets* kiln_window_insets_add(const kiln_window_insets* a, const kiln_window_insets* b);
 KILN_API kiln_window_insets* kiln_window_insets_exclude(const kiln_window_insets* a, const kiln_window_insets* b);
 KILN_API kiln_window_insets* kiln_window_insets_only(const kiln_window_insets* insets, uint32_t sides);
-KILN_API kiln_window_insets* kiln_window_insets_retain(kiln_window_insets* insets);
-KILN_API void kiln_window_insets_release(kiln_window_insets* insets);
+KILN_API kiln_window_insets* kiln_window_insets_keep(const kiln_window_insets* insets);
+KILN_API void kiln_window_insets_free(kiln_window_insets* insets);
 
 /* Vector images (icons): SVG path data in a viewport, filled black. Icons tint them. */
 typedef struct kiln_image_vector kiln_image_vector;
@@ -444,8 +452,8 @@ KILN_API kiln_image_vector* kiln_image_vector_from_svg(const char* svg, bool aut
 /* An icon of kiln_icons.h (KILN_ICON_SEARCH), of the app's icons/ folder (R_icon_logo, kiln_res_c.h)
  * or any SVG document. It lasts as long as the app and is not released. */
 KILN_API const kiln_image_vector* kiln_icon_vector(const char* icon);
-KILN_API kiln_image_vector* kiln_image_vector_retain(kiln_image_vector* vector);
-KILN_API void kiln_image_vector_release(kiln_image_vector* vector);
+KILN_API kiln_image_vector* kiln_image_vector_keep(const kiln_image_vector* vector);
+KILN_API void kiln_image_vector_free(kiln_image_vector* vector);
 
 /* Intents: the activity's launch intent (a deep link, a share) and the ones it receives while
  * running. An intent is valid during the call or callback that gives it. Strings are NULL when
@@ -755,7 +763,7 @@ KILN_API bool kiln_color_resource(const char* name, kiln_color* out);
 KILN_API bool kiln_dimension_resource(const char* name, float* out_dp);
 KILN_API bool kiln_integer_resource(const char* name, int32_t* out);
 KILN_API bool kiln_bool_resource(const char* name, bool* out);
-/* A drawable: vector drawables as images (references the caller releases), bitmaps decoded. */
+/* A drawable: vector drawables as images, bitmaps decoded. */
 KILN_API kiln_image_vector* kiln_vector_resource(const char* name);
 KILN_API kiln_image_bitmap* kiln_image_resource(const char* name);
 
@@ -1109,8 +1117,8 @@ KILN_API void kiln_box_with_constraints(kiln_key key, const kiln_modifier* modif
  * the text's space. Valid during the callback that gives it; retain it to keep it longer. */
 typedef struct kiln_text_layout_result kiln_text_layout_result;
 typedef struct kiln_fn_text_layout { void (*call)(void* user, const kiln_text_layout_result* layout); void* user; void (*drop)(void* user); } kiln_fn_text_layout;
-KILN_API const kiln_text_layout_result* kiln_text_layout_result_retain(const kiln_text_layout_result* layout);
-KILN_API void kiln_text_layout_result_release(const kiln_text_layout_result* layout);
+KILN_API kiln_text_layout_result* kiln_text_layout_result_keep(const kiln_text_layout_result* layout);
+KILN_API void kiln_text_layout_result_free(kiln_text_layout_result* layout);
 KILN_API kiln_int_size kiln_text_layout_result_size(const kiln_text_layout_result* layout);
 KILN_API float kiln_text_layout_result_first_baseline(const kiln_text_layout_result* layout);
 KILN_API float kiln_text_layout_result_last_baseline(const kiln_text_layout_result* layout);
@@ -1190,8 +1198,8 @@ KILN_API void kiln_text_builder_append_annotated(kiln_text_builder* b, const kil
 KILN_API void kiln_text_builder_append_inline_content(kiln_text_builder* b, const char* id, const char* alternate_text);
 KILN_API kiln_annotated_string* kiln_text_builder_build(const kiln_text_builder* b);
 KILN_API void kiln_text_builder_free(kiln_text_builder* b);
-KILN_API kiln_annotated_string* kiln_annotated_string_retain(kiln_annotated_string* s);
-KILN_API void kiln_annotated_string_release(kiln_annotated_string* s);
+KILN_API kiln_annotated_string* kiln_annotated_string_keep(const kiln_annotated_string* s);
+KILN_API void kiln_annotated_string_free(kiln_annotated_string* s);
 /* HTML as Android reads it: b, i, u, s, big, small, sup, sub, tt, font, span and p styles, h1..h6, a,
  * br, ul, li, annotation. link_style NULL: links look like the text around them. on_link: in place of
  * opening the address. */

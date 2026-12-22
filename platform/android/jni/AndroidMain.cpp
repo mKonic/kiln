@@ -1761,7 +1761,9 @@ namespace {
             char r[PROP_VALUE_MAX] = {};
             kiln::ui::Owner::SetDrawRetention(!(__system_property_get("debug.kiln.noretain", r) > 0 && r[0] == '1'));
         }
+        kiln_pool_begin();
         kiln_main(&g_Host->handle);
+        kiln_pool_end();
     }
 
     void SetVisible(JNIEnv*, jclass, jboolean visible) {

@@ -192,9 +192,7 @@ TEST(CApiAppResourcesByName) {
         kiln_integer_resource(R_integer_columns, &out.columns);
         kiln_bool_resource(R_bool_tablet, &out.tablet);
         out.missing = kiln_string_resource("missing", nullptr, 0) == nullptr;
-        kiln_image_vector* v = kiln_vector_resource(R_drawable_ic_badge);
-        out.vector = v != nullptr;
-        kiln_image_vector_release(v);
+        out.vector = kiln_vector_resource(R_drawable_ic_badge) != nullptr;
         return out;
     });
     CHECK(r.greeting == "Hello, Ada! 3 new");

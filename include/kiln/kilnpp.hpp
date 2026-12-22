@@ -187,89 +187,98 @@ namespace kpp {
     template<typename F>
     void group(Key key, F&& content) { kiln_group(key, fn<kiln_fn>(std::forward<F>(content))); }
 
-    // --- Refcounted handles ---------------------------------------------------------------------
+    // --- Values that are shared ---------------------------------------------------------------------
 
-    template<typename T, T* (*Retain)(T*), void (*Release)(T*)>
+    // What C makes is lent until the callback that is running returns. This gives it back when `f` returns:
+    // for a thread of your own that uses the C calls, and for long loops of them.
+    template<typename F>
+    decltype(auto) pool(F&& f) {
+        struct Pool { Pool() { kiln_pool_begin(); } ~Pool() { kiln_pool_end(); } } own;
+        return std::forward<F>(f)();
+    }
+
+    template<typename T, T* (*Keep)(const T*), void (*Free)(T*)>
     class Ref {
     public:
         Ref() = default;
-        // Takes the reference a creating call returned.
-        static Ref adopt(T* p) { Ref r; r.m_P = p; return r; }
-        // Adds a reference to a borrowed (transient) handle.
-        static Ref retain(T* p) { return adopt(p ? Retain(p) : nullptr); }
-        Ref(const Ref& o) : m_P(o.m_P ? Retain(o.m_P) : nullptr) {}
+        // Keeps one that C lent for the callback that is running.
+        static Ref keep(const T* p) { Ref r; r.m_P = Keep(p); return r; }
+        // Makes one and keeps it: nothing of it waits for the callback to return.
+        template<typename F>
+        static Ref made(F&& make) { return pool([&] { return keep(make()); }); }
+        Ref(const Ref& o) : m_P(Keep(o.m_P)) {}
         Ref(Ref&& o) noexcept : m_P(std::exchange(o.m_P, nullptr)) {}
         Ref& operator=(Ref o) noexcept { std::swap(m_P, o.m_P); return *this; }
-        ~Ref() { if (m_P) Release(m_P); }
+        ~Ref() { Free(m_P); }
         T* get() const { return m_P; }
         operator T*() const { return m_P; }
         explicit operator bool() const { return m_P != nullptr; }
     private:
         T* m_P = nullptr;
     };
-    using Shape = Ref<kiln_shape, kiln_shape_retain, kiln_shape_release>;
-    using TextStyleRef = Ref<kiln_text_style, kiln_text_style_retain, kiln_text_style_release>;
-    using AnimSpec = Ref<kiln_anim_spec, kiln_anim_spec_retain, kiln_anim_spec_release>;
-    using ImageBitmap = Ref<kiln_image_bitmap, kiln_image_bitmap_retain, kiln_image_bitmap_release>;
-    using ImageVector = Ref<kiln_image_vector, kiln_image_vector_retain, kiln_image_vector_release>;
-    using WindowInsets = Ref<kiln_window_insets, kiln_window_insets_retain, kiln_window_insets_release>;
-    using RoundedPolygon = Ref<kiln_rounded_polygon, kiln_rounded_polygon_retain, kiln_rounded_polygon_release>;
+    using Shape = Ref<kiln_shape, kiln_shape_keep, kiln_shape_free>;
+    using TextStyleRef = Ref<kiln_text_style, kiln_text_style_keep, kiln_text_style_free>;
+    using AnimSpec = Ref<kiln_anim_spec, kiln_anim_spec_keep, kiln_anim_spec_free>;
+    using ImageBitmap = Ref<kiln_image_bitmap, kiln_image_bitmap_keep, kiln_image_bitmap_free>;
+    using ImageVector = Ref<kiln_image_vector, kiln_image_vector_keep, kiln_image_vector_free>;
+    using WindowInsets = Ref<kiln_window_insets, kiln_window_insets_keep, kiln_window_insets_free>;
+    using RoundedPolygon = Ref<kiln_rounded_polygon, kiln_rounded_polygon_keep, kiln_rounded_polygon_free>;
 
     namespace shapes {
-        inline Shape rectangle() { return Shape::adopt(kiln_shape_rectangle()); }
-        inline Shape circle() { return Shape::adopt(kiln_shape_circle()); }
-        inline Shape rounded(float dp) { return Shape::adopt(kiln_shape_rounded(dp)); }
-        inline Shape rounded_percent(float percent) { return Shape::adopt(kiln_shape_rounded_percent(percent)); }
+        inline Shape rectangle() { return Shape::made([&] { return kiln_shape_rectangle(); }); }
+        inline Shape circle() { return Shape::made([&] { return kiln_shape_circle(); }); }
+        inline Shape rounded(float dp) { return Shape::made([&] { return kiln_shape_rounded(dp); }); }
+        inline Shape rounded_percent(float percent) { return Shape::made([&] { return kiln_shape_rounded_percent(percent); }); }
         inline Shape rounded(float topStart, float topEnd, float bottomEnd, float bottomStart) {
-            return Shape::adopt(kiln_shape_rounded_corners(topStart, topEnd, bottomEnd, bottomStart));
+            return Shape::made([&] { return kiln_shape_rounded_corners(topStart, topEnd, bottomEnd, bottomStart); });
         }
-        inline Shape cut(float dp) { return Shape::adopt(kiln_shape_cut(dp)); }
+        inline Shape cut(float dp) { return Shape::made([&] { return kiln_shape_cut(dp); }); }
         inline Shape cut(float topStart, float topEnd, float bottomEnd, float bottomStart) {
-            return Shape::adopt(kiln_shape_cut_corners(topStart, topEnd, bottomEnd, bottomStart));
+            return Shape::made([&] { return kiln_shape_cut_corners(topStart, topEnd, bottomEnd, bottomStart); });
         }
         // The same corners whichever way the text runs.
         inline Shape rounded_absolute(float topLeft, float topRight, float bottomRight, float bottomLeft) {
-            return Shape::adopt(kiln_shape_rounded_absolute(topLeft, topRight, bottomRight, bottomLeft));
+            return Shape::made([&] { return kiln_shape_rounded_absolute(topLeft, topRight, bottomRight, bottomLeft); });
         }
         inline Shape cut_absolute(float topLeft, float topRight, float bottomRight, float bottomLeft) {
-            return Shape::adopt(kiln_shape_cut_absolute(topLeft, topRight, bottomRight, bottomLeft));
+            return Shape::made([&] { return kiln_shape_cut_absolute(topLeft, topRight, bottomRight, bottomLeft); });
         }
-        inline Shape from_polygon(const kiln_rounded_polygon* p, int32_t startAngle = 0) { return Shape::adopt(kiln_shape_from_polygon(p, startAngle)); }
+        inline Shape from_polygon(const kiln_rounded_polygon* p, int32_t startAngle = 0) { return Shape::made([&] { return kiln_shape_from_polygon(p, startAngle); }); }
     }
 
-    inline AnimSpec spring(float dampingRatio = NAN, float stiffness = NAN) { return AnimSpec::adopt(kiln_anim_spring(dampingRatio, stiffness)); }
+    inline AnimSpec spring(float dampingRatio = NAN, float stiffness = NAN) { return AnimSpec::made([&] { return kiln_anim_spring(dampingRatio, stiffness); }); }
     inline AnimSpec tween(int32_t durationMillis = 300, int32_t delayMillis = 0, kiln_easing e = KILN_EASING_FAST_OUT_SLOW_IN) {
-        return AnimSpec::adopt(kiln_anim_tween(durationMillis, delayMillis, e));
+        return AnimSpec::made([&] { return kiln_anim_tween(durationMillis, delayMillis, e); });
     }
 
     namespace images {
-        inline ImageBitmap from_asset(const char* path) { return ImageBitmap::adopt(kiln_image_bitmap_from_asset(path)); }
-        inline ImageBitmap decode(const uint8_t* bytes, size_t length) { return ImageBitmap::adopt(kiln_image_bitmap_decode(bytes, length)); }
-        inline ImageBitmap from_pixels(int32_t w, int32_t h, const uint32_t* argb) { return ImageBitmap::adopt(kiln_image_bitmap_from_pixels(w, h, argb)); }
+        inline ImageBitmap from_asset(const char* path) { return ImageBitmap::made([&] { return kiln_image_bitmap_from_asset(path); }); }
+        inline ImageBitmap decode(const uint8_t* bytes, size_t length) { return ImageBitmap::made([&] { return kiln_image_bitmap_decode(bytes, length); }); }
+        inline ImageBitmap from_pixels(int32_t w, int32_t h, const uint32_t* argb) { return ImageBitmap::made([&] { return kiln_image_bitmap_from_pixels(w, h, argb); }); }
         // Pixels.
         inline kiln_int_size size(const kiln_image_bitmap* b) { return { kiln_image_bitmap_width(b), kiln_image_bitmap_height(b) }; }
         // One of the app's drawables; empty when there is no such one.
-        inline ImageBitmap from_resource(const char* name) { return ImageBitmap::adopt(kiln_image_resource(name)); }
-        inline ImageVector vector_from_resource(const char* name) { return ImageVector::adopt(kiln_vector_resource(name)); }
+        inline ImageBitmap from_resource(const char* name) { return ImageBitmap::made([&] { return kiln_image_resource(name); }); }
+        inline ImageVector vector_from_resource(const char* name) { return ImageVector::made([&] { return kiln_vector_resource(name); }); }
         // A vector icon from SVG path data (24 dp, viewport 24 by default).
         inline ImageVector vector(std::initializer_list<const char*> paths, float size = 24, float viewport = 24, bool autoMirror = false) {
             std::vector<const char*> p(paths);
-            return ImageVector::adopt(kiln_image_vector_from_paths(size, size, viewport, viewport, p.data(), p.size(), autoMirror));
+            return ImageVector::made([&] { return kiln_image_vector_from_paths(size, size, viewport, viewport, p.data(), p.size(), autoMirror); });
         }
         // An SVG document; empty, with the reason logged, for what kiln cannot draw.
-        inline ImageVector svg(const char* document, bool autoMirror = false) { return ImageVector::adopt(kiln_image_vector_from_svg(document, autoMirror)); }
+        inline ImageVector svg(const char* document, bool autoMirror = false) { return ImageVector::made([&] { return kiln_image_vector_from_svg(document, autoMirror); }); }
     }
 
     namespace insets {
-        inline WindowInsets of(kiln_window_insets_type t) { return WindowInsets::adopt(kiln_window_insets_of(t)); }
-        inline WindowInsets fixed(float l, float t, float r, float b) { return WindowInsets::adopt(kiln_window_insets_fixed(l, t, r, b)); }
-        inline WindowInsets only(const kiln_window_insets* i, uint32_t sides) { return WindowInsets::adopt(kiln_window_insets_only(i, sides)); }
+        inline WindowInsets of(kiln_window_insets_type t) { return WindowInsets::made([&] { return kiln_window_insets_of(t); }); }
+        inline WindowInsets fixed(float l, float t, float r, float b) { return WindowInsets::made([&] { return kiln_window_insets_fixed(l, t, r, b); }); }
+        inline WindowInsets only(const kiln_window_insets* i, uint32_t sides) { return WindowInsets::made([&] { return kiln_window_insets_only(i, sides); }); }
         // The two together on each side.
-        inline WindowInsets add(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_add(a, b)); }
+        inline WindowInsets add(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::made([&] { return kiln_window_insets_add(a, b); }); }
         // What is left of `a` after `b`.
-        inline WindowInsets exclude(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_exclude(a, b)); }
+        inline WindowInsets exclude(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::made([&] { return kiln_window_insets_exclude(a, b); }); }
         // The larger of the two on each side.
-        inline WindowInsets union_of(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_union(a, b)); }
+        inline WindowInsets union_of(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::made([&] { return kiln_window_insets_union(a, b); }); }
     }
 
     // --- State ----------------------------------------------------------------------------------
@@ -1465,11 +1474,11 @@ namespace kpp {
     namespace shapes {
         // A shape of your own: build(path, size, rtl) adds its outline, for an element of this size (px).
         template<typename F> Shape path(F build) {
-            return Shape::adopt(kiln_shape_path(fn<kiln_fn_shape_path>([build = std::move(build)](kiln_path* out, kiln_size size, bool rtl) mutable {
+            return Shape::made([&] { return kiln_shape_path(fn<kiln_fn_shape_path>([build = std::move(build)](kiln_path* out, kiln_size size, bool rtl) mutable {
                 Path p;
                 build(p, size, rtl);
                 kiln_path_assign(out, p);
-            })));
+            })); });
         }
     }
 

@@ -431,29 +431,42 @@ impl AlignmentLine {
     pub fn vertical(name: &str, last: bool) -> Self { let n = CStrBuf::new(name); AlignmentLine(unsafe { sys::kiln_alignment_line_named(n.ptr(), false, last) }) }
 }
 
-// --- Refcounted handles ---------------------------------------------------------------------
+// --- Values that are shared ---------------------------------------------------------------------
 
-/// A shape (refcounted).
+/// What C makes is lent until the callback that is running returns. This gives it back when `f` returns: for
+/// a thread of your own that uses the raw calls, and for long loops of them. The crate's own types do it themselves.
+pub fn pool<R>(f: impl FnOnce() -> R) -> R {
+    struct Pool;
+    impl Drop for Pool { fn drop(&mut self) { unsafe { sys::kiln_pool_end() } } }
+    unsafe { sys::kiln_pool_begin() };
+    let _pool = Pool;
+    f()
+}
+/// One that C made, kept.
+macro_rules! lent { ($keep:ident, $make:expr) => { $crate::pool(|| unsafe { sys::$keep($make) }) }; }
+pub(crate) use lent;
+
+/// A shape. Cloning one is cheap: the clones share it.
 pub struct Shape(*mut sys::kiln_shape);
 impl Shape {
-    pub fn rectangle() -> Self { Shape(unsafe { sys::kiln_shape_rectangle() }) }
-    pub fn circle() -> Self { Shape(unsafe { sys::kiln_shape_circle() }) }
-    pub fn rounded(dp: f32) -> Self { Shape(unsafe { sys::kiln_shape_rounded(dp) }) }
-    pub fn rounded_percent(p: f32) -> Self { Shape(unsafe { sys::kiln_shape_rounded_percent(p) }) }
-    pub fn cut(dp: f32) -> Self { Shape(unsafe { sys::kiln_shape_cut(dp) }) }
+    pub fn rectangle() -> Self { Shape(lent!(kiln_shape_keep, sys::kiln_shape_rectangle())) }
+    pub fn circle() -> Self { Shape(lent!(kiln_shape_keep, sys::kiln_shape_circle())) }
+    pub fn rounded(dp: f32) -> Self { Shape(lent!(kiln_shape_keep, sys::kiln_shape_rounded(dp))) }
+    pub fn rounded_percent(p: f32) -> Self { Shape(lent!(kiln_shape_keep, sys::kiln_shape_rounded_percent(p))) }
+    pub fn cut(dp: f32) -> Self { Shape(lent!(kiln_shape_keep, sys::kiln_shape_cut(dp))) }
     /// The corners from the top start clockwise, dp.
     pub fn rounded_corners(top_start: impl Num, top_end: impl Num, bottom_end: impl Num, bottom_start: impl Num) -> Self {
-        Shape(unsafe { sys::kiln_shape_rounded_corners(top_start.num(), top_end.num(), bottom_end.num(), bottom_start.num()) })
+        Shape(lent!(kiln_shape_keep, sys::kiln_shape_rounded_corners(top_start.num(), top_end.num(), bottom_end.num(), bottom_start.num())))
     }
     pub fn cut_corners(top_start: impl Num, top_end: impl Num, bottom_end: impl Num, bottom_start: impl Num) -> Self {
-        Shape(unsafe { sys::kiln_shape_cut_corners(top_start.num(), top_end.num(), bottom_end.num(), bottom_start.num()) })
+        Shape(lent!(kiln_shape_keep, sys::kiln_shape_cut_corners(top_start.num(), top_end.num(), bottom_end.num(), bottom_start.num())))
     }
     /// The corners from the top left clockwise, dp: the same whichever way the text runs.
     pub fn rounded_absolute(top_left: impl Num, top_right: impl Num, bottom_right: impl Num, bottom_left: impl Num) -> Self {
-        Shape(unsafe { sys::kiln_shape_rounded_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num()) })
+        Shape(lent!(kiln_shape_keep, sys::kiln_shape_rounded_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num())))
     }
     pub fn cut_absolute(top_left: impl Num, top_right: impl Num, bottom_right: impl Num, bottom_left: impl Num) -> Self {
-        Shape(unsafe { sys::kiln_shape_cut_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num()) })
+        Shape(lent!(kiln_shape_keep, sys::kiln_shape_cut_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num())))
     }
     /// A shape of your own: `build(path, size, rtl)` adds its outline, for an element of this size (px).
     pub fn path(mut build: impl FnMut(&mut Path, sys::kiln_size, bool) + 'static) -> Self {
@@ -462,12 +475,12 @@ impl Shape {
             build(&mut p, size, rtl);
             unsafe { sys::kiln_path_assign(out, p.0) }
         }).into_callback();
-        Shape(unsafe { sys::kiln_shape_path(on) })
+        Shape(lent!(kiln_shape_keep, sys::kiln_shape_path(on)))
     }
     pub fn raw(&self) -> *const sys::kiln_shape { self.0 }
 }
-impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_retain(self.0) }) } }
-impl Drop for Shape { fn drop(&mut self) { unsafe { sys::kiln_shape_release(self.0) } } }
+impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_keep(self.0) }) } }
+impl Drop for Shape { fn drop(&mut self) { unsafe { sys::kiln_shape_free(self.0) } } }
 
 /// What a C optional holds.
 macro_rules! given { ($e:expr) => {{ let v = $e; if v.set { Some(v.value) } else { None } }}; }

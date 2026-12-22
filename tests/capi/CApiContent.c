@@ -102,25 +102,34 @@ void capi_list(void* user) {
     kiln_lazy_column(KILN_HERE, kiln_mod_fill_max_size(NULL, 1), state, NULL, content);
 }
 
-/* Refcounted handles and options defaults. */
+/* What a pool lends goes with it, and what was kept stays; options defaults. */
+static void outline(void* user, kiln_path* path, kiln_size size, bool rtl) { (void)user; (void)path; (void)size; (void)rtl; }
+static void gone(void* user) { ++*(int*)user; }
 int capi_handles_ok(void) {
-    kiln_shape* s = kiln_shape_rounded(8);
-    kiln_shape* again = kiln_shape_retain(s);
-    kiln_shape_release(s);
-    kiln_shape_release(again);
+    int dropped = 0;
+    kiln_fn_shape_path build = { outline, &dropped, gone };
+    kiln_pool_begin();
+    kiln_shape_path(build);
+    kiln_pool_begin();
+    kiln_shape* stays = kiln_shape_keep(kiln_shape_path(build));
+    kiln_shape_path(build);
+    kiln_pool_end();
+    if (dropped != 1) return 0;
+    kiln_pool_end();
+    if (dropped != 2) return 0;
+    kiln_shape_free(stays);
+    if (dropped != 3) return 0;
     kiln_text_style_options o;
     kiln_text_style_options_init(&o);
     if (o.size != sizeof o || !isnan(o.font_size_sp)) return 0;
     o.font_size_sp = 20;
     o.color = KILN_ARGB(0xFF112233);
-    kiln_text_style* style = kiln_text_style_new(&o);
-    kiln_text_style* merged = kiln_text_style_merge(style, NULL);
-    kiln_text_style_release(style);
-    kiln_text_style_release(merged);
+    kiln_pool_begin();
+    kiln_text_style_merge(kiln_text_style_of(&o), NULL);
     uint32_t px[4] = { 0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu, 0x80FFFFFFu };
     kiln_image_bitmap* b = kiln_image_bitmap_from_pixels(2, 2, px);
     const int ok = b && kiln_image_bitmap_width(b) == 2 && kiln_image_bitmap_height(b) == 2;
-    kiln_image_bitmap_release(b);
+    kiln_pool_end();
     return ok && kiln_abi_version() == KILN_ABI_VERSION;
 }
 
@@ -133,8 +142,7 @@ void capi_annotated(void* user) {
     kiln_text_style_options o;
     kiln_text_style_options_init(&o);
     o.font_weight = 700;
-    kiln_text_style* bold = kiln_text_style_new(&o);
-    kiln_text_builder_push_style(b, bold);
+    kiln_text_builder_push_style(b, kiln_text_style_of(&o));
     kiln_fn_str click = { on_link, NULL, NULL };
     kiln_text_builder_push_link_clickable(b, "terms", click);
     kiln_text_builder_append(b, "terms");
@@ -143,9 +151,7 @@ void capi_annotated(void* user) {
     kiln_text_builder_append(b, ".");
     kiln_annotated_string* text = kiln_text_builder_build(b);
     kiln_text_builder_free(b);
-    kiln_text_style_release(bold);
     kiln_basic_text_annotated(KILN_HERE, text, kiln_mod_test_tag(NULL, "rich"), NULL, NULL);
-    kiln_annotated_string_release(text);
 }
 
 /* A player with audio focus and a media session whose next button counts. */

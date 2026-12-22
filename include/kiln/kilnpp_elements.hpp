@@ -406,7 +406,7 @@ namespace kpp {
         D& details(Built<kiln_text_style_details> v) { return base(kiln_text_style_with(o().base, v.get())); }
         // Starts from a style of the theme's: what is set here wins.
         D& base(const kiln_text_style* s) {
-            d().m_Style.held = TextStyleRef::retain(const_cast<kiln_text_style*>(s));
+            d().m_Style.held = TextStyleRef::keep(s);
             o().base = s;
             return d();
         }
@@ -427,7 +427,7 @@ namespace kpp {
         TextStyle() { kiln_text_style_options_init(&m_Style); }
         const StyleOptions& options() const { return m_Style; }
         // As C has it.
-        TextStyleRef build() const { return TextStyleRef::adopt(kiln_text_style_new(&m_Style)); }
+        TextStyleRef build() const { return TextStyleRef::made([&] { return kiln_text_style_of(&m_Style); }); }
     private:
         friend class Styled<TextStyle>;
         StyleOptions m_Style;
@@ -635,7 +635,7 @@ namespace kpp {
             Text(Words text, const Key& key) : Text(key) { m_Text = std::move(text); }
             Text(AnnotatedString text, const Key& key) : Text(key) { m_Annotated = std::move(text); }
             ~Text() {
-                const TextStyleRef own = m_Ready ? TextStyleRef() : TextStyleRef::adopt(kiln_text_style_new(&m_Style));
+                const TextStyleRef own = m_Ready ? TextStyleRef() : TextStyleRef::made([&] { return kiln_text_style_of(&m_Style); });
                 const kiln_text_style* style = m_Ready ? m_Ready : own.get();
                 m_O.inline_content = m_Inline.data();
                 m_O.inline_content_count = m_Inline.size();
@@ -682,7 +682,7 @@ namespace kpp {
                 kiln_basic_text_field_options_init(&m_O);
             }
             ~TextField() {
-                const TextStyleRef own = TextStyleRef::adopt(kiln_text_style_new(&m_Style));
+                const TextStyleRef own = TextStyleRef::made([&] { return kiln_text_style_of(&m_Style); });
                 m_O.text_style = own.get();
                 kiln_basic_text_field(m_Key, m_State, m_M, &m_O);
             }
