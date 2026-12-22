@@ -605,6 +605,7 @@ namespace kiln::foundation {
             RootParams params;
             explicit RootNode(RootParams p) : params(p) {}
             void OnParamsChanged() {}
+            bool MovesTo(const RootParams& next) const { return next.root != params.root; }
             ui::LayoutModifier* AsLayout() override { return this; }
             ui::DrawModifier* AsDraw() override { return this; }
             void OnAttach() override { params.root->invalidateOverlay = [this] { InvalidateDraw(); }; }

@@ -188,6 +188,7 @@ namespace kiln::foundation {
             AnchorParams params;
             explicit PopupAnchorNode(AnchorParams p) : params(std::move(p)) {}
             void OnParamsChanged() {}
+            bool MovesTo(const AnchorParams& next) const { return next.state != params.state; }
             ui::GlobalPositionAwareModifier* AsGlobalPositionAware() override { return this; }
             // onGloballyPositioned { updateParentLayoutCoordinates(parent) } for a window.
             void OnGloballyPositioned() override {

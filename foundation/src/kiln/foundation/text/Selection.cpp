@@ -1285,6 +1285,7 @@ namespace kiln::foundation {
             MagnifierParams_ params;
             explicit ToolbarAnchorNode(MagnifierParams_ p) : params(std::move(p)) {}
             void OnParamsChanged() {}
+            bool MovesTo(const MagnifierParams_& next) const { return next.manager != params.manager; }
             void OnAttach() override { params.manager->toolbar.Attach(Owner() ? Owner()->GetOwner() : nullptr, this); }
             void OnDetach() override { params.manager->toolbar.Detach(); }
         };

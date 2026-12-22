@@ -253,7 +253,8 @@ namespace kiln::ui {
 
     // ElementOf<Node, Params>: the usual element whose node is built from a params struct.
     // Node must have `Params params;`, a constructor taking Params, and may override
-    // OnParamsChanged() to invalidate what depends on them.
+    // OnParamsChanged() to invalidate what depends on them. A node that registers with something its
+    // params name (OnAttach) says in MovesTo(next) when that is another one: it leaves the old one first.
     template<typename NodeT, typename Params>
     class ElementOf final : public ModifierElement {
     public:
@@ -262,7 +263,11 @@ namespace kiln::ui {
         std::unique_ptr<ModifierNode> Create() const override { return std::make_unique<NodeT>(m_Params); }
         void Update(ModifierNode& node) const override {
             auto& n = static_cast<NodeT&>(node);
+            bool moves = false;
+            if constexpr (requires { n.MovesTo(m_Params); }) moves = n.IsAttached() && n.MovesTo(m_Params);
+            if (moves) static_cast<ModifierNode&>(n).OnDetach();
             n.params = m_Params;
+            if (moves) static_cast<ModifierNode&>(n).OnAttach();
             n.OnParamsChanged();
         }
         bool Equals(const ModifierElement& o) const override {

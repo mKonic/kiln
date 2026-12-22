@@ -735,6 +735,7 @@ namespace kiln::foundation {
             IndirectClickParams params;
             explicit IndirectClickNode(IndirectClickParams p) : params(std::move(p)) {}
             void OnParamsChanged() {}
+            bool MovesTo(const IndirectClickParams& next) const { return next.st != params.st; }
             ui::IndirectPointerInputModifier* AsIndirectPointerInput() override { return this; }
             void OnAttach() override { params.st->config = Config(); }
             void OnDetach() override { Cancel(); params.st->DisposeInteractions(); }

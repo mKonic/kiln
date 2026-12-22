@@ -21,6 +21,9 @@ namespace {
         Harness() { owner.SetDensity({ 1, 1 }); }
         void Run(kiln::Function<void()> content) {
             composition.SetContent(std::move(content));
+            Update();
+        }
+        void Update() {
             composition.Recompose();
             owner.MeasureAndLayout({ 300, 300 });
         }
@@ -79,6 +82,24 @@ TEST(FocusInputWaitsForPendingFocusInvalidation) {
     CHECK(h.owner.DispatchRotaryEvent({1, 0, 0, 0}));
     CHECK_EQ(keysSeen, 2);
     CHECK_EQ(rotarySeen, 1);
+}
+
+// FocusRequesterElement.update: the node leaves the requester it had, which else asks a node that is gone.
+TEST(FocusRequesterThatIsReplacedLetsGoOfItsNode) {
+    Harness h;
+    FocusRequester before, after;
+    rt::State<int> stage{ 0 };
+    h.Run([&] {
+        if (stage.Get() < 2) Box(Clickable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(40), Dp(40)), stage.Get() ? after : before), [] {}));
+    });
+    h.owner.SetInputMode(InputMode::Keyboard);
+    CHECK(before.RequestFocus() && !after.RequestFocus());
+    stage.Set(1);
+    h.Update();
+    CHECK(!before.RequestFocus() && after.RequestFocus());
+    stage.Set(2);
+    h.Update();
+    CHECK(!before.RequestFocus() && !after.RequestFocus());
 }
 
 TEST(TabMovesInPlacementOrderAndWraps) {

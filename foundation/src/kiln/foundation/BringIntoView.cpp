@@ -16,6 +16,7 @@ namespace kiln::foundation {
             RequesterParams params;
             explicit RequesterNode(RequesterParams p) : params(p) {}
             void OnParamsChanged() {}
+            bool MovesTo(const RequesterParams& next) const { return next.r != params.r; }
             std::weak_ptr<const char> alive;   // the requester may go first
             void OnAttach() override { alive = params.r->AliveToken(); params.r->Add(this); }
             void OnDetach() override { if (!alive.expired()) params.r->Remove(this); }

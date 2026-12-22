@@ -94,6 +94,7 @@ namespace kiln::material3 {
                 });
             }
             void OnParamsChanged() {}
+            bool MovesTo(const AnchorParams& next) const { return next.state != params.state; }
         };
 
         rt::Task<> ToggleGestures(PointerInputScope& scope, std::shared_ptr<internal::ExposedDropdownMenuBoxState> state, AnchorType type) {
