@@ -11,11 +11,13 @@
 
 #include <android/log.h>
 
+#include <map>
+
 namespace kiln::android {
 
     namespace {
         jvm::Global<jclass> g_Media;
-        jmethodID g_Request = nullptr, g_Abandon = nullptr, g_Noisy = nullptr, g_Update = nullptr, g_Release = nullptr;
+        jmethodID g_Request = nullptr, g_Abandon = nullptr, g_Noisy = nullptr, g_Update = nullptr, g_Artwork = nullptr, g_Release = nullptr;
         jmethodID g_Layout = nullptr;
         jmethodID g_StreamVolume = nullptr, g_SetStreamVolume = nullptr, g_AdjustStreamVolume = nullptr, g_VolumeReceiver = nullptr, g_Locks = nullptr;
 
@@ -68,6 +70,18 @@ namespace kiln::android {
             return a;
         }
 
+        // A picture inside the media: it crosses only when it changes.
+        std::map<int, std::vector<std::uint8_t>> g_Pictures;
+        void PushArtwork(JNIEnv* env, int id, const std::vector<std::uint8_t>& data) {
+            auto& last = g_Pictures[id];
+            if (last == data) return;
+            last = data;
+            jvm::Local<jbyteArray> a(env->NewByteArray(jsize(data.size())), env);
+            if (!data.empty()) env->SetByteArrayRegion(a.get(), 0, jsize(data.size()), reinterpret_cast<const jbyte*>(data.data()));
+            env->CallStaticVoidMethod(g_Media.get(), g_Artwork, jint(id), a.get());
+            Clear(env);
+        }
+
         void PushLayout(JNIEnv* env, int id, const media::MediaSessionSnapshot& s) {
             std::vector<std::string> buttons, custom, queue, extras;
             std::vector<int> buttonIcons, customIcons;
@@ -109,6 +123,7 @@ namespace kiln::android {
             g_Request = jvm::detail::StaticMethod(env, c, "requestFocus", "(IIIIZ)I");
             g_Abandon = jvm::detail::StaticMethod(env, c, "abandonFocus", "(I)V");
             g_Noisy = jvm::detail::StaticMethod(env, c, "setNoisyReceiver", "(IZ)V");
+            g_Artwork = jvm::detail::StaticMethod(env, c, "artwork", "(I[B)V");
             g_Update = jvm::detail::StaticMethod(env, c, "update", "(I[Ljava/lang/String;IZZJJJFIZZZZZ)V");
             g_Release = jvm::detail::StaticMethod(env, c, "release", "(I)V");
             g_Layout = jvm::detail::StaticMethod(env, c, "layout", "(I[Ljava/lang/String;[I[I[Ljava/lang/String;[I[Ljava/lang/String;Ljava/lang/String;I[F[Ljava/lang/String;J)V");
@@ -188,6 +203,7 @@ namespace kiln::android {
             .update = [](int id, const media::MediaSessionSnapshot& s) {
                 JNIEnv* env = jvm::Env();
                 PushLayout(env, id, s);
+                PushArtwork(env, id, s.metadata.artworkData);
                 const std::string strings[] = { s.metadata.title, s.metadata.artist, s.metadata.albumTitle, s.metadata.artworkUri, s.error, s.sessionActivityUri, s.mediaId };
                 jvm::Local<jclass> stringClass(env->FindClass("java/lang/String"), env);
                 jvm::Local<jobjectArray> a(env->NewObjectArray(7, stringClass.get(), nullptr), env);
@@ -203,6 +219,7 @@ namespace kiln::android {
             },
             .release = [](int id) {
                 JNIEnv* env = jvm::Env();
+                g_Pictures.erase(id);
                 env->CallStaticVoidMethod(g_Media.get(), g_Release, jint(id));
                 Clear(env);
             },

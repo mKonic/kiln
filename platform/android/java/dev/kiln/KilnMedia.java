@@ -29,10 +29,16 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.util.SparseArray;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * kiln::media's platform side: audio focus (AudioFocusManager's requests), the becoming-noisy
@@ -229,8 +235,14 @@ final class KilnMedia {
         final MediaSession session;
         Notification notification;
         boolean show, foreground;
+        // The picture: its bytes, or else its address. It loads on a thread of its own, and is shown
+        // when it is there; `artworkLoad` tells whether it is still the one that is wanted.
         String artworkUri = "";
+        byte[] artworkData;
         Bitmap artwork;
+        volatile int artworkLoad;
+        String[] texts;        // update()'s
+        long durationMs;
         // From layout(): the notification's buttons (drawable, name, custom action, player
         // command) and icons, the compact view, the custom actions, the queue, the rating, extras.
         String[] buttons = new String[0], custom = new String[0], queue = null, extras = null;
@@ -357,17 +369,11 @@ final class KilnMedia {
         Session x = session(id);
         if (!s[3].equals(x.artworkUri)) {
             x.artworkUri = s[3];
-            x.artwork = s[3].isEmpty() ? null : loadBitmap(s[3]);
+            if (x.artworkData == null) loadArtwork(x);
         }
-        MediaMetadata.Builder m = new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, s[0])
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, s[1])
-                .putString(MediaMetadata.METADATA_KEY_ALBUM, s[2]);
-        if (durationMs >= 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-        if (x.artwork != null) m.putBitmap(MediaMetadata.METADATA_KEY_ART, x.artwork);
-        Rating userRating = toRating(x.rating);
-        if (userRating != null) m.putRating(MediaMetadata.METADATA_KEY_USER_RATING, userRating);
-        x.session.setMetadata(m.build());
+        x.texts = s;
+        x.durationMs = durationMs;
+        showDetails(x);
 
         // MediaSessionLegacyStub's conversion of the player's state.
         int platformState;
@@ -404,6 +410,48 @@ final class KilnMedia {
         x.notification = show ? buildNotification(x, s) : null;
         KilnMediaService.sync();
     }
+
+    private static void showDetails(Session x) {
+        MediaMetadata.Builder m = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, x.texts[0])
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, x.texts[1])
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, x.texts[2]);
+        if (x.durationMs >= 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, x.durationMs);
+        if (x.artwork != null) m.putBitmap(MediaMetadata.METADATA_KEY_ART, x.artwork);
+        Rating userRating = toRating(x.rating);
+        if (userRating != null) m.putRating(MediaMetadata.METADATA_KEY_USER_RATING, userRating);
+        x.session.setMetadata(m.build());
+    }
+
+    /** The picture's own bytes (a file's embedded cover), which go before its address; empty: none. */
+    static void artwork(int id, byte[] data) {
+        if (KilnApp.context() == null) return;
+        Session x = session(id);
+        x.artworkData = data.length == 0 ? null : data;
+        loadArtwork(x);
+    }
+
+    private static void loadArtwork(Session x) {
+        int load = ++x.artworkLoad;
+        byte[] data = x.artworkData;
+        String uri = x.artworkUri;
+        x.artwork = null;
+        if (data == null && uri.isEmpty()) return;
+        if (sArtworkLoader == null) sArtworkLoader = Executors.newSingleThreadExecutor(r -> new Thread(r, "kiln-artwork"));
+        sArtworkLoader.execute(() -> {
+            if (load != x.artworkLoad) return;    // another one is wanted already
+            Bitmap b = loadBitmap(data, uri);
+            if (b == null) return;
+            sMain.post(() -> {
+                if (load != x.artworkLoad || sSessions.get(x.id) != x || x.texts == null) return;
+                x.artwork = b;
+                showDetails(x);
+                if (x.show) x.notification = buildNotification(x, x.texts);
+                KilnMediaService.sync();
+            });
+        });
+    }
+    private static ExecutorService sArtworkLoader;
 
     static void release(int id) {
         Session x = sSessions.get(id);
@@ -496,27 +544,68 @@ final class KilnMedia {
         return PendingIntent.getActivity(KilnApp.context(), 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    /** asset:///, file:///, an absolute path or content://, scaled down to at most 512 px (the
-     *  metadata crosses binder, whose transactions are limited to 1 MB). */
-    private static Bitmap loadBitmap(String uri) {
+    /** `data`, or else asset:///, file:///, an absolute path, content:// or http(s)://, scaled down to at
+     *  most 512 px (the metadata crosses binder, whose transactions are limited to 1 MB). */
+    private static Bitmap loadBitmap(byte[] data, String uri) {
+        try {
+            if (data == null) data = readArtwork(uri);
+            if (data == null) return null;
+            // A cover may be thousands of pixels wide: decoded near the size it is shown at.
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= 512) o.inSampleSize *= 2;
+            Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            if (b == null) return null;
+            int max = Math.max(b.getWidth(), b.getHeight());
+            if (max > 512) b = Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() * 512 / max), Math.max(1, b.getHeight() * 512 / max), true);
+            return b;
+        } catch (Exception | OutOfMemoryError e) {
+            Log.w("kiln", "media session: cannot load artwork " + uri + ": " + e);
+            return null;
+        }
+    }
+
+    private static byte[] readArtwork(String uri) throws IOException {
+        HttpURLConnection http = null;
         try {
             InputStream in;
             if (uri.startsWith("asset:///")) in = KilnApp.context().getAssets().open(uri.substring(9));
             else if (uri.startsWith("/")) in = new java.io.FileInputStream(uri);
             else if (uri.startsWith("file://")) in = new java.io.FileInputStream(Uri.parse(uri).getPath());
-            else in = KilnApp.context().getContentResolver().openInputStream(Uri.parse(uri));
+            else if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                URL at = new URL(uri);
+                // HttpURLConnection does not go from http to https by itself.
+                for (int hops = 0; ; hops++) {
+                    http = (HttpURLConnection) at.openConnection();
+                    http.setConnectTimeout(8000);
+                    http.setReadTimeout(8000);
+                    int code = http.getResponseCode();
+                    String to = code >= 300 && code < 400 ? http.getHeaderField("Location") : null;
+                    if (to == null) {
+                        if (code != 200) throw new IOException("the server answered " + code);
+                        break;
+                    }
+                    if (hops == 5) throw new IOException("too many redirects");
+                    http.disconnect();
+                    at = new URL(at, to);
+                }
+                in = http.getInputStream();
+            } else in = KilnApp.context().getContentResolver().openInputStream(Uri.parse(uri));
             if (in == null) return null;
-            Bitmap b;
             try (InputStream s = in) {
-                b = BitmapFactory.decodeStream(s);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] part = new byte[16384];
+                for (int n; (n = s.read(part)) > 0; ) {
+                    out.write(part, 0, n);
+                    if (out.size() > 32 << 20) throw new IOException("larger than 32 MB");
+                }
+                return out.toByteArray();
             }
-            if (b == null) return null;
-            int max = Math.max(b.getWidth(), b.getHeight());
-            if (max > 512) b = Bitmap.createScaledBitmap(b, b.getWidth() * 512 / max, b.getHeight() * 512 / max, true);
-            return b;
-        } catch (Exception e) {
-            Log.w("kiln", "media session: cannot load artwork " + uri + ": " + e);
-            return null;
+        } finally {
+            if (http != null) http.disconnect();
         }
     }
 
