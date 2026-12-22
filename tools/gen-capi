@@ -21,6 +21,7 @@ Mapping (design/capi.md):
 """
 
 import argparse
+import fnmatch
 import glob
 import itertools
 import json
@@ -927,7 +928,7 @@ class Generator:
         if k == 'kiln::foundation::PaddingValues':
             return Mapping('kiln_padding', lambda e: f'kiln::capi::ToPadding({e})', lambda e, o: f'kiln::capi::FromPadding({e})')
         if k == 'kiln::ui::Alignment':
-            return Mapping('kiln_alignment', lambda e: f'kiln::capi::ToAlignment({e})', lambda e, o: f'kiln_alignment{{ ({e}).horizontal, ({e}).vertical }}')
+            return Mapping('kiln_alignment', lambda e: f'kiln::capi::ToAlignment({e})', lambda e, o: f'kiln_alignment{{ ({e}).horizontal, ({e}).vertical, ({e}).absolute }}')
         if k == 'kiln::ui::AlignmentH':
             return Mapping('float', lambda e: f'kiln::ui::AlignmentH{{ {e} }}', lambda e, o: f'({e}).bias')
         if k == 'kiln::ui::AlignmentV':
@@ -1027,6 +1028,8 @@ class Generator:
             return Mapping('kiln_lazy_grid_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::LazyListState':
             return Mapping('kiln_lazy_list_state*', lambda e: f'*{e}->state', None)
+        if k == 'kiln::foundation::LazyStaggeredGridState':
+            return Mapping('kiln_lazy_staggered_grid_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::BorderStroke':
             return Mapping('kiln_border_stroke', lambda e: f'kiln::foundation::BorderStroke(kiln::ui::Dp({e}.width), kiln::capi::ToColor({e}.color))',
                            lambda e, o: f'kiln::capi::FromBorderStroke({e})')
@@ -1055,7 +1058,7 @@ class Generator:
         if k == 'kiln::foundation::TextRange':
             return Mapping('kiln_text_range', lambda e: f'kiln::foundation::TextRange{{ {e}.start, {e}.end }}', lambda e, o: f'kiln_text_range{{ ({e}).start, ({e}).end }}')
         if k == 'kiln::text::AnnotatedString':
-            return Mapping('const kiln_annotated_string*', lambda e: f'({e} ? {e}->text : kiln::text::AnnotatedString{{}})', None)
+            return Mapping('const kiln_annotated_string*', lambda e: f'({e} ? {e}->text : kiln::text::AnnotatedString{{}})', lambda e, o: f'kiln::capi::TransientAnnotated({e})')
         if k == 'kiln::foundation::MutatePriority':
             return Mapping('kiln_mutate_priority', lambda e: f'kiln::capi::ToMutatePriority({e})')
         if k == 'kiln::foundation::ScrollableState':
@@ -1871,6 +1874,9 @@ class Generator:
                     elif ret == 'const kiln_image_bitmap*':
                         body[-1] = f'crate::ImageBitmap::keep({body[-1]})'
                         rt = ' -> Option<crate::ImageBitmap>'
+                    elif ret == 'const kiln_annotated_string*':
+                        body[-1] = f'crate::AnnotatedString::keep({body[-1]}).unwrap()'
+                        rt = ' -> crate::AnnotatedString'
                     elif ret == 'const kiln_text_layout_result*':
                         body[-1] = f'crate::TextLayout::of({body[-1]})'
                         rt = ' -> crate::TextLayout'
@@ -2561,6 +2567,8 @@ class Generator:
                 return CPP_RETURNED[r], f'{CPP_RETURNED[r]}({expr})'
             if r == 'const kiln_image_bitmap*':
                 return 'kpp::ImageBitmap', f'kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>({expr}))'
+            if r == 'const kiln_annotated_string*':
+                return 'kpp::AnnotatedString', f'kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>({expr}))'
             if r == 'const kiln_text_layout_result*':
                 return 'kpp::TextLayout', f'kpp::TextLayout({expr})'
             if r == 'kiln_measurable*':
@@ -2927,6 +2935,58 @@ def missing_languages():
     return out
 
 
+LEFT_OUT = 'tools/capi-left-out.txt'
+# What apps include. testing/ is for tests, which are written in C++.
+PUBLIC = ('core', 'foundation', 'material3', 'glass', 'navigation', 'navigation3', 'sqlite', 'paging', 'constraintlayout')
+# What the C API is made from: the hand-written and generated glue, and C++ written for it.
+MADE_FROM = ('*/src/kiln/capi/*', '*/src/kiln/*/plain/*', '*/src/kiln/*/adaptive/plain/*', 'core/src/kiln/CApi.cpp', 'foundation/src/kiln/foundation/Callback*',
+             *(f'foundation/src/kiln/foundation/{d}/*' for d in ('platform', 'playback', 'capture', 'widgets')))
+
+
+def unreached():
+    """The public C++ that the C API is not made from: {header: the names at its top level}. By name, so a
+    name that means something else elsewhere counts as reached."""
+    def code(f):
+        return re.sub(r'//[^\n]*|/\*.*?\*/', '', open(f, encoding='utf-8').read(), flags=re.S)
+    made_from = {f for g in MADE_FROM for f in glob.glob(os.path.join(ROOT, g)) if f.endswith(('.h', '.cpp'))}
+    reached = {n for f in made_from for n in re.findall(r'\w+', code(f))}
+    out = {}
+    for module in PUBLIC:
+        for f in sorted(glob.glob(os.path.join(ROOT, module, 'src/**/*.h'), recursive=True)):
+            if f in made_from or '/detail/' in f or '/internal/' in f:
+                continue
+            text = code(f)
+            names = re.findall(r'^ {4}(?! )(?:template<[^\n]*>\s*)?[\w:][\w:<>,&* ]*?[ &*]([A-Z]\w+)\(', text, re.M)
+            names += re.findall(r'^ {4}(?:class|struct|enum class) ([A-Z]\w+)[^;\n]*$', text, re.M)
+            names = [n for n in dict.fromkeys(names) if n not in reached]
+            if names:
+                out[os.path.relpath(f, ROOT).replace('/src/kiln/', '/')] = names
+    return out
+
+
+def not_offered():
+    """What C++ apps have and the C API neither has nor says why not (tools/capi-left-out.txt)."""
+    listed = {}
+    for line in open(os.path.join(ROOT, LEFT_OUT), encoding='utf-8'):
+        if not line.startswith('    '):
+            continue        # a reason, or what the file is about
+        header, _, names = line.strip().partition(': ')
+        listed.setdefault(header, []).extend(names.split())      # one header can have several reasons
+    out = []
+    found = unreached()
+    used = set()
+    for header, names in found.items():
+        whole = [g for g in listed if listed[g] == ['*'] and fnmatch.fnmatch(header, g)]
+        used.update(whole)
+        if whole:
+            continue
+        used.add(header)
+        mine = listed.get(header, [])
+        out += [f'{header}: {n} has no C form' for n in names if n not in mine]
+        out += [f'{header}: {n} is listed in {LEFT_OUT}, but is gone or has a C form' for n in mine if n not in names]
+    return out + [f'{g} is listed in {LEFT_OUT}, but leaves nothing out' for g in listed if g not in used]
+
+
 def clashing_definitions():
     """C handles that two libraries' glue defines differently, which is memory corruption in one program."""
     seen = {}
@@ -2963,6 +3023,9 @@ def main():
         missing = missing_languages()
         if missing:
             sys.exit('Every feature must be there in C, kiln++ and Rust:\n' + '\n'.join(missing))
+        unsaid = not_offered()
+        if unsaid:
+            sys.exit(f'Give these to C, kiln++ and Rust too, or add them to {LEFT_OUT} with a reason:\n' + '\n'.join(unsaid))
     if stale:
         sys.exit('Generated bindings are stale; rerun tools/gen-capi:\n' + '\n'.join(stale))
 

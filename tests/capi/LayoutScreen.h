@@ -63,4 +63,11 @@ inline void CheckLayoutScreen(void (*content)()) {
     CHECK(near(bounds("page 0").Width(), 100));
     CHECK(near(bounds("page 1").left - bounds("page 0").left, 100));
     CHECK(near(bounds("page 0").left - bounds("pager").left, 0) || near(bounds("page 0").left - bounds("pager").left, 100));
+
+    // What is on the screen: the list's items by index and place, the grid's by row and column.
+    CHECK_EQ(said("in the list"), string("0 at 0 0 of 100x20, 1 at 0 20 of 100x20, 2 at 0 40 of 100x20, of 30"));
+    CHECK_EQ(said("in the grid"), string("4 cells, last in 1 1"));
+    CHECK_EQ(said("in the pager"), string("100 wide, of 3"));
+    click("in the list");
+    CHECK_EQ(said("in the list"), string("5 at 0 -10 of 100x20, 6 at 0 10 of 100x20, 7 at 0 30 of 100x20, of 30"));
 }

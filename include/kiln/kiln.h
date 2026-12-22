@@ -108,17 +108,19 @@ typedef struct kiln_opt_int { bool set; int32_t value; } kiln_opt_int;
 typedef struct kiln_opt_float { bool set; float value; } kiln_opt_float;
 typedef struct kiln_opt_i64 { bool set; int64_t value; } kiln_opt_i64;
 
-/* Alignment in a box: biases from -1 (start / top) to 1 (end / bottom). */
-typedef struct kiln_alignment { float horizontal, vertical; } kiln_alignment;
-#define KILN_ALIGN_TOP_START (KILN_LITERAL_(kiln_alignment){ -1, -1 })
-#define KILN_ALIGN_TOP_CENTER (KILN_LITERAL_(kiln_alignment){ 0, -1 })
-#define KILN_ALIGN_TOP_END (KILN_LITERAL_(kiln_alignment){ 1, -1 })
-#define KILN_ALIGN_CENTER_START (KILN_LITERAL_(kiln_alignment){ -1, 0 })
-#define KILN_ALIGN_CENTER (KILN_LITERAL_(kiln_alignment){ 0, 0 })
-#define KILN_ALIGN_CENTER_END (KILN_LITERAL_(kiln_alignment){ 1, 0 })
-#define KILN_ALIGN_BOTTOM_START (KILN_LITERAL_(kiln_alignment){ -1, 1 })
-#define KILN_ALIGN_BOTTOM_CENTER (KILN_LITERAL_(kiln_alignment){ 0, 1 })
-#define KILN_ALIGN_BOTTOM_END (KILN_LITERAL_(kiln_alignment){ 1, 1 })
+/* Alignment in a box: biases from -1 (start / top) to 1 (end / bottom). absolute: from the left to the
+ * right, whichever way the text runs. */
+typedef struct kiln_alignment { float horizontal, vertical; bool absolute; } kiln_alignment;
+#define KILN_ALIGN_ABSOLUTE(horizontal, vertical) (KILN_LITERAL_(kiln_alignment){ (horizontal), (vertical), true })
+#define KILN_ALIGN_TOP_START (KILN_LITERAL_(kiln_alignment){ -1, -1, false })
+#define KILN_ALIGN_TOP_CENTER (KILN_LITERAL_(kiln_alignment){ 0, -1, false })
+#define KILN_ALIGN_TOP_END (KILN_LITERAL_(kiln_alignment){ 1, -1, false })
+#define KILN_ALIGN_CENTER_START (KILN_LITERAL_(kiln_alignment){ -1, 0, false })
+#define KILN_ALIGN_CENTER (KILN_LITERAL_(kiln_alignment){ 0, 0, false })
+#define KILN_ALIGN_CENTER_END (KILN_LITERAL_(kiln_alignment){ 1, 0, false })
+#define KILN_ALIGN_BOTTOM_START (KILN_LITERAL_(kiln_alignment){ -1, 1, false })
+#define KILN_ALIGN_BOTTOM_CENTER (KILN_LITERAL_(kiln_alignment){ 0, 1, false })
+#define KILN_ALIGN_BOTTOM_END (KILN_LITERAL_(kiln_alignment){ 1, 1, false })
 /* One-axis alignment (a Row's vertical, a Column's horizontal): a bias from -1 to 1. */
 #define KILN_ALIGN_START (-1.0f)
 #define KILN_ALIGN_MIDDLE 0.0f
@@ -734,6 +736,9 @@ KILN_API const char* kiln_format_text(const char* pattern, const kiln_format_arg
 /* An item of a string array (NULL past its end). */
 KILN_API const char* kiln_string_array_resource(const char* name, size_t index);
 KILN_API size_t kiln_string_array_resource_size(const char* name);
+/* An item of an integer array (0 past its end). */
+KILN_API int32_t kiln_integer_array_resource(const char* name, size_t index);
+KILN_API size_t kiln_integer_array_resource_size(const char* name);
 KILN_API bool kiln_color_resource(const char* name, kiln_color* out);
 KILN_API bool kiln_dimension_resource(const char* name, float* out_dp);
 KILN_API bool kiln_integer_resource(const char* name, int32_t* out);
@@ -893,6 +898,11 @@ KILN_API void kiln_path_relative_cubic_to(kiln_path* path, float dx1, float dy1,
 KILN_API void kiln_path_close(kiln_path* path);
 KILN_API void kiln_path_reset(kiln_path* path);
 KILN_API kiln_path* kiln_path_copy(const kiln_path* path);
+/* The path becomes what the other is, its fill too. */
+KILN_API void kiln_path_assign(kiln_path* path, const kiln_path* other);
+/* A shape of your own: `build` adds its outline to the empty path, for an element of this size (px). */
+typedef struct kiln_fn_shape_path { void (*call)(void* user, kiln_path* path, kiln_size size, bool rtl); void* user; void (*drop)(void* user); } kiln_fn_shape_path;
+KILN_API kiln_shape* kiln_shape_path(kiln_fn_shape_path build);
 /* The `d` of an SVG path: "M10 10h80v80z". */
 KILN_API kiln_path* kiln_path_from_svg(const char* data);
 /* What counts as inside where the path crosses itself. */

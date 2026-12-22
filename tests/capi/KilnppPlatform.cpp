@@ -49,6 +49,18 @@ void kpp_platform_screen(const char* path) {
             const auto all = platform::shortcuts();
             say(std::to_string(all.count()) + " " + all.label(0));
         });
+        button("settings", [=] {
+            const auto channels = platform::channels();
+            const auto groups = platform::channel_groups();
+            const auto icon = platform::shortcut_icon_size();
+            say(channels.at(0).name() + ", " + groups.name(0) + (groups.is_blocked(0) ? " blocked, " : ", ") + std::to_string(platform::notification_importance()) + ", "
+                + platform::notification_listeners().at(0) + ", " + std::to_string(icon.width) + "x" + std::to_string(icon.height)
+                + (platform::shortcuts_are_limited() ? " limited, " : ", ") + platform::file_of_uri("content://elsewhere/1").value_or("no file"));
+        });
+        button("icon", [=] {
+            const kpp::ImageBitmap icon = platform::application_icon("com.browser"), none = platform::application_icon("com.gone");
+            say(std::to_string(kiln_image_bitmap_width(icon)) + " wide, " + (none ? "some" : "none"));
+        });
         button("vibrate", [=] {
             platform::vibrate_steps({ platform::VibrationStep(), platform::VibrationStep().primitive(KILN_VIBRATION_EFFECT_PRIMITIVE_PRIMITIVE_THUD).delay_millis(50) });
         });

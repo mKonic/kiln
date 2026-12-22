@@ -197,6 +197,11 @@ pub fn string_array_resource(name: &str) -> Vec<String> {
     let n = CStrBuf::new(name);
     (0..unsafe { sys::kiln_string_array_resource_size(n.ptr()) }).map(|i| from_c(unsafe { sys::kiln_string_array_resource(n.ptr(), i) })).collect()
 }
+/// The numbers of an integer array resource; none when there is no such array.
+pub fn integer_array_resource(name: &str) -> Vec<i32> {
+    let n = CStrBuf::new(name);
+    (0..unsafe { sys::kiln_integer_array_resource_size(n.ptr()) }).map(|i| unsafe { sys::kiln_integer_array_resource(n.ptr(), i) }).collect()
+}
 pub fn integer_resource(name: &str) -> Option<i32> {
     let (n, mut v) = (CStrBuf::new(name), 0);
     unsafe { sys::kiln_integer_resource(n.ptr(), &mut v) }.then_some(v)

@@ -4507,7 +4507,7 @@ void FromCpp(const kiln::material3::ToggleFloatingActionButtonOptions& v, kiln_m
     kiln_m3_toggle_floating_action_button_options c{};
     c.size = sizeof(c);
     if (!defaults) c.container_color = Lend_kiln_m3_fn_float_to_color(v.containerColor);
-    c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical };
+    c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical, (v.contentAlignment).absolute };
     if (!defaults) c.container_size = Lend_kiln_m3_fn_float_to_dp(v.containerSize);
     if (!defaults) c.container_corner_radius = Lend_kiln_m3_fn_float_to_dp(v.containerCornerRadius);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
@@ -6216,7 +6216,7 @@ void FromCpp(const kiln::material3::PullToRefreshBoxOptions& v, kiln_m3_pull_to_
     auto* h59 = kiln::capi::NewTransient<kiln_m3_pull_to_refresh_state>();
     h59->owner = std::const_pointer_cast<kiln::material3::PullToRefreshState>(v.state); h59->ptr = h59->owner.get();
     c.state = h59;
-    c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical };
+    c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical, (v.contentAlignment).absolute };
     c.enabled = bool(v.enabled);
     c.threshold = (v.threshold).value;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
@@ -8333,7 +8333,7 @@ void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_confi
     if (!out) return;
     kiln_change_size_config c{};
     c.size = sizeof(c);
-    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical };
+    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     if (!defaults) c.size_value = Lend_kiln_fn_int_size_to_int_size(v.size);
     c.clip = bool(v.clip);
     c.spec = kiln::capi::TransientSpec(v.spec);

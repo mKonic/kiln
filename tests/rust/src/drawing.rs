@@ -56,6 +56,21 @@ pub extern "C" fn rust_drawing_screen() {
             c.on_draw_behind(|d| d.paint_all(DrawPaint::new().color(argb(0xFF808080))));
         });
 
+        // A corner cut off: half the width at the top, nothing at the bottom.
+        spacer().size(40, 20).test_tag("shaped").background_in(argb(0xFF123456), Shape::path(|p, s, rtl| {
+            p.move_to(0.0, 0.0).line_to(if rtl { s.width } else { s.width / 2.0 }, 0.0).line_to(0.0, s.height).close();
+        }));
+        let words = TextBuilder::new().text("Read this part").build();
+        annotated_text(&highlighted_text_with(&words, TextHighlight::new().color(argb(0xFF654321)).corner_radius(3), 5, 9)).test_tag("marked");
+        annotated_text(&drawn_text_with(&words, |d, _, r| d.paint_rect((0, 0), (r.end - r.start, 2), DrawPaint::new().color(argb(0xFF765432))), true, 0, -1));
+        platform::with_layout_direction(sys::kiln_layout_direction::KILN_LAYOUT_DIRECTION_RTL).content(|| {
+            stack().size(50, 10).align_items(Alignment::AtAbsolute(-1.0, 0.0)).test_tag("around").content(|| { spacer().size(10, 10).test_tag("at the left"); });
+        });
+        let meter = remember_velocity_meter();
+        meter.reset();
+        for t in 0..=5 { meter.add_position(t * 10, (0, t as i32 * 10)); }
+        text(format!("{:.0} px/s", meter.px_per_second().y)).test_tag("speed");
+
         let particles = remember_particles(10);
         let atlas = remember_texture_atlas(|s| {
             s.add_sprite((4, 4), |d| d.paint_all(DrawPaint::new().color(argb(0xFFFFFFFF))));

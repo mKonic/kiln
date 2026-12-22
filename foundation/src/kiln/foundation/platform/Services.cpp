@@ -23,6 +23,11 @@ namespace kiln::foundation::platform {
     void OnNotificationAnswer(const std::string& name, kiln::Function<void(const NotificationAnswer&)> handler) {
         ui::RegisterNotificationActionHandler(name, [handler = std::move(handler)](const ui::NotificationActionEvent& e) { if (handler) handler(NotificationAnswer(e)); });
     }
+    ChannelList Channels() { return ChannelList(ui::GetNotificationChannels()); }
+    ChannelGroupList ChannelGroups() { return ChannelGroupList(ui::GetNotificationChannelGroups()); }
+    int NotificationImportance() { return ui::GetNotificationImportance(); }
+    std::vector<std::string> NotificationListeners() { return ui::GetEnabledNotificationListenerPackages(); }
+    bool IsPromotable(const ui::Notification& notification) { return ui::HasPromotableCharacteristics(notification); }
     ShownNotifications NotificationsShown() { return ShownNotifications(ui::GetActiveNotifications()); }
     int InterruptionFilter() { return ui::GetCurrentInterruptionFilter(); }
     bool CanUseFullScreenIntent() { return ui::CanUseFullScreenIntent(); }
@@ -36,6 +41,9 @@ namespace kiln::foundation::platform {
     bool CanPinShortcuts() { return ui::IsRequestPinShortcutSupported(); }
     bool PinShortcut(const ui::Shortcut& shortcut) { return ui::RequestPinShortcut(shortcut); }
     int MaxShortcuts() { return ui::GetMaxShortcutCountPerActivity(); }
+    ui::IntSize ShortcutIconSize() { return { ui::GetIconMaxWidth(), ui::GetIconMaxHeight() }; }
+    bool ShortcutsAreLimited() { return ui::IsRateLimitingActive(); }
+    void RemoveLongLivedShortcuts(const std::vector<std::string>& ids) { ui::RemoveLongLivedShortcuts(ids); }
     ShortcutList Shortcuts(int match) { return ShortcutList(ui::GetShortcuts(match ? match : ui::kShortcutMatchDynamic | ui::kShortcutMatchPinned)); }
 
     void Authenticator::Authenticate(const ui::BiometricPromptInfo& info, const std::optional<ui::CryptoObject>& crypto) {
@@ -99,5 +107,11 @@ namespace kiln::foundation::platform {
     bool EnterPictureInPicture(const ui::PictureInPictureParams& params) { return ui::EnterPictureInPictureMode(params); }
     bool SetPictureInPicture(const ui::PictureInPictureParams& params) { return ui::SetPictureInPictureParams(params); }
     bool IsInPictureInPicture() { return ui::IsInPictureInPictureMode(); }
+    bool IsPictureInPictureTucked() { return ui::GetPictureInPictureUiState().stashed; }
+    bool IsPictureInPictureStarting() { return ui::GetPictureInPictureUiState().transitioningToPip; }
+
+    std::optional<std::string> FileOfUri(const std::string& uri) {
+        try { return ui::GetFileForUri(uri); } catch (const std::exception&) { return std::nullopt; }
+    }
 
 }

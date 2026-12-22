@@ -15,8 +15,10 @@
 #include "kiln/animation/Animation.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/CallbackTransition.h"
+#include "kiln/foundation/Lazy.h"
 #include "kiln/foundation/LazyLayout.h"
 #include "kiln/foundation/Layouts.h"
+#include "kiln/foundation/Pager.h"
 #include "kiln/foundation/Subcompose.h"
 #include "kiln/ui/RectCallbacks.h"
 
@@ -201,5 +203,44 @@ namespace kiln::foundation {
     };
     // After it moved or changed size: at most once each throttleMillis, and once it has rested for debounceMillis.
     Modifier OnRectChanged(Modifier m, kiln::Function<void(RectOnScreen&)> callback, std::int64_t throttleMillis = 0, std::int64_t debounceMillis = 64);
+
+    // --- What a lazy list shows ----------------------------------------------------------------------
+
+    // The items a list, grid or pager has on the screen, first to last, as it was last laid out; content that
+    // asks runs again when they change. Positions are px from where the content starts: 0 is the start of the
+    // first item while nothing is scrolled.
+    class ShownItems {
+    public:
+        struct One {
+            int index = 0;
+            IntOffset position;
+            IntSize size;
+            int row = 0, column = 0;
+        };
+        KILN_INTERNAL ShownItems(std::vector<One> items, const LazyListLayoutInfo& about) : m_Items(std::move(items)), m_About(about) {}
+        int Count() const { return int(m_Items.size()); }
+        int Index(int which) const { return m_Items.at(std::size_t(which)).index; }      // among all of them
+        IntOffset Position(int which) const { return m_Items.at(std::size_t(which)).position; }
+        IntSize SizeOf(int which) const { return m_Items.at(std::size_t(which)).size; }
+        int Row(int which) const { return m_Items.at(std::size_t(which)).row; }          // of a grid
+        int Column(int which) const { return m_Items.at(std::size_t(which)).column; }
+        int Total() const { return m_About.totalItemsCount; }                            // shown or not
+        // What the list shows of its content along the way it scrolls, its padding included.
+        int ViewportStart() const { return m_About.viewportStartOffset; }
+        int ViewportEnd() const { return m_About.viewportEndOffset; }
+        IntSize ViewportSize() const { return m_About.viewportSize; }
+        int PaddingBefore() const { return m_About.beforeContentPadding; }
+        int PaddingAfter() const { return m_About.afterContentPadding; }
+        int Spacing() const { return m_About.mainAxisItemSpacing; }
+        bool IsVertical() const { return m_About.orientation == Orientation::Vertical; }
+        bool IsReversed() const { return m_About.reverseLayout; }
+    private:
+        std::vector<One> m_Items;
+        LazyListLayoutInfo m_About;
+    };
+    ShownItems ShownInList(const LazyListState& state);
+    ShownItems ShownInGrid(const LazyGridState& state);
+    ShownItems ShownInStaggeredGrid(const LazyStaggeredGridState& state);
+    ShownItems ShownInPager(const PagerState& state);
 
 }

@@ -78,6 +78,24 @@ namespace kiln::foundation::platform {
     Surroundings CurrentSurroundings();
 
     bool IsWindowFocused();
+    // The keys held down now; content that asks runs again when they change.
+    class HeldKeys {
+    public:
+        explicit HeldKeys(ui::PointerKeyboardModifiers m) : m_M(m) {}
+        bool HasCtrl() const { return m_M.IsCtrlPressed(); }
+        bool HasShift() const { return m_M.IsShiftPressed(); }
+        bool HasAlt() const { return m_M.IsAltPressed(); }
+        bool HasAltGraph() const { return m_M.IsAltGraphPressed(); }
+        bool HasMeta() const { return m_M.IsMetaPressed(); }
+        bool HasFunction() const { return m_M.IsFunctionPressed(); }
+        bool HasSymbol() const { return m_M.IsSymPressed(); }
+        bool HasCapsLock() const { return m_M.IsCapsLockOn(); }        // on
+        bool HasNumLock() const { return m_M.IsNumLockOn(); }
+        bool HasScrollLock() const { return m_M.IsScrollLockOn(); }
+    private:
+        ui::PointerKeyboardModifiers m_M;
+    };
+    HeldKeys KeysHeld();
     // px, without the system bars taken off.
     ui::IntSize WindowSize();
     bool IsInMultiWindowMode();

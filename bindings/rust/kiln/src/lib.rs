@@ -31,7 +31,7 @@ pub mod icons;
 mod handles;
 pub use handles::{Kept, sides, spring, tween, tween_with, AnimSpec, AnnotatedString, Easing, Handle, ImageBitmap, ImageVector, Insets, RoundedPolygon, WindowInsets};
 mod text;
-pub use text::{annotated_text, bool_resource, integer_resource, string_array_resource, AnnotatedText, TextBuilder, TextLayout};
+pub use text::{annotated_text, bool_resource, integer_array_resource, integer_resource, string_array_resource, AnnotatedText, TextBuilder, TextLayout};
 mod scrolling;
 pub use scrolling::{horizontal_pager, remember_interaction_source, remember_lazy_grid_state, remember_lazy_grid_state_at, remember_lazy_list_state,
                     remember_lazy_list_state_at, remember_lazy_staggered_grid_state, remember_lazy_staggered_grid_state_at,
@@ -301,6 +301,7 @@ __kiln_callback!(sys::kiln_fn_item_key, (i: i32) -> sys::kiln_key);
 __kiln_callback!(sys::kiln_fn_layout_coordinates, (c: *const sys::kiln_layout_coordinates) -> ());
 __kiln_callback!(sys::kiln_fn_size, (s: sys::kiln_int_size) -> ());
 __kiln_callback!(sys::kiln_fn_draw, (d: crate::DrawScope) -> ());
+__kiln_callback!(sys::kiln_fn_shape_path, (path: *mut sys::kiln_path, size: sys::kiln_size, rtl: bool) -> ());
 __kiln_callback!(sys::kiln_fn_place, (s: *mut sys::kiln_placement_scope) -> ());
 __kiln_callback!(sys::kiln_fn_measure, (s: *mut sys::kiln_measure_scope, m: *const *mut sys::kiln_measurable, n: usize, c: sys::kiln_int_constraints) -> *mut sys::kiln_measure_result);
 __kiln_callback!(sys::kiln_fn_layout_modifier, (s: *mut sys::kiln_measure_scope, m: *mut sys::kiln_measurable, c: sys::kiln_int_constraints) -> *mut sys::kiln_measure_result);
@@ -446,6 +447,15 @@ impl Shape {
     }
     pub fn cut_absolute(top_left: impl Num, top_right: impl Num, bottom_right: impl Num, bottom_left: impl Num) -> Self {
         Shape(unsafe { sys::kiln_shape_cut_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num()) })
+    }
+    /// A shape of your own: `build(path, size, rtl)` adds its outline, for an element of this size (px).
+    pub fn path(mut build: impl FnMut(&mut Path, sys::kiln_size, bool) + 'static) -> Self {
+        let on: sys::kiln_fn_shape_path = (move |out: *mut sys::kiln_path, size: sys::kiln_size, rtl: bool| {
+            let mut p = Path::new();
+            build(&mut p, size, rtl);
+            unsafe { sys::kiln_path_assign(out, p.0) }
+        }).into_callback();
+        Shape(unsafe { sys::kiln_shape_path(on) })
     }
     pub fn raw(&self) -> *const sys::kiln_shape { self.0 }
 }

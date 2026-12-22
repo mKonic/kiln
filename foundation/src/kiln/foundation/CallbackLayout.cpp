@@ -263,4 +263,52 @@ namespace kiln::foundation {
         }, throttleMillis, debounceMillis);
     }
 
+    namespace {
+        // What a list, grid and pager say alike.
+        template<typename Info> LazyListLayoutInfo About(const Info& i) {
+            LazyListLayoutInfo about;
+            about.viewportStartOffset = i.viewportStartOffset;
+            about.viewportEndOffset = i.viewportEndOffset;
+            about.viewportSize = i.viewportSize;
+            about.orientation = i.orientation;
+            about.beforeContentPadding = i.beforeContentPadding;
+            about.afterContentPadding = i.afterContentPadding;
+            about.reverseLayout = i.reverseLayout;
+            return about;
+        }
+        // Along the way it scrolls, and as wide as the list.
+        ShownItems::One Along(const LazyListLayoutInfo& about, int index, int at, int length) {
+            if (about.orientation == Orientation::Vertical) return { index, { 0, at }, { about.viewportSize.width, length } };
+            return { index, { at, 0 }, { length, about.viewportSize.height } };
+        }
+        ShownItems InGrid(const LazyGridLayoutInfo& info) {
+            LazyListLayoutInfo about = About(info);
+            about.totalItemsCount = info.totalItemsCount;
+            about.mainAxisItemSpacing = info.mainAxisItemSpacing;
+            std::vector<ShownItems::One> items;
+            for (const auto& i : info.visibleItemsInfo) items.push_back({ i.index, i.offset, i.size, i.row, i.column });
+            return { std::move(items), about };
+        }
+    }
+    ShownItems ShownInList(const LazyListState& state) {
+        const auto& info = state.LayoutInfo();
+        LazyListLayoutInfo about = About(info);
+        about.totalItemsCount = info.totalItemsCount;
+        about.mainAxisItemSpacing = info.mainAxisItemSpacing;
+        std::vector<ShownItems::One> items;
+        for (const auto& i : info.visibleItemsInfo) items.push_back(Along(about, i.index, i.offset, i.size));
+        return { std::move(items), about };
+    }
+    ShownItems ShownInGrid(const LazyGridState& state) { return InGrid(state.LayoutInfo()); }
+    ShownItems ShownInStaggeredGrid(const LazyStaggeredGridState& state) { return InGrid(state.LayoutInfo()); }
+    ShownItems ShownInPager(const PagerState& state) {
+        const auto& info = state.LayoutInfo();
+        LazyListLayoutInfo about = About(info);
+        about.totalItemsCount = state.PageCount();
+        about.mainAxisItemSpacing = info.pageSpacing;
+        std::vector<ShownItems::One> items;
+        for (const auto& i : info.visiblePagesInfo) items.push_back(Along(about, i.index, i.offset, info.pageSize));
+        return { std::move(items), about };
+    }
+
 }

@@ -659,6 +659,7 @@ void FromCpp(const kiln::media::Cue& v, kiln_cue* out, bool defaults) {
     if (!out) return;
     kiln_cue c{};
     c.size = sizeof(c);
+    c.text = kiln::capi::TransientAnnotated(v.text);
     c.bitmap = kiln::capi::TransientBitmap(v.bitmap);
     c.bitmap_height = float(v.bitmapHeight);
     c.text_alignment = ([&]() -> const kiln_cue_alignment* { if (!(v.textAlignment)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_cue_alignment>(); *p = kiln_cue_alignment((*(v.textAlignment))); return p; }());

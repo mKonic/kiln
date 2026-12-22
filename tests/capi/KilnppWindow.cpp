@@ -39,7 +39,7 @@ void kpp_window_screen() {
                 platform::with_touch_settings().settings(platform::ViewConfiguration().touch_slop(40)).content([] {
                     kpp::text(number(platform::current_density().density) + " px, " + (platform::current_layout_direction() == KILN_LAYOUT_DIRECTION_RTL ? "right to left" : "left to right") +
                               ", " + number(platform::current_touch_settings().touch_slop) + " px to drag, " +
-                              (platform::current_surroundings().window_width() > 100 && platform::is_window_focused() && platform::window_size().width > 0 ? "wide" : "narrow")).test_tag("inside");
+                              (platform::current_surroundings().window_width() > 100 && platform::is_window_focused() && platform::window_size().width > 0 ? "wide" : "narrow") + (platform::keys_held().has_ctrl() ? ", ctrl" : "")).test_tag("inside");
                 });
             });
         });

@@ -38,7 +38,9 @@ pub type Authenticator = sys::kiln_platform_authenticator;
 pub type BackGesture = sys::kiln_platform_back_gesture;
 pub type BrowserSession = sys::kiln_platform_browser_session;
 pub type CameraApp = sys::kiln_platform_camera_app;
+pub type ChannelGroupList = sys::kiln_platform_channel_group_list;
 pub type ChannelInfo = sys::kiln_platform_channel_info;
+pub type ChannelList = sys::kiln_platform_channel_list;
 pub type Clip = sys::kiln_platform_clip;
 pub type CredentialAnswer = sys::kiln_platform_credential_answer;
 pub type CredentialManager = sys::kiln_platform_credential_manager;
@@ -47,6 +49,7 @@ pub type Document = sys::kiln_platform_document;
 pub type DocumentList = sys::kiln_platform_document_list;
 pub type Grants = sys::kiln_platform_grants;
 pub type Heard = sys::kiln_platform_heard;
+pub type HeldKeys = sys::kiln_platform_held_keys;
 pub type Language = sys::kiln_platform_language;
 pub type NotificationAnswer = sys::kiln_platform_notification_answer;
 pub type PathArea = sys::kiln_platform_path_area;
@@ -1312,6 +1315,31 @@ impl SurroundingsMethods for *mut sys::kiln_platform_surroundings {
     fn fold_is_half_opened(self, index: i32) -> bool { unsafe { sys::kiln_platform_surroundings_fold_is_half_opened(self, index) } }
     fn fold_is_horizontal(self, index: i32) -> bool { unsafe { sys::kiln_platform_surroundings_fold_is_horizontal(self, index) } }
 }
+/// What a `*mut sys::kiln_platform_held_keys` can do.
+pub trait HeldKeysMethods: Copy {
+    fn has_ctrl(self) -> bool;
+    fn has_shift(self) -> bool;
+    fn has_alt(self) -> bool;
+    fn has_alt_graph(self) -> bool;
+    fn has_meta(self) -> bool;
+    fn has_function(self) -> bool;
+    fn has_symbol(self) -> bool;
+    fn has_caps_lock(self) -> bool;
+    fn has_num_lock(self) -> bool;
+    fn has_scroll_lock(self) -> bool;
+}
+impl HeldKeysMethods for *mut sys::kiln_platform_held_keys {
+    fn has_ctrl(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_ctrl(self) } }
+    fn has_shift(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_shift(self) } }
+    fn has_alt(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_alt(self) } }
+    fn has_alt_graph(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_alt_graph(self) } }
+    fn has_meta(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_meta(self) } }
+    fn has_function(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_function(self) } }
+    fn has_symbol(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_symbol(self) } }
+    fn has_caps_lock(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_caps_lock(self) } }
+    fn has_num_lock(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_num_lock(self) } }
+    fn has_scroll_lock(self) -> bool { unsafe { sys::kiln_platform_held_keys_has_scroll_lock(self) } }
+}
 /// What a `*mut sys::kiln_platform_screen` can do.
 pub trait ScreenMethods: Copy {
     fn copy_with(self, text: impl std::fmt::Display, label: impl std::fmt::Display);
@@ -1425,6 +1453,30 @@ impl ChannelInfoMethods for *mut sys::kiln_platform_channel_info {
     fn sound(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_channel_info_sound(self) }) }
     fn can_bubble(self) -> bool { unsafe { sys::kiln_platform_channel_info_can_bubble(self) } }
     fn can_bypass_dnd(self) -> bool { unsafe { sys::kiln_platform_channel_info_can_bypass_dnd(self) } }
+}
+/// What a `*mut sys::kiln_platform_channel_list` can do.
+pub trait ChannelListMethods: Copy {
+    fn count(self) -> i32;
+    fn at(self, index: i32) -> *mut sys::kiln_platform_channel_info;
+}
+impl ChannelListMethods for *mut sys::kiln_platform_channel_list {
+    fn count(self) -> i32 { unsafe { sys::kiln_platform_channel_list_count(self) } }
+    fn at(self, index: i32) -> *mut sys::kiln_platform_channel_info { unsafe { sys::kiln_platform_channel_list_at(self, index) } }
+}
+/// What a `*mut sys::kiln_platform_channel_group_list` can do.
+pub trait ChannelGroupListMethods: Copy {
+    fn count(self) -> i32;
+    fn id(self, index: i32) -> String;
+    fn name(self, index: i32) -> String;
+    fn description(self, index: i32) -> String;
+    fn is_blocked(self, index: i32) -> bool;
+}
+impl ChannelGroupListMethods for *mut sys::kiln_platform_channel_group_list {
+    fn count(self) -> i32 { unsafe { sys::kiln_platform_channel_group_list_count(self) } }
+    fn id(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_platform_channel_group_list_id(self, index) }) }
+    fn name(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_platform_channel_group_list_name(self, index) }) }
+    fn description(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_platform_channel_group_list_description(self, index) }) }
+    fn is_blocked(self, index: i32) -> bool { unsafe { sys::kiln_platform_channel_group_list_is_blocked(self, index) } }
 }
 /// What a `*mut sys::kiln_platform_shown_notifications` can do.
 pub trait ShownNotificationsMethods: Copy {
@@ -1712,6 +1764,8 @@ pub fn share_with(content: impl Into<crate::platform_api::ShareContent>, title: 
 pub fn share(content: impl Into<crate::platform_api::ShareContent>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_share(keep.built(content), null()) } }
 pub fn read_share(intent: crate::Intent) -> Option<*mut sys::kiln_platform_shared_with_app> { Some(unsafe { sys::kiln_platform_read_share(intent.0) }).filter(|p| !p.is_null()) }
 pub fn application_label(package_name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_platform_application_label(keep.str(package_name.to_string())) }) }
+pub fn application_icon(package_name: impl std::fmt::Display) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_platform_application_icon(keep.str(package_name.to_string())) }) }
+pub fn activity_icon(component: impl std::fmt::Display) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_platform_activity_icon(keep.str(component.to_string())) }) }
 pub fn open_browser_tab_with(url: impl std::fmt::Display, options: impl Into<crate::platform_api::CustomTabsOptions>, light: impl Into<crate::platform_api::CustomTabColorSchemeParams>, dark: impl Into<crate::platform_api::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_browser_tab(keep.str(url.to_string()), keep.built(options), keep.built(light), keep.built(dark)) } }
 pub fn open_browser_tab(url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_browser_tab(keep.str(url.to_string()), null(), null(), null()) } }
 pub fn browser_package() -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_browser_package() }) }
@@ -1785,6 +1839,7 @@ pub fn steps_of(path: &crate::Path) -> *mut sys::kiln_platform_path_steps { unsa
 pub fn current_device() -> *mut sys::kiln_platform_device { unsafe { sys::kiln_platform_current_device() } }
 pub fn current_surroundings() -> *mut sys::kiln_platform_surroundings { unsafe { sys::kiln_platform_current_surroundings() } }
 pub fn is_window_focused() -> bool { unsafe { sys::kiln_platform_is_window_focused() } }
+pub fn keys_held() -> *mut sys::kiln_platform_held_keys { unsafe { sys::kiln_platform_keys_held() } }
 pub fn window_size() -> sys::kiln_int_size { unsafe { sys::kiln_platform_window_size() } }
 pub fn is_in_multi_window_mode() -> bool { unsafe { sys::kiln_platform_is_in_multi_window_mode() } }
 pub fn is_24_hour_format() -> bool { unsafe { sys::kiln_platform_is_24_hour_format() } }
@@ -1841,6 +1896,10 @@ pub fn create_channel_group(id: impl std::fmt::Display, name: impl std::fmt::Dis
 pub fn delete_channel_group(id: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_delete_channel_group(keep.str(id.to_string())) } }
 pub fn channel_with(id: impl std::fmt::Display, conversation_id: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_channel_info> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_platform_channel(keep.str(id.to_string()), keep.str(conversation_id.to_string())) }).filter(|p| !p.is_null()) }
 pub fn channel(id: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_channel_info> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_platform_channel(keep.str(id.to_string()), null()) }).filter(|p| !p.is_null()) }
+pub fn channels() -> *mut sys::kiln_platform_channel_list { unsafe { sys::kiln_platform_channels() } }
+pub fn channel_groups() -> *mut sys::kiln_platform_channel_group_list { unsafe { sys::kiln_platform_channel_groups() } }
+pub fn notification_importance() -> i32 { unsafe { sys::kiln_platform_notification_importance() } }
+pub fn notification_listeners() -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_notification_listeners(items, capacity) }) }
 pub fn notify(notification: impl Into<crate::platform_api::Notification>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_notify(keep.built(notification)) } }
 pub fn cancel_notification_with(id: i32, tag: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_cancel_notification(id, keep.str(tag.to_string())) } }
 pub fn cancel_notification(id: i32) { unsafe { sys::kiln_platform_cancel_notification(id, null()) } }
@@ -1850,6 +1909,7 @@ pub fn notifications_shown() -> *mut sys::kiln_platform_shown_notifications { un
 pub fn interruption_filter() -> i32 { unsafe { sys::kiln_platform_interruption_filter() } }
 pub fn can_use_full_screen_intent() -> bool { unsafe { sys::kiln_platform_can_use_full_screen_intent() } }
 pub fn can_post_promoted_notifications() -> bool { unsafe { sys::kiln_platform_can_post_promoted_notifications() } }
+pub fn is_promotable(notification: impl Into<crate::platform_api::Notification>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_is_promotable(keep.built(notification)) } }
 pub fn set_shortcuts(shortcuts: impl IntoIterator<Item = crate::platform_api::AppShortcut>) -> bool { let mut keep = Keep::default(); let shortcuts = keep.all(shortcuts); unsafe { sys::kiln_platform_set_shortcuts(shortcuts.0, shortcuts.1) } }
 pub fn push_shortcut(shortcut: impl Into<crate::platform_api::AppShortcut>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_push_shortcut(keep.built(shortcut)) } }
 pub fn remove_shortcuts(ids: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_remove_shortcuts(keep.strs(ids), ids.len()) } }
@@ -1859,6 +1919,9 @@ pub fn enable_shortcuts(shortcuts: impl IntoIterator<Item = crate::platform_api:
 pub fn can_pin_shortcuts() -> bool { unsafe { sys::kiln_platform_can_pin_shortcuts() } }
 pub fn pin_shortcut(shortcut: impl Into<crate::platform_api::AppShortcut>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_pin_shortcut(keep.built(shortcut)) } }
 pub fn max_shortcuts() -> i32 { unsafe { sys::kiln_platform_max_shortcuts() } }
+pub fn shortcut_icon_size() -> sys::kiln_int_size { unsafe { sys::kiln_platform_shortcut_icon_size() } }
+pub fn shortcuts_are_limited() -> bool { unsafe { sys::kiln_platform_shortcuts_are_limited() } }
+pub fn remove_long_lived_shortcuts(ids: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_remove_long_lived_shortcuts(keep.strs(ids), ids.len()) } }
 pub fn shortcuts_with(r#match: i32) -> *mut sys::kiln_platform_shortcut_list { unsafe { sys::kiln_platform_shortcuts(r#match) } }
 pub fn shortcuts() -> *mut sys::kiln_platform_shortcut_list { unsafe { sys::kiln_platform_shortcuts(0) } }
 #[track_caller] pub fn remember_authenticator(events: impl Into<crate::platform_api::AuthenticationEvents>) -> *mut sys::kiln_platform_authenticator { let mut keep = Keep::default(); unsafe { sys::kiln_platform_remember_authenticator(crate::here(), keep.built(events)) } }
@@ -1872,10 +1935,13 @@ pub fn vibrate_once(millis: i64, amplitude: i32) -> bool { unsafe { sys::kiln_pl
 pub fn vibrate_steps(steps: impl IntoIterator<Item = crate::platform_api::VibrationStep>) -> bool { let mut keep = Keep::default(); let steps = keep.all(steps); unsafe { sys::kiln_platform_vibrate_steps(steps.0, steps.1) } }
 pub fn folder_at(uri: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_document> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_platform_folder_at(keep.str(uri.to_string())) }).filter(|p| !p.is_null()) }
 pub fn document_at(uri_or_path: impl std::fmt::Display) -> *mut sys::kiln_platform_document { let mut keep = Keep::default(); unsafe { sys::kiln_platform_document_at(keep.str(uri_or_path.to_string())) } }
+pub fn file_of_uri(uri: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_platform_file_of_uri(keep.str(uri.to_string())) }) }
 pub fn enter_picture_in_picture_with(params: impl Into<crate::platform_api::PictureInPictureParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_enter_picture_in_picture(keep.built(params)) } }
 pub fn enter_picture_in_picture() -> bool { unsafe { sys::kiln_platform_enter_picture_in_picture(null()) } }
 pub fn set_picture_in_picture(params: impl Into<crate::platform_api::PictureInPictureParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_set_picture_in_picture(keep.built(params)) } }
 pub fn is_in_picture_in_picture() -> bool { unsafe { sys::kiln_platform_is_in_picture_in_picture() } }
+pub fn is_picture_in_picture_tucked() -> bool { unsafe { sys::kiln_platform_is_picture_in_picture_tucked() } }
+pub fn is_picture_in_picture_starting() -> bool { unsafe { sys::kiln_platform_is_picture_in_picture_starting() } }
 pub fn say_with(speaker: crate::TextToSpeech, text: impl std::fmt::Display, options: impl Into<crate::platform_api::SpeechOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_say(speaker.0, keep.str(text.to_string()), keep.built(options)) } }
 pub fn say(speaker: crate::TextToSpeech, text: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_say(speaker.0, keep.str(text.to_string()), null()) } }
 pub fn say_nothing_with(speaker: crate::TextToSpeech, duration_ms: i64, options: impl Into<crate::platform_api::SpeechOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_say_nothing(speaker.0, duration_ms, keep.built(options)) } }

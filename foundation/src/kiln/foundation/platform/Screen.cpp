@@ -29,6 +29,7 @@ namespace kiln::foundation::platform {
 
     Device CurrentDevice() { return Device(C().Read(ui::LocalConfiguration)); }
     Surroundings CurrentSurroundings() { return Surroundings(*C().Read(ui::LocalUiMediaScope)); }
+    HeldKeys KeysHeld() { return HeldKeys(ui::GlobalKeyboardModifiers().Get()); }
     bool IsWindowFocused() { return ui::IsWindowFocused(C().Read(ui::LocalWindowInfo)); }
     ui::IntSize WindowSize() {
         const auto* w = C().Read(ui::LocalWindowInfo);

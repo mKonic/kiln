@@ -45,6 +45,15 @@ fn screen(folder: String) {
             let all = shortcuts();
             said.set(format!("{} {}", all.count(), all.label(0)));
         });
+        button("settings", move || {
+            let (groups, icon) = (channel_groups(), shortcut_icon_size());
+            said.set(format!("{}, {}{}, {}, {}, {}x{}{}, {}", channels().at(0).name(), groups.name(0), if groups.is_blocked(0) { " blocked" } else { "" },
+                notification_importance(), notification_listeners()[0], icon.width, icon.height,
+                if shortcuts_are_limited() { " limited" } else { "" }, file_of_uri("content://elsewhere/1").unwrap_or("no file".into())));
+        });
+        button("icon", move || {
+            said.set(format!("{} wide, {}", application_icon("com.browser").unwrap().width(), if application_icon("com.gone").is_some() { "some" } else { "none" }));
+        });
         button("vibrate", || {
             vibrate_steps([VibrationStep::new(), VibrationStep::new().primitive(sys::kiln_vibration_effect_primitive::KILN_VIBRATION_EFFECT_PRIMITIVE_PRIMITIVE_THUD).delay_millis(50)]);
         });

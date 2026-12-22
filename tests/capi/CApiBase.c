@@ -29,7 +29,7 @@ static void grid_config(void* user, kiln_grid_scope* s) {
 }
 static void grid_cells(void* user) {
     (void)user;
-    const kiln_alignment top_start = { -1, -1 };
+    const kiln_alignment top_start = KILN_ALIGN_TOP_START;
     tagged("grid-a", kiln_mod_size(kiln_mod_grid_item(NULL, 1, 1, 1, 1, top_start), 10, 10));
     tagged("grid-b", kiln_mod_size(kiln_mod_grid_item(NULL, 1, 2, 1, 1, top_start), 10, 10));
 }
@@ -95,7 +95,7 @@ static void content(void* user) {
     tagged("sheet", kiln_mod_anchored_draggable(kiln_mod_size(NULL, 60, 60), capi_base_sheet, KILN_ORIENTATION_VERTICAL, true, false));
 
     if (capi_base_popup) {
-        const kiln_alignment center = { 0, 0 };
+        const kiln_alignment center = KILN_ALIGN_CENTER;
         const kiln_int_offset by = { 0, 0 };
         kiln_popup(KILN_HERE, center, by, KILN_FN(NULL, NULL), NULL, KILN_FN(popup_content, NULL));
     }

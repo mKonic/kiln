@@ -113,5 +113,14 @@ namespace kiln::foundation::platform {
         return share ? std::optional<SharedWithApp>(std::move(*share)) : std::nullopt;
     }
     std::optional<std::string> ApplicationLabel(const std::string& packageName) { return ui::GetApplicationLabel(packageName); }
+    namespace {
+        std::optional<gfx::ImageBitmap> Decoded(const std::optional<std::vector<std::uint8_t>>& png) {
+            if (!png) return std::nullopt;
+            auto image = gfx::ImageBitmap::Decode(*png);
+            return image.Pixels() ? std::optional(std::move(image)) : std::nullopt;
+        }
+    }
+    std::optional<gfx::ImageBitmap> ApplicationIcon(const std::string& packageName) { return Decoded(ui::GetApplicationIcon(packageName)); }
+    std::optional<gfx::ImageBitmap> ActivityIcon(const std::string& component) { return Decoded(ui::GetActivityIcon(component)); }
 
 }

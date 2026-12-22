@@ -23,6 +23,7 @@ crate::__kiln_callback!(sys::kiln_fn_density_to_int_offset, (a0: &sys::kiln_dens
 crate::__kiln_callback!(sys::kiln_fn_density_to_offset, (a0: &sys::kiln_density) -> sys::kiln_offset);
 crate::__kiln_callback!(sys::kiln_fn_dp, (a0: f32) -> ());
 crate::__kiln_callback!(sys::kiln_fn_draw_indication, (a0: crate::DrawScope, a1: &sys::kiln_indication_state) -> ());
+crate::__kiln_callback!(sys::kiln_fn_draw_scope_text_layout_result_text_range, (a0: crate::DrawScope, a1: *const sys::kiln_text_layout_result, a2: sys::kiln_text_range) -> ());
 crate::__kiln_callback!(sys::kiln_fn_drop_event, (a0: &sys::kiln_drop_event) -> ());
 crate::__kiln_callback!(sys::kiln_fn_drop_event_to_bool, (a0: &sys::kiln_drop_event) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_flex_box_config_scope, (a0: *mut sys::kiln_flex_box_scope) -> ());
@@ -183,6 +184,7 @@ pub type Scrollable2dState = sys::kiln_scrollable_2d_state;
 pub type SeekableStates = sys::kiln_seekable_states;
 pub type SelectionState = sys::kiln_selection_state;
 pub type SharedArea = sys::kiln_shared_area;
+pub type ShownItems = sys::kiln_shown_items;
 pub type SlotScope = sys::kiln_slot_scope;
 pub type SlotState = sys::kiln_slot_state;
 pub type SnapLayoutInfoProvider = sys::kiln_snap_layout_info_provider;
@@ -201,6 +203,7 @@ pub type TransformScope = sys::kiln_transform_scope;
 pub type TransformableState = sys::kiln_transformable_state;
 pub type Transition = sys::kiln_transition;
 pub type Turn = sys::kiln_turn;
+pub type VelocityMeter = sys::kiln_velocity_meter;
 built! { AnimKeyframe kiln_anim_keyframe kiln_anim_keyframe_init
     pub fn at_millis(mut self, v: i32) -> Self { self.0.at_millis = v; self }
     pub fn x(mut self, v: impl Num) -> Self { self.0.x = v.num(); self }
@@ -1009,6 +1012,20 @@ built! { TextGeometricTransform kiln_text_geometric_transform kiln_text_geometri
     pub fn scale_x(mut self, v: impl Num) -> Self { self.0.scale_x = v.num(); self }
     pub fn skew_x(mut self, v: impl Num) -> Self { self.0.skew_x = v.num(); self }
 }
+built! { TextHighlight kiln_text_highlight kiln_text_highlight_init
+    pub fn color(mut self, v: sys::kiln_color) -> Self { self.0.color = v; self }
+    pub fn color_now(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.0.color_now, v.into_callback()); self }
+    pub fn brush(mut self, v: impl crate::Handle<sys::kiln_brush>) -> Self { self.0.brush = v.hold(&mut self.1); self }
+    pub fn corner_radius(mut self, v: impl Num) -> Self { self.0.corner_radius = v.num(); self }
+    pub fn spread_left(mut self, v: impl Num) -> Self { self.0.spread_left = v.num(); self }
+    pub fn spread_top(mut self, v: impl Num) -> Self { self.0.spread_top = v.num(); self }
+    pub fn spread_right(mut self, v: impl Num) -> Self { self.0.spread_right = v.num(); self }
+    pub fn spread_bottom(mut self, v: impl Num) -> Self { self.0.spread_bottom = v.num(); self }
+    pub fn merge_lines(mut self, v: bool) -> Self { self.0.merge_lines = v; self }
+    pub fn border_width(mut self, v: impl Num) -> Self { self.0.border_width = sys::kiln_opt_float { set: true, value: v.num() }; self }
+    pub fn border_color(mut self, v: sys::kiln_color) -> Self { self.0.border_color = v; self }
+    pub fn alpha(mut self, v: impl Num) -> Self { self.0.alpha = v.num(); self }
+}
 built! { TextIndent kiln_text_indent kiln_text_indent_init
     pub fn first_line(mut self, v: impl Num) -> Self { self.0.first_line = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
     pub fn rest_line(mut self, v: impl Num) -> Self { self.0.rest_line = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
@@ -1528,6 +1545,15 @@ pub trait MoreSettings: Chain {
     fn render_in_shared_overlay(self, area: *mut sys::kiln_shared_area) -> Self { self.__c(|m| unsafe { sys::kiln_mod_render_in_shared_overlay(m, area, 0.0, Default::default()) as *mut _ }) }
     fn animate_bounds_with(self, area: *mut sys::kiln_shared_area, inner: Modifier, bounds_transform: impl IntoCallback<sys::kiln_fn_rect_rect_to_animation_spec>, animate_motion_frame_of_reference: bool) -> Self { self.__c(|m| unsafe { sys::kiln_mod_animate_bounds(m, area, inner.0, bounds_transform.into_callback(), animate_motion_frame_of_reference) as *mut _ }) }
     fn animate_bounds(self, area: *mut sys::kiln_shared_area) -> Self { self.__c(|m| unsafe { sys::kiln_mod_animate_bounds(m, area, null(), Default::default(), false) as *mut _ }) }
+    fn overscroll(self, effect: *mut sys::kiln_overscroll_effect) -> Self { self.__c(|m| unsafe { sys::kiln_mod_overscroll(m, effect) as *mut _ }) }
+    fn animate_item_with(self, specs: impl Into<crate::LazyItemAnimationSpecs>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_animate_item(m, keep.built(specs)) as *mut _ }) }
+    fn animate_item(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_animate_item(m, null()) as *mut _ }) }
+    fn fill_parent_max_size_with(self, fraction: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_size(m, fraction.num()) as *mut _ }) }
+    fn fill_parent_max_size(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_size(m, 1.0) as *mut _ }) }
+    fn fill_parent_max_width_with(self, fraction: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_width(m, fraction.num()) as *mut _ }) }
+    fn fill_parent_max_width(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_width(m, 1.0) as *mut _ }) }
+    fn fill_parent_max_height_with(self, fraction: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_height(m, fraction.num()) as *mut _ }) }
+    fn fill_parent_max_height(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_height(m, 1.0) as *mut _ }) }
     fn layout_number(self, name: impl std::fmt::Display, value: impl Num) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_layout_number(m, keep.str(name.to_string()), value.num()) as *mut _ }) }
     fn align_by_position(self, position: impl FnMut(crate::Placeable) -> i32 + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_align_by_position(m, position.into_callback()) as *mut _ }) }
     fn approach_layout(self, area: *mut sys::kiln_lookahead_area, approach: impl Into<crate::Approach>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_approach_layout(m, area, keep.built(approach)) as *mut _ }) }
@@ -1558,7 +1584,6 @@ pub trait MoreSettings: Chain {
     fn window_insets_bottom_height(self, insets: impl crate::Handle<sys::kiln_window_insets>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_window_insets_bottom_height(m, insets.hold(&mut keep)) as *mut _ }) }
     fn window_insets_start_width(self, insets: impl crate::Handle<sys::kiln_window_insets>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_window_insets_start_width(m, insets.hold(&mut keep)) as *mut _ }) }
     fn window_insets_end_width(self, insets: impl crate::Handle<sys::kiln_window_insets>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_window_insets_end_width(m, insets.hold(&mut keep)) as *mut _ }) }
-    fn overscroll(self, effect: *mut sys::kiln_overscroll_effect) -> Self { self.__c(|m| unsafe { sys::kiln_mod_overscroll(m, effect) as *mut _ }) }
     #[track_caller] fn scrollable_2d_with(self, state: *mut sys::kiln_scrollable_2d_state, options: impl Into<crate::Scrollable2dOptions>) -> Self { let key = crate::here(); let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_scrollable_2d(key, m, state, keep.built(options)) as *mut _ }) }
     #[track_caller] fn scrollable_2d(self, state: *mut sys::kiln_scrollable_2d_state) -> Self { let key = crate::here(); self.__c(|m| unsafe { sys::kiln_mod_scrollable_2d(key, m, state, null()) as *mut _ }) }
     fn illuminate_with(self, lights: impl IntoIterator<Item = crate::Light>, surface_material: impl Into<crate::SurfaceMaterial>, surface_geometry_spec: impl Into<crate::SurfaceGeometrySpec>, blend_mode: impl Into<sys::kiln_blend_mode>) -> Self { let mut keep = Keep::default(); let lights = keep.all(lights); self.__c(|m| unsafe { sys::kiln_mod_illuminate(m, lights.0, lights.1, keep.built(surface_material), keep.built(surface_geometry_spec), blend_mode.into()) as *mut _ }) }
@@ -1592,14 +1617,6 @@ pub trait MoreSettings: Chain {
     fn pointer_hover_icon(self, icon: impl Into<sys::kiln_pointer_icon>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_pointer_hover_icon(m, icon.into(), false) as *mut _ }) }
     fn stylus_hover_icon_with(self, icon: impl Into<sys::kiln_pointer_icon>, override_descendants: bool, touch_bounds_expansion: impl Into<crate::DpTouchBoundsExpansion>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_stylus_hover_icon(m, icon.into(), override_descendants, keep.built(touch_bounds_expansion)) as *mut _ }) }
     fn stylus_hover_icon(self, icon: impl Into<sys::kiln_pointer_icon>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_stylus_hover_icon(m, icon.into(), false, null()) as *mut _ }) }
-    fn animate_item_with(self, specs: impl Into<crate::LazyItemAnimationSpecs>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_animate_item(m, keep.built(specs)) as *mut _ }) }
-    fn animate_item(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_animate_item(m, null()) as *mut _ }) }
-    fn fill_parent_max_size_with(self, fraction: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_size(m, fraction.num()) as *mut _ }) }
-    fn fill_parent_max_size(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_size(m, 1.0) as *mut _ }) }
-    fn fill_parent_max_width_with(self, fraction: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_width(m, fraction.num()) as *mut _ }) }
-    fn fill_parent_max_width(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_width(m, 1.0) as *mut _ }) }
-    fn fill_parent_max_height_with(self, fraction: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_height(m, fraction.num()) as *mut _ }) }
-    fn fill_parent_max_height(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_parent_max_height(m, 1.0) as *mut _ }) }
     fn magnifier(self, params: impl Into<crate::MagnifierParams>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_magnifier(m, keep.built(params)) as *mut _ }) }
     fn basic_marquee_with(self, options: impl Into<crate::MarqueeOptions>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_basic_marquee(m, keep.built(options)) as *mut _ }) }
     fn basic_marquee(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_basic_marquee(m, null()) as *mut _ }) }
@@ -2058,6 +2075,15 @@ pub trait SharedAreaMethods: Copy {
 impl SharedAreaMethods for *mut sys::kiln_shared_area {
     fn is_transition_active(self) -> bool { unsafe { sys::kiln_shared_area_is_transition_active(self) } }
 }
+/// What a `*mut sys::kiln_snap_layout_info_provider` can do.
+pub trait SnapLayoutInfoProviderMethods: Copy {
+    fn calculate_approach_offset(self, velocity: impl Num, decay_offset: impl Num) -> f32;
+    fn calculate_snap_offset(self, velocity: impl Num) -> f32;
+}
+impl SnapLayoutInfoProviderMethods for *mut sys::kiln_snap_layout_info_provider {
+    fn calculate_approach_offset(self, velocity: impl Num, decay_offset: impl Num) -> f32 { unsafe { sys::kiln_snap_layout_info_provider_calculate_approach_offset(self, velocity.num(), decay_offset.num()) } }
+    fn calculate_snap_offset(self, velocity: impl Num) -> f32 { unsafe { sys::kiln_snap_layout_info_provider_calculate_snap_offset(self, velocity.num()) } }
+}
 /// What a `*mut sys::kiln_measurables` can do.
 pub trait MeasurablesMethods: Copy {
     fn count(self) -> i32;
@@ -2498,15 +2524,6 @@ impl GridScopeMethods for *mut sys::kiln_grid_scope {
     fn column_gap(self, gap: impl Num) { unsafe { sys::kiln_grid_scope_column_gap(self, gap.num()) } }
     fn row_gap(self, gap: impl Num) { unsafe { sys::kiln_grid_scope_row_gap(self, gap.num()) } }
 }
-/// What a `*mut sys::kiln_snap_layout_info_provider` can do.
-pub trait SnapLayoutInfoProviderMethods: Copy {
-    fn calculate_approach_offset(self, velocity: impl Num, decay_offset: impl Num) -> f32;
-    fn calculate_snap_offset(self, velocity: impl Num) -> f32;
-}
-impl SnapLayoutInfoProviderMethods for *mut sys::kiln_snap_layout_info_provider {
-    fn calculate_approach_offset(self, velocity: impl Num, decay_offset: impl Num) -> f32 { unsafe { sys::kiln_snap_layout_info_provider_calculate_approach_offset(self, velocity.num(), decay_offset.num()) } }
-    fn calculate_snap_offset(self, velocity: impl Num) -> f32 { unsafe { sys::kiln_snap_layout_info_provider_calculate_snap_offset(self, velocity.num()) } }
-}
 /// What a `*mut sys::kiln_transformable_state` can do.
 pub trait TransformableStateMethods: Copy {
     fn is_transform_in_progress(self) -> bool;
@@ -2586,6 +2603,17 @@ pub trait PolygonMorphMethods: Copy {
 impl PolygonMorphMethods for *mut sys::kiln_polygon_morph {
     fn to_path(self, progress: impl Num, path: &mut crate::Path) { unsafe { sys::kiln_polygon_morph_to_path(self, progress.num(), path.0) } }
     fn bounds(self) -> sys::kiln_rect { unsafe { sys::kiln_polygon_morph_bounds(self) } }
+}
+/// What a `*mut sys::kiln_velocity_meter` can do.
+pub trait VelocityMeterMethods: Copy {
+    fn add_position(self, uptime_millis: i64, position: impl crate::Coords<sys::kiln_offset>);
+    fn px_per_second(self) -> sys::kiln_offset;
+    fn reset(self);
+}
+impl VelocityMeterMethods for *mut sys::kiln_velocity_meter {
+    fn add_position(self, uptime_millis: i64, position: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_velocity_meter_add_position(self, uptime_millis, position.coords()) } }
+    fn px_per_second(self) -> sys::kiln_offset { unsafe { sys::kiln_velocity_meter_px_per_second(self) } }
+    fn reset(self) { unsafe { sys::kiln_velocity_meter_reset(self) } }
 }
 /// What a `*mut sys::kiln_turn` can do.
 pub trait TurnMethods: Copy {
@@ -2727,6 +2755,41 @@ impl MovingTargetMethods for *mut sys::kiln_moving_target {
     fn dimensions_with(self, target: impl crate::Coords<sys::kiln_int_size>, spec: impl crate::Handle<sys::kiln_anim_spec>) -> sys::kiln_int_size { let mut keep = Keep::default(); unsafe { sys::kiln_moving_target_dimensions(self, target.coords(), spec.hold(&mut keep)) } }
     fn dimensions(self, target: impl crate::Coords<sys::kiln_int_size>) -> sys::kiln_int_size { unsafe { sys::kiln_moving_target_dimensions(self, target.coords(), null()) } }
     fn is_idle(self) -> bool { unsafe { sys::kiln_moving_target_is_idle(self) } }
+}
+/// What a `*mut sys::kiln_shown_items` can do.
+pub trait ShownItemsMethods: Copy {
+    fn count(self) -> i32;
+    fn index(self, which: i32) -> i32;
+    fn position(self, which: i32) -> sys::kiln_int_offset;
+    fn size_of(self, which: i32) -> sys::kiln_int_size;
+    fn row(self, which: i32) -> i32;
+    fn column(self, which: i32) -> i32;
+    fn total(self) -> i32;
+    fn viewport_start(self) -> i32;
+    fn viewport_end(self) -> i32;
+    fn viewport_size(self) -> sys::kiln_int_size;
+    fn padding_before(self) -> i32;
+    fn padding_after(self) -> i32;
+    fn spacing(self) -> i32;
+    fn is_vertical(self) -> bool;
+    fn is_reversed(self) -> bool;
+}
+impl ShownItemsMethods for *mut sys::kiln_shown_items {
+    fn count(self) -> i32 { unsafe { sys::kiln_shown_items_count(self) } }
+    fn index(self, which: i32) -> i32 { unsafe { sys::kiln_shown_items_index(self, which) } }
+    fn position(self, which: i32) -> sys::kiln_int_offset { unsafe { sys::kiln_shown_items_position(self, which) } }
+    fn size_of(self, which: i32) -> sys::kiln_int_size { unsafe { sys::kiln_shown_items_size_of(self, which) } }
+    fn row(self, which: i32) -> i32 { unsafe { sys::kiln_shown_items_row(self, which) } }
+    fn column(self, which: i32) -> i32 { unsafe { sys::kiln_shown_items_column(self, which) } }
+    fn total(self) -> i32 { unsafe { sys::kiln_shown_items_total(self) } }
+    fn viewport_start(self) -> i32 { unsafe { sys::kiln_shown_items_viewport_start(self) } }
+    fn viewport_end(self) -> i32 { unsafe { sys::kiln_shown_items_viewport_end(self) } }
+    fn viewport_size(self) -> sys::kiln_int_size { unsafe { sys::kiln_shown_items_viewport_size(self) } }
+    fn padding_before(self) -> i32 { unsafe { sys::kiln_shown_items_padding_before(self) } }
+    fn padding_after(self) -> i32 { unsafe { sys::kiln_shown_items_padding_after(self) } }
+    fn spacing(self) -> i32 { unsafe { sys::kiln_shown_items_spacing(self) } }
+    fn is_vertical(self) -> bool { unsafe { sys::kiln_shown_items_is_vertical(self) } }
+    fn is_reversed(self) -> bool { unsafe { sys::kiln_shown_items_is_reversed(self) } }
 }
 /// What a `*mut sys::kiln_derived_number` can do.
 pub trait DerivedNumberMethods: Copy {
@@ -3050,6 +3113,7 @@ impl SoundEffectOnInteraction {
 }
 #[track_caller] pub fn remember_draggable_state<R: crate::elements::Shown>(on_delta: impl FnMut(f32) -> R + 'static) -> *mut sys::kiln_draggable_state { unsafe { sys::kiln_remember_draggable_state(crate::here(), on_delta.into_callback()) } }
 #[track_caller] pub fn remember_draggable_2d_state<R: crate::elements::Shown>(on_delta: impl FnMut(sys::kiln_offset) -> R + 'static) -> *mut sys::kiln_draggable_2d_state { unsafe { sys::kiln_remember_draggable_2d_state(crate::here(), on_delta.into_callback()) } }
+#[track_caller] pub fn remember_velocity_meter() -> *mut sys::kiln_velocity_meter { unsafe { sys::kiln_remember_velocity_meter(crate::here()) } }
 #[track_caller] pub fn remember_scrollable(consume: impl FnMut(f32) -> f32 + 'static) -> *mut sys::kiln_scrollable_state { unsafe { sys::kiln_remember_scrollable(crate::here(), consume.into_callback()) } }
 #[track_caller] pub fn predictive_back_with<R: crate::elements::Shown>(enabled: bool, on_progress: impl FnMut(&sys::kiln_back_event) -> R + 'static, on_back: impl IntoCallback<sys::kiln_fn>, on_cancel: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_predictive_back(crate::here(), enabled, on_progress.into_callback(), on_back.into_callback(), on_cancel.into_callback()) } }
 #[track_caller] pub fn predictive_back<R: crate::elements::Shown>(enabled: bool, on_progress: impl FnMut(&sys::kiln_back_event) -> R + 'static, on_back: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_predictive_back(crate::here(), enabled, on_progress.into_callback(), on_back.into_callback(), Default::default()) } }
@@ -3223,6 +3287,25 @@ element! { SharedTransitionArea shared_transition_area() |keep| { content: sys::
 impl SharedTransitionArea {
     pub fn content<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_shared_area) -> R + 'static) -> Self { put(&mut self.content, v.into_callback()); self }
 }
+pub fn overscroll_effect_without_visual_effect(inner: *mut sys::kiln_overscroll_effect) -> *mut sys::kiln_overscroll_effect { unsafe { sys::kiln_overscroll_effect_without_visual_effect(inner) } }
+pub fn overscroll_effect_without_event_handling(inner: *mut sys::kiln_overscroll_effect) -> *mut sys::kiln_overscroll_effect { unsafe { sys::kiln_overscroll_effect_without_event_handling(inner) } }
+#[track_caller] pub fn remember_overscroll_effect() -> *mut sys::kiln_overscroll_effect { unsafe { sys::kiln_remember_overscroll_effect(crate::here()) } }
+pub fn snap_position_start() -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_start(&mut out) }; out }
+pub fn snap_position_center() -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_center(&mut out) }; out }
+pub fn snap_position_end() -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_end(&mut out) }; out }
+pub fn snap_position_custom(f: impl FnMut(i32, i32, i32, i32, i32, i32) -> i32 + 'static) -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_custom(f.into_callback(), &mut out) }; out }
+pub fn snap_fling_behavior_with(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>, snap_animation_spec: impl crate::Handle<sys::kiln_anim_spec>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_snap_fling_behavior(provider, decay.into_callback(), snap_animation_spec.hold(&mut keep)) } }
+pub fn snap_fling_behavior(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>) -> *const sys::kiln_fling_behavior { unsafe { sys::kiln_snap_fling_behavior(provider, decay.into_callback(), null()) } }
+pub fn targeted_snap_fling_behavior_with(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>, snap_animation_spec: impl crate::Handle<sys::kiln_anim_spec>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_targeted_snap_fling_behavior(provider, decay.into_callback(), snap_animation_spec.hold(&mut keep)) } }
+pub fn targeted_snap_fling_behavior(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>) -> *const sys::kiln_fling_behavior { unsafe { sys::kiln_targeted_snap_fling_behavior(provider, decay.into_callback(), null()) } }
+pub fn snap_layout_info_provider_of_with(state: impl crate::Handle<sys::kiln_lazy_list_state>, position: impl Into<crate::SnapPosition>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of(state.hold(&mut keep), keep.built(position)) } }
+pub fn snap_layout_info_provider_of(state: impl crate::Handle<sys::kiln_lazy_list_state>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of(state.hold(&mut keep), null()) } }
+pub fn snap_layout_info_provider_of_grid_with(state: impl crate::Handle<sys::kiln_lazy_grid_state>, position: impl Into<crate::SnapPosition>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of_grid(state.hold(&mut keep), keep.built(position)) } }
+pub fn snap_layout_info_provider_of_grid(state: impl crate::Handle<sys::kiln_lazy_grid_state>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of_grid(state.hold(&mut keep), null()) } }
+#[track_caller] pub fn remember_snap_fling_behavior_with(state: impl crate::Handle<sys::kiln_lazy_list_state>, position: impl Into<crate::SnapPosition>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior(crate::here(), state.hold(&mut keep), keep.built(position)) } }
+#[track_caller] pub fn remember_snap_fling_behavior(state: impl crate::Handle<sys::kiln_lazy_list_state>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior(crate::here(), state.hold(&mut keep), null()) } }
+#[track_caller] pub fn remember_snap_fling_behavior_of_grid_with(state: impl crate::Handle<sys::kiln_lazy_grid_state>, position: impl Into<crate::SnapPosition>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior_of_grid(crate::here(), state.hold(&mut keep), keep.built(position)) } }
+#[track_caller] pub fn remember_snap_fling_behavior_of_grid(state: impl crate::Handle<sys::kiln_lazy_grid_state>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior_of_grid(crate::here(), state.hold(&mut keep), null()) } }
 element! { LayoutWith layout_with() |keep| { rules: *const sys::kiln_layout_rules = null(), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_layout_with(s.key, s.modifier.raw(), s.rules, s.content) }
 impl LayoutWith {
@@ -3252,6 +3335,10 @@ impl LookaheadLayout {
     pub fn content<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_lookahead_area) -> R + 'static) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller] pub fn remember_moving_target() -> *mut sys::kiln_moving_target { unsafe { sys::kiln_remember_moving_target(crate::here()) } }
+pub fn shown_in_list(state: impl crate::Handle<sys::kiln_lazy_list_state>) -> *mut sys::kiln_shown_items { let mut keep = Keep::default(); unsafe { sys::kiln_shown_in_list(state.hold(&mut keep)) } }
+pub fn shown_in_grid(state: impl crate::Handle<sys::kiln_lazy_grid_state>) -> *mut sys::kiln_shown_items { let mut keep = Keep::default(); unsafe { sys::kiln_shown_in_grid(state.hold(&mut keep)) } }
+pub fn shown_in_staggered_grid(state: impl crate::Handle<sys::kiln_lazy_staggered_grid_state>) -> *mut sys::kiln_shown_items { let mut keep = Keep::default(); unsafe { sys::kiln_shown_in_staggered_grid(state.hold(&mut keep)) } }
+pub fn shown_in_pager(state: impl crate::Handle<sys::kiln_pager_state>) -> *mut sys::kiln_shown_items { let mut keep = Keep::default(); unsafe { sys::kiln_shown_in_pager(state.hold(&mut keep)) } }
 #[track_caller] pub fn remember_view_model_with(name: impl std::fmt::Display, make: impl FnMut(*mut sys::kiln_saved_texts) -> i64 + 'static, clear: impl IntoCallback<sys::kiln_fn_long>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_remember_view_model(crate::here(), keep.str(name.to_string()), make.into_callback(), clear.into_callback()) } }
 #[track_caller] pub fn remember_view_model(name: impl std::fmt::Display, make: impl FnMut(*mut sys::kiln_saved_texts) -> i64 + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_remember_view_model(crate::here(), keep.str(name.to_string()), make.into_callback(), Default::default()) } }
 pub fn current_lifecycle_state() -> sys::kiln_lifecycle_state { unsafe { sys::kiln_current_lifecycle_state() } }
@@ -3324,6 +3411,10 @@ pub fn input_max_length(length: i32) -> *mut sys::kiln_input_transformation { un
 pub fn input_then(first: impl crate::Handle<sys::kiln_input_transformation>, next: impl crate::Handle<sys::kiln_input_transformation>) -> *mut sys::kiln_input_transformation { let mut keep = Keep::default(); unsafe { sys::kiln_input_then(first.hold(&mut keep), next.hold(&mut keep)) } }
 pub fn input_with_keyboard(transformation: impl crate::Handle<sys::kiln_input_transformation>, keyboard: impl Into<crate::KeyboardOptions>) -> *mut sys::kiln_input_transformation { let mut keep = Keep::default(); unsafe { sys::kiln_input_with_keyboard(transformation.hold(&mut keep), keep.built(keyboard)) } }
 pub fn output_by<R: crate::elements::Shown>(transform: impl FnMut(*mut sys::kiln_text_edit) -> R + 'static) -> *mut sys::kiln_output_transformation { unsafe { sys::kiln_output_by(transform.into_callback()) } }
+pub fn highlighted_text_with(text: impl crate::Handle<sys::kiln_annotated_string>, highlight: impl Into<crate::TextHighlight>, start: i32, end: i32) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_highlighted_text(text.hold(&mut keep), keep.built(highlight), start, end) }).unwrap() }
+pub fn highlighted_text(text: impl crate::Handle<sys::kiln_annotated_string>, highlight: impl Into<crate::TextHighlight>) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_highlighted_text(text.hold(&mut keep), keep.built(highlight), 0, -1) }).unwrap() }
+pub fn drawn_text_with<R: crate::elements::Shown>(text: impl crate::Handle<sys::kiln_annotated_string>, on_draw: impl FnMut(crate::DrawScope, *const sys::kiln_text_layout_result, sys::kiln_text_range) -> R + 'static, over: bool, start: i32, end: i32) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_drawn_text(text.hold(&mut keep), on_draw.into_callback(), over, start, end) }).unwrap() }
+pub fn drawn_text<R: crate::elements::Shown>(text: impl crate::Handle<sys::kiln_annotated_string>, on_draw: impl FnMut(crate::DrawScope, *const sys::kiln_text_layout_result, sys::kiln_text_range) -> R + 'static) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_drawn_text(text.hold(&mut keep), on_draw.into_callback(), false, 0, -1) }).unwrap() }
 pub fn text_style_with(style: impl Into<TextStyle>, details: impl Into<crate::TextStyleDetails>) -> *const sys::kiln_text_style { let mut keep = Keep::default(); unsafe { sys::kiln_text_style_with(keep.style(style), keep.built(details)) } }
 pub fn window_insets_sides_start() -> sys::kiln_window_insets_sides { let mut out: sys::kiln_window_insets_sides = init(sys::kiln_window_insets_sides_init); unsafe { sys::kiln_window_insets_sides_start(&mut out) }; out }
 pub fn window_insets_sides_end() -> sys::kiln_window_insets_sides { let mut out: sys::kiln_window_insets_sides = init(sys::kiln_window_insets_sides_init); unsafe { sys::kiln_window_insets_sides_end(&mut out) }; out }
@@ -3363,9 +3454,6 @@ pub fn are_status_bars_visible() -> bool { unsafe { sys::kiln_are_status_bars_vi
 pub fn are_navigation_bars_visible() -> bool { unsafe { sys::kiln_are_navigation_bars_visible() } }
 pub fn are_system_bars_visible() -> bool { unsafe { sys::kiln_are_system_bars_visible() } }
 pub fn is_tappable_element_visible() -> bool { unsafe { sys::kiln_is_tappable_element_visible() } }
-pub fn overscroll_effect_without_visual_effect(inner: *mut sys::kiln_overscroll_effect) -> *mut sys::kiln_overscroll_effect { unsafe { sys::kiln_overscroll_effect_without_visual_effect(inner) } }
-pub fn overscroll_effect_without_event_handling(inner: *mut sys::kiln_overscroll_effect) -> *mut sys::kiln_overscroll_effect { unsafe { sys::kiln_overscroll_effect_without_event_handling(inner) } }
-#[track_caller] pub fn remember_overscroll_effect() -> *mut sys::kiln_overscroll_effect { unsafe { sys::kiln_remember_overscroll_effect(crate::here()) } }
 #[track_caller] pub fn remember_scrollable_2d_state(consume_scroll_delta: impl FnMut(sys::kiln_offset) -> sys::kiln_offset + 'static) -> *mut sys::kiln_scrollable_2d_state { unsafe { sys::kiln_remember_scrollable_2d_state(crate::here(), consume_scroll_delta.into_callback()) } }
 pub fn light_position_local(offset: impl crate::Coords<sys::kiln_dp_offset>) -> sys::kiln_light_position { let mut out: sys::kiln_light_position = init(sys::kiln_light_position_init); unsafe { sys::kiln_light_position_local(offset.coords(), &mut out) }; out }
 pub fn light_position_global(offset: impl crate::Coords<sys::kiln_dp_offset>) -> sys::kiln_light_position { let mut out: sys::kiln_light_position = init(sys::kiln_light_position_init); unsafe { sys::kiln_light_position_global(offset.coords(), &mut out) }; out }
@@ -3455,22 +3543,6 @@ impl Popup {
     pub fn scrim_alpha(mut self, v: impl Num) -> Self { self.properties.scrim_alpha = v.num(); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
-pub fn snap_position_start() -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_start(&mut out) }; out }
-pub fn snap_position_center() -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_center(&mut out) }; out }
-pub fn snap_position_end() -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_end(&mut out) }; out }
-pub fn snap_position_custom(f: impl FnMut(i32, i32, i32, i32, i32, i32) -> i32 + 'static) -> sys::kiln_snap_position { let mut out: sys::kiln_snap_position = init(sys::kiln_snap_position_init); unsafe { sys::kiln_snap_position_custom(f.into_callback(), &mut out) }; out }
-pub fn snap_fling_behavior_with(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>, snap_animation_spec: impl crate::Handle<sys::kiln_anim_spec>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_snap_fling_behavior(provider, decay.into_callback(), snap_animation_spec.hold(&mut keep)) } }
-pub fn snap_fling_behavior(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>) -> *const sys::kiln_fling_behavior { unsafe { sys::kiln_snap_fling_behavior(provider, decay.into_callback(), null()) } }
-pub fn targeted_snap_fling_behavior_with(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>, snap_animation_spec: impl crate::Handle<sys::kiln_anim_spec>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_targeted_snap_fling_behavior(provider, decay.into_callback(), snap_animation_spec.hold(&mut keep)) } }
-pub fn targeted_snap_fling_behavior(provider: *mut sys::kiln_snap_layout_info_provider, decay: impl IntoCallback<sys::kiln_fn_to_decay_spec>) -> *const sys::kiln_fling_behavior { unsafe { sys::kiln_targeted_snap_fling_behavior(provider, decay.into_callback(), null()) } }
-pub fn snap_layout_info_provider_of_with(state: impl crate::Handle<sys::kiln_lazy_list_state>, position: impl Into<crate::SnapPosition>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of(state.hold(&mut keep), keep.built(position)) } }
-pub fn snap_layout_info_provider_of(state: impl crate::Handle<sys::kiln_lazy_list_state>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of(state.hold(&mut keep), null()) } }
-pub fn snap_layout_info_provider_of_grid_with(state: impl crate::Handle<sys::kiln_lazy_grid_state>, position: impl Into<crate::SnapPosition>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of_grid(state.hold(&mut keep), keep.built(position)) } }
-pub fn snap_layout_info_provider_of_grid(state: impl crate::Handle<sys::kiln_lazy_grid_state>) -> *mut sys::kiln_snap_layout_info_provider { let mut keep = Keep::default(); unsafe { sys::kiln_snap_layout_info_provider_of_grid(state.hold(&mut keep), null()) } }
-#[track_caller] pub fn remember_snap_fling_behavior_with(state: impl crate::Handle<sys::kiln_lazy_list_state>, position: impl Into<crate::SnapPosition>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior(crate::here(), state.hold(&mut keep), keep.built(position)) } }
-#[track_caller] pub fn remember_snap_fling_behavior(state: impl crate::Handle<sys::kiln_lazy_list_state>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior(crate::here(), state.hold(&mut keep), null()) } }
-#[track_caller] pub fn remember_snap_fling_behavior_of_grid_with(state: impl crate::Handle<sys::kiln_lazy_grid_state>, position: impl Into<crate::SnapPosition>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior_of_grid(crate::here(), state.hold(&mut keep), keep.built(position)) } }
-#[track_caller] pub fn remember_snap_fling_behavior_of_grid(state: impl crate::Handle<sys::kiln_lazy_grid_state>) -> *const sys::kiln_fling_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_remember_snap_fling_behavior_of_grid(crate::here(), state.hold(&mut keep), null()) } }
 #[track_caller] pub fn remember_transformable_state<R: crate::elements::Shown>(on_transformation: impl FnMut(sys::kiln_offset, f32, sys::kiln_offset, f32) -> R + 'static) -> *mut sys::kiln_transformable_state { unsafe { sys::kiln_remember_transformable_state(crate::here(), on_transformation.into_callback()) } }
 pub fn animate_zoom_by(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_animate_zoom_by(state, zoom_factor.num(), spec.hold(&mut keep), centroid.coords(), done.into_callback()) } }
 pub fn animate_rotate_by(state: *mut sys::kiln_transformable_state, degrees: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_animate_rotate_by(state, degrees.num(), spec.hold(&mut keep), centroid.coords(), done.into_callback()) } }
@@ -3554,17 +3626,17 @@ element! { LocalBringIntoViewSpecProvide local_bring_into_view_spec_provide(valu
 impl LocalBringIntoViewSpecProvide {
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
+#[track_caller] pub fn local_overscroll_factory_current() -> *mut sys::kiln_overscroll_factory { unsafe { sys::kiln_local_overscroll_factory_current(crate::here()) } }
+element! { LocalOverscrollFactoryProvide local_overscroll_factory_provide(value: *mut sys::kiln_overscroll_factory) |keep| { value: *mut sys::kiln_overscroll_factory = value, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_local_overscroll_factory_provide(s.key, s.value, s.content) }
+impl LocalOverscrollFactoryProvide {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
 #[track_caller] pub fn local_autofill_highlight_color_current() -> sys::kiln_color { unsafe { sys::kiln_local_autofill_highlight_color_current(crate::here()) } }
 element! { LocalAutofillHighlightColorProvide local_autofill_highlight_color_provide() |keep| { value: sys::kiln_color = Default::default(), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_local_autofill_highlight_color_provide(s.key, s.value, s.content) }
 impl LocalAutofillHighlightColorProvide {
     pub fn value(mut self, v: sys::kiln_color) -> Self { self.value = v; self }
-    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
-}
-#[track_caller] pub fn local_overscroll_factory_current() -> *mut sys::kiln_overscroll_factory { unsafe { sys::kiln_local_overscroll_factory_current(crate::here()) } }
-element! { LocalOverscrollFactoryProvide local_overscroll_factory_provide(value: *mut sys::kiln_overscroll_factory) |keep| { value: *mut sys::kiln_overscroll_factory = value, content: sys::kiln_fn = Default::default() }
-    |s| sys::kiln_local_overscroll_factory_provide(s.key, s.value, s.content) }
-impl LocalOverscrollFactoryProvide {
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller] pub fn local_is_in_popup_layout_current() -> bool { unsafe { sys::kiln_local_is_in_popup_layout_current(crate::here()) } }

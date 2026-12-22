@@ -15,6 +15,8 @@ namespace kiln::foundation {
     using detail::Call;
     using detail::Latest;
 
+    VelocityMeter& RememberVelocityMeter(rt::Key key) { return rt::Composition::Current()->RememberNew<VelocityMeter>({}, key); }
+
     Modifier DetectTaps(Modifier m, TapGestures gestures) {
         // Whether there is a double tap or a long press decides how long a tap waits: another gesture.
         const rt::Keys keys(std::string("taps"), bool(gestures.onTap), bool(gestures.onDoubleTap), bool(gestures.onLongPress));

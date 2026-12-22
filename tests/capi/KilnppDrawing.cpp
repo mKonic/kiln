@@ -1,4 +1,5 @@
 // The screen of DrawingScreen.h in kiln++.
+#include <kiln/kiln_platform.hpp>
 #include <kiln/kilnpp.hpp>
 
 #include <cmath>
@@ -59,6 +60,23 @@ void kpp_drawing_screen() {
         kpp::spacer().size(30, 20).test_tag("cached").draw_with_cache([](kpp::CachedDrawing c) {
             c.on_draw_behind([](kpp::DrawScope d) { kpp::paint_all(d, kpp::DrawPaint().color(KILN_ARGB(0xFF808080))); });
         });
+
+        // A corner cut off: half the width at the top, nothing at the bottom.
+        kpp::spacer().size(40, 20).test_tag("shaped").background(KILN_ARGB(0xFF123456), kpp::shapes::path([](kpp::Path& p, kiln_size s, bool rtl) {
+            p.move_to(0, 0).line_to(rtl ? s.width : s.width / 2, 0).line_to(0, s.height).close();
+        }));
+        const auto words = kpp::TextBuilder().text("Read this part").build();
+        kpp::text(kpp::highlighted_text(words, kpp::TextHighlight().color(KILN_ARGB(0xFF654321)).corner_radius(3), 5, 9)).test_tag("marked");
+        kpp::text(kpp::drawn_text(words, [](kpp::DrawScope d, const kpp::TextLayout&, kiln_text_range r) {
+            kpp::paint_rect(d, { 0, 0 }, { float(r.end - r.start), 2 }, kpp::DrawPaint().color(KILN_ARGB(0xFF765432)));
+        }, true));
+        kpp::platform::with_layout_direction(KILN_LAYOUT_DIRECTION_RTL).content([] {
+            kpp::stack().size(50, 10).align_items(KILN_ALIGN_ABSOLUTE(-1, 0)).test_tag("around").content([] { kpp::spacer().size(10, 10).test_tag("at the left"); });
+        });
+        const auto meter = kpp::remember_velocity_meter();
+        meter.reset();
+        for (int t = 0; t <= 50; t += 10) meter.add_position(t, { 0, float(t) });
+        kpp::text(Whole(meter.px_per_second().y) + " px/s").test_tag("speed");
 
         const auto particles = kpp::remember_particles(10);
         const auto atlas = kpp::remember_texture_atlas([](kpp::TextureAtlasScope s) {

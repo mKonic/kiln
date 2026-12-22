@@ -412,6 +412,7 @@ void card_number() {
 | More entries in the menu over selected text, or fewer | the `text_menu_items` and `filter_text_menu` settings |
 | HTML as text | `AnnotatedString::from_html` |
 | Paragraphs, lists and notes in a text | `paragraph`, `bullet` and `annotated` of `TextBuilder` |
+| A rounded highlight behind part of a text, or a drawing of your own there | `highlighted_text`, `drawn_text` |
 | Fonts, gradients and shadows | the `font_family`, `text_brush` and `text_shadow` settings |
 | Outlined letters, indents, hyphens, line breaks | the `details` setting, with a `TextStyleDetails` |
 
@@ -534,6 +535,7 @@ In Rust a place, size or rectangle is written `(x, y)`, `(width, height)` or
 | Joining, cutting and moving paths | `combine`, `add_path`, `translate`, `transform`, `from_svg` |
 | Triangles, and a gradient over a grid of points | `paint_mesh`, `remember_mesh_gradient` |
 | Polygons, stars, and one shape turning into another | `shape_regular_polygon`, `shape_star`, `shape_morph` |
+| A shape from a path of your own, for the size it gets | `kiln_shape_path`, `kpp::shapes::path`, `Shape::path` |
 | A picture, colour, gradient or drawing as a painter | `remember_image_painter`, `remember_color_painter`, `remember_brush_painter`, `remember_painter_by` |
 | Many small moving pictures | `remember_particles`, `remember_texture_atlas`, the `particles` setting |
 
@@ -749,7 +751,9 @@ Also here:
   `indication_of` draws what they look like. `remember_turn` lets one thing at a time change something.
   `detect_indirect_drags` takes drags from a touch pad beside the screen.
 - **Scrolling.** `remember_scroll_animator` scrolls anything by an amount, and `remember_nested_scroller`
-  lets a component of your own scroll with its parents.
+  lets a component of your own scroll with its parents. `shown_in_list` (and `_grid`, `_staggered_grid`,
+  `_pager`) says which items are on the screen and where. `remember_velocity_meter` says how fast a gesture
+  of your own was when it ended.
 
 ## Other apps and the system
 
@@ -798,9 +802,10 @@ Also here:
   contacts and the camera app; `share`, and `read_share` for what was shared with this one.
 - **The browser.** A tab over the app, a session that loads pages ahead, pages to sign in on, and saved
   passwords and passkeys (`remember_credential_manager`).
-- **Notifications and shortcuts.** Channels, replies (`on_notification_answer`), and what is shown now.
+- **Notifications and shortcuts.** Channels and what the user made of them (`channels`), replies
+  (`on_notification_answer`), and what is shown now.
 - **The device.** Where it is (`on_position`), vibration, files and folders the user chose
-  (`document_at`, `folder_at`), and picture in picture.
+  (`document_at`, `folder_at`), other apps' names and icons, and picture in picture.
 
 The permissions and manifest entries each needs are the same as from C++ ([Android](android.md)).
 

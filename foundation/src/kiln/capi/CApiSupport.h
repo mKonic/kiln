@@ -162,7 +162,7 @@ namespace kiln::capi {
     inline kiln_color FromColor(ui::Color c) { return c == ui::Color::Unspecified() ? KILN_COLOR_UNSPECIFIED : KILN_ARGB(c.argb); }
     inline ui::Dp ToDp(float v) { return std::isnan(v) ? ui::Dp::Unspecified() : ui::Dp(v); }
     inline float FromDp(ui::Dp d) { return d.value; }
-    inline ui::Alignment ToAlignment(kiln_alignment a) { return { a.horizontal, a.vertical }; }
+    inline ui::Alignment ToAlignment(kiln_alignment a) { return { a.horizontal, a.vertical, a.absolute }; }
     inline std::string ToString(const char* s) { return s ? std::string(s) : std::string(); }
     inline std::optional<std::string> ToOptString(const char* s) { return s ? std::optional<std::string>(s) : std::nullopt; }
     // A string handed back to C: valid until the next string returned on this thread.
@@ -250,6 +250,7 @@ namespace kiln::capi {
     kiln_fling_behavior* TransientFling(foundation::TargetedFlingBehavior fling);
     const kiln_layout_coordinates* TransientCoordinates(const ui::LayoutCoordinates& c);
     const kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap);   // null for an empty one
+    const kiln_annotated_string* TransientAnnotated(text::AnnotatedString text);
     const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r);   // null for an empty one
     template<typename T>
     T* NewTransient() {

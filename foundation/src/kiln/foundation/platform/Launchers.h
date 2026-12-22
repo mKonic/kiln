@@ -9,6 +9,7 @@
 #include "kiln/Internal.h"
 #include "kiln/LongLived.h"
 #include "kiln/foundation/activity/ActivityResult.h"
+#include "kiln/graphics/Image.h"
 #include "kiln/ui/ActivityIntent.h"
 #include "kiln/ui/Share.h"
 
@@ -145,5 +146,8 @@ namespace kiln::foundation::platform {
 
     // An app's name on this device.
     std::optional<std::string> ApplicationLabel(const std::string& packageName);
+    // And its picture; nothing when there is no such app, or this one may not see it (<queries> in the manifest).
+    std::optional<gfx::ImageBitmap> ApplicationIcon(const std::string& packageName);
+    std::optional<gfx::ImageBitmap> ActivityIcon(const std::string& component);      // "package/class"
 
 }

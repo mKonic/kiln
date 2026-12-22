@@ -20,7 +20,9 @@ typedef struct kiln_platform_authenticator kiln_platform_authenticator;
 typedef struct kiln_platform_back_gesture kiln_platform_back_gesture;
 typedef struct kiln_platform_browser_session kiln_platform_browser_session;
 typedef struct kiln_platform_camera_app kiln_platform_camera_app;
+typedef struct kiln_platform_channel_group_list kiln_platform_channel_group_list;
 typedef struct kiln_platform_channel_info kiln_platform_channel_info;
+typedef struct kiln_platform_channel_list kiln_platform_channel_list;
 typedef struct kiln_platform_clip kiln_platform_clip;
 typedef struct kiln_platform_credential_answer kiln_platform_credential_answer;
 typedef struct kiln_platform_credential_manager kiln_platform_credential_manager;
@@ -29,6 +31,7 @@ typedef struct kiln_platform_document kiln_platform_document;
 typedef struct kiln_platform_document_list kiln_platform_document_list;
 typedef struct kiln_platform_grants kiln_platform_grants;
 typedef struct kiln_platform_heard kiln_platform_heard;
+typedef struct kiln_platform_held_keys kiln_platform_held_keys;
 typedef struct kiln_platform_language kiln_platform_language;
 typedef struct kiln_platform_notification_answer kiln_platform_notification_answer;
 typedef struct kiln_platform_path_area kiln_platform_path_area;
@@ -1274,6 +1277,8 @@ KILN_API kiln_platform_permission_launcher* kiln_platform_remember_permission_la
 KILN_API bool kiln_platform_share(const kiln_share_content* content, const char* title);
 KILN_API kiln_platform_shared_with_app* kiln_platform_read_share(const kiln_intent* intent);
 KILN_API const char* kiln_platform_application_label(const char* package_name);
+KILN_API const kiln_image_bitmap* kiln_platform_application_icon(const char* package_name);
+KILN_API const kiln_image_bitmap* kiln_platform_activity_icon(const char* component);
 /* Browser.h */
 KILN_API bool kiln_platform_open_browser_tab(const char* url, const kiln_custom_tabs_options* options, const kiln_custom_tab_color_scheme_params* light, const kiln_custom_tab_color_scheme_params* dark);
 KILN_API const char* kiln_platform_browser_package(void);
@@ -1331,6 +1336,7 @@ KILN_API kiln_platform_path_steps* kiln_platform_steps_of(const kiln_path* path,
 KILN_API kiln_platform_device* kiln_platform_current_device(void);
 KILN_API kiln_platform_surroundings* kiln_platform_current_surroundings(void);
 KILN_API bool kiln_platform_is_window_focused(void);
+KILN_API kiln_platform_held_keys* kiln_platform_keys_held(void);
 KILN_API kiln_int_size kiln_platform_window_size(void);
 KILN_API bool kiln_platform_is_in_multi_window_mode(void);
 KILN_API bool kiln_platform_is_24_hour_format(void);
@@ -1361,6 +1367,10 @@ KILN_API void kiln_platform_delete_other_channels(const char* const* keep_ids, s
 KILN_API bool kiln_platform_create_channel_group(const char* id, const char* name, const char* description);
 KILN_API void kiln_platform_delete_channel_group(const char* id);
 KILN_API kiln_platform_channel_info* kiln_platform_channel(const char* id, const char* conversation_id);
+KILN_API kiln_platform_channel_list* kiln_platform_channels(void);
+KILN_API kiln_platform_channel_group_list* kiln_platform_channel_groups(void);
+KILN_API int32_t kiln_platform_notification_importance(void);
+KILN_API size_t kiln_platform_notification_listeners(const char** items, size_t capacity);
 KILN_API bool kiln_platform_notify(const kiln_notification* notification);
 KILN_API void kiln_platform_cancel_notification(int32_t id, const char* tag);
 KILN_API void kiln_platform_cancel_all_notifications(void);
@@ -1369,6 +1379,7 @@ KILN_API kiln_platform_shown_notifications* kiln_platform_notifications_shown(vo
 KILN_API int32_t kiln_platform_interruption_filter(void);
 KILN_API bool kiln_platform_can_use_full_screen_intent(void);
 KILN_API bool kiln_platform_can_post_promoted_notifications(void);
+KILN_API bool kiln_platform_is_promotable(const kiln_notification* notification);
 KILN_API bool kiln_platform_set_shortcuts(const kiln_app_shortcut* shortcuts, size_t shortcuts_count);
 KILN_API bool kiln_platform_push_shortcut(const kiln_app_shortcut* shortcut);
 KILN_API void kiln_platform_remove_shortcuts(const char* const* ids, size_t ids_count);
@@ -1377,6 +1388,9 @@ KILN_API void kiln_platform_enable_shortcuts(const kiln_app_shortcut* shortcuts,
 KILN_API bool kiln_platform_can_pin_shortcuts(void);
 KILN_API bool kiln_platform_pin_shortcut(const kiln_app_shortcut* shortcut);
 KILN_API int32_t kiln_platform_max_shortcuts(void);
+KILN_API kiln_int_size kiln_platform_shortcut_icon_size(void);
+KILN_API bool kiln_platform_shortcuts_are_limited(void);
+KILN_API void kiln_platform_remove_long_lived_shortcuts(const char* const* ids, size_t ids_count);
 KILN_API kiln_platform_shortcut_list* kiln_platform_shortcuts(int32_t match);
 KILN_API kiln_platform_authenticator* kiln_platform_remember_authenticator(kiln_key key, const kiln_platform_authentication_events* events);
 KILN_API bool kiln_platform_is_location_enabled(void);
@@ -1388,9 +1402,12 @@ KILN_API bool kiln_platform_vibrate_once(int64_t millis, int32_t amplitude);
 KILN_API bool kiln_platform_vibrate_steps(const kiln_platform_vibration_step* steps, size_t steps_count);
 KILN_API kiln_platform_document* kiln_platform_folder_at(const char* uri);
 KILN_API kiln_platform_document* kiln_platform_document_at(const char* uri_or_path);
+KILN_API const char* kiln_platform_file_of_uri(const char* uri);
 KILN_API bool kiln_platform_enter_picture_in_picture(const kiln_picture_in_picture_params* params);
 KILN_API bool kiln_platform_set_picture_in_picture(const kiln_picture_in_picture_params* params);
 KILN_API bool kiln_platform_is_in_picture_in_picture(void);
+KILN_API bool kiln_platform_is_picture_in_picture_tucked(void);
+KILN_API bool kiln_platform_is_picture_in_picture_starting(void);
 /* Speech.h */
 KILN_API bool kiln_platform_say(kiln_tts* speaker, const char* text, const kiln_platform_speech_options* options);
 KILN_API bool kiln_platform_say_nothing(kiln_tts* speaker, int64_t duration_ms, const kiln_platform_speech_options* options);
@@ -1573,6 +1590,17 @@ KILN_API bool kiln_platform_surroundings_is_tabletop(const kiln_platform_surroun
 KILN_API int32_t kiln_platform_surroundings_fold_count(const kiln_platform_surroundings* self);
 KILN_API bool kiln_platform_surroundings_fold_is_half_opened(const kiln_platform_surroundings* self, int32_t index);
 KILN_API bool kiln_platform_surroundings_fold_is_horizontal(const kiln_platform_surroundings* self, int32_t index);
+/* kiln_platform_held_keys */
+KILN_API bool kiln_platform_held_keys_has_ctrl(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_shift(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_alt(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_alt_graph(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_meta(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_function(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_symbol(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_caps_lock(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_num_lock(const kiln_platform_held_keys* self);
+KILN_API bool kiln_platform_held_keys_has_scroll_lock(const kiln_platform_held_keys* self);
 /* kiln_platform_screen */
 KILN_API void kiln_platform_screen_copy(kiln_platform_screen* self, const char* text, const char* label);
 KILN_API void kiln_platform_screen_copy_html(kiln_platform_screen* self, const char* html, const char* text);
@@ -1619,6 +1647,15 @@ KILN_API bool kiln_platform_channel_info_vibrates(const kiln_platform_channel_in
 KILN_API const char* kiln_platform_channel_info_sound(const kiln_platform_channel_info* self);
 KILN_API bool kiln_platform_channel_info_can_bubble(const kiln_platform_channel_info* self);
 KILN_API bool kiln_platform_channel_info_can_bypass_dnd(const kiln_platform_channel_info* self);
+/* kiln_platform_channel_list */
+KILN_API int32_t kiln_platform_channel_list_count(const kiln_platform_channel_list* self);
+KILN_API kiln_platform_channel_info* kiln_platform_channel_list_at(const kiln_platform_channel_list* self, int32_t index);
+/* kiln_platform_channel_group_list */
+KILN_API int32_t kiln_platform_channel_group_list_count(const kiln_platform_channel_group_list* self);
+KILN_API const char* kiln_platform_channel_group_list_id(const kiln_platform_channel_group_list* self, int32_t index);
+KILN_API const char* kiln_platform_channel_group_list_name(const kiln_platform_channel_group_list* self, int32_t index);
+KILN_API const char* kiln_platform_channel_group_list_description(const kiln_platform_channel_group_list* self, int32_t index);
+KILN_API bool kiln_platform_channel_group_list_is_blocked(const kiln_platform_channel_group_list* self, int32_t index);
 /* kiln_platform_shown_notifications */
 KILN_API int32_t kiln_platform_shown_notifications_count(const kiln_platform_shown_notifications* self);
 KILN_API int32_t kiln_platform_shown_notifications_id(const kiln_platform_shown_notifications* self, int32_t index);

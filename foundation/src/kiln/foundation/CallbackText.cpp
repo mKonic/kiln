@@ -142,4 +142,29 @@ namespace kiln::foundation {
         return s;
     }
 
+    namespace {
+        text::AnnotatedString With(const text::AnnotatedString& text, text::DrawAnnotation drawn, int start, int end) {
+            text::AnnotatedStringBuilder b(text);
+            b.AddDrawAnnotation(std::move(drawn), start, end < 0 ? b.Length() : end);
+            return b.ToAnnotatedString();
+        }
+    }
+    text::AnnotatedString HighlightedText(const text::AnnotatedString& text, const TextHighlight& h, int start, int end) {
+        text::BackgroundAnnotation b;
+        b.color = h.color;
+        b.colorProducer = h.colorNow;
+        b.brush = h.brush;
+        b.cornerRadius = h.cornerRadius;
+        b.spread = { h.spreadLeft, h.spreadTop, h.spreadRight, h.spreadBottom };
+        b.mergeLines = h.mergeLines;
+        if (h.borderWidth) b.border = text::BackgroundAnnotation::Border{ .width = ui::Dp(*h.borderWidth), .color = h.borderColor };
+        b.alpha = h.alpha;
+        return With(text, text::MakeDrawAnnotation(std::move(b)), start, end);
+    }
+    text::AnnotatedString DrawnText(const text::AnnotatedString& text, kiln::Function<void(ui::DrawScope&, const text::TextLayoutResult&, TextRange)> onDraw,
+                                    bool over, int start, int end) {
+        text::DrawAnnotation::Block draw = [onDraw = std::move(onDraw)](text::DrawAnnotationScope& s) { onDraw(s.drawScope, s.textLayoutResult, TextRange(s.start, s.end)); };
+        return With(text, over ? text::MakeDrawAnnotation({}, std::move(draw)) : text::MakeDrawAnnotation(std::move(draw)), start, end);
+    }
+
 }

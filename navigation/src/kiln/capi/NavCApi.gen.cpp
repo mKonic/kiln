@@ -246,7 +246,7 @@ void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_confi
     if (!out) return;
     kiln_change_size_config c{};
     c.size = sizeof(c);
-    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical };
+    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     if (!defaults) c.size_value = Lend_kiln_fn_int_size_to_int_size(v.size);
     c.clip = bool(v.clip);
     c.spec = kiln::capi::TransientSpec(v.spec);
@@ -396,7 +396,7 @@ void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_option
     kiln_nav_host_options c{};
     c.size = sizeof(c);
     c.route = ((v.route) ? kiln::capi::TransientString(*(v.route)) : nullptr);
-    c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical };
+    c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical, (v.contentAlignment).absolute };
     c.enter = ([&]() -> const kiln_enter_transition* { if (!(v.enter)) return nullptr;  return FromCppTransient((*(v.enter))); }());
     c.pop_enter = ([&]() -> const kiln_enter_transition* { if (!(v.popEnter)) return nullptr;  return FromCppTransient((*(v.popEnter))); }());
     c.exit = ([&]() -> const kiln_exit_transition* { if (!(v.exit)) return nullptr;  return FromCppTransient((*(v.exit))); }());

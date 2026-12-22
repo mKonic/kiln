@@ -37,7 +37,7 @@ pub extern "C" fn rust_window_screen() {
                 with_touch_settings().settings(ViewConfiguration::new().touch_slop(40)).content(|| {
                     text(format!("{} px, {}, {} px to drag, {}", current_density().density,
                         if current_layout_direction() == KILN_LAYOUT_DIRECTION_RTL { "right to left" } else { "left to right" }, current_touch_settings().touch_slop,
-                        if current_surroundings().window_width() > 100.0 && is_window_focused() && window_size().width > 0 { "wide" } else { "narrow" })).test_tag("inside");
+                        if current_surroundings().window_width() > 100.0 && is_window_focused() && window_size().width > 0 { "wide" } else { "narrow" }) + if keys_held().has_ctrl() { ", ctrl" } else { "" }).test_tag("inside");
                 });
             });
         });

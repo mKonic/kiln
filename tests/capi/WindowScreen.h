@@ -99,6 +99,10 @@ inline void CheckWindowScreen(void (*content)()) {
         CHECK_EQ(text("device"), string("1.5 420 800x400 landscape dark"));
         CHECK_EQ(text("languages"), string("de-DE, then ja-JP"));
         CHECK_EQ(text("inside"), string("3 px, right to left, 40 px to drag, wide"));
+        ui::GlobalKeyboardModifiers().Set({ 0x1000 });
+        rule.WaitForIdle();
+        CHECK_EQ(text("inside"), string("3 px, right to left, 40 px to drag, wide, ctrl"));
+        ui::GlobalKeyboardModifiers().Set({});
 
         // The clipboard.
         click("copy");

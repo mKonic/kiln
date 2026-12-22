@@ -70,6 +70,11 @@ namespace kpp {
         R skip_to_lookahead_position(kiln_shared_area* area, Callback<kiln_fn_to_bool> enabled = {}) const { return on(kiln_mod_skip_to_lookahead_position(m(), area, enabled.release())); }
         R render_in_shared_overlay(kiln_shared_area* area, float z_index = 0.0f, Callback<kiln_fn_to_bool> enabled = {}) const { return on(kiln_mod_render_in_shared_overlay(m(), area, z_index, enabled.release())); }
         R animate_bounds(kiln_shared_area* area, const kiln_modifier* inner = nullptr, Callback<kiln_fn_rect_rect_to_animation_spec> bounds_transform = {}, bool animate_motion_frame_of_reference = false) const { return on(kiln_mod_animate_bounds(m(), area, inner, bounds_transform.release(), animate_motion_frame_of_reference)); }
+        R overscroll(kiln_overscroll_effect* effect) const { return on(kiln_mod_overscroll(m(), effect)); }
+        R animate_item(Built<kiln_lazy_item_animation_specs> specs = {}) const { return on(kiln_mod_animate_item(m(), specs.get())); }
+        R fill_parent_max_size(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_size(m(), fraction)); }
+        R fill_parent_max_width(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_width(m(), fraction)); }
+        R fill_parent_max_height(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_height(m(), fraction)); }
         R layout_number(Words name, float value) const { return on(kiln_mod_layout_number(m(), name.c_str(), value)); }
         R align_by_position(Callback<kiln_fn_placeable_to_int> position) const { return on(kiln_mod_align_by_position(m(), position.release())); }
         R approach_layout(kiln_lookahead_area* area, Built<kiln_approach> approach) const { return on(kiln_mod_approach_layout(m(), area, approach.get())); }
@@ -98,7 +103,6 @@ namespace kpp {
         R window_insets_bottom_height(const kiln_window_insets* insets) const { return on(kiln_mod_window_insets_bottom_height(m(), insets)); }
         R window_insets_start_width(const kiln_window_insets* insets) const { return on(kiln_mod_window_insets_start_width(m(), insets)); }
         R window_insets_end_width(const kiln_window_insets* insets) const { return on(kiln_mod_window_insets_end_width(m(), insets)); }
-        R overscroll(kiln_overscroll_effect* effect) const { return on(kiln_mod_overscroll(m(), effect)); }
         R scrollable_2d(kiln_scrollable_2d_state* state, Built<kiln_scrollable_2d_options> options = {}, Key key = {}) const { return on(kiln_mod_scrollable_2d(key, m(), state, options.get())); }
         R illuminate(BuiltList<kiln_light> lights, Built<kiln_surface_material> surface_material, Built<kiln_surface_geometry_spec> surface_geometry_spec, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) const { return on(kiln_mod_illuminate(m(), lights.data(), lights.size(), surface_material.get(), surface_geometry_spec.get(), blend_mode)); }
         R illuminate_scoped(Callback<kiln_fn_illumination_scope> block, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) const { return on(kiln_mod_illuminate_scoped(m(), block.release(), blend_mode)); }
@@ -120,10 +124,6 @@ namespace kpp {
         R hoverable(kiln_interaction_source* interaction_source, bool enabled = true) const { return on(kiln_mod_hoverable(m(), interaction_source, enabled)); }
         R pointer_hover_icon(kiln_pointer_icon icon, bool override_descendants = false) const { return on(kiln_mod_pointer_hover_icon(m(), icon, override_descendants)); }
         R stylus_hover_icon(kiln_pointer_icon icon, bool override_descendants = false, Built<kiln_dp_touch_bounds_expansion> touch_bounds_expansion = {}) const { return on(kiln_mod_stylus_hover_icon(m(), icon, override_descendants, touch_bounds_expansion.get())); }
-        R animate_item(Built<kiln_lazy_item_animation_specs> specs = {}) const { return on(kiln_mod_animate_item(m(), specs.get())); }
-        R fill_parent_max_size(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_size(m(), fraction)); }
-        R fill_parent_max_width(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_width(m(), fraction)); }
-        R fill_parent_max_height(float fraction = 1.0f) const { return on(kiln_mod_fill_parent_max_height(m(), fraction)); }
         R magnifier(Built<kiln_magnifier_params> params) const { return on(kiln_mod_magnifier(m(), params.get())); }
         R basic_marquee(Built<kiln_marquee_options> options = {}) const { return on(kiln_mod_basic_marquee(m(), options.get())); }
         R keep_screen_on() const { return on(kiln_mod_keep_screen_on(m())); }

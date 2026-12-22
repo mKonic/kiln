@@ -133,6 +133,29 @@ namespace {
         kpp::text("Move").test_tag("move").on_click([=] { away.set(!away.get()); });
         kpp::text(where.get()).test_tag("where");
     }
+
+    // What a list, a grid and a pager have on the screen.
+    std::string listed(const kpp::ShownItems& s) {
+        std::string out;
+        for (int32_t i = 0; i < s.count(); ++i) {
+            const auto at = s.position(i);
+            const auto size = s.size_of(i);
+            out += std::to_string(s.index(i)) + " at " + std::to_string(at.x) + " " + std::to_string(at.y) + " of " + std::to_string(size.width) + "x"
+                + std::to_string(size.height) + ", ";
+        }
+        return out + "of " + std::to_string(s.total());
+    }
+    void shown(kpp::PagerState pages) {
+        const auto list = kpp::remember_lazy_list_state();
+        const auto grid = kpp::remember_lazy_grid_state();
+        kpp::lazy_column([](kpp::LazyScope s) { s.items(30, [](int32_t) { kpp::spacer().size(10, 20); }); }).state(list).size(100, 50);
+        kpp::lazy_grid(kpp::Cells::fixed(2), [](kpp::LazyGridScope s) { s.items(7, [](int32_t) { kpp::spacer().size(10, 20); }); }).state(grid).size(100, 30);
+        kpp::text(listed(kpp::shown_in_list(list))).test_tag("in the list").on_click([=] { list.scroll_to_item(5, 10); });
+        const auto cells = kpp::shown_in_grid(grid);
+        kpp::text(std::to_string(cells.count()) + " cells, last in " + std::to_string(cells.row(cells.count() - 1)) + " " + std::to_string(cells.column(cells.count() - 1))).test_tag("in the grid");
+        const auto paged = kpp::shown_in_pager(pages);
+        kpp::text(std::to_string(paged.size_of(0).width) + " wide, of " + std::to_string(paged.total())).test_tag("in the pager");
+    }
 }
 
 void kpp_layout_screen() {
@@ -161,5 +184,6 @@ void kpp_layout_screen() {
                 const auto it = m.measure(exactly(300, 10));
                 return s.layout(300, 10, [=](kpp::PlacementScope p) { p.place(it, 0, 0); });
             }).test_tag("pager");
+        shown(pages);
     });
 }

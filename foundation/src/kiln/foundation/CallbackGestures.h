@@ -8,12 +8,14 @@
 #include <kiln/Function.h>
 
 #include "kiln/Internal.h"
+#include "kiln/LongLived.h"
 #include "kiln/foundation/AnchoredDraggable.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/text/input/TextFieldBuffer.h"
 #include "kiln/ui/Back.h"
 #include "kiln/ui/Semantics.h"
+#include "kiln/ui/VelocityTracker.h"
 
 #include <optional>
 #include <string>
@@ -45,6 +47,18 @@ namespace kiln::foundation {
     // detectTransformGestures: pan, zoom and turn with one or more fingers. panZoomLock: a gesture that
     // starts as a pan or zoom does not turn.
     Modifier DetectTransforms(Modifier m, kiln::Function<void(Offset centroid, Offset pan, float zoom, float rotation)> onGesture, bool panZoomLock = false);
+
+    // How fast something moves, from where it was when: for a gesture of your own that ends in a fling.
+    class VelocityMeter : public LongLived {
+    public:
+        VelocityMeter() = default;
+        void AddPosition(std::int64_t uptimeMillis, Offset position) { m_T.AddPosition(uptimeMillis, position); }
+        Offset PxPerSecond() const { return m_T.CalculateVelocity(); }
+        void Reset() { m_T.Reset(); }        // before the next gesture
+    private:
+        ui::VelocityTracker m_T;
+    };
+    VelocityMeter& RememberVelocityMeter(rt::Key key = {});
 
     // One pointer (finger, mouse, pen) of an event.
     struct PointerSample {

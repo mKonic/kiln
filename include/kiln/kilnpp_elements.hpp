@@ -62,9 +62,10 @@ namespace kpp {
     // A place in a stack: Alignment::BottomEnd, or both sides from -1 to 1.
     struct Alignment {
         float horizontal, vertical;
+        bool absolute = false;      // from the left to the right, whichever way the text runs
         constexpr Alignment(float h, float v) : horizontal(h), vertical(v) {}
-        constexpr Alignment(kiln_alignment a) : horizontal(a.horizontal), vertical(a.vertical) {}
-        constexpr operator kiln_alignment() const { return { horizontal, vertical }; }
+        constexpr Alignment(kiln_alignment a) : horizontal(a.horizontal), vertical(a.vertical), absolute(a.absolute) {}
+        constexpr operator kiln_alignment() const { return { horizontal, vertical, absolute }; }
         static const Alignment TopStart, TopCenter, TopEnd, CenterStart, Center, CenterEnd, BottomStart, BottomCenter, BottomEnd;
     };
     inline constexpr Alignment Alignment::TopStart{ -1, -1 }, Alignment::TopCenter{ 0, -1 }, Alignment::TopEnd{ 1, -1 },

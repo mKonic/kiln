@@ -1,0 +1,393 @@
+What C++ apps can use and the C API, kiln++ and Rust do not have, and why. `tools/gen-capi --check` fails for
+a public C++ name that is neither in the C API nor here, so that a new feature reaches all three languages.
+A * takes in the whole header, or every header of a folder.
+
+The constraint solver and motion engine. Apps describe constraints with kiln_constraint.h, and key frames
+and swipes in the JSON5 it takes.
+    constraintlayout/constraintlayout/core/*: *
+    constraintlayout/constraintlayout/MeasurerInternal.h: ChildDataOf ChildDataIn AnyOrNullId MakeRawConstraintSet ConstrainAsData ChildData ComposeState Measurer
+    constraintlayout/constraintlayout/MotionInternal.h: TransitionImpl MotionMeasurer
+
+The inside of the player: stream formats, subtitle parsers, bandwidth, decoding. Apps give kiln_player a URI
+and listen to it.
+    core/media/dash/*: *
+    core/media/hls/*: *
+    core/media/rtsp/*: *
+    core/media/smoothstreaming/*: *
+    core/media/stream/*: *
+    core/media/codec/*: *
+    core/media/Cea608.h: *
+    core/media/Cea708.h: *
+    core/media/CeaDecoder.h: *
+    core/media/Dvb.h: *
+    core/media/Pgs.h: *
+    core/media/Ssa.h: *
+    core/media/Subrip.h: *
+    core/media/Ttml.h: *
+    core/media/Tx3g.h: *
+    core/media/Vobsub.h: *
+    core/media/Webvtt.h: *
+    core/media/Sonic.h: *
+    core/media/AudioFocus.h: FocusGainFor VolumeControlStream SetAudioHost OnAudioFocusChange OnAudioBecomingNoisy OnStreamVolumeChanged NewAudioClientId SetPlaybackLocks AudioFocusManager StreamVolume AudioHost StreamVolumeManager AudioBecomingNoisyManager
+    core/media/AudioProcessor.h: PassthroughAudioProcessor
+    core/media/Cue.h: ToCuesWithTiming JavaTrim CuesWithTiming SubtitleOutputOptions SubtitleParser MergingCuesResolver ReplacingCuesResolver LegacySubtitle SubtitleLineReader
+    core/media/LivePlaybackSpeedControl.h: LivePlaybackSpeedControl
+    core/media/MediaItem.h: PlaybackParameters VideoSize
+    core/media/OfflineDrmLicenses.h: OfflineDrmStatus
+    core/media/Player.h: SetPlayerEngineFactory DecideFrameRelease PlaybackState Commands EngineLoad PlayerEngine FrameRelease FrameTiming
+    core/media/TrackSelection.h: MaxVideoSizeInViewport SelectVideoTracks NormalizeLanguageCode FormatLanguageScore SelectAudioTrack OverrideForType SelectTextTrack VideoSelection
+
+Android's side, which kiln's own code (or a test) puts in place and calls. An app never does.
+    core/jvm/*: *
+    core/App.h: HostServices
+    core/Assets.h: SetAssetReader
+    core/Debug.h: Hooks SetHooks AppHooks
+    core/Log.h: SetSink SetLoggableCheck
+    core/PlatformPart.h: NeedPlatformPart
+    core/TextBackend.h: TextFontRequest TextRunRequest PlaceholderRequest ParagraphRequest LineData RunSegment RunMetrics ParagraphData AtlasSink TextBackend
+    core/Trace.h: SetTracer
+    core/animation/Animatable.h: SetDurationScale
+    core/glance/Glance.h: SetGlanceHost GlanceHost WidgetRegistration ActionCallbackRegistration
+    core/graphics/Image.h: SetImageDecoder SetSizedImageDecoder
+    core/image/ImageLoader.h: SetMemoryClass
+    core/lifecycle/LifecycleCompose.h: SetHostLifecycleOwner HostLifecycleOwner
+    core/lifecycle/ViewModelCompose.h: SetHostViewModelStoreOwner SetHostSavedStateRegistryOwner
+    core/media/Camera.h: SetCameraHost GetCameraHost CameraHost
+    core/media/CameraExtensions.h: SetCameraExtensionQuery SetCameraExtensionLatencyQuery
+    core/media/CameraHighSpeed.h: SetCameraHighSpeedQuery
+    core/media/Captioning.h: SetCaptioningHost CaptioningHost
+    core/media/ConcurrentCamera.h: SetConcurrentCameraQuery
+    core/media/MediaSession.h: SetMediaSessionHost MediaSessionHost OnMediaSessionCommand OnMediaSessionCustomAction OnMediaSessionSetRating OnMediaSessionMediaRequest
+    core/net/Http.h: SetHttpEngine GetHttpEngine HttpEngine
+    core/security/KeyStore.h: SetKeyStoreHost KeyStoreHost
+    core/security/SecureStore.h: SetCipherHost CipherHost
+    core/speech/SpeechRecognizer.h: SetRecognizerHost RecognizerHost OnRecognitionEvent
+    core/speech/TextToSpeech.h: SetTtsHost TtsHost OnTtsStatus OnTtsUtterance
+    core/text/CaseMapping.h: SetCaseMapper
+    core/text/DateFormat.h: SetDateFormat DateFormatBackend
+    core/text/HighContrastText.h: SetHighContrastOutlines
+    core/ui/Accessibility.h: AccessibilityNode AccessibilityNodeInfo AccessibilityExtraData AccessibilityEvent AccessibilityActionArgs AccessibilityHost AccessibilityDelegate ContentCaptureEvent ContentCaptureManager
+    core/ui/ActivityCallbacks.h: DispatchTrimMemory
+    core/ui/ActivityIntent.h: SetActivityHost ActivityHost DispatchNewIntent SetActivityIntent
+    core/ui/ActivityResult.h: SetPermissionCheck ActivityResultHost
+    core/ui/AppDirectories.h: SetAppDirectories SetAppName SetPackageName
+    core/ui/AppLocales.h: SetAppLocalesHost AppLocalesHost ApplyApplicationLocales
+    core/ui/AppResources.h: SetAppResources SetDefaultAppResources GetAppResources PluralCategoryOf PluralCategoryName ParseResourceColor ParseResourceDimension VectorElement TableAppResources
+    core/ui/Autofill.h: AutofillHost AutofillStructureNode
+    core/ui/Biometric.h: SetBiometricHost BiometricHost GetBiometricStrings BiometricStrings BiometricEvent
+    core/ui/Configuration.h: SetPlatformLocaleList ShouldApplySecureFlag
+    core/ui/ContentResolver.h: SetContentResolver
+    core/ui/CredentialManager.h: SetCredentialManagerHost CredentialManagerHost
+    core/ui/CustomTabsClient.h: SetCustomTabsHost CustomTabsHost DispatchCustomTabsConnection DispatchCustomTabsCallback DispatchCustomTabsCallbackWithResult DispatchEngagementSignal
+    core/ui/DragAndDrop.h: DragAndDropHost
+    core/ui/DrawInspection.h: DrawInspection
+    core/ui/ExternalSurface.h: ExternalSurfaceConfig ExternalSurfaceClient ExternalFrame ExternalSurfaceHost
+    core/ui/FileProvider.h: SetFileProvider
+    core/ui/FullyDrawn.h: SetReportFullyDrawnHost ReportFullyDrawnToHost
+    core/ui/IndirectPointer.h: IndirectPointerInputChange RawIndirectPointerEvent IndirectPointerAdapter
+    core/ui/Insets.h: InsetsControlHost
+    core/ui/InteropView.h: InteropViewClient ChildSurfaceInfo InteropViewHost
+    core/ui/Location.h: SetLocationHost LocationHost
+    core/ui/NestedScroll.h: HostNestedScrollParent
+    core/ui/NightMode.h: SetNightModeHost NightModeHost ApplyNightMode
+    core/ui/Notifications.h: SetNotificationHost NotificationHost DispatchNotificationAction NotificationActionRegistration
+    core/ui/PictureInPicture.h: SetPictureInPictureHost PictureInPictureHost PictureInPictureActionClicked SetInPictureInPictureMode SetPictureInPictureUiState
+    core/ui/ScrollCapture.h: ScrollCapture
+    core/ui/Sensors.h: SetSensorHost SensorHost SensorEvents
+    core/ui/Share.h: SetPackageInfoHost PackageInfoHost
+    core/ui/Shortcuts.h: SetShortcutHost ShortcutHost
+    core/ui/SpellCheck.h: SpellCheckHost
+    core/ui/TestMode.h: TestMode
+    core/ui/TextInput.h: TextInputHost SetStylusHandwritingSupported
+    core/ui/TextToolbar.h: ContextMenuHost TextClassifierHost
+    core/ui/Vibration.h: SetVibrationHost VibrationHost
+    core/ui/Volition.h: ToJson ElementsOf Element
+    core/ui/Window.h: DialogHost PopupHost
+    core/work/Alarm.h: SetAlarmHost AlarmHost AlarmRegistration Fire Encode
+    core/work/Data.h: RegisterInputMerger
+    core/work/Work.h: SetWorkHost WorkHost WorkerRegistration SetMaxSchedulerLimit SetContentUriTriggerWorkersLimit JobId Encode StartJob StopJob JobStart
+    foundation/foundation/text/TextFieldState.h: SetUndoClock
+    material3/material3/ripple/RippleHost.h: RippleHostView RippleHostKey
+    navigation/navigation/NavHost.h: DialogHost
+
+What kiln draws and measures with, below the functions apps draw with.
+    core/graphics/shapes/*: *
+    core/graphics/shadow/*: *
+    core/graphics/Brush.h: Lerp BuildRamp
+    core/graphics/Conic.h: ConicToQuadratics BuildUnitArc Conic
+    core/graphics/Exif.h: OrientationFromTag ReadExifOrientation FindExifOrientation ApplyExifOrientation ExifOrientation
+    core/graphics/Image.h: PixelMap
+    core/graphics/Matrix4.h: Matrix4
+    core/graphics/Path.h: Lerp StrokeToPolygons Polyline
+    core/graphics/PathGeometry.h: AddOutline
+    core/graphics/PathShadow.h: MakePathShadow ShadowProjection ShadowMeshVertex PathShadow
+    core/graphics/Rasterizer.h: Rasterize Mask
+    core/graphics/Shadow.h: AppendShadowRRect ShadowFalloffTexel ShadowLight ShadowVertex
+    core/graphics/vector/ImageVector.h: RenderVectorGroup PathNode PathBuilder VectorPath VectorGroup VectorProperty VectorConfig
+    core/image/ImageLoader.h: DecodeSize CachedSizeSatisfies MemoryCache DiskCache
+    core/text/CaseMapping.h: MapCase
+    core/text/DateFormat.h: CivilFromDays BuiltInDateFormat
+    core/text/HighContrastText.h: HighContrastOutlines HighContrastBorderWidth ShouldDarkenForHighContrast HighContrastInnerColor HighContrastOutlineColor HighContrastBackgroundColor HighContrastBackgroundRadius
+    core/text/LocaleFormat.h: ResourceLocaleCandidates LocaleZeroDigit
+    core/text/Paragraph.h: IsEllipsis MatchFont FlattenSpanStyles BuildParagraphRequest ResolveLineHeightPx MeasureIntrinsics BulletSizePx LayoutText Placeholder ParagraphConstraints ParagraphInfo MultiParagraph TextLayoutInput
+    core/text/Savers.h: AnnotatedStringSaver SpanStyleSaver ParagraphStyleSaver
+    core/ui/Canvas.h: DrawIntoCanvas
+    core/ui/Draw.h: GlassClusters IntersectRoundedRects DrawTarget GlassProbe GlassPiece GlassOptics
+    core/ui/MyersDiff.h: ExecuteDiff
+    core/ui/PrefetchScheduler.h: AverageNanos PrefetchRequestScope PrefetchRequest PrefetchScheduler
+    core/ui/Trackpad.h: TrackpadGestureTracker
+    core/ui/VelocityTracker.h: VelocityTracker1D
+    glass/glass/Glass.h: ProbeOf GlassOpticsFor
+
+The camera's own working out: sizes, profiles, crops, requests. Apps set the options of kiln_camera and
+kiln_capture.h and read what was chosen.
+    core/media/Camera.h: ChoosePreviewSize ChooseCaptureSize PreviewRotation PreviewTransform CroppedPreviewTransform MeteringRegionsFromMeteringPoints IsMirrorMode MirrorsLens ChooseAnalysisSize RecordingAudioCandidates PhysicalCameraInfo MeteringRectangle ImageCaptureLatencyEstimate QualitySelector CameraRequest CameraFrameResult RecordingSourceGeometry RecordingConfig RecordingCallbacks CameraPostviewOutput CameraOutputs
+    core/media/CameraDynamicRange.h: ResolveCameraDynamicRanges CameraDynamicRangeCapabilities
+    core/media/CameraExtensions.h: CameraExtensionControls
+    core/media/CameraHdrVideo.h: SelectHdrVideoProfile HdrVideoSelection
+    core/media/CameraHighSpeed.h: SelectHighSpeedVideoProfile HighSpeedVideoProfile
+    core/media/CameraJpeg.h: CameraJpegRasterSize MapCameraJpegViewPort CameraSavedJpegOrientation CropCameraJpeg FinishCroppedCameraJpeg ReplaceCameraJpegExif CameraJpegViewPort
+    core/media/CameraSessionQuery.h: CameraSessionParameters
+    core/media/CameraViewPort.h: CameraResolutionInfo CameraVideoViewPortInfo
+    core/media/RecordingFormat.h: RecordingProfile
+
+Modifier and layout nodes and what they are kept in. C has the modifiers and layouts themselves (kiln_mod_*,
+kiln_layout), with callbacks.
+    core/ui/BringIntoView.h: BringIntoViewResponder
+    core/ui/DragAndDrop.h: DragAndDropStartTransferScope DragAndDropNode DragAndDropManager
+    core/ui/Focus.h: HasFocus IsBetterFocusCandidate FindNearestBeyondBoundsLayoutAncestor FocusTargetsBelow InvalidateFocusProperties RequestFocusForChildInLocalBounds RequestFocusForChildInRootBounds KeyInputModifier SoftKeyboardInterceptionModifier RotaryInputModifier FocusEnterExitScope FocusPropertiesModifier FocusTargetNode BeyondBoundsLayout FocusEventModifier
+    core/ui/Insets.h: InsetsValue InsetsAnimation InsetsRect InsetsControlListener WindowInsetsHolder
+    core/ui/InsetsRulers.h: GetDisplayCutoutBounds ProvideWindowInsetsRulers WindowInsetsAnimationInfo
+    core/ui/Layout.h: RulerData ApproachLayoutModifier
+    core/ui/LayoutNode.h: CurrentValueOf RequireLayoutCoordinates RequireDensity RequireLayoutDirection InvalidateSubtree RemeasureSync InvalidateRulers InvalidateDrawForSubtree InvalidateMeasurementForSubtree TraverseAncestors FindNearestAncestor TraverseChildren TraverseDescendants
+    core/ui/Modifier.h: ModifierLocalOf LayoutModifier GlobalPositionAwareModifier LayoutAwareModifier TraversableNode ModifierLocal ModifierElement ElementOf
+    core/ui/NestedScroll.h: NestedScrollNode
+    core/ui/PlatformTextInput.h: InterceptPlatformTextInput EstablishTextInputSession PlatformTextInputModifierNode PlatformTextInputSession PlatformTextInputInterceptor
+    core/ui/Pointer.h: HistoricalChange PointerButtons PointerEvent RawPointer RawPointerEvent FrameRateVote PointerInputModifier
+    core/ui/Popup.h: AlignmentOffsetPositionProvider PopupLayer
+    core/ui/Semantics.h: CalculateSemanticsConfiguration GetAllSemanticsNodes ForEachUncoveredSemanticsNode TextSpanSemantics CustomAccessibilityAction FillableData InputTextSuggestionState SemanticsModifier SemanticsNode
+    core/ui/Window.h: DialogWindowProperties PlatformDialog PopupWindowProperties PlatformPopup
+    foundation/foundation/Arrangement.h: ArrangementPolicy
+    foundation/foundation/AsyncImage.h: CrossfadePainter AsyncImagePainter
+    foundation/foundation/Border.h: BorderRenderer
+    foundation/foundation/Compose.h: MultiContentMeasurePolicy
+    foundation/foundation/DrawCache.h: CacheDrawModifierNode
+    foundation/foundation/Flow.h: FlowPolicy
+    foundation/foundation/Gestures.h: SuspendingPointerInputModifierNode
+    foundation/foundation/Layouts.h: ModifierLocalProvider ModifierLocalConsumer RowColumnPolicy BoxPolicy
+    foundation/foundation/LazyLayout.h: MakeLazyLayoutKeyIndexMap MakeLazyLayoutCacheWindow MakeLazyLayoutCacheWindowFraction MutableIntervalList LazyLayoutInterval LazyLayoutIntervalContent LazyLayoutKeyIndexMap LazyLayoutCacheWindow LazyListDefaults LazyGridDefaults LazyStaggeredGridDefaults
+    foundation/foundation/MutationJob.h: MutationJob
+    foundation/foundation/Overscroll.h: StretchOverscrollFactory
+    foundation/foundation/Scroll.h: ScrollSession
+    foundation/foundation/Shadow.h: PaintedShadowPainter DropShadowPainter InnerShadowPainter
+    foundation/foundation/StaggeredLaneInfo.h: StaggeredLaneInfo
+    foundation/foundation/Subcompose.h: SubcomposeSlotReusePolicy
+    foundation/foundation/Transformable.h: TransformSession
+    foundation/foundation/contextmenu/ContextMenuUi.h: ContextMenuPopupPositionProvider
+    foundation/foundation/style/StyleResolver.h: StyleResolverNode
+    foundation/foundation/text/TextMeasurer.h: TextPainter
+    foundation/foundation/text/contextmenu/TextContextMenuProvider.h: TextContextMenuDataProvider TextContextMenuProvider
+    foundation/foundation/text/input/TextStyleBuffer.h: ExpandPolicy
+    material3/material3/ripple/Ripple.h: RippleModifier
+
+The text field's and the selection's own workings. Apps use kiln_text_field_state, its edits,
+transformations and callbacks.
+    core/ui/SpellCheck.h: CorrectSpellCheckResults SpellCheckSpan
+    core/ui/TextInput.h: IsPasswordKeyboard StylusHandwritingSupportedFlag IsStylusHandwritingSupported CursorAnchorInfo HandwritingGesture
+    core/ui/TextToolbar.h: TextToolbarEntry TextToolbarSelection TextToolbarClient TextClassificationInfo HostIcon
+    foundation/foundation/contextmenu/ContextMenuUi.h: DefaultContextMenuColors ComputeContextMenuColors ContextMenuColumnBuilder ContextMenuItem ContextMenuPopup AlignPopupAxis ContextMenuColors ContextMenuScope
+    foundation/foundation/text/BasicText.h: DrawTextLayout DrawAnnotationsBehind DrawAnnotationsOver
+    foundation/foundation/text/HandlePopup.h: HandlePopup
+    foundation/foundation/text/HandleShape.h: HandleOutline
+    foundation/foundation/text/PlatformSelectionBehaviors.h: AddPlatformTextContextMenuItems BoundedTextSelection AddProcessedTextContextMenuItems CanShowLookUp StartLookUpActivity SplitLocaleList PlatformSelectionBehaviors
+    foundation/foundation/text/TextAutoSize.h: TextAutoSizeDefaults
+    foundation/foundation/text/TextFieldState.h: UndoNowMillis RememberTextFieldState ImeReplace ImeDelete ToTextFieldBuffer TextUndoOperation TextUndoManager SelectionWedgeAffinity TransformedTextFieldState ImeEditCommandScope
+    foundation/foundation/text/contextmenu/TextContextMenu.h: IsSeparator CollectTextContextMenuData ToolbarEntriesOf TextContextMenuKey TextContextMenuData TextContextMenuToolbarHandler
+    foundation/foundation/text/contextmenu/TextContextMenuProvider.h: ProvideDefaultPlatformTextContextMenuProviders ShowTextContextMenuOnSecondaryClick
+    foundation/foundation/text/handwriting/StylusHandwriting.h: StylusHandwritingCallbacks
+    foundation/foundation/text/input/HandwritingGestures.h: PerformHandwritingGesture PreviewHandwritingGesture CancelHandwritingPreview HandwritingGestureContext
+    foundation/foundation/text/input/TextFieldBuffer.h: ForEachChange ForEachChangeReversed AdjustTextRange FindCommonPrefixAndSuffix TextFieldCharSequence ChangeList ChangeTracker OffsetMappingCalculator
+    foundation/foundation/text/input/TextFieldHandles.h: TextFieldWithHandles
+    foundation/foundation/text/input/TextFieldKeys.h: EditsText MapKey IsTypedEvent CalculateNextCursorPositionAndWedgeAffinity FindCodePointOrEmojiStartBefore FindParagraphStart FindParagraphEnd KeyCommand DeadKeyCombiner TextFieldPreparedSelectionState SelectionMovementDeletionContext TextFieldKeyEventHandler
+    foundation/foundation/text/input/TextFieldSelectionState.h: GetAdjustedCoordinates TextFieldHandleState TextFieldSelectionState
+    foundation/foundation/text/input/TextFieldValue.h: GetTextBeforeSelection GetTextAfterSelection GetSelectedText Substring TextFieldValue EditingBuffer EditCommand CommitTextCommand SetComposingRegionCommand SetComposingTextCommand DeleteSurroundingTextCommand DeleteSurroundingTextInCodePointsCommand SetSelectionCommand FinishComposingTextCommand BackspaceCommand MoveCursorCommand DeleteAllCommand EditProcessor
+    foundation/foundation/text/input/TextLayoutState.h: TextLayoutState
+    foundation/foundation/text/input/TextStyleBuffer.h: TrackedRange TextStyleBuffer TextFieldTextStyles
+    foundation/foundation/text/input/Transformations.h: SingleLineOutputTransformation MaskCodepoints SingleLineCodepointTransformation ToVisualText CodepointTransformation
+
+Coroutines, flows and what a composition is made of. Other languages have states that content reads,
+callbacks, and kiln_launched_effect and its like.
+    core/datastore/DataStore.h: ReplaceFileCorruptionHandler CorruptionException DataMigration
+    core/datastore/Preferences.h: IntKey FloatKey SerializePreferences ParsePreferences
+    core/runtime/AnimationTime.h: AnimationTimeScope
+    core/runtime/ApplyObserver.h: ObserverHandle ApplyObserver
+    core/runtime/Composition.h: LocalWithComputedDefault RememberUpdatedState ProduceState TreeNode RememberObserver MovableHandle RecomposeScope CompositionLocalContext LocalAccessorScope ProduceStateScope
+    core/runtime/EffectContext.h: EffectContext
+    core/runtime/Flow.h: FlowOf EmptyFlow Map MapNotNull OnEach OnCompletion Catch DistinctUntilChanged Scan Combine Zip FlatMapLatest Debounce Conflate FirstOrNull CollectLatest StateIn ShareIn MutableStateFlow MutableSharedFlow SharingStarted SharedUpstream SharedStateFlow
+    core/runtime/Saveable.h: ListSaver MapSaver SavedNumber SavedInteger SaveableStateRegistry
+    core/runtime/State.h: Subscriber StateObject StructuralEquality DerivedBase StateList StateMap StateSet
+    core/runtime/Task.h: CancelJob NextFrameMillis UiDispatcherTracer FrameGateScope ThisJob GateOpen Yield
+    core/runtime/TaskDispatchers.h: BackgroundDispatcher WithContextAwaitable
+
+Owners, stores and factories that C++ classes are made by. Other languages have kiln_remember_view_model,
+saved states and lifecycle callbacks.
+    core/lifecycle/Lifecycle.h: IsAtLeast DownFrom DownTo UpFrom UpTo MakeLifecycleOwner AddObserver MakeEventObserver LifecycleScope EventFlow LifecycleObserver LifecycleEventObserver DefaultLifecycleObserver LifecycleRegistry LifecycleCoroutineScope LifecycleEventFlow
+    core/lifecycle/LifecycleCompose.h: RememberLifecycleOwner CollectAsStateWithLifecycle LifecycleStopOrDisposeEffectResult LifecyclePauseOrDisposeEffectResult
+    core/lifecycle/ProcessLifecycleOwner.h: ProcessLifecycleOwner
+    core/lifecycle/RepeatOnLifecycle.h: RepeatOnLifecycle WithStateAtLeast WithCreated WithStarted WithResumed FlowWithLifecycle LifecycleDestroyedException LifecycleFlow
+    core/lifecycle/SavedStateHandle.h: SavedStateOf SavedStateMap EnableSavedStateHandles MakeViewModelStoreOwner SavedStateRegistryOwner SavedStateViewModelFactory ViewModelStoreProvider
+    core/lifecycle/ViewModel.h: MakeCloseable ViewModelScope MakeCreationExtras DefaultViewModelProviderFactoryOf DefaultViewModelCreationExtrasOf Initializer ViewModelFactory AutoCloseable CloseableCoroutineScope ViewModelStore ViewModelStoreOwner MutableCreationExtras ViewModelClass ViewModelProvider HasDefaultViewModelProviderFactory ViewModelInitializer InitializerViewModelFactoryBuilder ViewModelLazy
+    core/lifecycle/ViewModelCompose.h: CurrentViewModelStoreOwner CurrentSavedStateRegistryOwner SaveableState RememberViewModelStoreProvider RememberViewModelStoreOwner
+    navigation/navigation/NavController.h: MakeNavOptions NavControllerViewModel NavBackStackEntryState NavOptionsBuilder NavigatorState Navigator NavigatorProvider NavGraphNavigator NavController
+    navigation/navigation/NavDestination.h: NavTypeName NavValueHasType NavArgumentOf NavDeepLinkOf CreateRoute RouteId NavDeepLinkDslBuilder
+    navigation/navigation/NavHost.h: CurrentBackStackEntryAsState LocalOwnersProvider NavDestinationTransitions ComposeNavigator DialogNavigator ComposeNavGraphNavigator DialogOptions
+
+Animation classes behind the functions: C has animated values, transitions and specs (kiln_anim_*,
+kiln_easing_by), and a callback for each frame.
+    foundation/foundation/SharedTransitionInternal.h: *
+    core/animation/Animatable.h: DurationScale
+    core/animation/Animation.h: CalculateTargetValue SetInfiniteAnimationPolicy CurrentInfiniteAnimationPolicy WithInfiniteAnimationFrameNanos WithInfiniteAnimationFrameMillis TargetBasedAnimation DecayAnimation AnimationState AnimationScope InfiniteAnimationPolicy
+    core/animation/Easing.h: PathEasing
+    core/animation/Spec.h: WithSpringVisibilityThreshold SpringVisibilityThreshold ScaledSpec TweenEasing SpringStep EstimateSpringDurationNanos InterruptionAwareSpec
+    core/animation/Spline.h: ArcSpline MonoSpline
+    foundation/foundation/Animate.h: AnimateValueAsState VectorConverter AnimatedState
+    foundation/foundation/AnimatedVisibility.h: AnimatedEnterExit
+    foundation/foundation/SharedTransition.h: WithSharedTransitionScope OverlayClip SharedTransitionDefaults
+    foundation/foundation/Transition.h: RunTransition AnimateValue AnimateValueState RunInfinite TransitionCore TransitionBase AnimatedFloat AnimatedColor AnimatedValue
+
+Gestures written as coroutines. C has the finished gestures and every pointer event (kiln_mod_detect_*,
+kiln_mod_on_pointer_events).
+    foundation/foundation/AnchoredDraggable.h: AnchoredDragTarget
+    foundation/foundation/DragGesture.h: DragGesture DragGestureCallbacks
+    foundation/foundation/Draggable.h: DetectDrag2D Drag2DCallbacks
+    foundation/foundation/Gestures.h: AwaitAllPointersUp AwaitFirstDown AwaitTouchSlopOrCancellation DragPointer WaitForUpOrCancellation WaitForUpOrCancellationWithTimeout AwaitDragOrCancellation AwaitHorizontalDragOrCancellation AwaitVerticalDragOrCancellation AwaitHorizontalTouchSlopOrCancellation AwaitVerticalTouchSlopOrCancellation AwaitHorizontalPointerSlopOrCancellation AwaitVerticalPointerSlopOrCancellation HorizontalDrag VerticalDrag AwaitLongPressOrCancellation PointerSlop DetectHorizontalDragGestures DetectVerticalDragGestures CalculateCentroid CalculateCentroidSize CalculatePan CalculateZoom CalculateRotation UpOrCancellation PressGestureScope
+
+Settings in C: fields of the options struct, or a function per kind, instead of C++ classes and builders.
+    core/media/MediaSession.h: CommandButtonIconDrawable SessionButton QueueEntry MediaSessionSnapshot MediaSessionCommand
+    core/speech/SpeechRecognizer.h: RecognitionOptions RecognitionListener
+    core/speech/TextToSpeech.h: UtteranceListener
+    core/ui/ActivityIntent.h: AddOnNewIntentListener RemoveOnNewIntentListener
+    core/ui/AppDirectories.h: PackageName
+    core/ui/AppLocales.h: AddApplicationLocalesListener RemoveApplicationLocalesListener
+    core/ui/Biometric.h: PromptContentItemPlainText PromptContentItemBulletedText PromptContentViewWithMoreOptionsButton RegisterForAuthenticationResult PromptVerticalListContentView AuthenticationRequest AuthenticationResult AuthenticationResultCallback AuthenticationResultLauncher
+    core/ui/Configuration.h: PlatformLocaleList PlatformLocale
+    core/ui/CredentialManager.h: MakeCreateCredentialRequest CreateCredentialDisplayInfo CreateCredentialResponse
+    core/ui/Credentials.h: AddCredentialOptionExtras BundleNullBinder BundleIntent BundleNested BundleBitmap BundlePendingIntent BundleAnimationOptions BundleCustomTabsSession BundleCustomTabsSessionId BundleList BundleSparse CredentialOption CredentialRequestData
+    core/ui/CustomTabs.h: CustomTabsIntent SetAlwaysUseBrowserUI ShouldAlwaysUseBrowserUI CustomTabsActivityOptions
+    core/ui/CustomTabsClient.h: CreatePendingAuthTabSession NewPendingSession ConnectAndInitialize IsEphemeralBrowsingSupported IsSetNetworkSupported IsAuthTabSupported EngagementSignalsCallback AuthTabCallback AuthTabSession AuthTabPendingSession CustomTabsPendingSession CustomTabsServiceConnection
+    core/ui/FullyDrawn.h: ReportWhenComplete ReportDrawnAfter FullyDrawnReporter
+    core/ui/NightMode.h: AddNightModeListener RemoveNightModeListener IsNightByHour
+    core/ui/Notifications.h: CreateNotificationChannels CreateNotificationChannelGroups GetNotificationChannelGroup
+    core/ui/Share.h: CreateChooser ShareIntent EscapeHtml
+    core/ui/Shortcuts.h: AddDynamicShortcuts UpdateShortcuts GetDynamicShortcuts FinishWithShortcutResult DynamicShortcutIds
+    core/work/Data.h: OverwritingInputMerger ArrayCreatingInputMerger
+    core/work/Work.h: GetLastCancelAllTimeMillis GetWorkInfoById GetWorkInfosByTag GetWorkInfoByIdFlow GetWorkInfosByTagFlow GetWorkInfosForUniqueWorkFlow NextRunTime Clamped WorkSpec
+    foundation/foundation/activity/AuthTab.h: AuthTabColorSchemeParams
+    constraintlayout/constraintlayout/ConstraintLayout.h: RememberConstraintSet HorizontalAnchorable BaselineAnchorable ConstraintLayoutBaseScope ConstraintLayoutScope
+    constraintlayout/constraintlayout/MotionLayout.h: RememberMotionScene ItemsWithProperties ItemHolder SpringBoundary SwipeMode SwipeTouchUp SwipeDirection SwipeSide CurveFit RelativePosition OnSwipe BaseKeyFrameScope KeyAttributeScope KeyPositionScope KeyCycleScope BaseKeyFramesScope KeyAttributesScope KeyPositionsScope KeyCyclesScope TransitionScope ConstraintSetRef MotionSceneScope DebugFlags InvalidationStrategySpecification InvalidationStrategy MotionLayoutOptions
+
+Widgets are described with kiln_widget.h: its elements, modifiers and actions, with text for state and
+parameters.
+    core/glance/Glance.h: DynamicThemeColorProviders MutableActionParametersOf ActionParametersOf ToMutableParameters ToParameters ToParametersKey ActionSendBroadcastTo RunCallback FillMaxWidth FillMaxHeight FillMaxSize WrapContentWidth WrapContentHeight WrapContentSize BackgroundResource ContentDescription Gravity AppWidgetStateKey AppWidgetIds GetGlanceIdBy GetAppWidgetId SizesToDraw RedrawsOnResize Render ComposeForPreview FindWidget RunActionCallback RunLambdaAction Deleted ParametersToBytes ParametersFromBytes CheckableColors VerticalScrollMode LazyOptions StateDefinition GlanceStateDefinition PreferencesStateDefinition
+
+Styles are written with kiln_style_* and properties by name.
+    foundation/foundation/style/Style.h: TriStateToggleOn CommonStyleOf CustomStyleScope CustomStyle StyleStateScope NestedStyleProviderStyleScope NestedStyleConsumerStyleScope StyleLayerScope
+    foundation/foundation/style/StyleProperty.h: LerpBreadth LerpFill LerpShadows StyleLerp IfSet IfSetAs GetOrElse StyleProperty ProvidableStyleProperty StylePropertyAccessorScope StylePropertyProviderScope
+    foundation/foundation/style/StyleResolver.h: RememberStyleResolver
+    foundation/foundation/style/StyleState.h: RememberUpdatedStyleState StyleStateKeyBase StyleStateKeys StyleState
+
+Typed in C++; C pages by number or by text key and makes its own items, headers and separators.
+    paging/paging/LoadState.h: LoadStates
+    paging/paging/PagingData.h: PagingData
+    paging/paging/PagingDataPresenter.h: CachedIn AsItemSnapshotListFlow AwaitNotLoading ItemSnapshotList PagingDataEvent PagingDataPresenter
+    paging/paging/Separators.h: InsertSeparators InsertHeaderItem InsertFooterItem
+
+The adaptive scaffolds as kiln_adaptive.h gives them: panes by role, with ready-made motion.
+    material3/material3/adaptive/NavigationSuiteScaffold.h: NavigationSuite NavigationSuiteScaffoldLayout NavigationSuiteItemColors NavigationSuiteOptions NavigationSuiteScopeItemOptions NavigationSuiteScope NavigationSuiteScaffoldScopeOptions
+    material3/material3/adaptive/PaneExpansion.h: RememberDefaultPaneExpansionState DragToResize
+    material3/material3/adaptive/PaneMotion.h: CalculatePaneMotion DelayedSpringSpec CalculateDefaultEnterTransition CalculateDefaultExitTransition PaneMotion ThreePaneMotion PaneMotionData ThreePaneScaffoldMotionDataProvider
+    material3/material3/adaptive/PaneScaffoldValue.h: CalculateThreePaneScaffoldValue ThreePaneScaffoldValue
+    material3/material3/adaptive/ThreePaneScaffold.h: PaneScaffoldParentDataOf ListDetailPaneScaffold SupportingPaneScaffold ThreePaneScaffoldState PredictiveBackScaleState PaneMargins PaneScaffoldParentData ListDetailPaneScaffoldOptions
+    material3/material3/adaptive/ThreePaneScaffoldNavigator.h: NavigableListDetailPaneScaffold NavigableSupportingPaneScaffold NavigableScaffoldOptions
+    material3/material3/adaptive/WindowAdaptiveInfo.h: CalculatePosture Posture
+    material3/material3/adaptive/navigation3/ThreePaneScaffoldScene.h: ListDetailSceneScope SupportingPaneSceneScope PaneMetadata ThreePaneScaffoldSceneInfo ThreePaneScaffoldScene
+
+Material's tokens and ripple as they are made. C has the finished colours, shapes, type and ripple settings.
+    material3/material3/tokens/*: *
+    material3/material3/ColorScheme.h: FromToken
+    material3/material3/Menu.h: DropdownMenuPopup
+    material3/material3/MotionScheme.h: FromToken
+    material3/material3/SearchBar.h: SearchBarBounds
+    material3/material3/Shapes.h: FromToken
+    material3/material3/Tooltip.h: DefaultTooltipCaretShape
+    material3/material3/Typography.h: FromToken
+    material3/material3/ripple/Ripple.h: RippleEndRadius RippleNodeConfiguration
+    material3/material3/ripple/RippleHost.h: UptimeMillis RippleDrawable RippleContainer
+
+The back stack of navigation 3 by its C++ parts. C has a back stack with texts as keys
+(kiln_adaptive_back_stack_*), shown in panes or whole, or the graph of kiln_nav.h.
+    navigation3/navigation3/DecoratedNavEntries.h: RememberDecoratedNavEntries SaveableStateHolderNavEntryDecorator
+    navigation3/navigation3/DeepLink.h: MakeRequestExtras MimeTypeFilter ActionFilter WithBackStack RequestExtrasKey RequestExtras DeepLinkMatcher StaticKeyDeepLinkMatcher BackStackMatch BackStackMatcher
+    navigation3/navigation3/NavDisplay.h: DefaultTransitionSpec DefaultPopTransitionSpec DefaultPredictivePopTransitionSpec
+    navigation3/navigation3/NavEntry.h: DefaultContentKey Metadata NavKeyTraits NavMetadataKey MetadataScope EntryProviderScope
+    navigation3/navigation3/ResultEventBus.h: CurrentResultEventBus RememberResultEventBus ConflateAsState RememberResultEventBusNavEntryDecorator
+    navigation3/navigation3/Scene.h: SameScene CalculateSceneWithSinglePaneFallback RememberSceneSetupNavEntryDecorator NavAnimatedContentScope RememberSharedEntryInSceneNavEntryDecorator RememberBackStackAwareLifecycleNavEntryDecorator OverlayScene SceneStrategy SceneDecoratorStrategy SinglePaneScene DialogScene SceneInfo CurrentScene
+    navigation3/navigation3/SceneState.h: RememberSceneState SceneState
+    navigation3/navigation3/ViewModelStoreNavEntryDecorator.h: RememberViewModelStoreNavEntryDecorator ViewModelStoreNavEntryDecorator
+
+C has it under another name (kiln_log, kiln_trace_*, kiln_mod_align_by, kiln_shown_in_list,
+kiln_platform_keys_held ...), or it is a helper around plain values that C fills in itself.
+    core/Log.h: Print Verbose Debug Warn
+    core/Trace.h: CurrentTracer Tracer
+    core/Uri.h: DecodeDataUri
+    core/net/Http.h: Download FetchAwaitable
+    core/text/AnnotatedString.h: Utf16Length Utf16ToUtf8Offset Utf8ToUtf16Offset BuildAnnotatedString
+    core/text/TextStyle.h: Lerp ResolveDefaults ResolveTextDirection PlatformSpanStyle PlatformTextStyle
+    core/text/TextStyleScope.h: TextStyleScope ReusableTextStyleScope
+    core/ui/ActivityCallbacks.h: SetInMultiWindowMode
+    core/ui/Back.h: BackCallback BackDispatcher
+    core/ui/ContentResolver.h: ContentInfo
+    core/ui/ContentType.h: ContentType
+    core/ui/Geometry.h: RoundJava FontScaleSpToDp FontScaleDpToSp LerpFloat Lerp RoundToIntOffset ToIntSize RoundToIntSize ToIntRect RoundToIntRect BiasAbsoluteAlignment CompositeOver DpRect AbsoluteAlignment
+    core/ui/Locals.h: AccessibilityServiceOn AccessibilityManager WindowInfo
+    core/ui/MediaQuery.h: ResolvePointerPrecision HasPhysicalKeyboard MediaScopeOf ComputedMediaQuery CurrentMediaScope OwnerMediaScope
+    core/ui/PictureInPicture.h: RequestedOrientation PictureInPictureUiState
+    core/ui/PlatformServices.h: CurrentLocale
+    core/ui/RectCallbacks.h: RegisterOnLayoutRectChanged RegisterOnGlobalLayoutListener RegistrationHandle RectRegistry
+    core/ui/SplashScreen.h: SplashScreenKeptOnScreen
+    core/ui/ToggleableState.h: ToggleableStateOf
+    foundation/foundation/AndroidExternalSurface.h: SurfaceScope
+    foundation/foundation/AsyncImage.h: SubcomposeAsyncImageSlots
+    foundation/foundation/Dialog.h: GatedDialog
+    foundation/foundation/DrawCache.h: BuildDrawCacheParams
+    foundation/foundation/GraphicsLayer.h: SetOutline RequireGraphicsContext GraphicsContext
+    foundation/foundation/Image.h: ScaleFactor
+    foundation/foundation/Interaction.h: RememberInteractionSource DefaultDebugIndication
+    foundation/foundation/Layouts.h: TakeLocalLayoutDirection FillCrossAxisOfLine AlignByBaseline IsGraphicsLayerElement GraphicsLayerMatrix
+    foundation/foundation/Lazy.h: LazyPagerLayout LazyListItemInfo PageInfo PagerLayoutInfoBase LazyGridItemInfo LazyStateBase LazyInterval LazyPagerConfig
+    foundation/foundation/Magnifier.h: MagnifierController SelectionMagnifier
+    foundation/foundation/NavigationEvent.h: NavigationEventHandler NavigationEventTransitionState
+    foundation/foundation/Pager.h: PageNestedScrollConnection
+    foundation/foundation/PainterResource.h: VectorResource ImageResource
+    foundation/foundation/Particles.h: ParticleBlock
+    foundation/foundation/PolygonShape.h: PolygonShapeGeometry
+    foundation/foundation/Scroll.h: CheckScrollableContainerConstraints
+    foundation/foundation/Scrollable2D.h: LambdaScrollableState
+    foundation/foundation/Semantics.h: TestTag
+    foundation/foundation/Shapes.h: Lerp MorphToPath DrawOutline RoundedCornerShape CutCornerShape RectangleShapeImpl
+    foundation/foundation/TextureAtlas.h: BuildTextureAtlas
+    foundation/foundation/content/ReceiveContent.h: ClipContainsContentUri DragAndDropRequestPermission TransferableContentOf ReceiveContentListenerOf FindReceiveContentConfiguration ReceiveContentConfiguration
+    sqlite/sqlite/Database.h: FindMigrationPath
+
+Left out for now, with nothing in C that does the same: colours outside sRGB, visibility within another
+element's bounds, the stretch at the end of a list as an object, a transition's values made at their first
+use, a content change's motion altered halfway, moving bounds drawn for debugging, and the list of keyboards
+and other input devices.
+    core/ui/InputDevices.h: InputDeviceInfo InputDevices
+    foundation/foundation/AnimatedVisibility.h: MakeMutableContentTransform
+    foundation/foundation/LookaheadAnimationVisualDebug.h: LookaheadAnimationVisualDebugging CustomizedLookaheadAnimationVisualDebugging LookaheadAnimationVisualDebugConfig
+    foundation/foundation/Transition.h: CreateDeferredAnimation DeferredAnimation
+    core/graphics/ColorSpace.h: ComponentCount ColorFromSpace ConvertColor WhitePoint TransferParameters Adaptation Connector ColorSpaces
+    core/ui/ColorSpace.h: FromOklab Lerp
+    foundation/foundation/EdgeEffect.h: EdgeEffect
+    foundation/foundation/Layouts.h: LayoutBounds LayoutBoundsHolder

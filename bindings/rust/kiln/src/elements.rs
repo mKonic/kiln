@@ -409,7 +409,9 @@ impl Align {
 
 /// A place in a [`stack`]; `At` with both sides from -1 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Alignment { TopStart, TopCenter, TopEnd, CenterStart, Center, CenterEnd, BottomStart, BottomCenter, BottomEnd, At(f32, f32) }
+pub enum Alignment { TopStart, TopCenter, TopEnd, CenterStart, Center, CenterEnd, BottomStart, BottomCenter, BottomEnd, At(f32, f32),
+    /// From the left to the right, whichever way the text runs.
+    AtAbsolute(f32, f32) }
 impl Alignment {
     pub(crate) fn c(self) -> sys::kiln_alignment {
         use Alignment::*;
@@ -417,9 +419,9 @@ impl Alignment {
             TopStart => (-1.0, -1.0), TopCenter => (0.0, -1.0), TopEnd => (1.0, -1.0),
             CenterStart => (-1.0, 0.0), Center => (0.0, 0.0), CenterEnd => (1.0, 0.0),
             BottomStart => (-1.0, 1.0), BottomCenter => (0.0, 1.0), BottomEnd => (1.0, 1.0),
-            At(h, v) => (h, v),
+            At(h, v) | AtAbsolute(h, v) => (h, v),
         };
-        sys::kiln_alignment { horizontal, vertical }
+        sys::kiln_alignment { horizontal, vertical, absolute: matches!(self, AtAbsolute(..)) }
     }
 }
 

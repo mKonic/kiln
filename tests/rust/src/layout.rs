@@ -124,6 +124,27 @@ fn on_the_way() {
     text(whereabouts.get()).test_tag("where");
 }
 
+// What a list, a grid and a pager have on the screen.
+fn listed(s: *mut sys::kiln_shown_items) -> String {
+    let mut out = String::new();
+    for i in 0..s.count() {
+        let (at, size) = (s.position(i), s.size_of(i));
+        out += &format!("{} at {} {} of {}x{}, ", s.index(i), at.x, at.y, size.width, size.height);
+    }
+    out + &format!("of {}", s.total())
+}
+fn shown(pages: PagerState) {
+    let list = remember_lazy_list_state();
+    let grid = remember_lazy_grid_state();
+    lazy_column(|s| s.items(30, |i| i as i64, |_| spacer().size(10, 20))).state(list).size(100, 50);
+    lazy_grid(Cells::Fixed(2), |s| s.items(7, |i| i as i64, |_| spacer().size(10, 20))).state(grid).size(100, 30);
+    text(listed(shown_in_list(list))).test_tag("in the list").on_click(move || list.scroll_to_item(5, 10));
+    let cells = shown_in_grid(grid);
+    text(format!("{} cells, last in {} {}", cells.count(), cells.row(cells.count() - 1), cells.column(cells.count() - 1))).test_tag("in the grid");
+    let paged = shown_in_pager(pages);
+    text(format!("{} wide, of {}", paged.size_of(0).width, paged.total())).test_tag("in the pager");
+}
+
 #[no_mangle]
 pub extern "C" fn rust_layout_screen() {
     column().fill().content(|| {
@@ -147,5 +168,6 @@ pub extern "C" fn rust_layout_screen() {
                 let it = m.measure(exactly(300, 10));
                 s.layout(300, 10, move |p| p.place(it, 0, 0))
             }).test_tag("pager");
+        shown(pages);
     });
 }

@@ -209,6 +209,11 @@ namespace kiln::capi {
         KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_image_bitmap_release(static_cast<kiln_image_bitmap*>(p)); }));
         return h;
     }
+    const kiln_annotated_string* TransientAnnotated(text::AnnotatedString text) {
+        auto* h = new kiln_annotated_string{ { 1 }, std::move(text) };
+        KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_annotated_string_release(static_cast<kiln_annotated_string*>(p)); }));
+        return h;
+    }
     const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r) {
         auto* h = new kiln_text_layout_result{ { 1 }, r };   // the arena's reference
         KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_text_layout_result_release(static_cast<kiln_text_layout_result*>(p)); }));
@@ -1045,6 +1050,16 @@ KILN_API const char* kiln_string_array_resource(const char* name, size_t index) 
 KILN_API size_t kiln_string_array_resource_size(const char* name) {
     TRY { return name ? ui::StringArrayResource(ui::StringArrayRes{ name }).size() : 0; } CATCH(0)
 }
+KILN_API int32_t kiln_integer_array_resource(const char* name, size_t index) {
+    TRY {
+        if (!name) return 0;
+        const auto items = ui::IntegerArrayResource(ui::IntArrayRes{ name });
+        return index < items.size() ? items[index] : 0;
+    } CATCH(0)
+}
+KILN_API size_t kiln_integer_array_resource_size(const char* name) {
+    TRY { return name ? ui::IntegerArrayResource(ui::IntArrayRes{ name }).size() : 0; } CATCH(0)
+}
 KILN_API bool kiln_color_resource(const char* name, kiln_color* out) {
     TRY {
         if (!name) return false;
@@ -1357,6 +1372,17 @@ KILN_API void kiln_path_close(kiln_path* p) { if (p) p->path.Close(); }
 KILN_API void kiln_path_reset(kiln_path* p) { if (p) p->path.Reset(); }
 
 KILN_API kiln_path* kiln_path_copy(const kiln_path* p) { return p ? new kiln_path{ p->path } : nullptr; }
+KILN_API void kiln_path_assign(kiln_path* p, const kiln_path* other) { if (p && other && p != other) p->path = other->path; }
+KILN_API kiln_shape* kiln_shape_path(kiln_fn_shape_path build) {
+    auto o = Own(build);
+    if (!o) return nullptr;
+    return NewShape(std::make_shared<gfx::GenericShape>([o](gfx::Path& out, ui::Size size, ui::LayoutDirection dir) {
+        CallbackScope s;
+        kiln_path path{};
+        o->f.call(o->f.user, &path, { size.width, size.height }, dir == ui::LayoutDirection::Rtl);
+        out = std::move(path.path);
+    }));
+}
 KILN_API kiln_path* kiln_path_from_svg(const char* data) {
     TRY {
         auto p = std::make_unique<kiln_path>();

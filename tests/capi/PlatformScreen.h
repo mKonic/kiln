@@ -3,11 +3,13 @@
 #pragma once
 
 #include "InputScreen.h"
+#include "kiln/graphics/Image.h"
 #include "kiln/ui/Biometric.h"
 #include "kiln/ui/CredentialManager.h"
 #include "kiln/ui/CustomTabsClient.h"
 #include "kiln/ui/Location.h"
 #include "kiln/ui/Notifications.h"
+#include "kiln/ui/Share.h"
 #include "kiln/ui/Shortcuts.h"
 #include "kiln/ui/Vibration.h"
 
@@ -31,10 +33,14 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
     std::vector<string> browserCalls;
     ui::SetActivityHost({ .startActivity = [&](const ui::Intent& i, const ui::ActivityOptions&) { started.push_back(i); return i.action != "nobody"; } });
     ui::SetNotificationHost({ .createChannel = [&](const ui::NotificationChannel& c) { made = c; return true; },
+                              .channels = [&] { return made ? std::vector{ *made } : std::vector<ui::NotificationChannel>{}; },
                               .channel = [&](const string& id, const string&) { return made && made->id == id ? made : std::nullopt; },
+                              .groups = [] { return std::vector<ui::NotificationChannelGroup>{ { .id = "people", .name = "People", .blocked = true } }; },
                               .notify = [&](const ui::Notification& n) { shown = n; return true; },
-                              .active = [] { return std::vector<ui::ActiveNotification>{ { .id = 7, .channelId = "chat" } }; } });
-    ui::SetShortcutHost({ .set = [&](const std::vector<ui::Shortcut>& s) { shortcuts = s; return true; }, .get = [&](int) { return shortcuts; } });
+                              .active = [] { return std::vector<ui::ActiveNotification>{ { .id = 7, .channelId = "chat" } }; }, .importance = [] { return 3; },
+                              .enabledListeners = [] { return string("com.watch/.Listener"); } });
+    ui::SetShortcutHost({ .set = [&](const std::vector<ui::Shortcut>& s) { shortcuts = s; return true; }, .get = [&](int) { return shortcuts; },
+                          .number = [](int which) { return which ? 40 + which : 15; }, .query = [](int which) { return which == 0; } });
     ui::SetVibrationHost({ .vibrate = [&](const ui::VibrationEffect& e) { played.push_back(e); return true; } });
     ui::SetBiometricHost({ .authenticate = [&](const ui::BiometricPromptInfo& i, const std::optional<ui::CryptoObject>& c, auto done) {
         prompt = i;
@@ -48,6 +54,12 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
                             .packageName = [](const auto&, bool) { return std::optional<string>("com.browser"); }, .warmup = [](int, std::int64_t) { return true; },
                             .newSession = [](int, std::optional<int>) { return 42; },
                             .sessionCall = [&](int, const string& method, const ui::Bundle&) { browserCalls.push_back(method); ui::Bundle r; r.Put("result", std::int32_t(1)); return r; } });
+    const std::vector<std::uint8_t> twoByOne{ 'i', 'c', 'o', 'n' };
+    gfx::SetImageDecoder([&](std::span<const std::uint8_t> b) -> std::optional<gfx::DecodedImage> {
+        if (!std::equal(b.begin(), b.end(), twoByOne.begin(), twoByOne.end())) return std::nullopt;
+        return gfx::DecodedImage{ 2, 1, std::vector<std::uint8_t>(8, 255) };
+    });
+    ui::SetPackageInfoHost({ .appIcon = [&](const string& p) { return p == "com.browser" ? std::optional(twoByOne) : std::nullopt; } });
     const auto folder = std::filesystem::temp_directory_path() / ("kiln-platform-" + std::to_string(reinterpret_cast<std::uintptr_t>(content)));
     std::filesystem::create_directories(folder);
     {
@@ -151,6 +163,11 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
         CHECK(started.size() == 1 && started[0].data == std::optional<string>("https://example.com/a"));
         CHECK_EQ(said(), string("connected"));
 
+        click("settings");
+        CHECK_EQ(said(), string("Chats, People blocked, 3, com.watch, 41x42 limited, no file"));
+        click("icon");
+        CHECK_EQ(said(), string("2 wide, none"));
+
         click("files");
         CHECK_EQ(said(), string("made note.txt, 1 file, folder, gone"));
     }
@@ -162,5 +179,7 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
     ui::SetBiometricHost({});
     ui::SetLocationHost({});
     ui::SetCredentialManagerHost({});
+    ui::SetPackageInfoHost({});
+    gfx::SetImageDecoder({});
     ui::SetCustomTabsHost({});
 }

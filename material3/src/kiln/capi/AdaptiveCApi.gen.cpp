@@ -332,7 +332,7 @@ void FromCpp(const kiln::material3::adaptive::plain::Adapt& v, kiln_adaptive_ada
     c.size = sizeof(c);
     c.kind = kiln_adaptive_no_room(v.kind);
     c.under = kiln_adaptive_pane(v.under);
-    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical };
+    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     c.scrim = bool(v.scrim);
     c.scrim_color = kiln::capi::FromColor(v.scrimColor);
     c.only_if_single_pane = bool(v.onlyIfSinglePane);
@@ -560,7 +560,7 @@ void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_confi
     if (!out) return;
     kiln_change_size_config c{};
     c.size = sizeof(c);
-    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical };
+    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     if (!defaults) c.size_value = Lend_kiln_fn_int_size_to_int_size(v.size);
     c.clip = bool(v.clip);
     c.spec = kiln::capi::TransientSpec(v.spec);
@@ -799,7 +799,7 @@ void FromCpp(const kiln::material3::adaptive::plain::DisplayOptions& v, kiln_ada
     if (!out) return;
     kiln_adaptive_display_options c{};
     c.size = sizeof(c);
-    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical };
+    c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     c.list_panes = bool(v.listPanes);
     c.supporting_panes = bool(v.supportingPanes);
     c.panes_when_single = bool(v.panesWhenSingle);

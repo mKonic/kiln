@@ -31,6 +31,7 @@ namespace drawing_screen {
         void Path(const kiln::gfx::Matrix& m, const kiln::gfx::Path& p, const kiln::gfx::Brush& b, const kiln::gfx::Stroke* s) override {
             if (!b.colors.empty()) shapes.push_back({ Map(m, p.Bounds()), b.colors.front().argb, s && s->pathEffect, {} });
         }
+        void RoundRectangle(const kiln::gfx::Matrix& m, kiln::ui::Rect r, kiln::ui::Color c) override { shapes.push_back({ Map(m, r), c.argb, false, {} }); }
         void Paragraph(const kiln::gfx::Matrix&, kiln::ui::Rect) override { ++paragraphs; }
         void Layer(const kiln::gfx::Matrix&, kiln::ui::Rect, float alpha) override { layers.push_back(alpha); }
         void Vertices(const kiln::gfx::Matrix&, const kiln::gfx::Vertices&, const kiln::gfx::Brush&, kiln::gfx::BlendMode) override { ++meshes; }
@@ -91,6 +92,18 @@ inline void CheckDrawingScreen(void (*content)()) {
     const auto* cached = probe.Find(0xFF808080);  // drawn by the cache
     CHECK(cached != nullptr);
     if (cached) CHECK(near(cached->bounds.right - cached->bounds.left, bounds("cached").Width()));
+
+    const auto* shaped = probe.Find(0xFF123456);  // in a shape of the app's own
+    CHECK(shaped != nullptr);
+    if (shaped) CHECK(near(shaped->bounds.right - shaped->bounds.left, bounds("shaped").Width() / 2));
+    CHECK_EQ(says("speed"), std::string("1000 px/s"));
+    const auto* marked = probe.Find(0xFF654321);  // behind "this" only
+    CHECK(marked != nullptr);
+    if (marked) CHECK(marked->bounds.left > bounds("marked").left + 5 && marked->bounds.right < bounds("marked").right - 5);
+    const auto* drawn = probe.Find(0xFF765432);   // over the whole text: 14 letters
+    CHECK(drawn != nullptr);
+    if (drawn) CHECK(near(drawn->bounds.right - drawn->bounds.left, 14));
+    CHECK(near(bounds("at the left").left, bounds("around").left));   // not mirrored
 
     // Particles: spawned by hand, then drawn.
     // Particles: spawned by hand, drawn while they live, gone after a tenth of a second.

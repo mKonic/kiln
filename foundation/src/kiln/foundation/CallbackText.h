@@ -116,6 +116,27 @@ namespace kiln::foundation {
     // Which entries those menus keep. The label is empty for the platform's own.
     Modifier FilterTextMenu(Modifier m, kiln::Function<bool(TextMenuItemKind kind, const std::string& label)> filter);
 
+    // --- Drawn with a text ---------------------------------------------------------------------------
+
+    // Behind a part of a text, rounded and over several lines when it is. Only drawn: a colour that changes
+    // does not lay the text out again.
+    struct TextHighlight {
+        ui::Color color = ui::Color::Unspecified();         // one of these three
+        kiln::Function<ui::Color()> colorNow;               // asked while drawing
+        std::optional<gfx::Brush> brush;
+        ui::Dp cornerRadius{ 0 };
+        ui::Dp spreadLeft{ 0 }, spreadTop{ 0 }, spreadRight{ 0 }, spreadBottom{ 0 };     // past the letters, or less than them below 0
+        bool mergeLines = true;                             // lines that touch are one shape
+        std::optional<float> borderWidth;                   // dp; 0: a hairline
+        ui::Color borderColor = ui::Color::Unspecified();
+        float alpha = 1;
+    };
+    // The text with that part highlighted; end -1: to its end.
+    text::AnnotatedString HighlightedText(const text::AnnotatedString& text, const TextHighlight& highlight, int start = 0, int end = -1);
+    // The text with a drawing of your own behind that part, or over it: `layout` says where its letters are.
+    text::AnnotatedString DrawnText(const text::AnnotatedString& text, kiln::Function<void(ui::DrawScope& scope, const text::TextLayoutResult& layout, TextRange range)> onDraw,
+                                    bool over = false, int start = 0, int end = -1);
+
     // --- Styles ------------------------------------------------------------------------------------
 
     // The parts of a TextStyle besides colour, size, weight, slant, spacing, line height, alignment,

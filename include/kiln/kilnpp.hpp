@@ -1389,6 +1389,11 @@ namespace kpp {
         for (size_t i = 0, n = kiln_string_array_resource_size(name); i < n; ++i) out.push_back(detail::Str(kiln_string_array_resource(name, i)));
         return out;
     }
+    inline std::vector<int32_t> integer_array_resource(const char* name) {
+        std::vector<int32_t> out(kiln_integer_array_resource_size(name));
+        for (size_t i = 0; i < out.size(); ++i) out[i] = kiln_integer_array_resource(name, i);
+        return out;
+    }
     inline kiln_color color_resource(const char* name) { kiln_color c = KILN_COLOR_UNSPECIFIED; kiln_color_resource(name, &c); return c; }
     inline float dimension_resource(const char* name) { float d = 0; kiln_dimension_resource(name, &d); return d; }
     inline int32_t integer_resource(const char* name) { int32_t v = 0; kiln_integer_resource(name, &v); return v; }
@@ -1450,6 +1455,16 @@ namespace kpp {
         explicit Path(std::nullptr_t) : m_P(nullptr) {}
         kiln_path* m_P;
     };
+    namespace shapes {
+        // A shape of your own: build(path, size, rtl) adds its outline, for an element of this size (px).
+        template<typename F> Shape path(F build) {
+            return Shape::adopt(kiln_shape_path(fn<kiln_fn_shape_path>([build = std::move(build)](kiln_path* out, kiln_size size, bool rtl) mutable {
+                Path p;
+                build(p, size, rtl);
+                kiln_path_assign(out, p);
+            })));
+        }
+    }
 
     // Places along a path, by how far along (px). It measures one part (contour) of the path at a
     // time, the first one at first. Of the path as it was.

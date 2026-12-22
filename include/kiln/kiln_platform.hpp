@@ -730,7 +730,9 @@ namespace kpp::platform {
     class BackGesture;
     class BrowserSession;
     class CameraApp;
+    class ChannelGroupList;
     class ChannelInfo;
+    class ChannelList;
     class Clip;
     class CredentialAnswer;
     class CredentialManager;
@@ -739,6 +741,7 @@ namespace kpp::platform {
     class DocumentList;
     class Grants;
     class Heard;
+    class HeldKeys;
     class Language;
     class NotificationAnswer;
     class PathArea;
@@ -854,6 +857,20 @@ namespace kpp::platform {
     private:
         kiln_platform_camera_app* m_H;
     };
+    class ChannelGroupList {
+    public:
+        ChannelGroupList(kiln_platform_channel_group_list* h = nullptr) : m_H(h) {}
+        operator kiln_platform_channel_group_list*() const { return m_H; }
+        kiln_platform_channel_group_list* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int32_t count() const;
+        std::string id(int32_t index) const;
+        std::string name(int32_t index) const;
+        std::string description(int32_t index) const;
+        bool is_blocked(int32_t index) const;
+    private:
+        kiln_platform_channel_group_list* m_H;
+    };
     class ChannelInfo {
     public:
         ChannelInfo(kiln_platform_channel_info* h = nullptr) : m_H(h) {}
@@ -871,6 +888,17 @@ namespace kpp::platform {
         bool can_bypass_dnd() const;
     private:
         kiln_platform_channel_info* m_H;
+    };
+    class ChannelList {
+    public:
+        ChannelList(kiln_platform_channel_list* h = nullptr) : m_H(h) {}
+        operator kiln_platform_channel_list*() const { return m_H; }
+        kiln_platform_channel_list* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int32_t count() const;
+        ChannelInfo at(int32_t index) const;
+    private:
+        kiln_platform_channel_list* m_H;
     };
     class Clip {
     public:
@@ -999,6 +1027,25 @@ namespace kpp::platform {
         std::vector<float> confidences() const;
     private:
         kiln_platform_heard* m_H;
+    };
+    class HeldKeys {
+    public:
+        HeldKeys(kiln_platform_held_keys* h = nullptr) : m_H(h) {}
+        operator kiln_platform_held_keys*() const { return m_H; }
+        kiln_platform_held_keys* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        bool has_ctrl() const;
+        bool has_shift() const;
+        bool has_alt() const;
+        bool has_alt_graph() const;
+        bool has_meta() const;
+        bool has_function() const;
+        bool has_symbol() const;
+        bool has_caps_lock() const;
+        bool has_num_lock() const;
+        bool has_scroll_lock() const;
+    private:
+        kiln_platform_held_keys* m_H;
     };
     class Language {
     public:
@@ -1430,6 +1477,11 @@ namespace kpp::platform {
     inline bool BrowserSession::set_action_button(Built<kiln_custom_tab_icon> icon, Words description) const { return kiln_platform_browser_session_set_action_button(m_H, icon.get(), description.c_str()); }
     inline bool CameraApp::take_picture(Words uri) const { return kiln_platform_camera_app_take_picture(m_H, uri.c_str()); }
     inline bool CameraApp::capture_video(Words uri) const { return kiln_platform_camera_app_capture_video(m_H, uri.c_str()); }
+    inline int32_t ChannelGroupList::count() const { return kiln_platform_channel_group_list_count(m_H); }
+    inline std::string ChannelGroupList::id(int32_t index) const { return std::string(kpp::detail::Nz(kiln_platform_channel_group_list_id(m_H, index))); }
+    inline std::string ChannelGroupList::name(int32_t index) const { return std::string(kpp::detail::Nz(kiln_platform_channel_group_list_name(m_H, index))); }
+    inline std::string ChannelGroupList::description(int32_t index) const { return std::string(kpp::detail::Nz(kiln_platform_channel_group_list_description(m_H, index))); }
+    inline bool ChannelGroupList::is_blocked(int32_t index) const { return kiln_platform_channel_group_list_is_blocked(m_H, index); }
     inline std::string ChannelInfo::id() const { return std::string(kpp::detail::Nz(kiln_platform_channel_info_id(m_H))); }
     inline std::string ChannelInfo::name() const { return std::string(kpp::detail::Nz(kiln_platform_channel_info_name(m_H))); }
     inline std::string ChannelInfo::group_id() const { return std::string(kpp::detail::Nz(kiln_platform_channel_info_group_id(m_H))); }
@@ -1439,6 +1491,8 @@ namespace kpp::platform {
     inline std::optional<std::string> ChannelInfo::sound() const { return kpp::detail::Opt(kiln_platform_channel_info_sound(m_H)); }
     inline bool ChannelInfo::can_bubble() const { return kiln_platform_channel_info_can_bubble(m_H); }
     inline bool ChannelInfo::can_bypass_dnd() const { return kiln_platform_channel_info_can_bypass_dnd(m_H); }
+    inline int32_t ChannelList::count() const { return kiln_platform_channel_list_count(m_H); }
+    inline ChannelInfo ChannelList::at(int32_t index) const { return ChannelInfo(kiln_platform_channel_list_at(m_H, index)); }
     inline std::optional<std::string> Clip::text() const { return kpp::detail::Opt(kiln_platform_clip_text(m_H)); }
     inline std::optional<std::string> Clip::html() const { return kpp::detail::Opt(kiln_platform_clip_html(m_H)); }
     inline std::optional<std::string> Clip::url() const { return kpp::detail::Opt(kiln_platform_clip_url(m_H)); }
@@ -1496,6 +1550,16 @@ namespace kpp::platform {
     inline std::string Heard::best() const { return std::string(kpp::detail::Nz(kiln_platform_heard_best(m_H))); }
     inline std::vector<std::string> Heard::candidates() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_heard_candidates(m_H, items, capacity); }); }
     inline std::vector<float> Heard::confidences() const { return kpp::detail::Listed<float, float>([&](float* items, size_t capacity) { return kiln_platform_heard_confidences(m_H, items, capacity); }); }
+    inline bool HeldKeys::has_ctrl() const { return kiln_platform_held_keys_has_ctrl(m_H); }
+    inline bool HeldKeys::has_shift() const { return kiln_platform_held_keys_has_shift(m_H); }
+    inline bool HeldKeys::has_alt() const { return kiln_platform_held_keys_has_alt(m_H); }
+    inline bool HeldKeys::has_alt_graph() const { return kiln_platform_held_keys_has_alt_graph(m_H); }
+    inline bool HeldKeys::has_meta() const { return kiln_platform_held_keys_has_meta(m_H); }
+    inline bool HeldKeys::has_function() const { return kiln_platform_held_keys_has_function(m_H); }
+    inline bool HeldKeys::has_symbol() const { return kiln_platform_held_keys_has_symbol(m_H); }
+    inline bool HeldKeys::has_caps_lock() const { return kiln_platform_held_keys_has_caps_lock(m_H); }
+    inline bool HeldKeys::has_num_lock() const { return kiln_platform_held_keys_has_num_lock(m_H); }
+    inline bool HeldKeys::has_scroll_lock() const { return kiln_platform_held_keys_has_scroll_lock(m_H); }
     inline std::string Language::tag() const { return std::string(kpp::detail::Nz(kiln_platform_language_tag(m_H))); }
     inline std::string Language::code() const { return std::string(kpp::detail::Nz(kiln_platform_language_code(m_H))); }
     inline std::string Language::script() const { return std::string(kpp::detail::Nz(kiln_platform_language_script(m_H))); }
@@ -1736,6 +1800,8 @@ namespace kpp::platform {
     inline bool share(Built<kiln_share_content> content, Words title = nullptr) { return kiln_platform_share(content.get(), title.c_str()); }
     inline SharedWithApp read_share(const kiln_intent* intent) { return SharedWithApp(kiln_platform_read_share(intent)); }
     inline std::optional<std::string> application_label(Words package_name) { return kpp::detail::Opt(kiln_platform_application_label(package_name.c_str())); }
+    inline kpp::ImageBitmap application_icon(Words package_name) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_platform_application_icon(package_name.c_str()))); }
+    inline kpp::ImageBitmap activity_icon(Words component) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_platform_activity_icon(component.c_str()))); }
     inline bool open_browser_tab(Words url, Built<kiln_custom_tabs_options> options = {}, Built<kiln_custom_tab_color_scheme_params> light = {}, Built<kiln_custom_tab_color_scheme_params> dark = {}) { return kiln_platform_open_browser_tab(url.c_str(), options.get(), light.get(), dark.get()); }
     inline std::optional<std::string> browser_package() { return kpp::detail::Opt(kiln_platform_browser_package()); }
     inline BrowserSession remember_browser_session(Built<kiln_platform_browser_events> events = {}, Words package_name = nullptr, kpp::Key key = {}) { return BrowserSession(kiln_platform_remember_browser_session(key, events.get(), package_name.c_str())); }
@@ -1788,6 +1854,7 @@ namespace kpp::platform {
     inline Device current_device() { return Device(kiln_platform_current_device()); }
     inline Surroundings current_surroundings() { return Surroundings(kiln_platform_current_surroundings()); }
     inline bool is_window_focused() { return kiln_platform_is_window_focused(); }
+    inline HeldKeys keys_held() { return HeldKeys(kiln_platform_keys_held()); }
     inline kiln_int_size window_size() { return kiln_platform_window_size(); }
     inline bool is_in_multi_window_mode() { return kiln_platform_is_in_multi_window_mode(); }
     inline bool is_24_hour_format() { return kiln_platform_is_24_hour_format(); }
@@ -1812,6 +1879,10 @@ namespace kpp::platform {
     inline bool create_channel_group(Words id, Words name, Words description = nullptr) { return kiln_platform_create_channel_group(id.c_str(), name.c_str(), description.c_str()); }
     inline void delete_channel_group(Words id) { kiln_platform_delete_channel_group(id.c_str()); }
     inline ChannelInfo channel(Words id, Words conversation_id = nullptr) { return ChannelInfo(kiln_platform_channel(id.c_str(), conversation_id.c_str())); }
+    inline ChannelList channels() { return ChannelList(kiln_platform_channels()); }
+    inline ChannelGroupList channel_groups() { return ChannelGroupList(kiln_platform_channel_groups()); }
+    inline int32_t notification_importance() { return kiln_platform_notification_importance(); }
+    inline std::vector<std::string> notification_listeners() { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_notification_listeners(items, capacity); }); }
     inline bool notify(Built<kiln_notification> notification) { return kiln_platform_notify(notification.get()); }
     inline void cancel_notification(int32_t id, Words tag = nullptr) { kiln_platform_cancel_notification(id, tag.c_str()); }
     inline void cancel_all_notifications() { kiln_platform_cancel_all_notifications(); }
@@ -1820,6 +1891,7 @@ namespace kpp::platform {
     inline int32_t interruption_filter() { return kiln_platform_interruption_filter(); }
     inline bool can_use_full_screen_intent() { return kiln_platform_can_use_full_screen_intent(); }
     inline bool can_post_promoted_notifications() { return kiln_platform_can_post_promoted_notifications(); }
+    inline bool is_promotable(Built<kiln_notification> notification) { return kiln_platform_is_promotable(notification.get()); }
     inline bool set_shortcuts(BuiltList<kiln_app_shortcut> shortcuts) { return kiln_platform_set_shortcuts(shortcuts.data(), shortcuts.size()); }
     inline bool push_shortcut(Built<kiln_app_shortcut> shortcut) { return kiln_platform_push_shortcut(shortcut.get()); }
     inline void remove_shortcuts(StringList ids) { kiln_platform_remove_shortcuts(ids.data(), ids.size()); }
@@ -1828,6 +1900,9 @@ namespace kpp::platform {
     inline bool can_pin_shortcuts() { return kiln_platform_can_pin_shortcuts(); }
     inline bool pin_shortcut(Built<kiln_app_shortcut> shortcut) { return kiln_platform_pin_shortcut(shortcut.get()); }
     inline int32_t max_shortcuts() { return kiln_platform_max_shortcuts(); }
+    inline kiln_int_size shortcut_icon_size() { return kiln_platform_shortcut_icon_size(); }
+    inline bool shortcuts_are_limited() { return kiln_platform_shortcuts_are_limited(); }
+    inline void remove_long_lived_shortcuts(StringList ids) { kiln_platform_remove_long_lived_shortcuts(ids.data(), ids.size()); }
     inline ShortcutList shortcuts(int32_t match = 0) { return ShortcutList(kiln_platform_shortcuts(match)); }
     inline Authenticator remember_authenticator(Built<kiln_platform_authentication_events> events, kpp::Key key = {}) { return Authenticator(kiln_platform_remember_authenticator(key, events.get())); }
     inline bool is_location_enabled() { return kiln_platform_is_location_enabled(); }
@@ -1839,9 +1914,12 @@ namespace kpp::platform {
     inline bool vibrate_steps(BuiltList<kiln_platform_vibration_step> steps) { return kiln_platform_vibrate_steps(steps.data(), steps.size()); }
     inline Document folder_at(Words uri) { return Document(kiln_platform_folder_at(uri.c_str())); }
     inline Document document_at(Words uri_or_path) { return Document(kiln_platform_document_at(uri_or_path.c_str())); }
+    inline std::optional<std::string> file_of_uri(Words uri) { return kpp::detail::Opt(kiln_platform_file_of_uri(uri.c_str())); }
     inline bool enter_picture_in_picture(Built<kiln_picture_in_picture_params> params = {}) { return kiln_platform_enter_picture_in_picture(params.get()); }
     inline bool set_picture_in_picture(Built<kiln_picture_in_picture_params> params) { return kiln_platform_set_picture_in_picture(params.get()); }
     inline bool is_in_picture_in_picture() { return kiln_platform_is_in_picture_in_picture(); }
+    inline bool is_picture_in_picture_tucked() { return kiln_platform_is_picture_in_picture_tucked(); }
+    inline bool is_picture_in_picture_starting() { return kiln_platform_is_picture_in_picture_starting(); }
     inline bool say(kiln_tts* speaker, Words text, Built<kiln_platform_speech_options> options = {}) { return kiln_platform_say(speaker, text.c_str(), options.get()); }
     inline bool say_nothing(kiln_tts* speaker, int64_t duration_ms, Built<kiln_platform_speech_options> options = {}) { return kiln_platform_say_nothing(speaker, duration_ms, options.get()); }
     inline SpeechVoices speech_voices_of(kiln_tts* speaker) { return SpeechVoices(kiln_platform_speech_voices_of(speaker)); }

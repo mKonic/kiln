@@ -12,6 +12,7 @@
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Biometric.h"
 #include "kiln/ui/DocumentFile.h"
+#include "kiln/ui/FileProvider.h"
 #include "kiln/ui/Location.h"
 #include "kiln/ui/Notifications.h"
 #include "kiln/ui/PictureInPicture.h"
@@ -54,6 +55,31 @@ namespace kiln::foundation::platform {
         ui::NotificationChannel m_Channel;
     };
     std::optional<ChannelInfo> ChannelOf(const std::string& id, const std::string& conversationId = {});
+    class ChannelList {
+    public:
+        explicit ChannelList(std::vector<ui::NotificationChannel> all) : m_All(std::move(all)) {}
+        int Count() const { return int(m_All.size()); }
+        ChannelInfo At(int index) const { return ChannelInfo(m_All.at(std::size_t(index))); }
+    private:
+        std::vector<ui::NotificationChannel> m_All;
+    };
+    ChannelList Channels();
+    class ChannelGroupList {
+    public:
+        explicit ChannelGroupList(std::vector<ui::NotificationChannelGroup> all) : m_All(std::move(all)) {}
+        int Count() const { return int(m_All.size()); }
+        std::string Id(int index) const { return m_All.at(std::size_t(index)).id; }
+        std::string Name(int index) const { return m_All.at(std::size_t(index)).name; }
+        std::string Description(int index) const { return m_All.at(std::size_t(index)).description; }
+        bool IsBlocked(int index) const { return m_All.at(std::size_t(index)).blocked; }     // the user turned all of it off
+    private:
+        std::vector<ui::NotificationChannelGroup> m_All;
+    };
+    ChannelGroupList ChannelGroups();
+    // How much the app's notifications may interrupt: 0 when they are off, -1000 when that is not known.
+    int NotificationImportance();
+    // The apps that may read every notification.
+    std::vector<std::string> NotificationListeners();
 
     // Shows it, or changes the one with its tag and id. False when the user does not allow it.
     bool Notify(const ui::Notification& notification);
@@ -96,6 +122,8 @@ namespace kiln::foundation::platform {
     int InterruptionFilter();            // NotificationManager.INTERRUPTION_FILTER_*
     bool CanUseFullScreenIntent();
     bool CanPostPromotedNotifications();
+    // Whether this one is made as a live update has to be (Android 16).
+    bool IsPromotable(const ui::Notification& notification);
 
     // --- App shortcuts --------------------------------------------------------------------------------
 
@@ -110,6 +138,12 @@ namespace kiln::foundation::platform {
     // Asks the user to put it on the home screen.
     bool PinShortcut(const ui::Shortcut& shortcut);
     int MaxShortcuts();
+    // px, the largest icon that is any use.
+    ui::IntSize ShortcutIconSize();
+    // Too many changes from behind: none is taken until the app is in front again.
+    bool ShortcutsAreLimited();
+    // Also what the system keeps of long-lived ones.
+    void RemoveLongLivedShortcuts(const std::vector<std::string>& ids);
 
     class ShortcutList {
     public:
@@ -227,6 +261,8 @@ namespace kiln::foundation::platform {
     std::optional<Document> FolderAt(const std::string& uri);
     // One document of a uri, or a file of a path.
     Document DocumentAt(const std::string& uriOrPath);
+    // The file behind a uri of the app's own FileProvider; nothing when it is not one.
+    std::optional<std::string> FileOfUri(const std::string& uri);
 
     // --- Picture in picture ------------------------------------------------------------------------------------
 
@@ -234,5 +270,7 @@ namespace kiln::foundation::platform {
     bool SetPictureInPicture(const ui::PictureInPictureParams& params);
     // Content that asks runs again when it changes.
     bool IsInPictureInPicture();
+    bool IsPictureInPictureTucked();         // pushed over the edge of the screen: keep playing
+    bool IsPictureInPictureStarting();       // on its way there: hide the controls (Android 15)
 
 }

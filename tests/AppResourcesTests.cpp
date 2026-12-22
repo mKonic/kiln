@@ -177,7 +177,7 @@ TEST(FormatJavaCoversJavasConversions) {
 
 TEST(CApiAppResourcesByName) {
     struct Read { std::string greeting, plural, item; kiln_color accent = 0; float gutter = 0; int32_t columns = 0; bool tablet = false, missing = true;
-                  size_t sorts = 0; bool vector = false; };
+                  size_t sorts = 0; bool vector = false; int32_t step = 0; };
     const Read r = WithConfig(Locale("en"), [] {
         Read out;
         const kiln_format_arg args[] = { KILN_FORMAT_S("Ada"), KILN_FORMAT_I(3) };
@@ -186,6 +186,7 @@ TEST(CApiAppResourcesByName) {
         out.plural = kiln_plural_string_resource(R_plurals_chapters, 2, n, 1);
         out.sorts = kiln_string_array_resource_size(R_array_sorts);
         out.item = kiln_string_array_resource(R_array_sorts, 1);
+        if (kiln_integer_array_resource_size(R_array_steps) == 2) out.step = kiln_integer_array_resource(R_array_steps, 1);
         kiln_color_resource(R_color_accent, &out.accent);
         kiln_dimension_resource(R_dimen_gutter, &out.gutter);
         kiln_integer_resource(R_integer_columns, &out.columns);
@@ -198,6 +199,7 @@ TEST(CApiAppResourcesByName) {
     });
     CHECK(r.greeting == "Hello, Ada! 3 new");
     CHECK(r.plural == "2 chapters");
+    CHECK_EQ(r.step, 5);
     CHECK(r.sorts == 2 && r.item == "Shelf");
     CHECK(r.accent == KILN_ARGB(0xFF6750A4u));
     CHECK(r.gutter == 16.0f && r.columns == 3 && r.tablet);
