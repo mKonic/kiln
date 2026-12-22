@@ -205,6 +205,8 @@ add_executable(kiln_tests ${KILN_TEST_SOURCES} ${KILN_CAPI_TEST_SOURCES})
 # process), the generated tables.
 kiln_app_resources(kiln_tests ${CMAKE_SOURCE_DIR}/tests/res TABLE ICONS ${CMAKE_SOURCE_DIR}/tests/icons)
 target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_glass kiln_navigation kiln_constraintlayout kiln_sqlite kiln_paging kiln_test_main "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_volition>")
+# Content in Rust, for RustTests.cpp.
+kiln_rust_library(kiln_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/rust debug)
 if(ANDROID)
     # Run on a device with `kiln test -d <device>`, which builds it and pushes it to /data/local/tmp.
     set_target_properties(kiln_tests PROPERTIES EXCLUDE_FROM_ALL ON)
@@ -212,10 +214,6 @@ if(ANDROID)
     target_sources(kiln_tests PRIVATE platform/android/jni/Jvm.cpp)
     target_compile_options(kiln_tests PRIVATE -ffp-contract=off)   # as the code whose results they work out
     target_link_options(kiln_tests PRIVATE -Wl,-z,max-page-size=16384)
-    list(FILTER KILN_TEST_SOURCES INCLUDE REGEX RustTests)
-    set_source_files_properties(${KILN_TEST_SOURCES} PROPERTIES HEADER_FILE_ONLY ON)
 else()
-    # Content in Rust, for the host's tests.
-    kiln_rust_library(kiln_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/rust debug)
     add_test(NAME kiln_tests COMMAND kiln_tests)
 endif()
