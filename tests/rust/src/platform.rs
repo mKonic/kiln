@@ -52,7 +52,7 @@ fn screen(folder: String) {
             said.set(r.output().iter().fold(format!("{}:", r.method()), |s, b| s + &format!(" {b}")));
         }));
         button("unlock", move || authenticator.authenticate_with(BiometricPromptInfo::new().title("Unlock"), CryptoObject::new().key_alias("notes").input(&[1, 2, 3])));
-        on_position(move |p| said.set(format!("{} {} {} {}", p.latitude(), p.longitude(), p.accuracy().value, p.provider())));
+        on_position(move |p| said.set(format!("{} {} {} {}", p.latitude(), p.longitude(), p.accuracy().unwrap(), p.provider())));
         let credentials = remember_credential_manager();
         button("sign in", move || credentials.get_with(
             CredentialsWanted::new().password(true).others([OtherCredentialOption::new().type_("custom").request_data([Extra::new().name("id").text("x")])]),

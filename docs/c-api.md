@@ -867,6 +867,55 @@ Also here:
 - **Work and alarms.** Chains (`begin_work(...).then(...)`), `find_work`, `update_work`, cancelling, and
   `pending_alarms`.
 
+## Words, pictures and the network
+
+Also in `platform`. Numbers, dates and letters follow the user's language, or the one that is given:
+
+```rust
+use kiln::*;
+use kiln::platform::*;
+
+fn summary(notes: i64) {
+    text(format_text("%s has %,d notes", &["Ada".into(), notes.into()]));
+    text(format!("Today is {}", format_date_with(today(), "MMMMEEEEd", "")));
+    let week = weekday_names_with(true, "");
+    row().content(move || for day in &week { text(day); });
+}
+```
+
+A picture gives colours for what is around it, and a transfer says how far it is:
+
+```cpp
+#include <kiln/kiln_platform.hpp>
+
+namespace platform = kpp::platform;
+
+void cover(kpp::ImageBitmap picture, kpp::State<int64_t> percent) {
+    const auto behind = kpp::remember_state<int64_t>(0);
+    platform::on_picture_colors(picture, {}, [=](platform::PictureColors all) {
+        const int best = all.find(KILN_PLATFORM_TONE_DARK_VIBRANT);
+        if (best >= 0) behind.set(int64_t(all.color(best)));
+    });
+    kpp::column().background(kiln_color(behind.get())).content([=] {
+        kpp::text("Save").on_click([=] {
+            platform::start_transfer(platform::Transfer().url("https://example.com/cover.png").file(kpp::files_dir() + "/cover.png"),
+                [](platform::TransferAnswer answer) { if (!answer.ok()) kpp::log_error("cover", answer.error().c_str()); },
+                [=](int64_t received, int64_t total) { if (total > 0) percent.set(received * 100 / total); });
+        });
+    });
+}
+```
+
+Also here:
+
+- **Languages.** `language_of`, `best_language` for what the app has, `upper_case` and the like;
+  `change_case` on a styled text keeps its styles.
+- **Dates.** `format_date` takes what to show, `format_date_as` a pattern, and `parse_date` reads one back.
+- **Colours.** `contrast`, `luminance`, `minimum_alpha`, `to_hsl` and `from_hsl`.
+- **Paths.** `path_to_svg` and back, `path_part`, `reverse_path`, `steps_of`, and `remember_path_area` for
+  touches on a shape.
+- **The network.** `current_network`, `url_encode` and `form_body`.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

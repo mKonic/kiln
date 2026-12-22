@@ -90,6 +90,7 @@ namespace kpp {
             all.resize(std::min(all.size(), write(all.data(), all.size())));
             return std::vector<T>(all.begin(), all.end());
         }
+        template<typename O> auto Given(O o) { return o.set ? std::optional(o.value) : std::nullopt; }      // a kiln_opt_*
         inline std::optional<kiln_offset> Opt(const kiln_offset* o) { return o ? std::optional<kiln_offset>(*o) : std::nullopt; }
     }
 
@@ -1123,6 +1124,15 @@ namespace kpp {
         const kiln_format_arg a[] = { detail::FormatArgOf(args)..., kiln_format_arg{} };
         return detail::Str(kiln_plural_string_resource(name, quantity, a, sizeof...(A)));
     }
+    // String.format, in the user's language or another: format_text("%s has %,d notes", name, count).
+    template<typename... A> std::string format_text(const char* pattern, const A&... args) {
+        const kiln_format_arg a[] = { detail::FormatArgOf(args)..., kiln_format_arg{} };
+        return detail::Str(kiln_format_text(pattern, a, sizeof...(A), nullptr));
+    }
+    template<typename... A> std::string format_text_in(const char* language, const char* pattern, const A&... args) {
+        const kiln_format_arg a[] = { detail::FormatArgOf(args)..., kiln_format_arg{} };
+        return detail::Str(kiln_format_text(pattern, a, sizeof...(A), language));
+    }
     // The app's private directories; see kiln_files_dir.
     inline std::string files_dir() { return detail::Str(kiln_files_dir()); }
     inline std::string cache_dir() { return detail::Str(kiln_cache_dir()); }
@@ -1360,6 +1370,10 @@ namespace kpp {
 
     // A number over time in a system trace.
     inline void trace_counter(const char* name, int64_t value) { kiln_trace_counter(name, value); }
+    inline bool trace_enabled() { return kiln_trace_enabled(); }
+    // A section that may end on another thread; the cookie tells those of one name apart.
+    inline void trace_async_begin(const char* name, int32_t cookie) { kiln_trace_async_begin(name, cookie); }
+    inline void trace_async_end(const char* name, int32_t cookie) { kiln_trace_async_end(name, cookie); }
     // A trace section for the scope (kiln_trace_begin / kiln_trace_end).
     class TraceSection {
     public:

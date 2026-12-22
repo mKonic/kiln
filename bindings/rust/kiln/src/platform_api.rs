@@ -9,19 +9,23 @@ use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_platform_fn_activity_result, (a0: i32, a1: crate::Intent) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_authenticated, (a0: *mut sys::kiln_platform_authenticated) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_color_to_bool, (a0: sys::kiln_color) -> bool);
 crate::__kiln_callback!(sys::kiln_platform_fn_credential_answer, (a0: *mut sys::kiln_platform_credential_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_grants, (a0: *mut sys::kiln_platform_grants) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_ime_action, (a0: sys::kiln_ime_action) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_int, (a0: i32, a1: i32) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string, (a0: i32, a1: crate::TextArg<'_>) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string_bool, (a0: i32, a1: crate::TextArg<'_>, a2: bool) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_long_long, (a0: i64, a1: i64) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_notification_answer, (a0: *mut sys::kiln_platform_notification_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_picked, (a0: *mut sys::kiln_platform_picked) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_picture_colors, (a0: *mut sys::kiln_platform_picture_colors) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_position, (a0: *mut sys::kiln_platform_position) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_settings_changes, (a0: *mut sys::kiln_platform_settings_changes) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_signed_in, (a0: i32, a1: crate::TextArg<'_>) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_int, (a0: crate::TextArg<'_>, a1: i32) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_to_string, (a0: crate::TextArg<'_>) -> kept *const std::ffi::c_char);
+crate::__kiln_callback!(sys::kiln_platform_fn_transfer_answer, (a0: *mut sys::kiln_platform_transfer_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_list, (a0: *mut sys::kiln_platform_work_list) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_run, (a0: *mut sys::kiln_platform_work_run) -> ());
 
@@ -41,10 +45,14 @@ pub type Device = sys::kiln_platform_device;
 pub type Document = sys::kiln_platform_document;
 pub type DocumentList = sys::kiln_platform_document_list;
 pub type Grants = sys::kiln_platform_grants;
+pub type Language = sys::kiln_platform_language;
 pub type NotificationAnswer = sys::kiln_platform_notification_answer;
+pub type PathArea = sys::kiln_platform_path_area;
+pub type PathSteps = sys::kiln_platform_path_steps;
 pub type PermissionLauncher = sys::kiln_platform_permission_launcher;
 pub type Picked = sys::kiln_platform_picked;
 pub type Picker = sys::kiln_platform_picker;
+pub type PictureColors = sys::kiln_platform_picture_colors;
 pub type Position = sys::kiln_platform_position;
 pub type Screen = sys::kiln_platform_screen;
 pub type Settings = sys::kiln_platform_settings;
@@ -55,6 +63,7 @@ pub type ShownNotifications = sys::kiln_platform_shown_notifications;
 pub type SignInPage = sys::kiln_platform_sign_in_page;
 pub type StoredText = sys::kiln_platform_stored_text;
 pub type Surroundings = sys::kiln_platform_surroundings;
+pub type TransferAnswer = sys::kiln_platform_transfer_answer;
 pub type TypedInput = sys::kiln_platform_typed_input;
 pub type WorkChain = sys::kiln_platform_work_chain;
 pub type WorkList = sys::kiln_platform_work_list;
@@ -154,6 +163,11 @@ built! { CapabilityBinding kiln_capability_binding kiln_capability_binding_init
     pub fn capability(mut self, v: impl std::fmt::Display) -> Self { self.0.capability = self.1.str(v.to_string()); self }
     pub fn parameter(mut self, v: impl std::fmt::Display) -> Self { self.0.parameter = self.1.str(v.to_string()); self }
     pub fn values(mut self, v: &[&str]) -> Self { self.0.values = self.1.strs(v); self.0.values_count = v.len(); self }
+}
+built! { CivilDate kiln_civil_date kiln_civil_date_init
+    pub fn year(mut self, v: i32) -> Self { self.0.year = v; self }
+    pub fn month(mut self, v: i32) -> Self { self.0.month = v; self }
+    pub fn day(mut self, v: i32) -> Self { self.0.day = v; self }
 }
 built! { CryptoObject kiln_crypto_object kiln_crypto_object_init
     pub fn kind(mut self, v: impl Into<sys::kiln_crypto_object_kind>) -> Self { self.0.kind = v.into(); self }
@@ -266,6 +280,12 @@ built! { MessagingStyle kiln_messaging_style kiln_messaging_style_init
 built! { MetricStyle kiln_metric_style kiln_metric_style_init
     pub fn metrics(mut self, v: impl IntoIterator<Item = crate::platform_api::NotificationMetric>) -> Self { let v = self.1.all(v); self.0.metrics = v.0; self.0.metrics_count = v.1; self }
     pub fn critical_metric(mut self, v: i32) -> Self { self.0.critical_metric = v; self }
+}
+built! { NetworkState kiln_network_state kiln_network_state_init
+    pub fn connected(mut self, v: bool) -> Self { self.0.connected = v; self }
+    pub fn validated(mut self, v: bool) -> Self { self.0.validated = v; self }
+    pub fn metered(mut self, v: bool) -> Self { self.0.metered = v; self }
+    pub fn transport(mut self, v: impl Into<sys::kiln_network_state_transport>) -> Self { self.0.transport = v.into(); self }
 }
 built! { Notification kiln_notification kiln_notification_init
     pub fn id(mut self, v: i32) -> Self { self.0.id = v; self }
@@ -399,6 +419,18 @@ built! { NotificationTarget kiln_notification_target kiln_notification_target_in
     pub fn data(mut self, v: impl std::fmt::Display) -> Self { self.0.data = self.1.str(v.to_string()); self }
     pub fn handler(mut self, v: impl std::fmt::Display) -> Self { self.0.handler = self.1.str(v.to_string()); self }
 }
+built! { PaletteTarget kiln_palette_target kiln_palette_target_init
+    pub fn minimum_saturation(mut self, v: impl Num) -> Self { self.0.minimum_saturation = v.num(); self }
+    pub fn target_saturation(mut self, v: impl Num) -> Self { self.0.target_saturation = v.num(); self }
+    pub fn maximum_saturation(mut self, v: impl Num) -> Self { self.0.maximum_saturation = v.num(); self }
+    pub fn minimum_lightness(mut self, v: impl Num) -> Self { self.0.minimum_lightness = v.num(); self }
+    pub fn target_lightness(mut self, v: impl Num) -> Self { self.0.target_lightness = v.num(); self }
+    pub fn maximum_lightness(mut self, v: impl Num) -> Self { self.0.maximum_lightness = v.num(); self }
+    pub fn saturation_weight(mut self, v: impl Num) -> Self { self.0.saturation_weight = v.num(); self }
+    pub fn lightness_weight(mut self, v: impl Num) -> Self { self.0.lightness_weight = v.num(); self }
+    pub fn population_weight(mut self, v: impl Num) -> Self { self.0.population_weight = v.num(); self }
+    pub fn exclusive(mut self, v: bool) -> Self { self.0.exclusive = v; self }
+}
 built! { Person kiln_person kiln_person_init
     pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
     pub fn key(mut self, v: impl std::fmt::Display) -> Self { self.0.key = self.1.str(v.to_string()); self }
@@ -497,11 +529,31 @@ built! { Extra kiln_platform_extra kiln_platform_extra_init
     pub fn uris(mut self, v: &[&str]) -> Self { self.0.uris = self.1.strs(v); self.0.uris_count = v.len(); self }
     pub fn bytes(mut self, v: &[u8]) -> Self { self.0.bytes = self.1.list(v); self.0.bytes_count = v.len(); self }
 }
+built! { Field kiln_platform_field kiln_platform_field_init
+    pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
+    pub fn value(mut self, v: impl std::fmt::Display) -> Self { self.0.value = self.1.str(v.to_string()); self }
+}
+built! { Hsl kiln_platform_hsl kiln_platform_hsl_init
+    pub fn hue(mut self, v: impl Num) -> Self { self.0.hue = v.num(); self }
+    pub fn saturation(mut self, v: impl Num) -> Self { self.0.saturation = v.num(); self }
+    pub fn lightness(mut self, v: impl Num) -> Self { self.0.lightness = v.num(); self }
+}
 built! { OtherCredentialOption kiln_platform_other_credential_option kiln_platform_other_credential_option_init
     pub fn type_(mut self, v: impl std::fmt::Display) -> Self { self.0.type_ = self.1.str(v.to_string()); self }
     pub fn request_data(mut self, v: impl IntoIterator<Item = crate::platform_api::Extra>) -> Self { let v = self.1.all(v); self.0.request_data = v.0; self.0.request_data_count = v.1; self }
     pub fn candidate_query_data(mut self, v: impl IntoIterator<Item = crate::platform_api::Extra>) -> Self { let v = self.1.all(v); self.0.candidate_query_data = v.0; self.0.candidate_query_data_count = v.1; self }
     pub fn is_system_provider_required(mut self, v: bool) -> Self { self.0.is_system_provider_required = v; self }
+}
+built! { PictureColorsOptions kiln_platform_picture_colors_options kiln_platform_picture_colors_options_init
+    pub fn maximum_colors(mut self, v: i32) -> Self { self.0.maximum_colors = v; self }
+    pub fn maximum_area(mut self, v: i32) -> Self { self.0.maximum_area = v; self }
+    pub fn left(mut self, v: i32) -> Self { self.0.left = v; self }
+    pub fn top(mut self, v: i32) -> Self { self.0.top = v; self }
+    pub fn right(mut self, v: i32) -> Self { self.0.right = v; self }
+    pub fn bottom(mut self, v: i32) -> Self { self.0.bottom = v; self }
+    pub fn keep_extremes(mut self, v: bool) -> Self { self.0.keep_extremes = v; self }
+    pub fn filter(mut self, v: impl FnMut(sys::kiln_color) -> bool + 'static) -> Self { put(&mut self.0.filter, v.into_callback()); self }
+    pub fn targets(mut self, v: impl IntoIterator<Item = crate::platform_api::PaletteTarget>) -> Self { let v = self.1.all(v); self.0.targets = v.0; self.0.targets_count = v.1; self }
 }
 built! { Place kiln_platform_place kiln_platform_place_init
     pub fn title(mut self, v: impl std::fmt::Display) -> Self { self.0.title = self.1.str(v.to_string()); self }
@@ -513,6 +565,17 @@ built! { TextToolbarEntries kiln_platform_text_toolbar_entries kiln_platform_tex
     pub fn on_cut(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_cut, v.into_callback()); self }
     pub fn on_select_all(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_select_all, v.into_callback()); self }
     pub fn on_autofill(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_autofill, v.into_callback()); self }
+}
+built! { Transfer kiln_platform_transfer kiln_platform_transfer_init
+    pub fn url(mut self, v: impl std::fmt::Display) -> Self { self.0.url = self.1.str(v.to_string()); self }
+    pub fn method(mut self, v: impl std::fmt::Display) -> Self { self.0.method = self.1.str(v.to_string()); self }
+    pub fn headers(mut self, v: impl IntoIterator<Item = crate::platform_api::Field>) -> Self { let v = self.1.all(v); self.0.headers = v.0; self.0.headers_count = v.1; self }
+    pub fn body(mut self, v: impl std::fmt::Display) -> Self { self.0.body = self.1.str(v.to_string()); self }
+    pub fn body_file(mut self, v: impl std::fmt::Display) -> Self { self.0.body_file = self.1.str(v.to_string()); self }
+    pub fn file(mut self, v: impl std::fmt::Display) -> Self { self.0.file = self.1.str(v.to_string()); self }
+    pub fn connect_timeout_millis(mut self, v: i32) -> Self { self.0.connect_timeout_millis = v; self }
+    pub fn read_timeout_millis(mut self, v: i32) -> Self { self.0.read_timeout_millis = v; self }
+    pub fn follow_redirects(mut self, v: bool) -> Self { self.0.follow_redirects = v; self }
 }
 built! { TypedInputOptions kiln_platform_typed_input_options kiln_platform_typed_input_options_init
     pub fn keyboard(mut self, v: impl Into<sys::kiln_keyboard_type>) -> Self { self.0.keyboard = v.into(); self }
@@ -702,6 +765,11 @@ impl From<KeyGenSpecAlgorithm> for sys::kiln_key_gen_spec_algorithm { fn from(v:
 impl PartialEq<KeyGenSpecAlgorithm> for sys::kiln_key_gen_spec_algorithm { fn eq(&self, other: &KeyGenSpecAlgorithm) -> bool { *self == sys::kiln_key_gen_spec_algorithm::from(*other) } }
 impl From<sys::kiln_key_gen_spec_algorithm> for KeyGenSpecAlgorithm { fn from(v: sys::kiln_key_gen_spec_algorithm) -> Self { match v { sys::kiln_key_gen_spec_algorithm::KILN_KEY_GEN_SPEC_ALGORITHM_EC => KeyGenSpecAlgorithm::EC, sys::kiln_key_gen_spec_algorithm::KILN_KEY_GEN_SPEC_ALGORITHM_RSA => KeyGenSpecAlgorithm::RSA, sys::kiln_key_gen_spec_algorithm::KILN_KEY_GEN_SPEC_ALGORITHM_HMAC_SHA256 => KeyGenSpecAlgorithm::HmacSHA256, _ => KeyGenSpecAlgorithm::AES } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NetworkStateTransport { Unknown, Wifi, Cellular, Ethernet, Bluetooth, Vpn }
+impl From<NetworkStateTransport> for sys::kiln_network_state_transport { fn from(v: NetworkStateTransport) -> Self { match v { NetworkStateTransport::Unknown => Self::KILN_NETWORK_STATE_TRANSPORT_UNKNOWN, NetworkStateTransport::Wifi => Self::KILN_NETWORK_STATE_TRANSPORT_WIFI, NetworkStateTransport::Cellular => Self::KILN_NETWORK_STATE_TRANSPORT_CELLULAR, NetworkStateTransport::Ethernet => Self::KILN_NETWORK_STATE_TRANSPORT_ETHERNET, NetworkStateTransport::Bluetooth => Self::KILN_NETWORK_STATE_TRANSPORT_BLUETOOTH, NetworkStateTransport::Vpn => Self::KILN_NETWORK_STATE_TRANSPORT_VPN } } }
+impl PartialEq<NetworkStateTransport> for sys::kiln_network_state_transport { fn eq(&self, other: &NetworkStateTransport) -> bool { *self == sys::kiln_network_state_transport::from(*other) } }
+impl From<sys::kiln_network_state_transport> for NetworkStateTransport { fn from(v: sys::kiln_network_state_transport) -> Self { match v { sys::kiln_network_state_transport::KILN_NETWORK_STATE_TRANSPORT_WIFI => NetworkStateTransport::Wifi, sys::kiln_network_state_transport::KILN_NETWORK_STATE_TRANSPORT_CELLULAR => NetworkStateTransport::Cellular, sys::kiln_network_state_transport::KILN_NETWORK_STATE_TRANSPORT_ETHERNET => NetworkStateTransport::Ethernet, sys::kiln_network_state_transport::KILN_NETWORK_STATE_TRANSPORT_BLUETOOTH => NetworkStateTransport::Bluetooth, sys::kiln_network_state_transport::KILN_NETWORK_STATE_TRANSPORT_VPN => NetworkStateTransport::Vpn, _ => NetworkStateTransport::Unknown } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetworkType { NotRequired, Connected, Unmetered, NotRoaming, Metered, TemporarilyUnmetered }
 impl From<NetworkType> for sys::kiln_network_type { fn from(v: NetworkType) -> Self { match v { NetworkType::NotRequired => Self::KILN_NETWORK_TYPE_NOT_REQUIRED, NetworkType::Connected => Self::KILN_NETWORK_TYPE_CONNECTED, NetworkType::Unmetered => Self::KILN_NETWORK_TYPE_UNMETERED, NetworkType::NotRoaming => Self::KILN_NETWORK_TYPE_NOT_ROAMING, NetworkType::Metered => Self::KILN_NETWORK_TYPE_METERED, NetworkType::TemporarilyUnmetered => Self::KILN_NETWORK_TYPE_TEMPORARILY_UNMETERED } } }
 impl PartialEq<NetworkType> for sys::kiln_network_type { fn eq(&self, other: &NetworkType) -> bool { *self == sys::kiln_network_type::from(*other) } }
@@ -717,10 +785,20 @@ impl From<NotificationVisibility> for sys::kiln_notification_visibility { fn fro
 impl PartialEq<NotificationVisibility> for sys::kiln_notification_visibility { fn eq(&self, other: &NotificationVisibility) -> bool { *self == sys::kiln_notification_visibility::from(*other) } }
 impl From<sys::kiln_notification_visibility> for NotificationVisibility { fn from(v: sys::kiln_notification_visibility) -> Self { match v { sys::kiln_notification_visibility::KILN_NOTIFICATION_VISIBILITY_PRIVATE => NotificationVisibility::Private, sys::kiln_notification_visibility::KILN_NOTIFICATION_VISIBILITY_PUBLIC => NotificationVisibility::Public, _ => NotificationVisibility::Secret } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathSegmentType { Move, Line, Quadratic, Conic, Cubic, Close, Done }
+impl From<PathSegmentType> for sys::kiln_path_segment_type { fn from(v: PathSegmentType) -> Self { match v { PathSegmentType::Move => Self::KILN_PATH_SEGMENT_TYPE_MOVE, PathSegmentType::Line => Self::KILN_PATH_SEGMENT_TYPE_LINE, PathSegmentType::Quadratic => Self::KILN_PATH_SEGMENT_TYPE_QUADRATIC, PathSegmentType::Conic => Self::KILN_PATH_SEGMENT_TYPE_CONIC, PathSegmentType::Cubic => Self::KILN_PATH_SEGMENT_TYPE_CUBIC, PathSegmentType::Close => Self::KILN_PATH_SEGMENT_TYPE_CLOSE, PathSegmentType::Done => Self::KILN_PATH_SEGMENT_TYPE_DONE } } }
+impl PartialEq<PathSegmentType> for sys::kiln_path_segment_type { fn eq(&self, other: &PathSegmentType) -> bool { *self == sys::kiln_path_segment_type::from(*other) } }
+impl From<sys::kiln_path_segment_type> for PathSegmentType { fn from(v: sys::kiln_path_segment_type) -> Self { match v { sys::kiln_path_segment_type::KILN_PATH_SEGMENT_TYPE_LINE => PathSegmentType::Line, sys::kiln_path_segment_type::KILN_PATH_SEGMENT_TYPE_QUADRATIC => PathSegmentType::Quadratic, sys::kiln_path_segment_type::KILN_PATH_SEGMENT_TYPE_CONIC => PathSegmentType::Conic, sys::kiln_path_segment_type::KILN_PATH_SEGMENT_TYPE_CUBIC => PathSegmentType::Cubic, sys::kiln_path_segment_type::KILN_PATH_SEGMENT_TYPE_CLOSE => PathSegmentType::Close, sys::kiln_path_segment_type::KILN_PATH_SEGMENT_TYPE_DONE => PathSegmentType::Done, _ => PathSegmentType::Move } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarsBehavior { Default, ShownForAMomentBySwipe }
 impl From<BarsBehavior> for sys::kiln_platform_bars_behavior { fn from(v: BarsBehavior) -> Self { match v { BarsBehavior::Default => Self::KILN_PLATFORM_BARS_BEHAVIOR_DEFAULT, BarsBehavior::ShownForAMomentBySwipe => Self::KILN_PLATFORM_BARS_BEHAVIOR_SHOWN_FOR_A_MOMENT_BY_SWIPE } } }
 impl PartialEq<BarsBehavior> for sys::kiln_platform_bars_behavior { fn eq(&self, other: &BarsBehavior) -> bool { *self == sys::kiln_platform_bars_behavior::from(*other) } }
 impl From<sys::kiln_platform_bars_behavior> for BarsBehavior { fn from(v: sys::kiln_platform_bars_behavior) -> Self { match v { sys::kiln_platform_bars_behavior::KILN_PLATFORM_BARS_BEHAVIOR_SHOWN_FOR_A_MOMENT_BY_SWIPE => BarsBehavior::ShownForAMomentBySwipe, _ => BarsBehavior::Default } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone { Vibrant, LightVibrant, DarkVibrant, Muted, LightMuted, DarkMuted }
+impl From<Tone> for sys::kiln_platform_tone { fn from(v: Tone) -> Self { match v { Tone::Vibrant => Self::KILN_PLATFORM_TONE_VIBRANT, Tone::LightVibrant => Self::KILN_PLATFORM_TONE_LIGHT_VIBRANT, Tone::DarkVibrant => Self::KILN_PLATFORM_TONE_DARK_VIBRANT, Tone::Muted => Self::KILN_PLATFORM_TONE_MUTED, Tone::LightMuted => Self::KILN_PLATFORM_TONE_LIGHT_MUTED, Tone::DarkMuted => Self::KILN_PLATFORM_TONE_DARK_MUTED } } }
+impl PartialEq<Tone> for sys::kiln_platform_tone { fn eq(&self, other: &Tone) -> bool { *self == sys::kiln_platform_tone::from(*other) } }
+impl From<sys::kiln_platform_tone> for Tone { fn from(v: sys::kiln_platform_tone) -> Self { match v { sys::kiln_platform_tone::KILN_PLATFORM_TONE_LIGHT_VIBRANT => Tone::LightVibrant, sys::kiln_platform_tone::KILN_PLATFORM_TONE_DARK_VIBRANT => Tone::DarkVibrant, sys::kiln_platform_tone::KILN_PLATFORM_TONE_MUTED => Tone::Muted, sys::kiln_platform_tone::KILN_PLATFORM_TONE_LIGHT_MUTED => Tone::LightMuted, sys::kiln_platform_tone::KILN_PLATFORM_TONE_DARK_MUTED => Tone::DarkMuted, _ => Tone::Vibrant } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromptContentItemKind { PlainText, BulletedText }
 impl From<PromptContentItemKind> for sys::kiln_prompt_content_item_kind { fn from(v: PromptContentItemKind) -> Self { match v { PromptContentItemKind::PlainText => Self::KILN_PROMPT_CONTENT_ITEM_KIND_PLAIN_TEXT, PromptContentItemKind::BulletedText => Self::KILN_PROMPT_CONTENT_ITEM_KIND_BULLETED_TEXT } } }
@@ -804,6 +882,44 @@ impl GrantsMethods for *mut sys::kiln_platform_grants {
     fn has(self, permission: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_grants_has(self, keep.str(permission.to_string())) } }
     fn has_all(self) -> bool { unsafe { sys::kiln_platform_grants_has_all(self) } }
 }
+/// What a `*mut sys::kiln_platform_transfer_answer` can do.
+pub trait TransferAnswerMethods: Copy {
+    fn ok(self) -> bool;
+    fn status(self) -> i32;
+    fn error(self) -> String;
+    fn url(self) -> String;
+    fn body(self) -> String;
+    fn header(self, name: impl std::fmt::Display) -> Vec<String>;
+}
+impl TransferAnswerMethods for *mut sys::kiln_platform_transfer_answer {
+    fn ok(self) -> bool { unsafe { sys::kiln_platform_transfer_answer_ok(self) } }
+    fn status(self) -> i32 { unsafe { sys::kiln_platform_transfer_answer_status(self) } }
+    fn error(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_error(self) }) }
+    fn url(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_url(self) }) }
+    fn body(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_body(self) }) }
+    fn header(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_transfer_answer_header(self, keep.str(name.to_string()), items, capacity) }) }
+}
+/// What a `*mut sys::kiln_platform_picture_colors` can do.
+pub trait PictureColorsMethods: Copy {
+    fn count(self) -> i32;
+    fn color(self, index: i32) -> sys::kiln_color;
+    fn population(self, index: i32) -> i32;
+    fn title_color(self, index: i32) -> sys::kiln_color;
+    fn body_color(self, index: i32) -> sys::kiln_color;
+    fn find(self, tone: impl Into<sys::kiln_platform_tone>) -> i32;
+    fn dominant(self) -> i32;
+    fn target(self, index: i32) -> i32;
+}
+impl PictureColorsMethods for *mut sys::kiln_platform_picture_colors {
+    fn count(self) -> i32 { unsafe { sys::kiln_platform_picture_colors_count(self) } }
+    fn color(self, index: i32) -> sys::kiln_color { unsafe { sys::kiln_platform_picture_colors_color(self, index) } }
+    fn population(self, index: i32) -> i32 { unsafe { sys::kiln_platform_picture_colors_population(self, index) } }
+    fn title_color(self, index: i32) -> sys::kiln_color { unsafe { sys::kiln_platform_picture_colors_title_color(self, index) } }
+    fn body_color(self, index: i32) -> sys::kiln_color { unsafe { sys::kiln_platform_picture_colors_body_color(self, index) } }
+    fn find(self, tone: impl Into<sys::kiln_platform_tone>) -> i32 { unsafe { sys::kiln_platform_picture_colors_find(self, tone.into()) } }
+    fn dominant(self) -> i32 { unsafe { sys::kiln_platform_picture_colors_dominant(self) } }
+    fn target(self, index: i32) -> i32 { unsafe { sys::kiln_platform_picture_colors_target(self, index) } }
+}
 /// What a `*mut sys::kiln_platform_notification_answer` can do.
 pub trait NotificationAnswerMethods: Copy {
     fn notification_id(self) -> i32;
@@ -842,9 +958,9 @@ pub trait PositionMethods: Copy {
     fn longitude(self) -> f64;
     fn has_altitude(self) -> bool;
     fn altitude(self) -> f64;
-    fn accuracy(self) -> sys::kiln_opt_float;
-    fn speed(self) -> sys::kiln_opt_float;
-    fn bearing(self) -> sys::kiln_opt_float;
+    fn accuracy(self) -> Option<f32>;
+    fn speed(self) -> Option<f32>;
+    fn bearing(self) -> Option<f32>;
     fn time_millis(self) -> i64;
     fn provider(self) -> String;
 }
@@ -853,9 +969,9 @@ impl PositionMethods for *mut sys::kiln_platform_position {
     fn longitude(self) -> f64 { unsafe { sys::kiln_platform_position_longitude(self) } }
     fn has_altitude(self) -> bool { unsafe { sys::kiln_platform_position_has_altitude(self) } }
     fn altitude(self) -> f64 { unsafe { sys::kiln_platform_position_altitude(self) } }
-    fn accuracy(self) -> sys::kiln_opt_float { unsafe { sys::kiln_platform_position_accuracy(self) } }
-    fn speed(self) -> sys::kiln_opt_float { unsafe { sys::kiln_platform_position_speed(self) } }
-    fn bearing(self) -> sys::kiln_opt_float { unsafe { sys::kiln_platform_position_bearing(self) } }
+    fn accuracy(self) -> Option<f32> { crate::given!(unsafe { sys::kiln_platform_position_accuracy(self) }) }
+    fn speed(self) -> Option<f32> { crate::given!(unsafe { sys::kiln_platform_position_speed(self) }) }
+    fn bearing(self) -> Option<f32> { crate::given!(unsafe { sys::kiln_platform_position_bearing(self) }) }
     fn time_millis(self) -> i64 { unsafe { sys::kiln_platform_position_time_millis(self) } }
     fn provider(self) -> String { crate::from_c(unsafe { sys::kiln_platform_position_provider(self) }) }
 }
@@ -1036,6 +1152,45 @@ impl CredentialManagerMethods for *mut sys::kiln_platform_credential_manager {
     fn create_passkey(self, json: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_create_passkey(self, keep.str(json.to_string()), false, Default::default()) } }
     fn clear_with(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_platform_credential_manager_clear(self, done.into_callback()) } }
     fn clear(self) { unsafe { sys::kiln_platform_credential_manager_clear(self, Default::default()) } }
+}
+/// What a `*mut sys::kiln_platform_language` can do.
+pub trait LanguageMethods: Copy {
+    fn tag(self) -> String;
+    fn code(self) -> String;
+    fn script(self) -> String;
+    fn region(self) -> String;
+}
+impl LanguageMethods for *mut sys::kiln_platform_language {
+    fn tag(self) -> String { crate::from_c(unsafe { sys::kiln_platform_language_tag(self) }) }
+    fn code(self) -> String { crate::from_c(unsafe { sys::kiln_platform_language_code(self) }) }
+    fn script(self) -> String { crate::from_c(unsafe { sys::kiln_platform_language_script(self) }) }
+    fn region(self) -> String { crate::from_c(unsafe { sys::kiln_platform_language_region(self) }) }
+}
+/// What a `*mut sys::kiln_platform_path_area` can do.
+pub trait PathAreaMethods: Copy {
+    fn contains(self, place: impl crate::Coords<sys::kiln_offset>) -> bool;
+    fn set_with(self, path: &crate::Path, tolerance: impl Num);
+    fn set(self, path: &crate::Path);
+}
+impl PathAreaMethods for *mut sys::kiln_platform_path_area {
+    fn contains(self, place: impl crate::Coords<sys::kiln_offset>) -> bool { unsafe { sys::kiln_platform_path_area_contains(self, place.coords()) } }
+    fn set_with(self, path: &crate::Path, tolerance: impl Num) { unsafe { sys::kiln_platform_path_area_set(self, path.0, tolerance.num()) } }
+    fn set(self, path: &crate::Path) { unsafe { sys::kiln_platform_path_area_set(self, path.0, 0.5) } }
+}
+/// What a `*mut sys::kiln_platform_path_steps` can do.
+pub trait PathStepsMethods: Copy {
+    fn count(self) -> i32;
+    fn kind(self, index: i32) -> sys::kiln_path_segment_type;
+    fn point_count(self, index: i32) -> i32;
+    fn point(self, index: i32, point: i32) -> sys::kiln_offset;
+    fn weight(self, index: i32) -> f32;
+}
+impl PathStepsMethods for *mut sys::kiln_platform_path_steps {
+    fn count(self) -> i32 { unsafe { sys::kiln_platform_path_steps_count(self) } }
+    fn kind(self, index: i32) -> sys::kiln_path_segment_type { unsafe { sys::kiln_platform_path_steps_kind(self, index) } }
+    fn point_count(self, index: i32) -> i32 { unsafe { sys::kiln_platform_path_steps_point_count(self, index) } }
+    fn point(self, index: i32, point: i32) -> sys::kiln_offset { unsafe { sys::kiln_platform_path_steps_point(self, index, point) } }
+    fn weight(self, index: i32) -> f32 { unsafe { sys::kiln_platform_path_steps_weight(self, index) } }
 }
 /// What a `*mut sys::kiln_platform_device` can do.
 pub trait DeviceMethods: Copy {
@@ -1480,6 +1635,69 @@ pub fn browser_package() -> Option<String> { crate::from_c_opt(unsafe { sys::kil
 #[track_caller] pub fn remember_browser_session() -> *mut sys::kiln_platform_browser_session { unsafe { sys::kiln_platform_remember_browser_session(crate::here(), null(), null()) } }
 #[track_caller] pub fn remember_sign_in_page<R: crate::elements::Shown>(on_result: impl FnMut(i32, crate::TextArg<'_>) -> R + 'static) -> *mut sys::kiln_platform_sign_in_page { unsafe { sys::kiln_platform_remember_sign_in_page(crate::here(), on_result.into_callback()) } }
 #[track_caller] pub fn remember_credential_manager() -> *mut sys::kiln_platform_credential_manager { unsafe { sys::kiln_platform_remember_credential_manager(crate::here()) } }
+pub fn language_of_with(tag: impl std::fmt::Display) -> *mut sys::kiln_platform_language { let mut keep = Keep::default(); unsafe { sys::kiln_platform_language_of(keep.str(tag.to_string())) } }
+pub fn language_of() -> *mut sys::kiln_platform_language { unsafe { sys::kiln_platform_language_of(null()) } }
+pub fn best_language(tags: &[&str]) -> i32 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_best_language(keep.strs(tags), tags.len()) } }
+pub fn is_same_language(tag: impl std::fmt::Display, other: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_is_same_language(keep.str(tag.to_string()), keep.str(other.to_string())) } }
+pub fn upper_case_with(text: impl std::fmt::Display, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_upper_case(keep.str(text.to_string()), keep.str(language.to_string())) }) }
+pub fn upper_case(text: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_upper_case(keep.str(text.to_string()), null()) }) }
+pub fn lower_case_with(text: impl std::fmt::Display, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_lower_case(keep.str(text.to_string()), keep.str(language.to_string())) }) }
+pub fn lower_case(text: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_lower_case(keep.str(text.to_string()), null()) }) }
+pub fn capitalize_with(text: impl std::fmt::Display, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_capitalize(keep.str(text.to_string()), keep.str(language.to_string())) }) }
+pub fn capitalize(text: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_capitalize(keep.str(text.to_string()), null()) }) }
+pub fn decapitalize_with(text: impl std::fmt::Display, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_decapitalize(keep.str(text.to_string()), keep.str(language.to_string())) }) }
+pub fn decapitalize(text: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_decapitalize(keep.str(text.to_string()), null()) }) }
+pub fn format_number_with(number: i64, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_format_number(number, keep.str(language.to_string())) }) }
+pub fn format_number(number: i64) -> String { crate::from_c(unsafe { sys::kiln_platform_format_number(number, null()) }) }
+pub fn format_real_with(number: f64, decimals: i32, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_format_real(number, decimals, keep.str(language.to_string())) }) }
+pub fn format_real(number: f64) -> String { crate::from_c(unsafe { sys::kiln_platform_format_real(number, 2, null()) }) }
+pub fn decimal_separator_with(language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_decimal_separator(keep.str(language.to_string())) }) }
+pub fn decimal_separator() -> String { crate::from_c(unsafe { sys::kiln_platform_decimal_separator(null()) }) }
+pub fn grouping_separator_with(language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_grouping_separator(keep.str(language.to_string())) }) }
+pub fn grouping_separator() -> String { crate::from_c(unsafe { sys::kiln_platform_grouping_separator(null()) }) }
+pub fn format_date_with(millis: i64, skeleton: impl std::fmt::Display, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_format_date(millis, keep.str(skeleton.to_string()), keep.str(language.to_string())) }) }
+pub fn format_date(millis: i64) -> String { crate::from_c(unsafe { sys::kiln_platform_format_date(millis, null(), null()) }) }
+pub fn format_date_as_with(millis: i64, pattern: impl std::fmt::Display, language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_format_date_as(millis, keep.str(pattern.to_string()), keep.str(language.to_string())) }) }
+pub fn format_date_as(millis: i64, pattern: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_format_date_as(millis, keep.str(pattern.to_string()), null()) }) }
+pub fn parse_date_with(text: impl std::fmt::Display, pattern: impl std::fmt::Display, language: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_platform_parse_date(keep.str(text.to_string()), keep.str(pattern.to_string()), keep.str(language.to_string())) }) }
+pub fn parse_date(text: impl std::fmt::Display, pattern: impl std::fmt::Display) -> Option<i64> { let mut keep = Keep::default(); crate::given!(unsafe { sys::kiln_platform_parse_date(keep.str(text.to_string()), keep.str(pattern.to_string()), null()) }) }
+pub fn short_date_pattern_with(language: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_short_date_pattern(keep.str(language.to_string())) }) }
+pub fn short_date_pattern() -> String { crate::from_c(unsafe { sys::kiln_platform_short_date_pattern(null()) }) }
+pub fn first_day_of_week_with(language: impl std::fmt::Display) -> i32 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_first_day_of_week(keep.str(language.to_string())) } }
+pub fn first_day_of_week() -> i32 { unsafe { sys::kiln_platform_first_day_of_week(null()) } }
+pub fn weekday_names_with(narrow: bool, language: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_weekday_names(narrow, keep.str(language.to_string()), items, capacity) }) }
+pub fn weekday_names() -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_weekday_names(false, null(), items, capacity) }) }
+pub fn today() -> i64 { unsafe { sys::kiln_platform_today() } }
+pub fn date_of(millis: i64) -> sys::kiln_civil_date { let mut out: sys::kiln_civil_date = init(sys::kiln_civil_date_init); unsafe { sys::kiln_platform_date_of(millis, &mut out) }; out }
+pub fn millis_of(year: i32, month: i32, day: i32) -> i64 { unsafe { sys::kiln_platform_millis_of(year, month, day) } }
+pub fn day_of_week(millis: i64) -> i32 { unsafe { sys::kiln_platform_day_of_week(millis) } }
+pub fn days_in_month(year: i32, month: i32) -> i32 { unsafe { sys::kiln_platform_days_in_month(year, month) } }
+pub fn is_leap_year(year: i32) -> bool { unsafe { sys::kiln_platform_is_leap_year(year) } }
+pub fn current_network() -> sys::kiln_network_state { let mut out: sys::kiln_network_state = init(sys::kiln_network_state_init); unsafe { sys::kiln_platform_current_network(&mut out) }; out }
+pub fn start_transfer_with<R: crate::elements::Shown>(transfer: impl Into<crate::platform_api::Transfer>, done_: impl FnMut(*mut sys::kiln_platform_transfer_answer) -> R + 'static, progress: impl IntoCallback<sys::kiln_platform_fn_long_long>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_start_transfer(keep.built(transfer), done_.into_callback(), progress.into_callback()) } }
+pub fn start_transfer<R: crate::elements::Shown>(transfer: impl Into<crate::platform_api::Transfer>, done_: impl FnMut(*mut sys::kiln_platform_transfer_answer) -> R + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_start_transfer(keep.built(transfer), done_.into_callback(), Default::default()) } }
+pub fn stop_transfer(transfer: i64) { unsafe { sys::kiln_platform_stop_transfer(transfer) } }
+pub fn url_encode(value: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_url_encode(keep.str(value.to_string())) }) }
+pub fn form_body(fields: impl IntoIterator<Item = crate::platform_api::Field>) -> String { let mut keep = Keep::default(); let fields = keep.all(fields); crate::from_c(unsafe { sys::kiln_platform_form_body(fields.0, fields.1) }) }
+pub fn colors_of_with(picture: impl crate::Handle<sys::kiln_image_bitmap>, options: impl Into<crate::platform_api::PictureColorsOptions>) -> *mut sys::kiln_platform_picture_colors { let mut keep = Keep::default(); unsafe { sys::kiln_platform_colors_of(picture.hold(&mut keep), keep.built(options)) } }
+pub fn colors_of(picture: impl crate::Handle<sys::kiln_image_bitmap>) -> *mut sys::kiln_platform_picture_colors { let mut keep = Keep::default(); unsafe { sys::kiln_platform_colors_of(picture.hold(&mut keep), null()) } }
+#[track_caller] pub fn on_picture_colors<R: crate::elements::Shown>(picture: impl crate::Handle<sys::kiln_image_bitmap>, options: impl Into<crate::platform_api::PictureColorsOptions>, callback: impl FnMut(*mut sys::kiln_platform_picture_colors) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_on_picture_colors(crate::here(), picture.hold(&mut keep), keep.built(options), callback.into_callback()) } }
+pub fn to_hsl(color: sys::kiln_color) -> sys::kiln_platform_hsl { let mut out: sys::kiln_platform_hsl = init(sys::kiln_platform_hsl_init); unsafe { sys::kiln_platform_to_hsl(color, &mut out) }; out }
+pub fn from_hsl(hsl: impl Into<crate::platform_api::Hsl>) -> sys::kiln_color { let mut keep = Keep::default(); unsafe { sys::kiln_platform_from_hsl(keep.built(hsl)) } }
+pub fn luminance(color: sys::kiln_color) -> f64 { unsafe { sys::kiln_platform_luminance(color) } }
+pub fn contrast(foreground: sys::kiln_color, background: sys::kiln_color) -> f64 { unsafe { sys::kiln_platform_contrast(foreground, background) } }
+pub fn minimum_alpha(foreground: sys::kiln_color, background: sys::kiln_color, contrast: impl Num) -> i32 { unsafe { sys::kiln_platform_minimum_alpha(foreground, background, contrast.num()) } }
+pub fn over(foreground: sys::kiln_color, background: sys::kiln_color) -> sys::kiln_color { unsafe { sys::kiln_platform_over(foreground, background) } }
+pub fn path_to_svg_with(path: &crate::Path, whole_file: bool) -> String { crate::from_c(unsafe { sys::kiln_platform_path_to_svg(path.0, whole_file) }) }
+pub fn path_to_svg(path: &crate::Path) -> String { crate::from_c(unsafe { sys::kiln_platform_path_to_svg(path.0, false) }) }
+pub fn add_svg_to_path(path: &mut crate::Path, data: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_add_svg_to_path(path.0, keep.str(data.to_string())) } }
+pub fn reverse_path(path: &crate::Path, into: &mut crate::Path) { unsafe { sys::kiln_platform_reverse_path(path.0, into.0) } }
+pub fn path_part_count(path: &crate::Path) -> i32 { unsafe { sys::kiln_platform_path_part_count(path.0) } }
+pub fn path_part(path: &crate::Path, index: i32, into: &mut crate::Path) -> bool { unsafe { sys::kiln_platform_path_part(path.0, index, into.0) } }
+pub fn is_path_clockwise(path: &crate::Path) -> bool { unsafe { sys::kiln_platform_is_path_clockwise(path.0) } }
+#[track_caller] pub fn remember_path_area() -> *mut sys::kiln_platform_path_area { unsafe { sys::kiln_platform_remember_path_area(crate::here()) } }
+pub fn steps_of_with(path: &crate::Path, keep_conics: bool, tolerance: impl Num) -> *mut sys::kiln_platform_path_steps { unsafe { sys::kiln_platform_steps_of(path.0, keep_conics, tolerance.num()) } }
+pub fn steps_of(path: &crate::Path) -> *mut sys::kiln_platform_path_steps { unsafe { sys::kiln_platform_steps_of(path.0, false, 0.25) } }
 pub fn current_device() -> *mut sys::kiln_platform_device { unsafe { sys::kiln_platform_current_device() } }
 pub fn current_surroundings() -> *mut sys::kiln_platform_surroundings { unsafe { sys::kiln_platform_current_surroundings() } }
 pub fn is_window_focused() -> bool { unsafe { sys::kiln_platform_is_window_focused() } }

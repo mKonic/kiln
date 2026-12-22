@@ -57,8 +57,8 @@ void kpp_motion_screen() {
 
         const auto later = kpp::remember_deferred_states(0);
         const auto waiting = kpp::remember_deferred_transition(later);
-        const kiln_opt_i64 next = later.pending_target_state();
-        kpp::text(std::to_string(later.target_state()) + (next.set ? ", then " + std::to_string(next.value) : "")).test_tag("pending");
+        const auto next = later.pending_target_state();
+        kpp::text(std::to_string(later.target_state()) + (next ? ", then " + std::to_string(*next) : "")).test_tag("pending");
         kpp::deferred_transition_content(waiting).content([](int64_t s) { kpp::text("Later " + std::to_string(s)); })
             .leaving(kpp::TransformByHand().block([](kpp::TransformScope s, kiln_int_size) { s.set_alpha(0.5f); }));
         kpp::text("Defer").test_tag("defer").on_click([=] { later.defer(1); });

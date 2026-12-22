@@ -171,6 +171,11 @@ impl AnnotatedString {
         let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style.into()));
         AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), on_link.into_callback()) })
     }
+    /// In other letters (`KILN_CASE_UPPER` ...); its styles go with them. `language`: the user's when empty.
+    pub fn change_case(&self, change: sys::kiln_case_change, language: &str) -> Self {
+        let l = CStrBuf::new(language);
+        AnnotatedString(unsafe { sys::kiln_annotated_string_change_case(self.0, change, l.ptr()) })
+    }
     pub fn text(&self) -> String { from_c(unsafe { sys::kiln_annotated_string_text(self.0) }) }
     /// In UTF-16 units.
     pub fn length(&self) -> i32 { unsafe { sys::kiln_annotated_string_length(self.0) } }

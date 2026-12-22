@@ -238,6 +238,8 @@ namespace kpp {
         }
         std::string text() const { return kiln_annotated_string_text(*this); }
         int32_t length() const { return kiln_annotated_string_length(*this); }   // UTF-16 units
+        // In other letters: KILN_CASE_UPPER ...; its styles go with them. language: the user's when empty.
+        AnnotatedString change_case(kiln_case_change change, Str language = "") const { return Ref::adopt(kiln_annotated_string_change_case(*this, change, language.c_str())); }
         // Its value there; nullopt: none.
         std::optional<std::string> annotation(Str tag, int32_t offset) const {
             const char* v = kiln_annotated_string_annotation(*this, tag.c_str(), offset);

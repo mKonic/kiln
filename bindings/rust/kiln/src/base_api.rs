@@ -1908,14 +1908,14 @@ impl SeekableStatesMethods for *mut sys::kiln_seekable_states {
 pub trait DeferredStatesMethods: Copy {
     fn current_state(self) -> i64;
     fn target_state(self) -> i64;
-    fn pending_target_state(self) -> sys::kiln_opt_i64;
+    fn pending_target_state(self) -> Option<i64>;
     fn defer(self, target: i64);
     fn animate_to(self, target: i64);
 }
 impl DeferredStatesMethods for *mut sys::kiln_deferred_states {
     fn current_state(self) -> i64 { unsafe { sys::kiln_deferred_states_current_state(self) } }
     fn target_state(self) -> i64 { unsafe { sys::kiln_deferred_states_target_state(self) } }
-    fn pending_target_state(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_deferred_states_pending_target_state(self) } }
+    fn pending_target_state(self) -> Option<i64> { crate::given!(unsafe { sys::kiln_deferred_states_pending_target_state(self) }) }
     fn defer(self, target: i64) { unsafe { sys::kiln_deferred_states_defer(self, target) } }
     fn animate_to(self, target: i64) { unsafe { sys::kiln_deferred_states_animate_to(self, target) } }
 }
@@ -1923,13 +1923,13 @@ impl DeferredStatesMethods for *mut sys::kiln_deferred_states {
 pub trait TransitionMethods: Copy {
     fn current_state(self) -> i64;
     fn target_state(self) -> i64;
-    fn pending_target_state(self) -> sys::kiln_opt_i64;
+    fn pending_target_state(self) -> Option<i64>;
     fn is_running(self) -> bool;
 }
 impl TransitionMethods for *mut sys::kiln_transition {
     fn current_state(self) -> i64 { unsafe { sys::kiln_transition_current_state(self) } }
     fn target_state(self) -> i64 { unsafe { sys::kiln_transition_target_state(self) } }
-    fn pending_target_state(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_transition_pending_target_state(self) } }
+    fn pending_target_state(self) -> Option<i64> { crate::given!(unsafe { sys::kiln_transition_pending_target_state(self) }) }
     fn is_running(self) -> bool { unsafe { sys::kiln_transition_is_running(self) } }
 }
 /// What a `*mut sys::kiln_shared_area` can do.

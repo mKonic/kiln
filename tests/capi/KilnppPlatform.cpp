@@ -60,7 +60,7 @@ void kpp_platform_screen(const char* path) {
         button("unlock", [=] { authenticator.authenticate(platform::BiometricPromptInfo().title("Unlock"), platform::CryptoObject().key_alias("notes").input({ 1, 2, 3 })); });
         platform::on_position([=](platform::Position p) {
             const auto tenths = [](double v) { const long t = std::lround(v * 10); return std::to_string(t / 10) + "." + std::to_string(std::labs(t % 10)); };
-            say(tenths(p.latitude()) + " " + tenths(p.longitude()) + " " + std::to_string(std::lround(p.accuracy().value)) + " " + p.provider());
+            say(tenths(p.latitude()) + " " + tenths(p.longitude()) + " " + std::to_string(std::lround(p.accuracy().value())) + " " + p.provider());
         });
         const auto credentials = platform::remember_credential_manager();
         button("sign in", [=] {

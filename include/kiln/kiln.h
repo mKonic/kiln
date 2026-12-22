@@ -735,6 +735,11 @@ KILN_API bool kiln_log_is_loggable(kiln_log_level level, const char* tag);
 KILN_API void kiln_trace_begin(const char* name);
 KILN_API void kiln_trace_end(void);
 KILN_API void kiln_trace_counter(const char* name, int64_t value);
+/* Whether a trace is being recorded. */
+KILN_API bool kiln_trace_enabled(void);
+/* A section that may end on another thread; the cookie tells those of one name apart. */
+KILN_API void kiln_trace_async_begin(const char* name, int32_t cookie);
+KILN_API void kiln_trace_async_end(const char* name, int32_t cookie);
 
 /* Picture-in-picture (the activity declares android:supportsPictureInPicture="true") and the
  * requested orientation (ActivityInfo.SCREEN_ORIENTATION_*). aspect 0: the platform's;
@@ -758,6 +763,9 @@ typedef struct kiln_format_arg { kiln_format_arg_kind kind; const char* s; int64
 KILN_API const char* kiln_string_resource(const char* name, const kiln_format_arg* args, size_t count);
 /* pluralStringResource(id, quantity, args). */
 KILN_API const char* kiln_plural_string_resource(const char* name, int32_t quantity, const kiln_format_arg* args, size_t count);
+/* String.format in a language (NULL or empty: the user's), with its digits and separators:
+ * "%s has %,d notes", "%2$s". Never NULL. */
+KILN_API const char* kiln_format_text(const char* pattern, const kiln_format_arg* args, size_t count, const char* language);
 /* An item of a string array (NULL past its end). */
 KILN_API const char* kiln_string_array_resource(const char* name, size_t index);
 KILN_API size_t kiln_string_array_resource_size(const char* name);
@@ -1199,6 +1207,9 @@ KILN_API void kiln_annotated_string_release(kiln_annotated_string* s);
 /* HTML as Android reads it: b, i, u, s, big, small, sup, sub, tt, font, span and p styles, h1..h6, a,
  * br, ul, li, annotation. link_style NULL: links look like the text around them. on_link: in place of
  * opening the address. */
+/* The text in other letters, in a language (NULL or empty: the user's); its styles go with them. */
+typedef enum kiln_case_change { KILN_CASE_UPPER, KILN_CASE_LOWER, KILN_CASE_CAPITALIZE, KILN_CASE_DECAPITALIZE } kiln_case_change;
+KILN_API kiln_annotated_string* kiln_annotated_string_change_case(const kiln_annotated_string* s, kiln_case_change change, const char* language);
 KILN_API kiln_annotated_string* kiln_annotated_string_from_html(const char* html, const kiln_text_style* link_style, kiln_fn_str on_link);
 KILN_API const char* kiln_annotated_string_text(const kiln_annotated_string* s);
 KILN_API int32_t kiln_annotated_string_length(const kiln_annotated_string* s);   /* UTF-16 units */

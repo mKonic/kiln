@@ -420,7 +420,7 @@ impl DatePickerFormatterMethods for *mut sys::kiln_m3_date_picker_formatter {
 }
 /// What a `*mut sys::kiln_m3_date_picker_state` can do.
 pub trait DatePickerStateMethods: Copy {
-    fn selected_date_millis(self) -> sys::kiln_opt_i64;
+    fn selected_date_millis(self) -> Option<i64>;
     fn set_selected_date_millis(self, date_millis: i64);
     fn displayed_month_millis(self) -> i64;
     fn set_displayed_month_millis(self, month_millis: i64);
@@ -432,7 +432,7 @@ pub trait DatePickerStateMethods: Copy {
     fn locale(self) -> String;
 }
 impl DatePickerStateMethods for *mut sys::kiln_m3_date_picker_state {
-    fn selected_date_millis(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_m3_date_picker_state_selected_date_millis(self) } }
+    fn selected_date_millis(self) -> Option<i64> { crate::given!(unsafe { sys::kiln_m3_date_picker_state_selected_date_millis(self) }) }
     fn set_selected_date_millis(self, date_millis: i64) { unsafe { sys::kiln_m3_date_picker_state_set_selected_date_millis(self, sys::kiln_opt_i64 { set: true, value: date_millis }) } }
     fn displayed_month_millis(self) -> i64 { unsafe { sys::kiln_m3_date_picker_state_displayed_month_millis(self) } }
     fn set_displayed_month_millis(self, month_millis: i64) { unsafe { sys::kiln_m3_date_picker_state_set_displayed_month_millis(self, month_millis) } }
@@ -445,8 +445,8 @@ impl DatePickerStateMethods for *mut sys::kiln_m3_date_picker_state {
 }
 /// What a `*mut sys::kiln_m3_date_range_picker_state` can do.
 pub trait DateRangePickerStateMethods: Copy {
-    fn selected_start_date_millis(self) -> sys::kiln_opt_i64;
-    fn selected_end_date_millis(self) -> sys::kiln_opt_i64;
+    fn selected_start_date_millis(self) -> Option<i64>;
+    fn selected_end_date_millis(self) -> Option<i64>;
     fn set_selection(self, start_date_millis: i64, end_date_millis: i64);
     fn displayed_month_millis(self) -> i64;
     fn set_displayed_month_millis(self, month_millis: i64);
@@ -458,8 +458,8 @@ pub trait DateRangePickerStateMethods: Copy {
     fn locale(self) -> String;
 }
 impl DateRangePickerStateMethods for *mut sys::kiln_m3_date_range_picker_state {
-    fn selected_start_date_millis(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_m3_date_range_picker_state_selected_start_date_millis(self) } }
-    fn selected_end_date_millis(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_m3_date_range_picker_state_selected_end_date_millis(self) } }
+    fn selected_start_date_millis(self) -> Option<i64> { crate::given!(unsafe { sys::kiln_m3_date_range_picker_state_selected_start_date_millis(self) }) }
+    fn selected_end_date_millis(self) -> Option<i64> { crate::given!(unsafe { sys::kiln_m3_date_range_picker_state_selected_end_date_millis(self) }) }
     fn set_selection(self, start_date_millis: i64, end_date_millis: i64) { unsafe { sys::kiln_m3_date_range_picker_state_set_selection(self, sys::kiln_opt_i64 { set: true, value: start_date_millis }, sys::kiln_opt_i64 { set: true, value: end_date_millis }) } }
     fn displayed_month_millis(self) -> i64 { unsafe { sys::kiln_m3_date_range_picker_state_displayed_month_millis(self) } }
     fn set_displayed_month_millis(self, month_millis: i64) { unsafe { sys::kiln_m3_date_range_picker_state_set_displayed_month_millis(self, month_millis) } }
@@ -656,7 +656,7 @@ pub trait SearchBarStateMethods: Copy {
     fn content_progress(self) -> f32;
     fn raw_progress(self) -> f32;
     fn is_expanded(self) -> bool;
-    fn collapsed_width(self) -> sys::kiln_opt_int;
+    fn collapsed_width(self) -> Option<i32>;
 }
 impl SearchBarStateMethods for *mut sys::kiln_m3_search_bar_state {
     fn progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_progress(self) } }
@@ -669,7 +669,7 @@ impl SearchBarStateMethods for *mut sys::kiln_m3_search_bar_state {
     fn content_progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_content_progress(self) } }
     fn raw_progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_raw_progress(self) } }
     fn is_expanded(self) -> bool { unsafe { sys::kiln_m3_search_bar_state_is_expanded(self) } }
-    fn collapsed_width(self) -> sys::kiln_opt_int { unsafe { sys::kiln_m3_search_bar_state_collapsed_width(self) } }
+    fn collapsed_width(self) -> Option<i32> { crate::given!(unsafe { sys::kiln_m3_search_bar_state_collapsed_width(self) }) }
 }
 /// What a `*mut sys::kiln_m3_search_bar_scroll_behavior` can do.
 pub trait SearchBarScrollBehaviorMethods: Copy {

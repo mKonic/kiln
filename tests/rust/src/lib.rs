@@ -10,6 +10,7 @@ mod state;
 mod style;
 mod text;
 mod window;
+mod words;
 
 use kiln::glass::{self, Look};
 use kiln::*;

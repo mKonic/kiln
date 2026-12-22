@@ -28,10 +28,14 @@ typedef struct kiln_platform_device kiln_platform_device;
 typedef struct kiln_platform_document kiln_platform_document;
 typedef struct kiln_platform_document_list kiln_platform_document_list;
 typedef struct kiln_platform_grants kiln_platform_grants;
+typedef struct kiln_platform_language kiln_platform_language;
 typedef struct kiln_platform_notification_answer kiln_platform_notification_answer;
+typedef struct kiln_platform_path_area kiln_platform_path_area;
+typedef struct kiln_platform_path_steps kiln_platform_path_steps;
 typedef struct kiln_platform_permission_launcher kiln_platform_permission_launcher;
 typedef struct kiln_platform_picked kiln_platform_picked;
 typedef struct kiln_platform_picker kiln_platform_picker;
+typedef struct kiln_platform_picture_colors kiln_platform_picture_colors;
 typedef struct kiln_platform_position kiln_platform_position;
 typedef struct kiln_platform_screen kiln_platform_screen;
 typedef struct kiln_platform_settings kiln_platform_settings;
@@ -42,6 +46,7 @@ typedef struct kiln_platform_shown_notifications kiln_platform_shown_notificatio
 typedef struct kiln_platform_sign_in_page kiln_platform_sign_in_page;
 typedef struct kiln_platform_stored_text kiln_platform_stored_text;
 typedef struct kiln_platform_surroundings kiln_platform_surroundings;
+typedef struct kiln_platform_transfer_answer kiln_platform_transfer_answer;
 typedef struct kiln_platform_typed_input kiln_platform_typed_input;
 typedef struct kiln_platform_work_chain kiln_platform_work_chain;
 typedef struct kiln_platform_work_list kiln_platform_work_list;
@@ -62,6 +67,11 @@ typedef struct kiln_custom_content_action kiln_custom_content_action;
 typedef struct kiln_custom_tabs_options kiln_custom_tabs_options;
 typedef struct kiln_custom_tab_color_scheme_params kiln_custom_tab_color_scheme_params;
 typedef struct kiln_platform_browser_events kiln_platform_browser_events;
+typedef struct kiln_platform_field kiln_platform_field;
+typedef struct kiln_platform_transfer kiln_platform_transfer;
+typedef struct kiln_palette_target kiln_palette_target;
+typedef struct kiln_platform_picture_colors_options kiln_platform_picture_colors_options;
+typedef struct kiln_platform_hsl kiln_platform_hsl;
 typedef struct kiln_view_configuration kiln_view_configuration;
 typedef struct kiln_platform_typed_input_options kiln_platform_typed_input_options;
 typedef struct kiln_platform_place kiln_platform_place;
@@ -91,6 +101,8 @@ typedef struct kiln_picture_in_picture_params kiln_picture_in_picture_params;
 typedef struct kiln_key_gen_spec kiln_key_gen_spec;
 typedef struct kiln_platform_work kiln_platform_work;
 typedef struct kiln_platform_work_filter kiln_platform_work_filter;
+typedef struct kiln_civil_date kiln_civil_date;
+typedef struct kiln_network_state kiln_network_state;
 typedef struct kiln_accessibility_service_state kiln_accessibility_service_state;
 typedef struct kiln_platform_vibration_step kiln_platform_vibration_step;
 typedef struct kiln_pick_visual_media_request kiln_pick_visual_media_request;
@@ -203,6 +215,14 @@ typedef enum kiln_key_gen_spec_algorithm {
     KILN_KEY_GEN_SPEC_ALGORITHM_RSA = 2,
     KILN_KEY_GEN_SPEC_ALGORITHM_HMAC_SHA256 = 3,
 } kiln_key_gen_spec_algorithm;
+typedef enum kiln_network_state_transport {
+    KILN_NETWORK_STATE_TRANSPORT_UNKNOWN = 0,
+    KILN_NETWORK_STATE_TRANSPORT_WIFI = 1,
+    KILN_NETWORK_STATE_TRANSPORT_CELLULAR = 2,
+    KILN_NETWORK_STATE_TRANSPORT_ETHERNET = 3,
+    KILN_NETWORK_STATE_TRANSPORT_BLUETOOTH = 4,
+    KILN_NETWORK_STATE_TRANSPORT_VPN = 5,
+} kiln_network_state_transport;
 typedef enum kiln_network_type {
     KILN_NETWORK_TYPE_NOT_REQUIRED = 0,
     KILN_NETWORK_TYPE_CONNECTED = 1,
@@ -225,10 +245,27 @@ typedef enum kiln_notification_visibility {
     KILN_NOTIFICATION_VISIBILITY_PRIVATE = 0,
     KILN_NOTIFICATION_VISIBILITY_PUBLIC = 1,
 } kiln_notification_visibility;
+typedef enum kiln_path_segment_type {
+    KILN_PATH_SEGMENT_TYPE_MOVE = 0,
+    KILN_PATH_SEGMENT_TYPE_LINE = 1,
+    KILN_PATH_SEGMENT_TYPE_QUADRATIC = 2,
+    KILN_PATH_SEGMENT_TYPE_CONIC = 3,
+    KILN_PATH_SEGMENT_TYPE_CUBIC = 4,
+    KILN_PATH_SEGMENT_TYPE_CLOSE = 5,
+    KILN_PATH_SEGMENT_TYPE_DONE = 6,
+} kiln_path_segment_type;
 typedef enum kiln_platform_bars_behavior {
     KILN_PLATFORM_BARS_BEHAVIOR_DEFAULT = 1,
     KILN_PLATFORM_BARS_BEHAVIOR_SHOWN_FOR_A_MOMENT_BY_SWIPE = 2,
 } kiln_platform_bars_behavior;
+typedef enum kiln_platform_tone {
+    KILN_PLATFORM_TONE_VIBRANT = 0,
+    KILN_PLATFORM_TONE_LIGHT_VIBRANT = 1,
+    KILN_PLATFORM_TONE_DARK_VIBRANT = 2,
+    KILN_PLATFORM_TONE_MUTED = 3,
+    KILN_PLATFORM_TONE_LIGHT_MUTED = 4,
+    KILN_PLATFORM_TONE_DARK_MUTED = 5,
+} kiln_platform_tone;
 typedef enum kiln_prompt_content_item_kind {
     KILN_PROMPT_CONTENT_ITEM_KIND_PLAIN_TEXT = 0,
     KILN_PROMPT_CONTENT_ITEM_KIND_BULLETED_TEXT = 1,
@@ -317,19 +354,23 @@ typedef enum kiln_work_info_state {
 /* Callbacks */
 typedef struct kiln_platform_fn_activity_result { void (*call)(void* user, int32_t a0, const kiln_intent* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_activity_result;
 typedef struct kiln_platform_fn_authenticated { void (*call)(void* user, kiln_platform_authenticated* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_authenticated;
+typedef struct kiln_platform_fn_color_to_bool { bool (*call)(void* user, kiln_color a0); void* user; void (*drop)(void* user); } kiln_platform_fn_color_to_bool;
 typedef struct kiln_platform_fn_credential_answer { void (*call)(void* user, kiln_platform_credential_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_credential_answer;
 typedef struct kiln_platform_fn_grants { void (*call)(void* user, kiln_platform_grants* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_grants;
 typedef struct kiln_platform_fn_ime_action { void (*call)(void* user, kiln_ime_action a0); void* user; void (*drop)(void* user); } kiln_platform_fn_ime_action;
 typedef struct kiln_platform_fn_int_int { void (*call)(void* user, int32_t a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_int;
 typedef struct kiln_platform_fn_int_string { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string;
 typedef struct kiln_platform_fn_int_string_bool { void (*call)(void* user, int32_t a0, const char* a1, bool a2); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string_bool;
+typedef struct kiln_platform_fn_long_long { void (*call)(void* user, int64_t a0, int64_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_long_long;
 typedef struct kiln_platform_fn_notification_answer { void (*call)(void* user, kiln_platform_notification_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_notification_answer;
 typedef struct kiln_platform_fn_picked { void (*call)(void* user, kiln_platform_picked* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_picked;
+typedef struct kiln_platform_fn_picture_colors { void (*call)(void* user, kiln_platform_picture_colors* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_picture_colors;
 typedef struct kiln_platform_fn_position { void (*call)(void* user, kiln_platform_position* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_position;
 typedef struct kiln_platform_fn_settings_changes { void (*call)(void* user, kiln_platform_settings_changes* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_settings_changes;
 typedef struct kiln_platform_fn_signed_in { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_signed_in;
 typedef struct kiln_platform_fn_string_int { void (*call)(void* user, const char* a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_string_int;
 typedef struct kiln_platform_fn_string_to_string { const char* (*call)(void* user, const char* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_string_to_string;
+typedef struct kiln_platform_fn_transfer_answer { void (*call)(void* user, kiln_platform_transfer_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_transfer_answer;
 typedef struct kiln_platform_fn_work_list { void (*call)(void* user, kiln_platform_work_list* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_list;
 typedef struct kiln_platform_fn_work_run { void (*call)(void* user, kiln_platform_work_run* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_run;
 
@@ -489,6 +530,61 @@ struct kiln_platform_browser_events {
     kiln_fn_bool on_session_ended;
 };
 KILN_API void kiln_platform_browser_events_init(kiln_platform_browser_events* s);
+struct kiln_platform_field {
+    size_t size;
+    const char* name;
+    const char* value;
+};
+KILN_API void kiln_platform_field_init(kiln_platform_field* s);
+struct kiln_platform_transfer {
+    size_t size;
+    const char* url;
+    const char* method;
+    const kiln_platform_field* headers;   /* NULL: the default */
+    size_t headers_count;
+    const char* body;
+    const char* body_file;
+    const char* file;
+    int32_t connect_timeout_millis;
+    int32_t read_timeout_millis;
+    bool follow_redirects;
+};
+KILN_API void kiln_platform_transfer_init(kiln_platform_transfer* s);
+struct kiln_palette_target {
+    size_t size;
+    float minimum_saturation;
+    float target_saturation;
+    float maximum_saturation;
+    float minimum_lightness;
+    float target_lightness;
+    float maximum_lightness;
+    float saturation_weight;
+    float lightness_weight;
+    float population_weight;
+    bool exclusive;
+};
+KILN_API void kiln_palette_target_init(kiln_palette_target* s);
+struct kiln_platform_picture_colors_options {
+    size_t size;
+    int32_t maximum_colors;
+    int32_t maximum_area;
+    int32_t left;
+    int32_t top;
+    int32_t right;
+    int32_t bottom;
+    bool keep_extremes;
+    kiln_platform_fn_color_to_bool filter;
+    const kiln_palette_target* targets;   /* NULL: the default */
+    size_t targets_count;
+};
+KILN_API void kiln_platform_picture_colors_options_init(kiln_platform_picture_colors_options* s);
+struct kiln_platform_hsl {
+    size_t size;
+    float hue;
+    float saturation;
+    float lightness;
+};
+KILN_API void kiln_platform_hsl_init(kiln_platform_hsl* s);
 struct kiln_view_configuration {
     size_t size;
     int64_t long_press_timeout_millis;
@@ -929,6 +1025,21 @@ struct kiln_platform_work_filter {
     bool unfinished_only;
 };
 KILN_API void kiln_platform_work_filter_init(kiln_platform_work_filter* s);
+struct kiln_civil_date {
+    size_t size;
+    int32_t year;
+    int32_t month;
+    int32_t day;
+};
+KILN_API void kiln_civil_date_init(kiln_civil_date* s);
+struct kiln_network_state {
+    size_t size;
+    bool connected;
+    bool validated;
+    bool metered;
+    kiln_network_state_transport transport;
+};
+KILN_API void kiln_network_state_init(kiln_network_state* s);
 struct kiln_accessibility_service_state {
     size_t size;
     bool enabled;
@@ -1091,6 +1202,53 @@ KILN_API const char* kiln_platform_browser_package(void);
 KILN_API kiln_platform_browser_session* kiln_platform_remember_browser_session(kiln_key key, const kiln_platform_browser_events* events, const char* package_name);
 KILN_API kiln_platform_sign_in_page* kiln_platform_remember_sign_in_page(kiln_key key, kiln_platform_fn_signed_in on_result);
 KILN_API kiln_platform_credential_manager* kiln_platform_remember_credential_manager(kiln_key key);
+/* Language.h */
+KILN_API kiln_platform_language* kiln_platform_language_of(const char* tag);
+KILN_API int32_t kiln_platform_best_language(const char* const* tags, size_t tags_count);
+KILN_API bool kiln_platform_is_same_language(const char* tag, const char* other);
+KILN_API const char* kiln_platform_upper_case(const char* text, const char* language);
+KILN_API const char* kiln_platform_lower_case(const char* text, const char* language);
+KILN_API const char* kiln_platform_capitalize(const char* text, const char* language);
+KILN_API const char* kiln_platform_decapitalize(const char* text, const char* language);
+KILN_API const char* kiln_platform_format_number(int64_t number, const char* language);
+KILN_API const char* kiln_platform_format_real(double number, int32_t decimals, const char* language);
+KILN_API const char* kiln_platform_decimal_separator(const char* language);
+KILN_API const char* kiln_platform_grouping_separator(const char* language);
+KILN_API const char* kiln_platform_format_date(int64_t millis, const char* skeleton, const char* language);
+KILN_API const char* kiln_platform_format_date_as(int64_t millis, const char* pattern, const char* language);
+KILN_API kiln_opt_i64 kiln_platform_parse_date(const char* text, const char* pattern, const char* language);
+KILN_API const char* kiln_platform_short_date_pattern(const char* language);
+KILN_API int32_t kiln_platform_first_day_of_week(const char* language);
+KILN_API size_t kiln_platform_weekday_names(bool narrow, const char* language, const char** items, size_t capacity);
+KILN_API int64_t kiln_platform_today(void);
+KILN_API void kiln_platform_date_of(int64_t millis, kiln_civil_date* out);
+KILN_API int64_t kiln_platform_millis_of(int32_t year, int32_t month, int32_t day);
+KILN_API int32_t kiln_platform_day_of_week(int64_t millis);
+KILN_API int32_t kiln_platform_days_in_month(int32_t year, int32_t month);
+KILN_API bool kiln_platform_is_leap_year(int32_t year);
+/* Network.h */
+KILN_API void kiln_platform_current_network(kiln_network_state* out);
+KILN_API int64_t kiln_platform_start_transfer(const kiln_platform_transfer* transfer, kiln_platform_fn_transfer_answer done_, kiln_platform_fn_long_long progress);
+KILN_API void kiln_platform_stop_transfer(int64_t transfer);
+KILN_API const char* kiln_platform_url_encode(const char* value);
+KILN_API const char* kiln_platform_form_body(const kiln_platform_field* fields, size_t fields_count);
+/* Pictures.h */
+KILN_API kiln_platform_picture_colors* kiln_platform_colors_of(const kiln_image_bitmap* picture, const kiln_platform_picture_colors_options* options);
+KILN_API void kiln_platform_on_picture_colors(kiln_key key, const kiln_image_bitmap* picture, const kiln_platform_picture_colors_options* options, kiln_platform_fn_picture_colors callback);
+KILN_API void kiln_platform_to_hsl(kiln_color color, kiln_platform_hsl* out);
+KILN_API kiln_color kiln_platform_from_hsl(const kiln_platform_hsl* hsl);
+KILN_API double kiln_platform_luminance(kiln_color color);
+KILN_API double kiln_platform_contrast(kiln_color foreground, kiln_color background);
+KILN_API int32_t kiln_platform_minimum_alpha(kiln_color foreground, kiln_color background, float contrast);
+KILN_API kiln_color kiln_platform_over(kiln_color foreground, kiln_color background);
+KILN_API const char* kiln_platform_path_to_svg(const kiln_path* path, bool whole_file);
+KILN_API void kiln_platform_add_svg_to_path(kiln_path* path, const char* data);
+KILN_API void kiln_platform_reverse_path(const kiln_path* path, kiln_path* into);
+KILN_API int32_t kiln_platform_path_part_count(const kiln_path* path);
+KILN_API bool kiln_platform_path_part(const kiln_path* path, int32_t index, kiln_path* into);
+KILN_API bool kiln_platform_is_path_clockwise(const kiln_path* path);
+KILN_API kiln_platform_path_area* kiln_platform_remember_path_area(kiln_key key);
+KILN_API kiln_platform_path_steps* kiln_platform_steps_of(const kiln_path* path, bool keep_conics, float tolerance);
 /* Screen.h */
 KILN_API kiln_platform_device* kiln_platform_current_device(void);
 KILN_API kiln_platform_surroundings* kiln_platform_current_surroundings(void);
@@ -1180,6 +1338,22 @@ KILN_API const char* kiln_platform_picked_uri(const kiln_platform_picked* self, 
 /* kiln_platform_grants */
 KILN_API bool kiln_platform_grants_has(const kiln_platform_grants* self, const char* permission);
 KILN_API bool kiln_platform_grants_has_all(const kiln_platform_grants* self);
+/* kiln_platform_transfer_answer */
+KILN_API bool kiln_platform_transfer_answer_ok(const kiln_platform_transfer_answer* self);
+KILN_API int32_t kiln_platform_transfer_answer_status(const kiln_platform_transfer_answer* self);
+KILN_API const char* kiln_platform_transfer_answer_error(const kiln_platform_transfer_answer* self);
+KILN_API const char* kiln_platform_transfer_answer_url(const kiln_platform_transfer_answer* self);
+KILN_API const char* kiln_platform_transfer_answer_body(const kiln_platform_transfer_answer* self);
+KILN_API size_t kiln_platform_transfer_answer_header(const kiln_platform_transfer_answer* self, const char* name, const char** items, size_t capacity);
+/* kiln_platform_picture_colors */
+KILN_API int32_t kiln_platform_picture_colors_count(const kiln_platform_picture_colors* self);
+KILN_API kiln_color kiln_platform_picture_colors_color(const kiln_platform_picture_colors* self, int32_t index);
+KILN_API int32_t kiln_platform_picture_colors_population(const kiln_platform_picture_colors* self, int32_t index);
+KILN_API kiln_color kiln_platform_picture_colors_title_color(const kiln_platform_picture_colors* self, int32_t index);
+KILN_API kiln_color kiln_platform_picture_colors_body_color(const kiln_platform_picture_colors* self, int32_t index);
+KILN_API int32_t kiln_platform_picture_colors_find(const kiln_platform_picture_colors* self, kiln_platform_tone tone);
+KILN_API int32_t kiln_platform_picture_colors_dominant(const kiln_platform_picture_colors* self);
+KILN_API int32_t kiln_platform_picture_colors_target(const kiln_platform_picture_colors* self, int32_t index);
 /* kiln_platform_notification_answer */
 KILN_API int32_t kiln_platform_notification_answer_notification_id(const kiln_platform_notification_answer* self);
 KILN_API const char* kiln_platform_notification_answer_tag(const kiln_platform_notification_answer* self);
@@ -1263,6 +1437,20 @@ KILN_API void kiln_platform_credential_manager_get(kiln_platform_credential_mana
 KILN_API void kiln_platform_credential_manager_save_password(kiln_platform_credential_manager* self, const char* user_id, const char* password, kiln_platform_fn_credential_answer done);
 KILN_API void kiln_platform_credential_manager_create_passkey(kiln_platform_credential_manager* self, const char* json, bool prefer_immediately_available, kiln_platform_fn_credential_answer done);
 KILN_API void kiln_platform_credential_manager_clear(kiln_platform_credential_manager* self, kiln_fn done);
+/* kiln_platform_language */
+KILN_API const char* kiln_platform_language_tag(const kiln_platform_language* self);
+KILN_API const char* kiln_platform_language_code(const kiln_platform_language* self);
+KILN_API const char* kiln_platform_language_script(const kiln_platform_language* self);
+KILN_API const char* kiln_platform_language_region(const kiln_platform_language* self);
+/* kiln_platform_path_area */
+KILN_API bool kiln_platform_path_area_contains(const kiln_platform_path_area* self, kiln_offset place);
+KILN_API void kiln_platform_path_area_set(kiln_platform_path_area* self, const kiln_path* path, float tolerance);
+/* kiln_platform_path_steps */
+KILN_API int32_t kiln_platform_path_steps_count(const kiln_platform_path_steps* self);
+KILN_API kiln_path_segment_type kiln_platform_path_steps_kind(const kiln_platform_path_steps* self, int32_t index);
+KILN_API int32_t kiln_platform_path_steps_point_count(const kiln_platform_path_steps* self, int32_t index);
+KILN_API kiln_offset kiln_platform_path_steps_point(const kiln_platform_path_steps* self, int32_t index, int32_t point);
+KILN_API float kiln_platform_path_steps_weight(const kiln_platform_path_steps* self, int32_t index);
 /* kiln_platform_device */
 KILN_API float kiln_platform_device_font_scale(const kiln_platform_device* self);
 KILN_API int32_t kiln_platform_device_density_dpi(const kiln_platform_device* self);

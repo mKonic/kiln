@@ -1144,7 +1144,7 @@ namespace kpp {
         explicit operator bool() const { return m_H != nullptr; }
         int64_t current_state() const;
         int64_t target_state() const;
-        kiln_opt_i64 pending_target_state() const;
+        std::optional<int64_t> pending_target_state() const;
         void defer(int64_t target) const;
         void animate_to(int64_t target) const;
     private:
@@ -1886,7 +1886,7 @@ namespace kpp {
         explicit operator bool() const { return m_H != nullptr; }
         int64_t current_state() const;
         int64_t target_state() const;
-        kiln_opt_i64 pending_target_state() const;
+        std::optional<int64_t> pending_target_state() const;
         bool is_running() const;
     private:
         kiln_transition* m_H;
@@ -1954,7 +1954,7 @@ namespace kpp {
     inline void ColorAnimatable::animate_to(kiln_color target, const kiln_anim_spec* spec, Callback<kiln_fn_animation_end> done) const { kiln_color_animatable_animate_to(m_H, target, spec, done.release()); }
     inline int64_t DeferredStates::current_state() const { return kiln_deferred_states_current_state(m_H); }
     inline int64_t DeferredStates::target_state() const { return kiln_deferred_states_target_state(m_H); }
-    inline kiln_opt_i64 DeferredStates::pending_target_state() const { return kiln_deferred_states_pending_target_state(m_H); }
+    inline std::optional<int64_t> DeferredStates::pending_target_state() const { return kpp::detail::Given(kiln_deferred_states_pending_target_state(m_H)); }
     inline void DeferredStates::defer(int64_t target) const { kiln_deferred_states_defer(m_H, target); }
     inline void DeferredStates::animate_to(int64_t target) const { kiln_deferred_states_animate_to(m_H, target); }
     inline int64_t DerivedNumber::get() const { return kiln_derived_number_get(m_H); }
@@ -2230,7 +2230,7 @@ namespace kpp {
     inline void TransformableState::set_on_transformation(Callback<kiln_fn_transformation> f) const { kiln_transformable_state_set_on_transformation(m_H, f.release()); }
     inline int64_t Transition::current_state() const { return kiln_transition_current_state(m_H); }
     inline int64_t Transition::target_state() const { return kiln_transition_target_state(m_H); }
-    inline kiln_opt_i64 Transition::pending_target_state() const { return kiln_transition_pending_target_state(m_H); }
+    inline std::optional<int64_t> Transition::pending_target_state() const { return kpp::detail::Given(kiln_transition_pending_target_state(m_H)); }
     inline bool Transition::is_running() const { return kiln_transition_is_running(m_H); }
     inline uint64_t Turn::begin(kiln_mutate_priority priority, Callback<kiln_fn> interrupted) const { return kiln_turn_begin(m_H, priority, interrupted.release()); }
     inline void Turn::end(uint64_t turn) const { kiln_turn_end(m_H, turn); }

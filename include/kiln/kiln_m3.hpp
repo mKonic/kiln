@@ -207,7 +207,7 @@ namespace kpp::m3 {
         operator kiln_m3_date_picker_state*() const { return m_H; }
         kiln_m3_date_picker_state* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        kiln_opt_i64 selected_date_millis() const;
+        std::optional<int64_t> selected_date_millis() const;
         void set_selected_date_millis(kiln_opt_i64 date_millis = {}) const;
         int64_t displayed_month_millis() const;
         void set_displayed_month_millis(int64_t month_millis) const;
@@ -226,8 +226,8 @@ namespace kpp::m3 {
         operator kiln_m3_date_range_picker_state*() const { return m_H; }
         kiln_m3_date_range_picker_state* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        kiln_opt_i64 selected_start_date_millis() const;
-        kiln_opt_i64 selected_end_date_millis() const;
+        std::optional<int64_t> selected_start_date_millis() const;
+        std::optional<int64_t> selected_end_date_millis() const;
         void set_selection(kiln_opt_i64 start_date_millis = {}, kiln_opt_i64 end_date_millis = {}) const;
         int64_t displayed_month_millis() const;
         void set_displayed_month_millis(int64_t month_millis) const;
@@ -429,7 +429,7 @@ namespace kpp::m3 {
         float content_progress() const;
         float raw_progress() const;
         bool is_expanded() const;
-        kiln_opt_int collapsed_width() const;
+        std::optional<int32_t> collapsed_width() const;
     private:
         kiln_m3_search_bar_state* m_H;
     };
@@ -702,7 +702,7 @@ namespace kpp::m3 {
     inline kiln_pager_state* CarouselState::pager_state_2() const { return kiln_m3_carousel_state_pager_state_2(m_H); }
     inline std::optional<std::string> DatePickerFormatter::format_month_year(kiln_opt_i64 month_millis, kpp::Str locale) const { return kpp::detail::Opt(kiln_m3_date_picker_formatter_format_month_year(m_H, month_millis, locale.c_str())); }
     inline std::optional<std::string> DatePickerFormatter::format_date(kiln_opt_i64 date_millis, kpp::Str locale, bool for_content_description) const { return kpp::detail::Opt(kiln_m3_date_picker_formatter_format_date(m_H, date_millis, locale.c_str(), for_content_description)); }
-    inline kiln_opt_i64 DatePickerState::selected_date_millis() const { return kiln_m3_date_picker_state_selected_date_millis(m_H); }
+    inline std::optional<int64_t> DatePickerState::selected_date_millis() const { return kpp::detail::Given(kiln_m3_date_picker_state_selected_date_millis(m_H)); }
     inline void DatePickerState::set_selected_date_millis(kiln_opt_i64 date_millis) const { kiln_m3_date_picker_state_set_selected_date_millis(m_H, date_millis); }
     inline int64_t DatePickerState::displayed_month_millis() const { return kiln_m3_date_picker_state_displayed_month_millis(m_H); }
     inline void DatePickerState::set_displayed_month_millis(int64_t month_millis) const { kiln_m3_date_picker_state_set_displayed_month_millis(m_H, month_millis); }
@@ -712,8 +712,8 @@ namespace kpp::m3 {
     inline SelectableDates DatePickerState::get_selectable_dates() const { return SelectableDates(kiln_m3_date_picker_state_get_selectable_dates(m_H)); }
     inline void DatePickerState::set_selectable_dates(SelectableDates s) const { kiln_m3_date_picker_state_set_selectable_dates(m_H, s); }
     inline std::string DatePickerState::locale() const { return std::string(kpp::detail::Nz(kiln_m3_date_picker_state_locale(m_H))); }
-    inline kiln_opt_i64 DateRangePickerState::selected_start_date_millis() const { return kiln_m3_date_range_picker_state_selected_start_date_millis(m_H); }
-    inline kiln_opt_i64 DateRangePickerState::selected_end_date_millis() const { return kiln_m3_date_range_picker_state_selected_end_date_millis(m_H); }
+    inline std::optional<int64_t> DateRangePickerState::selected_start_date_millis() const { return kpp::detail::Given(kiln_m3_date_range_picker_state_selected_start_date_millis(m_H)); }
+    inline std::optional<int64_t> DateRangePickerState::selected_end_date_millis() const { return kpp::detail::Given(kiln_m3_date_range_picker_state_selected_end_date_millis(m_H)); }
     inline void DateRangePickerState::set_selection(kiln_opt_i64 start_date_millis, kiln_opt_i64 end_date_millis) const { kiln_m3_date_range_picker_state_set_selection(m_H, start_date_millis, end_date_millis); }
     inline int64_t DateRangePickerState::displayed_month_millis() const { return kiln_m3_date_range_picker_state_displayed_month_millis(m_H); }
     inline void DateRangePickerState::set_displayed_month_millis(int64_t month_millis) const { kiln_m3_date_range_picker_state_set_displayed_month_millis(m_H, month_millis); }
@@ -816,7 +816,7 @@ namespace kpp::m3 {
     inline float SearchBarState::content_progress() const { return kiln_m3_search_bar_state_content_progress(m_H); }
     inline float SearchBarState::raw_progress() const { return kiln_m3_search_bar_state_raw_progress(m_H); }
     inline bool SearchBarState::is_expanded() const { return kiln_m3_search_bar_state_is_expanded(m_H); }
-    inline kiln_opt_int SearchBarState::collapsed_width() const { return kiln_m3_search_bar_state_collapsed_width(m_H); }
+    inline std::optional<int32_t> SearchBarState::collapsed_width() const { return kpp::detail::Given(kiln_m3_search_bar_state_collapsed_width(m_H)); }
     inline bool SelectableDates::is_selectable_date(int64_t utc_time_millis) const { return kiln_m3_selectable_dates_is_selectable_date(m_H, utc_time_millis); }
     inline bool SelectableDates::is_selectable_year(int32_t year) const { return kiln_m3_selectable_dates_is_selectable_year(m_H, year); }
     inline kiln_m3_sheet_value SheetState::current_value() const { return kiln_m3_sheet_state_current_value(m_H); }

@@ -435,7 +435,11 @@ impl Shape {
 impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_retain(self.0) }) } }
 impl Drop for Shape { fn drop(&mut self) { unsafe { sys::kiln_shape_release(self.0) } } }
 
+/// What a C optional holds.
+macro_rules! given { ($e:expr) => {{ let v = $e; if v.set { Some(v.value) } else { None } }}; }
+pub(crate) use given;
 /// What a function writes to an array of its caller's.
+#[allow(dead_code)]
 pub(crate) fn listed<T: Copy>(mut write: impl FnMut(*mut T, usize) -> usize) -> Vec<T> {
     let mut all = Vec::with_capacity(write(std::ptr::null_mut(), 0));
     let n = write(all.as_mut_ptr(), all.capacity());
@@ -1757,6 +1761,11 @@ impl Drop for TraceSection {
 }
 /// A value plotted over time in a system trace.
 pub fn trace_counter(name: &str, value: i64) { let n = CStrBuf::new(name); unsafe { sys::kiln_trace_counter(n.ptr(), value) } }
+/// Whether a trace is being recorded.
+pub fn trace_enabled() -> bool { unsafe { sys::kiln_trace_enabled() } }
+/// A section that may end on another thread; the cookie tells those of one name apart.
+pub fn trace_async_begin(name: &str, cookie: i32) { let n = CStrBuf::new(name); unsafe { sys::kiln_trace_async_begin(n.ptr(), cookie) } }
+pub fn trace_async_end(name: &str, cookie: i32) { let n = CStrBuf::new(name); unsafe { sys::kiln_trace_async_end(n.ptr(), cookie) } }
 
 /// Enters picture-in-picture (the activity declares `android:supportsPictureInPicture`);
 /// an aspect of 0 is the platform's.
@@ -1867,6 +1876,18 @@ pub fn on_new_intent(mut f: impl FnMut(&Intent) + 'static) {
 
 /// A format argument for resource strings.
 pub enum FormatArg<'a> { Str(&'a str), Int(i64), Double(f64) }
+impl<'a> From<&'a str> for FormatArg<'a> { fn from(v: &'a str) -> Self { FormatArg::Str(v) } }
+impl<'a> From<&'a String> for FormatArg<'a> { fn from(v: &'a String) -> Self { FormatArg::Str(v) } }
+impl From<i32> for FormatArg<'_> { fn from(v: i32) -> Self { FormatArg::Int(v as i64) } }
+impl From<i64> for FormatArg<'_> { fn from(v: i64) -> Self { FormatArg::Int(v) } }
+impl From<f64> for FormatArg<'_> { fn from(v: f64) -> Self { FormatArg::Double(v) } }
+/// String.format in the user's language: `format_text("%s has %,d notes", &["Ada".into(), 1234.into()])`.
+pub fn format_text(pattern: &str, args: &[FormatArg]) -> String { format_text_in("", pattern, args) }
+/// String.format in the language of a tag.
+pub fn format_text_in(language: &str, pattern: &str, args: &[FormatArg]) -> String {
+    let (l, p) = (CStrBuf::new(language), CStrBuf::new(pattern));
+    with_format_args(args, |a, len| crate::from_c(unsafe { sys::kiln_format_text(p.ptr(), a, len, l.ptr()) }))
+}
 fn with_format_args<R>(args: &[FormatArg], f: impl FnOnce(*const sys::kiln_format_arg, usize) -> R) -> R {
     let strings: Vec<CStrBuf> = args.iter().map(|a| match a { FormatArg::Str(s) => CStrBuf::new(s), _ => CStrBuf::new("") }).collect();
     let c: Vec<sys::kiln_format_arg> = args.iter().zip(&strings).map(|(a, s)| match a {

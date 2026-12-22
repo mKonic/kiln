@@ -5,7 +5,7 @@
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
 #include "capi/TextScreen.h"
-#include "capi/WindowScreen.h"
+#include "capi/WordsScreen.h"
 
 #include <kiln/kiln_db.h>
 #include <kiln/kiln_nav.h>
@@ -57,6 +57,7 @@ void kpp_input_screen();
 void kpp_platform_screen(const char* folder);
 void kpp_state_screen();
 void kpp_window_screen();
+void kpp_words_screen();
 
 namespace {
     struct Screen {
@@ -245,3 +246,5 @@ TEST(KilnppPlatform) { CheckPlatformScreen(kpp_platform_screen); }
 TEST(KilnppState) { CheckStateScreen(kpp_state_screen); }
 
 TEST(KilnppWindow) { CheckWindowScreen(kpp_window_screen); }
+
+TEST(KilnppWords) { CheckWordsScreen(kpp_words_screen); }

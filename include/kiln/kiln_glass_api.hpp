@@ -48,7 +48,7 @@ namespace kpp::glass_api {
     inline void local_look_provide(const kiln_glass_look* value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_look_provide(key, value, content.release()); }
     inline float local_strength_current(kpp::Key key = {}) { return kiln_glass_local_strength_current(key); }
     inline void local_strength_provide(float value, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_strength_provide(key, value, content.release()); }
-    inline kiln_opt_bool local_dark_current(kpp::Key key = {}) { return kiln_glass_local_dark_current(key); }
+    inline std::optional<bool> local_dark_current(kpp::Key key = {}) { return kpp::detail::Given(kiln_glass_local_dark_current(key)); }
     inline void local_dark_provide(kiln_opt_bool value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_dark_provide(key, value, content.release()); }
     inline kiln_color local_accent_current(kpp::Key key = {}) { return kiln_glass_local_accent_current(key); }
     inline void local_accent_provide(kiln_color value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_accent_provide(key, value, content.release()); }

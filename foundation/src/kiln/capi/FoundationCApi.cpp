@@ -7,7 +7,10 @@
 #include "kiln/App.h"
 #include "kiln/Assets.h"
 #include "kiln/foundation/CallbackDrawing.h"
+#include "kiln/text/CaseMapping.h"
 #include "kiln/text/Html.h"
+#include "kiln/text/Locale.h"
+#include "kiln/text/LocaleFormat.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/graphics/PathMeasure.h"
 #include "kiln/foundation/Back.h"
@@ -1020,6 +1023,11 @@ KILN_API const char* kiln_string_resource(const char* name, const kiln_format_ar
         return ReturnString(count ? ui::StringResource(ui::StringRes{ name }, std::span<const text::FormatArg>(a)) : ui::StringResource(ui::StringRes{ name }));
     } CATCH(nullptr)
 }
+KILN_API const char* kiln_format_text(const char* pattern, const kiln_format_arg* args, size_t count, const char* language) {
+    TRY {
+        return ReturnString(text::FormatJava(ToString(pattern), ToFormatArgs(args, count), language && *language ? std::string(language) : text::Locale::Current().ToLanguageTag()));
+    } CATCH("")
+}
 KILN_API const char* kiln_plural_string_resource(const char* name, int32_t quantity, const kiln_format_arg* args, size_t count) {
     TRY {
         if (!name) return nullptr;
@@ -1886,6 +1894,20 @@ KILN_API kiln_annotated_string* kiln_text_builder_build(const kiln_text_builder*
 KILN_API void kiln_text_builder_free(kiln_text_builder* b) { delete b; }
 KILN_API kiln_annotated_string* kiln_annotated_string_retain(kiln_annotated_string* s) { return Retain(s); }
 KILN_API void kiln_annotated_string_release(kiln_annotated_string* s) { Release(s); }
+KILN_API kiln_annotated_string* kiln_annotated_string_change_case(const kiln_annotated_string* from, kiln_case_change change, const char* language) {
+    TRY {
+        if (!from) return nullptr;
+        const std::string l = language && *language ? language : text::Locale::Current().ToLanguageTag();
+        auto* s = new kiln_annotated_string;
+        switch (change) {
+            case KILN_CASE_UPPER: s->text = text::ToUpperCase(from->text, l); break;
+            case KILN_CASE_LOWER: s->text = text::ToLowerCase(from->text, l); break;
+            case KILN_CASE_CAPITALIZE: s->text = text::Capitalize(from->text, l); break;
+            default: s->text = text::Decapitalize(from->text, l); break;
+        }
+        return s;
+    } CATCH(nullptr)
+}
 KILN_API kiln_annotated_string* kiln_annotated_string_from_html(const char* html, const kiln_text_style* linkStyle, kiln_fn_str onLink) {
     TRY {
         text::TextLinkStyles styles;
@@ -4239,6 +4261,9 @@ KILN_API void kiln_set_requested_orientation(int32_t o) { TRY { kiln::ui::SetReq
 KILN_API void kiln_trace_begin(const char* name) { if (name) kiln::trace::Begin(name); }
 KILN_API void kiln_trace_end(void) { kiln::trace::End(); }
 KILN_API void kiln_trace_counter(const char* name, int64_t value) { if (name) kiln::trace::Counter(name, value); }
+KILN_API bool kiln_trace_enabled(void) { return kiln::trace::Enabled(); }
+KILN_API void kiln_trace_async_begin(const char* name, int32_t cookie) { if (name) kiln::trace::AsyncBegin(name, cookie); }
+KILN_API void kiln_trace_async_end(const char* name, int32_t cookie) { if (name) kiln::trace::AsyncEnd(name, cookie); }
 
 // --- Logging --------------------------------------------------------------------------------
 

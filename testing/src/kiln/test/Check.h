@@ -23,6 +23,7 @@ namespace kiln::test {
     template<typename A, typename B> void PrintOperands(const A& a, const B& b) {
         constexpr bool printable = (std::is_arithmetic_v<A> || std::is_enum_v<A>) && (std::is_arithmetic_v<B> || std::is_enum_v<B>);
         if constexpr (printable) { std::printf(" ("); PrintOperand(a); std::printf(" vs "); PrintOperand(b); std::printf(")"); }
+        else if constexpr (std::is_same_v<A, std::string> && std::is_same_v<B, std::string>) std::printf("\n    is: %s", a.c_str());
     }
 
 

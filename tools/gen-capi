@@ -322,6 +322,10 @@ C_RESERVED = {'auto', 'break', 'case', 'char', 'const', 'continue', 'default', '
 VAR_IDS = itertools.count()
 
 
+# What may be a number or a bool: its C type, and what it is in Rust and in C++.
+OPTS = {'kiln_opt_bool': ('bool', 'bool'), 'kiln_opt_int': ('i32', 'int32_t'), 'kiln_opt_float': ('f32', 'float'), 'kiln_opt_i64': ('i64', 'int64_t')}
+
+
 def field_name(n):
     f = snake(n)
     return f + '_value' if f == 'size' else f
@@ -1819,6 +1823,9 @@ class Generator:
                     elif ret in ('const kiln_text_range*', 'const kiln_offset*'):
                         body[-1] = f'{body[-1][:-2]}.as_ref() }}.copied()'
                         rt = f' -> Option<sys::{ret[6:-1]}>'
+                    elif ret in OPTS:
+                        body[-1] = f'crate::given!({body[-1]})'
+                        rt = f' -> Option<{OPTS[ret][0]}>'
                     elif ret == 'const kiln_alignment_line*' or ret in RUST_GIVEN:
                         of = RUST_GIVEN.get(ret, 'crate::AlignmentLine')
                         body[-1] = f'{of}({body[-1]})'
@@ -2497,6 +2504,8 @@ class Generator:
                 return 'kpp::Measurable', f'kpp::Measurable({expr})'
             if r == 'const kiln_offset*':
                 return 'std::optional<kiln_offset>', f'kpp::detail::Opt({expr})'
+            if r in OPTS:
+                return f'std::optional<{OPTS[r][1]}>', f'kpp::detail::Given({expr})'
             if r == 'const kiln_modifier*':
                 return 'kpp::Modifier', f'kpp::Modifier(const_cast<kiln_modifier*>({expr}))'
             return r, expr

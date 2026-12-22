@@ -52,7 +52,7 @@ pub extern "C" fn rust_motion_screen() {
         let later = remember_deferred_states(0);
         let waiting = remember_deferred_transition(later);
         let next = later.pending_target_state();
-        text(format!("{}{}", later.target_state(), if next.set { format!(", then {}", next.value) } else { String::new() })).test_tag("pending");
+        text(format!("{}{}", later.target_state(), next.map(|n| format!(", then {n}")).unwrap_or_default())).test_tag("pending");
         deferred_transition_content(waiting).content(|s| text(format!("Later {s}")))
             .leaving(TransformByHand::new().block(|s, _| s.set_alpha(0.5)));
         text("Defer").test_tag("defer").on_click(move || later.defer(1));
