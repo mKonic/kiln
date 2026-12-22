@@ -269,7 +269,7 @@ namespace kiln::material3::adaptive::navigation3 {
             return [&local, entry, boundsFrom, fallback](const ThreePaneScaffoldPaneScope& paneScope) {
                 // Copies: the nested scopes may recompose after this call returns.
                 const ThreePaneScaffoldPaneScope s = paneScope;
-                rt::Composition::Current()->Provide(local, std::optional<Scope>(Scope{ &paneScope }), [&local, s, entry, boundsFrom, fallback] {
+                rt::Composition::Current()->Provide(local, std::optional<Scope>(Scope{ &paneScope }), [s, entry, boundsFrom, fallback] {
                     AnimatedPane(s, PreferredSizeModifier(s, entry), PaneOptions(s, entry, boundsFrom), [s, entry, fallback] {
                         if (entry) entry->Content();
                         else if (fallback) fallback(s);

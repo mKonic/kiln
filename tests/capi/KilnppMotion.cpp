@@ -51,7 +51,7 @@ void kpp_motion_screen() {
         auto how = kpp::remember_state("");
         kpp::text(Whole(run.value()) + how.get()).test_tag("ran");
         kpp::text("Run").test_tag("run").on_click([=] {
-            run.set_bounds({}, { true, 30 });
+            run.set_bounds({}, 30);
             run.fling(100, 400, Straight(100), [=](kiln_animation_end e) { how.set(e == KILN_ANIMATION_END_BOUND_REACHED ? ", reached its bound" : ", ended"); });
         });
 

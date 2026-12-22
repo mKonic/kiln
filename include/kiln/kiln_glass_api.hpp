@@ -28,7 +28,7 @@ namespace kpp::glass_api {
     inline kiln_glass_look look_frosted(bool dark, kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_frosted(key, dark, &o); return o; }
     inline kiln_glass_style style_none(kpp::Key key = {}) { kiln_glass_style o; kiln_glass_style_init(&o); kiln_glass_style_none(key, &o); return o; }
     inline bool is_dark(kpp::Key key = {}) { return kiln_glass_is_dark(key); }
-    inline void theme(const kiln_glass_look* look, kiln_opt_bool dark, float strength, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_theme(key, look, dark, strength, content.release()); }
+    inline void theme(const kiln_glass_look* look, kpp::Maybe<kiln_opt_bool> dark, float strength, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_theme(key, look, dark, strength, content.release()); }
     inline kiln_color content_color(const kiln_glass_style* style = {}, kpp::Key key = {}) { return kiln_glass_content_color(key, style); }
     inline Ink remember_ink(const kiln_glass_style* style = {}, kpp::Key key = {}) { return Ink(kiln_glass_remember_ink(key, style)); }
     inline kpp::Modifier glass(kpp::Modifier m = {}, const kiln_glass_style* style = {}, const kiln_corner_shape* shape = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_glass_glass(key, m, style, shape))); }
@@ -49,7 +49,7 @@ namespace kpp::glass_api {
     inline float local_strength_current(kpp::Key key = {}) { return kiln_glass_local_strength_current(key); }
     inline void local_strength_provide(float value, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_strength_provide(key, value, content.release()); }
     inline std::optional<bool> local_dark_current(kpp::Key key = {}) { return kpp::detail::Given(kiln_glass_local_dark_current(key)); }
-    inline void local_dark_provide(kiln_opt_bool value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_dark_provide(key, value, content.release()); }
+    inline void local_dark_provide(kpp::Maybe<kiln_opt_bool> value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_dark_provide(key, value, content.release()); }
     inline kiln_color local_accent_current(kpp::Key key = {}) { return kiln_glass_local_accent_current(key); }
     inline void local_accent_provide(kiln_color value = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_local_accent_provide(key, value, content.release()); }
     inline kiln_color local_content_color_current(kpp::Key key = {}) { return kiln_glass_local_content_color_current(key); }

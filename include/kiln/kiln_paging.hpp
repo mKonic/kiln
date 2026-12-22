@@ -44,7 +44,7 @@ namespace kpp::paging {
         operator kiln_paging_load*() const { return m_H; }
         kiln_paging_load* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        std::optional<std::string> key_() const;
+        std::optional<std::string> key() const;
         int32_t size() const;
         kiln_load_type type() const;
         void add(int64_t item, Callback<kiln_fn> drop = {}) const;
@@ -61,7 +61,7 @@ namespace kpp::paging {
     inline std::string Items::error(kiln_load_type type) const { return std::string(kpp::detail::Nz(kiln_paging_items_error(m_H, type))); }
     inline void Items::retry() const { kiln_paging_items_retry(m_H); }
     inline void Items::refresh() const { kiln_paging_items_refresh(m_H); }
-    inline std::optional<std::string> Load::key_() const { return kpp::detail::Opt(kiln_paging_load_key(m_H)); }
+    inline std::optional<std::string> Load::key() const { return kpp::detail::Opt(kiln_paging_load_key(m_H)); }
     inline int32_t Load::size() const { return kiln_paging_load_size(m_H); }
     inline kiln_load_type Load::type() const { return kiln_paging_load_type(m_H); }
     inline void Load::add(int64_t item, Callback<kiln_fn> drop) const { kiln_paging_load_add(m_H, item, drop.release()); }

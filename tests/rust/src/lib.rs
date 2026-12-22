@@ -11,6 +11,7 @@ mod style;
 mod text;
 mod window;
 mod widgets;
+mod adaptive;
 mod words;
 
 use kiln::glass::{self, Look};

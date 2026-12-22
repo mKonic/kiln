@@ -22,7 +22,7 @@ namespace kpp {
         R background_brush(const kiln_brush* brush, ShapeArg shape = nullptr, float alpha = 1.0f) const { return on(kiln_mod_background_brush(m(), brush, shape.get(), alpha)); }
         R graphics_layer(Built<kiln_graphics_layer_params> p) const { return on(kiln_mod_graphics_layer(m(), p.get())); }
         R graphics_layer_scoped(Callback<kiln_fn_graphics_layer_params> block) const { return on(kiln_mod_graphics_layer_scoped(m(), block.release())); }
-        R shadow_with(float elevation, ShapeArg shape, kiln_opt_bool clip, kiln_color ambient_color, kiln_color spot_color) const { return on(kiln_mod_shadow_with(m(), elevation, shape.get(), clip, ambient_color, spot_color)); }
+        R shadow_with(float elevation, ShapeArg shape, Maybe<kiln_opt_bool> clip, kiln_color ambient_color, kiln_color spot_color) const { return on(kiln_mod_shadow_with(m(), elevation, shape.get(), clip, ambient_color, spot_color)); }
         R blur_xy(float radius_x, float radius_y, Built<kiln_blurred_edge_treatment> edge_treatment = {}) const { return on(kiln_mod_blur_xy(m(), radius_x, radius_y, edge_treatment.get())); }
         R blur_by(Built<kiln_blur_radius_spec> spec, Built<kiln_blurred_edge_treatment> edge_treatment = {}, float alpha = 1.0f, float grain_intensity = 0.0f) const { return on(kiln_mod_blur_by(m(), spec.get(), edge_treatment.get(), alpha, grain_intensity)); }
         R blur_scoped(Callback<kiln_fn_blur_scope> block) const { return on(kiln_mod_blur_scoped(m(), block.release())); }

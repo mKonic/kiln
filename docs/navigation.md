@@ -148,6 +148,8 @@ The Material 3 adaptive components build on navigation:
 * `ThreePaneScaffold` and its navigator lay out list, detail and extra panes, as one pane
   on a phone and side by side on a tablet.
 
+From C, kiln++ and Rust, see [Layouts that follow the window](c-api.md#layouts-that-follow-the-window).
+
 They read the window from `adaptive::CurrentWindowAdaptiveInfo()`: its size class, and its
 posture on a foldable. On Android, kiln reads the device's folds and hinges from the window
 extensions, as androidx.window does. A pane scaffold then keeps its panes off a hinge, and

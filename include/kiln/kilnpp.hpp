@@ -128,6 +128,20 @@ namespace kpp {
         CFn m_Fn{};
     };
 
+    // A number or a bool that need not be given: 3, {} or a std::optional.
+    template<typename C> class Maybe {
+        using T = decltype(C::value);
+    public:
+        Maybe() = default;
+        Maybe(T v) : m_C{ true, v } {}
+        Maybe(std::nullopt_t) {}
+        Maybe(const std::optional<T>& v) : m_C{ v.has_value(), v.value_or(T{}) } {}
+        Maybe(const C& v) : m_C(v) {}
+        operator C() const { return m_C; }
+    private:
+        C m_C{};
+    };
+
     // Several strings: { "a", "b" } or a std::vector<std::string>.
     class StringList {
     public:

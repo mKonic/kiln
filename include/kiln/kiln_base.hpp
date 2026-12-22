@@ -1235,7 +1235,7 @@ namespace kpp {
         bool is_running() const;
         void snap_to(float value) const;
         void stop() const;
-        void set_bounds(kiln_opt_float lower, kiln_opt_float upper) const;
+        void set_bounds(Maybe<kiln_opt_float> lower, Maybe<kiln_opt_float> upper) const;
         void animate_to(float target, const kiln_anim_spec* spec = {}, Callback<kiln_fn_animation_end> done = {}) const;
         void fling(float target, float initial_velocity, const kiln_anim_spec* spec = {}, Callback<kiln_fn_animation_end> done = {}) const;
         void animate_decay(float initial_velocity, kiln_decay_spec* decay = {}, Callback<kiln_fn_animation_end> done = {}) const;
@@ -1992,7 +1992,7 @@ namespace kpp {
     inline bool FloatAnimatable::is_running() const { return kiln_float_animatable_is_running(m_H); }
     inline void FloatAnimatable::snap_to(float value) const { kiln_float_animatable_snap_to(m_H, value); }
     inline void FloatAnimatable::stop() const { kiln_float_animatable_stop(m_H); }
-    inline void FloatAnimatable::set_bounds(kiln_opt_float lower, kiln_opt_float upper) const { kiln_float_animatable_set_bounds(m_H, lower, upper); }
+    inline void FloatAnimatable::set_bounds(Maybe<kiln_opt_float> lower, Maybe<kiln_opt_float> upper) const { kiln_float_animatable_set_bounds(m_H, lower, upper); }
     inline void FloatAnimatable::animate_to(float target, const kiln_anim_spec* spec, Callback<kiln_fn_animation_end> done) const { kiln_float_animatable_animate_to(m_H, target, spec, done.release()); }
     inline void FloatAnimatable::fling(float target, float initial_velocity, const kiln_anim_spec* spec, Callback<kiln_fn_animation_end> done) const { kiln_float_animatable_fling(m_H, target, initial_velocity, spec, done.release()); }
     inline void FloatAnimatable::animate_decay(float initial_velocity, kiln_decay_spec* decay, Callback<kiln_fn_animation_end> done) const { kiln_float_animatable_animate_decay(m_H, initial_velocity, decay, done.release()); }
@@ -2850,8 +2850,8 @@ namespace kpp {
     inline kiln_blur_radius_spec blur_radius_spec_horizontal_stops(BuiltList<kiln_blur_stop> stops) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_horizontal_stops(stops.data(), stops.size(), &o); return o; }
     inline kiln_blur_radius_spec blur_radius_spec_linear(kiln_offset start_dp, kiln_offset end_dp, float start_radius, float end_radius) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_linear(start_dp, end_dp, start_radius, end_radius, &o); return o; }
     inline kiln_blur_radius_spec blur_radius_spec_linear_stops(kiln_offset start_dp, kiln_offset end_dp, BuiltList<kiln_blur_stop> stops) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_linear_stops(start_dp, end_dp, stops.data(), stops.size(), &o); return o; }
-    inline kiln_blur_radius_spec blur_radius_spec_radial(float start_radius, float end_radius, const kiln_offset* center_dp = {}, kiln_opt_float fall_off = {}) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_radial(start_radius, end_radius, center_dp, fall_off, &o); return o; }
-    inline kiln_blur_radius_spec blur_radius_spec_radial_stops(BuiltList<kiln_blur_stop> stops, const kiln_offset* center_dp = {}, kiln_opt_float fall_off = {}) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_radial_stops(stops.data(), stops.size(), center_dp, fall_off, &o); return o; }
+    inline kiln_blur_radius_spec blur_radius_spec_radial(float start_radius, float end_radius, const kiln_offset* center_dp = {}, Maybe<kiln_opt_float> fall_off = {}) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_radial(start_radius, end_radius, center_dp, fall_off, &o); return o; }
+    inline kiln_blur_radius_spec blur_radius_spec_radial_stops(BuiltList<kiln_blur_stop> stops, const kiln_offset* center_dp = {}, Maybe<kiln_opt_float> fall_off = {}) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_radial_stops(stops.data(), stops.size(), center_dp, fall_off, &o); return o; }
     inline kiln_blur_radius_spec blur_radius_spec_shader(float max_radius, Callback<kiln_fn_density_size_to_brush> block) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_shader(max_radius, block.release(), &o); return o; }
     inline kiln_blurred_edge_treatment blurred_edge_treatment_rectangle() { kiln_blurred_edge_treatment o; kiln_blurred_edge_treatment_init(&o); kiln_blurred_edge_treatment_rectangle(&o); return o; }
     inline kiln_blurred_edge_treatment blurred_edge_treatment_unbounded() { kiln_blurred_edge_treatment o; kiln_blurred_edge_treatment_init(&o); kiln_blurred_edge_treatment_unbounded(&o); return o; }

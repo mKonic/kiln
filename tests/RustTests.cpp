@@ -4,7 +4,7 @@
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
 #include "capi/TextScreen.h"
-#include "capi/WidgetsScreen.h"
+#include "capi/AdaptiveScreen.h"
 
 #include "kiln/test/ComposeUiTest.h"
 
@@ -40,6 +40,7 @@ extern "C" {
     void rust_state_screen();
     void rust_window_screen();
     void rust_words_screen();
+    void rust_adaptive_screens(int part);
     void rust_widgets();
 }
 
@@ -235,3 +236,5 @@ TEST(RustWindow) { CheckWindowScreen(rust_window_screen); }
 TEST(RustWords) { CheckWordsScreen(rust_words_screen); }
 
 TEST(RustWidgets) { CheckWidgets(rust_widgets); }
+
+TEST(RustAdaptive) { CheckAdaptiveScreens(rust_adaptive_screens); }

@@ -971,6 +971,68 @@ void register_widgets() {
 - **From the app.** `update_all`, `update` and `update_if` draw widgets again, `request_pin` asks the
   user to place one, and `show_previews` gives the launcher pictures for its list.
 
+## Layouts that follow the window
+
+`kiln/kiln_adaptive.h`, `kiln/kiln_adaptive.hpp` (`kpp::adaptive`) and `kiln::adaptive`; it comes with
+Material 3. `current_window` says how wide and high the window is, whether it is folded on a table, and
+its hinges. Content that asks runs again when that changes.
+
+`suite_scaffold` puts the app's places in a bar at the bottom of a narrow window and in a rail beside
+the content of a wide one:
+
+```rust
+use kiln::adaptive::*;
+use kiln::*;
+
+fn app() {
+    let tab = remember_state(0);
+    suite_scaffold().items(move || {
+        suite_item(tab.get() == 0).label(|| text("Notes")).on_click(move || tab.set(0));
+        suite_item(tab.get() == 1).label(|| text("Search")).on_click(move || tab.set(1));
+    }).content(move || { if tab.get() == 0 { notes() } else { text("Search"); } });
+}
+
+fn notes() {
+    let panes = remember_list_panes();
+    panes_layout(panes).drag_handle(true)
+        .side(move || text("Note 7").on_click(move || panes.go_with(Pane::Main, Some("7"))))
+        .main(move || text(panes.content(Pane::Main).map_or("Pick a note".into(), |id| format!("Note {id}"))));
+}
+```
+
+`panes_layout` shows a list and its details beside each other where there is room, and one of them where
+there is not: `go` shows a pane, with the id of what it is about, and the back gesture or `go_back`
+returns. `remember_supporting_panes` is the same for a main pane and what supports it. `PanesOptions`
+says how many fit, what one without room does (`Adapt`: nothing, below another, or over the others), and
+the places the line between two rests at; `PaneLook` says how wide a pane is and how it comes and goes.
+
+`display` shows screens over a back stack that is a list of texts the app changes itself:
+
+```cpp
+#include <kiln/kiln_adaptive.hpp>
+
+namespace adaptive = kpp::adaptive;
+
+void app() {
+    const auto stack = adaptive::remember_back_stack({ "notes" });
+    adaptive::display(stack, [=](adaptive::Screen screen) {
+        if (screen.key() == "notes") {
+            screen.list_pane("", [] { kpp::text("Pick a note"); });
+            screen.content([=] { kpp::text("Note 7").on_click([=] { stack.push("note/7"); }); });
+        } else {
+            screen.detail_pane();
+            screen.content([=, note = screen.key()] { kpp::text(note).on_click([=] { stack.pop(); }); });
+        }
+    }).list_panes(true);
+}
+```
+
+Each screen says what it shows and, when it wants to, that it is a dialog, a pane, or how it comes and
+goes. `together` and `arrange` show several of the last ones in a layout of the app's own, and
+`send_result` and `on_result` hand a value from one screen to another. `match_link` finds which of the
+app's patterns a link matches, and what is in its `{places}`. With routes and arguments in place of a
+list of texts, use [navigation](#navigation).
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

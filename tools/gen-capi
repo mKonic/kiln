@@ -224,6 +224,8 @@ LIBRARIES = [
                                              'Is24HourFormat': 'is_24_hour_format', 'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
     Library('Home screen widgets', 'kiln_widget', 'kiln::foundation::widgets', 'kiln/foundation/widgets', 'foundation/src', 'foundation/src/kiln/capi/WidgetCApi', 'widget_api', elements=True,
             all_elements=True, pre='kiln_widget_'),
+    Library('Layouts that follow the window', 'kiln_adaptive', 'kiln::material3::adaptive::plain', 'kiln/material3/adaptive/plain', 'material3/src', 'material3/src/kiln/capi/AdaptiveCApi', 'adaptive_api',
+            elements=True, pre='kiln_adaptive_'),
     Library('Navigation', 'kiln_nav', 'kiln::navigation::plain', 'kiln/navigation/plain', 'navigation/src', 'navigation/src/kiln/capi/NavCApi', 'nav_api', elements=True, pre='kiln_nav_', skip=('Controller::Get',)),
     Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check')),
     Library('Paging', 'kiln_paging', 'kiln::paging::plain', 'kiln/paging/plain', 'paging/src', 'paging/src/kiln/capi/PagingCApi', 'paging_api', elements=True, pre='kiln_paging_'),
@@ -2136,7 +2138,7 @@ class Generator:
             lists = list_params(params)
 
             def method(n, t, slot):
-                m = ident(n)
+                m = f'{n}_' if n in RUST_RESERVED else n
                 if n in taken:
                     m = f'{n}_option'
                 taken.add(n)
@@ -2174,10 +2176,11 @@ class Generator:
                     fields.append(f'{rn}: sys::{bare} = init(sys::{bare}_init)')
                     call.append(f'&s.{rn}')
                     for ft, fn, counted in self.option_fields(structs, bare):
+                        slot = f'{rn}.{fn}_' if fn in RUST_RESERVED else f'{rn}.{fn}'      # as bindgen names it
                         if counted:
-                            list_method(fn, ft, f'{rn}.{ident(fn)}', f'{rn}.{fn}_count')
+                            list_method(fn, ft, slot, f'{rn}.{fn}_count')
                         else:
-                            method(fn, ft, f'{rn}.{ident(fn)}')
+                            method(fn, ft, slot)
                     continue
                 default = self.default_value(name, n, t) if LIB.pre else None
                 if default or self.is_setting(name, t, n, cbs, structs):
@@ -2369,7 +2372,7 @@ class Generator:
                 else:
                     # Pointers, colours and optionals: zero is "unset".
                     zero_ok = t.endswith('*') or t == 'kiln_color' or t.startswith('kiln_opt_') or t.startswith(LIB.prefix + 'opt_')
-                    decl.append([f'{t} {ident(n)}', zero_ok])
+                    decl.append([f'{f"kpp::Maybe<{t}>" if t in OPTS else t} {ident(n)}', zero_ok])
                     args.append(ident(n))
             # Defaults for the trailing pointers, modifiers and callbacks.
             for d in reversed(decl):
@@ -2418,6 +2421,8 @@ class Generator:
                         d = d and (d[0], 'nullptr')
                     elif t.startswith('const ') and t.endswith('*') and bare in structs:
                         ct, e = f'Built<{bare}>', f'{e}.get()'
+                    elif t in OPTS:
+                        ct = f'Maybe<{t}>'
                     elif t in ('kiln_alignment', 'kiln_arrangement'):
                         ct = {'kiln_alignment': 'Alignment', 'kiln_arrangement': 'Arrange'}[t]
                     elif t == 'const char*' and d:
@@ -2527,7 +2532,8 @@ class Generator:
             for ret, name, params in methods.get(h.c, []):
                 listed = item_of_result(ret, params)
                 decl, args, out_struct = base_params(name, params[1:-2] if listed else params[1:]) if LIB.pre else wrap_params(params[1:])
-                mname = ident(name[len(h.c) + 1:])
+                mname = name[len(h.c) + 1:]
+                mname = mname if mname == 'key' else ident(mname)
                 call_args = ''.join(', ' + a for a in args)
                 plain = [d.split(' = ')[0] for d in decl]
                 if listed:

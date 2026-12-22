@@ -45,6 +45,11 @@ pub mod material3;
 pub mod glass;
 #[cfg(feature = "glass")]
 pub mod glass_api;
+/// Layouts that follow the window: a navigation bar or rail, lists beside their details, and
+/// screens over a back stack.
+pub mod adaptive { pub use crate::adaptive_api::*; }
+#[doc(hidden)]
+pub mod adaptive_api;
 /// Screens and the way between them: a host shows the destination a controller is at.
 #[cfg(feature = "navigation")]
 pub mod nav { pub use crate::nav_api::*; }
