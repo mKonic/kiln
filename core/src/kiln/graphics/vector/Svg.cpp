@@ -198,7 +198,7 @@ namespace kiln::gfx::vector {
 
         class Converter {
         public:
-            Converter(const Node& root, bool autoMirror) : m_Root(root) {
+            Converter(const Node& root, bool autoMirror) {
                 if (root.tag != "svg") Fail("no <svg> element");
                 Collect(root);
                 std::vector<float> box = Numbers(root.Attr("viewBox"));
@@ -475,7 +475,6 @@ namespace kiln::gfx::vector {
                 if (clipNode) m_Builder->ClearGroup();
             }
 
-            const Node& m_Root;
             std::vector<float> m_Box;
             std::unordered_map<std::string, const Node*> m_Ids;
             std::unordered_map<std::string, std::string> m_Classes;
