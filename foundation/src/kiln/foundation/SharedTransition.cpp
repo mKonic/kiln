@@ -777,7 +777,7 @@ namespace kiln::foundation {
         // SharedBoundsNode: the node a sharedElement / sharedBounds puts on its layout.
         struct BoundsParams {
             std::shared_ptr<SharedElementEntry> entry;
-            bool operator==(const BoundsParams& o) const { return entry == o.entry; }
+            bool operator==(const BoundsParams&) const { return false; }   // the entry took this composition's placeholder size and clip
         };
         struct BoundsNode final : ui::ModifierNode, ui::ApproachLayoutModifier, ui::DrawModifier, BoundsProvider {
             BoundsParams params;

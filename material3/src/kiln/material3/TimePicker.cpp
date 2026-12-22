@@ -812,7 +812,7 @@ namespace kiln::material3 {
             const ui::Density density = c.Read(ui::LocalDensity);
             auto geometry = c.Remember<std::shared_ptr<ClockTextGeometry>>([] { return std::make_shared<ClockTextGeometry>(); });
             auto source = RememberInteractionSource();
-            auto scope = mi::RememberCoroutineScope();
+            auto scope = mi::RememberCoroutineScope(rt::Key(std::int64_t(std::uintptr_t(s.get()))));
             const Sel selection = s->Selection();
             const std::string description = NumberContentDescription(selection, s->Is24Hour(), value);
             const std::string text = LocalNumber(value);
@@ -1003,7 +1003,7 @@ namespace kiln::material3 {
             ui::FocusRequester* lastOuter = &(*reqs)[1];
             ui::FocusRequester* firstInner = &(*reqs)[2];
             ui::FocusRequester* lastInner = &(*reqs)[3];
-            auto coroutines = mi::RememberCoroutineScope();
+            auto coroutines = mi::RememberCoroutineScope(rt::Key(std::int64_t(std::uintptr_t(s.get()))));
             auto& pointer = c.Remember<std::shared_ptr<DialPointer>>([] { return std::make_shared<DialPointer>(); });
             auto p = pointer;
             const anim::SpecPtr spatial = Value(MotionSchemeKeyTokens::DefaultSpatial);

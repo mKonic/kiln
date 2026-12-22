@@ -362,7 +362,8 @@ namespace kiln::material3 {
         const bool gestures = o.gesturesEnabled;
         const Color scrimColor = o.scrimColor.value_or(DrawerDefaults::scrimColor());
         const bool open = state->IsOpen();
-        const auto policy = c.Remember<std::shared_ptr<ModalDrawerPolicy>>([] { return std::make_shared<ModalDrawerPolicy>(); });
+        const auto policy = c.Remember<std::shared_ptr<ModalDrawerPolicy>>([] { return std::make_shared<ModalDrawerPolicy>(); },
+                                                                          rt::Keys(state.get(), minValue.get()));
         policy->state = state;
         policy->minValue = minValue;
         policy->anchorsInitialized = anchorsInitialized;
@@ -397,7 +398,8 @@ namespace kiln::material3 {
         const auto anchorsInitialized = c.Remember<std::shared_ptr<bool>>([] { return std::make_shared<bool>(false); });
         const auto focus = DrawerCommon(state, false);
         const bool rtl = c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
-        const auto policy = c.Remember<std::shared_ptr<DismissibleDrawerPolicy>>([] { return std::make_shared<DismissibleDrawerPolicy>(); });
+        const auto policy = c.Remember<std::shared_ptr<DismissibleDrawerPolicy>>([] { return std::make_shared<DismissibleDrawerPolicy>(); },
+                                                                                rt::Keys(state.get()));
         policy->state = state;
         policy->anchorsInitialized = anchorsInitialized;
         Box(AnchoredDraggable(modifier, state->Anchored(), Orientation::Horizontal, DrawerDrag(o.gesturesEnabled, rtl)), ui::Alignment::TopStart(), false,

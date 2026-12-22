@@ -383,7 +383,8 @@ namespace kiln::material3 {
             m = ConsumeWindowInsets(std::move(m), windowInsets);
             const auto nonTop = [unconsumed] { return unconsumed->Get().Only(WindowInsetsSides::Horizontal() + WindowInsetsSides::Bottom()); };
             const auto horizontal = [unconsumed] { return unconsumed->Get().Only(WindowInsetsSides::Horizontal()); };
-            const auto policy = c.Remember<std::shared_ptr<FullScreenPolicy>>([] { return std::make_shared<FullScreenPolicy>(); });
+            const auto policy = c.Remember<std::shared_ptr<FullScreenPolicy>>([] { return std::make_shared<FullScreenPolicy>(); },
+                rt::Keys(state.get(), p.inputFieldPadding.start.value, p.inputFieldPadding.top.value, p.inputFieldPadding.end.value, p.inputFieldPadding.bottom.value, p.isContained));
             policy->state = state;
             policy->events = events;
             policy->unconsumed = unconsumed;
@@ -538,7 +539,8 @@ namespace kiln::material3 {
             const float ratio = hasGap ? internal::DockedExpandedWithGapTableMaxHeightScreenRatio : internal::DockedExpandedTableMaxHeightScreenRatio;
             const Dp maxHeight{ windowHeight.value * ratio };
             const Dp minHeight{ std::min(internal::DockedExpandedTableMinHeight.value, maxHeight.value) };
-            const auto policy = c.Remember<std::shared_ptr<DockedPolicy>>([] { return std::make_shared<DockedPolicy>(); });
+            const auto policy = c.Remember<std::shared_ptr<DockedPolicy>>([] { return std::make_shared<DockedPolicy>(); },
+                rt::Keys(state.get(), minHeight.value, maxHeight.value));
             policy->state = state;
             policy->minHeight = minHeight;
             policy->maxHeight = maxHeight;
@@ -783,7 +785,7 @@ namespace kiln::material3 {
             if (!(unconsumed->Peek() == next)) unconsumed->Set(next);
         });
         m = ConsumeWindowInsets(std::move(m), windowInsets);
-        const auto policy = c.Remember<std::shared_ptr<LegacyLayoutPolicy>>([] { return std::make_shared<LegacyLayoutPolicy>(); });
+        const auto policy = c.Remember<std::shared_ptr<LegacyLayoutPolicy>>([] { return std::make_shared<LegacyLayoutPolicy>(); }, rt::Keys(back.get()));
         policy->back = back;
         policy->unconsumed = unconsumed;
         policy->owner = owner;

@@ -122,6 +122,10 @@ namespace kiln::foundation {
             bool stack = false, vertical = true, reverse = false;
             AlignmentH horizontal = AlignmentH::Start();
             AlignmentV verticalAlign = AlignmentV::Top();
+            bool operator==(const HolderLayout& o) const {
+                return stack == o.stack && vertical == o.vertical && reverse == o.reverse && horizontal.bias == o.horizontal.bias && horizontal.absolute == o.horizontal.absolute &&
+                       verticalAlign.bias == o.verticalAlign.bias;
+            }
         };
         // LazyLayoutItemAnimation's placement state belongs to a placeable, not to the
         // key's holder. Siblings can have different offsets and different animation specs.
@@ -191,6 +195,7 @@ namespace kiln::foundation {
         // end of the list's measure; only the placement closure observes the animated delta.
         struct HolderPolicy final : MeasurePolicy {
             kiln::Function<HolderLayout()> layout;
+            HolderLayout laidOut;
             std::vector<MeasuredChild> measured, lookaheadMeasured;
             struct ApproachSpace {
                 IntOffset base;
@@ -1084,6 +1089,10 @@ namespace kiln::foundation {
                 slot.composition = std::make_unique<rt::Composition>(*slot.holder, d);
             }
             slot.holder->SetLayoutDirection(direction);
+            if (const HolderLayout now = slot.policy->layout(); !(slot.policy->laidOut == now)) {
+                slot.policy->laidOut = now;
+                slot.holder->RequestRemeasure();   // its content may be the same
+            }
             if (holder && !slot.registry) slot.registry = holder->Open(SaveKey(key.value));
             slot.composition->SetParentContext(context);
             if (!slot.pin) slot.pin = std::make_shared<PinItem>(weak_from_this(), key);

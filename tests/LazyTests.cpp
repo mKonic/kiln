@@ -1190,6 +1190,28 @@ TEST(LazyListItemsFillTheirParent) {
     CHECK((sizes[2] == IntSize{ 10, 23 }));   // 90 * 0.25 = 22.5, rounded half up
 }
 
+// Items whose content stays the same still follow a list that aligns them another way.
+TEST(LazyListItemsFollowAChangedAlignment) {
+    Harness h;
+    LazyListState state;
+    rt::State<bool> end(false);
+    Offset at;
+    h.Run([&] {
+        LazyListOptions o;
+        o.horizontalAlignment = end.Get() ? AlignmentH::End() : AlignmentH::Start();
+        LazyColumn(SizeMod(Modifier{}, Dp(50), Dp(100)), state, [&](LazyListScope& s) {
+            s.Item([&] {
+                Box(OnGloballyPositioned(SizeMod(Modifier{}, Dp(10), Dp(10)), [&](const LayoutCoordinates& l) { at = l.PositionInRoot(); }));
+                Box(SizeMod(Modifier{}, Dp(50), Dp(10)));
+            });
+        }, o);
+    });
+    CHECK_EQ(int(at.x), 0);
+    end.Set(true);
+    h.Pump();
+    CHECK_EQ(int(at.x), 90);
+}
+
 // LazyListMeasuredItem / LazyGridMeasuredItem: an item's top-level children follow one
 // another in a list (each aligned across it, mirrored with reverseLayout) and overlap in a grid.
 TEST(LazyItemsStackTheirChildrenInListsOnly) {

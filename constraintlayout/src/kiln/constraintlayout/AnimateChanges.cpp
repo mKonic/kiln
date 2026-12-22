@@ -74,8 +74,9 @@ namespace kiln::constraintlayout {
             h->policy->start = start;
             h->policy->end = end;
             h->policy->motionProgress = h->progress;
-            h->policy->optimizationLevel = optimizationLevel;
-            foundation::Layout(modifier, h->policy, std::move(composable), key);
+            const bool changed = std::exchange(h->policy->optimizationLevel, optimizationLevel) != optimizationLevel;
+            ui::LayoutNode& node = foundation::Layout(modifier, h->policy, std::move(composable), key);
+            if (changed) node.RequestRemeasure();
 
             std::shared_ptr<anim::Animatable> progress = h->progress;
             std::shared_ptr<rt::State<int>> direction = h->direction;
