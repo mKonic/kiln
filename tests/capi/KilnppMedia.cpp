@@ -75,7 +75,8 @@ namespace {
                   (playback::can(player, KILN_PLAYER_COMMAND_SET_DEVICE_VOLUME) ? "can" : "cannot") + " set the device's volume", "can");
             label(heard.get(), "heard");
             const auto status = playback::status_of(player);
-            label(status.error_code ? std::to_string(status.error_code) + " " + playback::error_name(status.error_code) + " at " + std::to_string(status.error_time_ms) : "fine", "status");
+            label(status.error_code ? std::to_string(status.error_code) + " " + playback::error_name(status.error_code) + " at " + std::to_string(status.error_time_ms)
+                  : status.is_live ? "live, " + std::to_string(playback::live_settings_of(player).target_offset_ms) + " ms behind" : "fine", "status");
             button("select", [=] {
                 playback::set_track_selection(player, playback::TrackSelectionParameters().max_video_height(720).preferred_audio_languages({ "ja", "en" }).disabled_track_types({ KILN_TRACK_TYPE_TEXT })
                     .overrides({ playback::TrackSelectionOverride().type(KILN_TRACK_TYPE_AUDIO).group_id("m1").track_indices({ 1 }) }));

@@ -172,8 +172,11 @@ namespace kiln::foundation::playback {
         // Of a live stream: where its window starts (Unix time, ms), and the server's clock less this one's.
         std::optional<std::int64_t> windowStartTimeMs;
         std::int64_t windowClockOffsetMs = 0, positionInFirstPeriodMs = 0;
+        bool isLive = false;
     };
     Status StatusOf(media::Player& player);
+    // How a live stream keeps up: what the item asks for, with what the stream itself does.
+    media::MediaItem::LiveConfiguration LiveSettingsOf(media::Player& player);
     // "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"
     std::string ErrorName(int errorCode);
 

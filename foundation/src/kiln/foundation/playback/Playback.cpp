@@ -144,8 +144,10 @@ namespace kiln::foundation::playback {
         if (s.windowStartTimeMs != media::kTimeUnset) o.windowStartTimeMs = s.windowStartTimeMs;
         o.windowClockOffsetMs = s.windowClockOffsetMs;
         o.positionInFirstPeriodMs = s.positionInFirstPeriodMs;
+        o.isLive = s.currentLiveConfiguration.has_value();
         return o;
     }
+    media::MediaItem::LiveConfiguration LiveSettingsOf(media::Player& player) { return Read(player).currentLiveConfiguration.value_or(media::MediaItem::LiveConfiguration{}); }
     std::string ErrorName(int errorCode) { return media::PlaybackException::ErrorCodeName(errorCode); }
 
     FormatNumbers FormatInfo::Numbers() const {

@@ -209,6 +209,7 @@ built! { Status kiln_playback_status kiln_playback_status_init
     pub fn window_start_time_ms(mut self, v: i64) -> Self { self.0.window_start_time_ms = sys::kiln_opt_i64 { set: true, value: v }; self }
     pub fn window_clock_offset_ms(mut self, v: i64) -> Self { self.0.window_clock_offset_ms = v; self }
     pub fn position_in_first_period_ms(mut self, v: i64) -> Self { self.0.position_in_first_period_ms = v; self }
+    pub fn is_live(mut self, v: bool) -> Self { self.0.is_live = v; self }
 }
 built! { StuckTimeouts kiln_playback_stuck_timeouts kiln_playback_stuck_timeouts_init
     pub fn buffering_ms(mut self, v: i32) -> Self { self.0.buffering_ms = v; self }
@@ -549,6 +550,7 @@ pub fn set_wake_mode(player: crate::Player, mode: impl Into<sys::kiln_wake_mode>
 pub fn set_stuck_timeouts(player: crate::Player, timeouts: impl Into<crate::playback_api::StuckTimeouts>) { let mut keep = Keep::default(); unsafe { sys::kiln_playback_set_stuck_timeouts(player.0, keep.built(timeouts)) } }
 pub fn set_video_window(player: crate::Player, window: *mut std::ffi::c_void) { unsafe { sys::kiln_playback_set_video_window(player.0, window) } }
 pub fn status_of(player: crate::Player) -> sys::kiln_playback_status { let mut out: sys::kiln_playback_status = init(sys::kiln_playback_status_init); unsafe { sys::kiln_playback_status_of(player.0, &mut out) }; out }
+pub fn live_settings_of(player: crate::Player) -> sys::kiln_media_item_live_configuration { let mut out: sys::kiln_media_item_live_configuration = init(sys::kiln_media_item_live_configuration_init); unsafe { sys::kiln_playback_live_settings_of(player.0, &mut out) }; out }
 pub fn error_name(error_code: i32) -> String { crate::from_c(unsafe { sys::kiln_playback_error_name(error_code) }) }
 pub fn tracks_of(player: crate::Player) -> *mut sys::kiln_playback_track_groups { unsafe { sys::kiln_playback_tracks_of(player.0) } }
 pub fn set_track_selection(player: crate::Player, parameters: impl Into<crate::playback_api::TrackSelectionParameters>) { let mut keep = Keep::default(); unsafe { sys::kiln_playback_set_track_selection(player.0, keep.built(parameters)) } }

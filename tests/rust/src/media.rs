@@ -68,7 +68,8 @@ fn player_screen() {
         label(format!("{} seek, {} set the device's volume", able(PlayerCommand::SeekToMediaItem), able(PlayerCommand::SetDeviceVolume)), "can");
         label(heard.get(), "heard");
         let status = status_of(player);
-        label(if status.error_code != 0 { format!("{} {} at {}", status.error_code, error_name(status.error_code), status.error_time_ms) } else { "fine".into() }, "status");
+        label(if status.error_code != 0 { format!("{} {} at {}", status.error_code, error_name(status.error_code), status.error_time_ms) }
+            else if status.is_live { format!("live, {} ms behind", live_settings_of(player).target_offset_ms) } else { "fine".into() }, "status");
         button("select", move || set_track_selection(player, TrackSelectionParameters::new().max_video_height(720).preferred_audio_languages(&["ja", "en"])
             .disabled_track_types(&[TrackType::Text.into()]).overrides([TrackSelectionOverride::new().type_(TrackType::Audio).group_id("m1").track_indices(&[1])])));
         button("select more", move || {

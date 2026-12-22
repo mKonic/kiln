@@ -541,6 +541,11 @@ typedef enum kiln_ime_action {
     KILN_IME_ACTION_NEXT = 6,
     KILN_IME_ACTION_DONE = 7,
 } kiln_ime_action;
+typedef enum kiln_indirect_pointer_event_primary_directional_motion_axis {
+    KILN_INDIRECT_POINTER_EVENT_PRIMARY_DIRECTIONAL_MOTION_AXIS_NONE = 0,
+    KILN_INDIRECT_POINTER_EVENT_PRIMARY_DIRECTIONAL_MOTION_AXIS_X = 1,
+    KILN_INDIRECT_POINTER_EVENT_PRIMARY_DIRECTIONAL_MOTION_AXIS_Y = 2,
+} kiln_indirect_pointer_event_primary_directional_motion_axis;
 typedef enum kiln_indirect_pointer_event_type {
     KILN_INDIRECT_POINTER_EVENT_TYPE_UNKNOWN = 0,
     KILN_INDIRECT_POINTER_EVENT_TYPE_PRESS = 1,
@@ -1414,6 +1419,7 @@ struct kiln_pointer_sample {
     int64_t previous_uptime_millis;
     kiln_offset pan_delta;
     float zoom;
+    kiln_indirect_pointer_event_primary_directional_motion_axis pad_axis;
     const kiln_pointer_moment* history;   /* NULL: the default */
     size_t history_count;
 };

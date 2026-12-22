@@ -405,6 +405,7 @@ namespace kpp {
         PointerSample& previous_uptime_millis(int64_t v) { m_C.previous_uptime_millis = v; return *this; }
         PointerSample& pan_delta(kiln_offset v) { m_C.pan_delta = v; return *this; }
         PointerSample& zoom(float v) { m_C.zoom = v; return *this; }
+        PointerSample& pad_axis(kiln_indirect_pointer_event_primary_directional_motion_axis v) { m_C.pad_axis = v; return *this; }
         PointerSample& history(std::vector<Built<kiln_pointer_moment>> v) { m_C.history_count = v.size(); m_C.history = this->keep().all(std::move(v)); return *this; }
     };
     class DropEvent : public Builder<kiln_drop_event, kiln_drop_event_init> {

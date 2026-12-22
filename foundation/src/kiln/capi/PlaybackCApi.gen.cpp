@@ -944,6 +944,7 @@ kiln::foundation::playback::Status ToCpp(const kiln_playback_status* in) {
     v.windowStartTimeMs = (c.window_start_time_ms.set ? std::optional<long>(c.window_start_time_ms.value) : std::nullopt);
     v.windowClockOffsetMs = c.window_clock_offset_ms;
     v.positionInFirstPeriodMs = c.position_in_first_period_ms;
+    v.isLive = c.is_live;
     return v;
 }
 void FromCpp(const kiln::foundation::playback::Status& v, kiln_playback_status* out, bool defaults) {
@@ -969,6 +970,7 @@ void FromCpp(const kiln::foundation::playback::Status& v, kiln_playback_status* 
     c.window_start_time_ms = kiln_opt_i64{ (v.windowStartTimeMs).has_value(), (v.windowStartTimeMs).value_or(long{}) };
     c.window_clock_offset_ms = int64_t(v.windowClockOffsetMs);
     c.position_in_first_period_ms = int64_t(v.positionInFirstPeriodMs);
+    c.is_live = bool(v.isLive);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -1423,6 +1425,14 @@ KILN_API void kiln_playback_status_of(kiln_player* player, kiln_playback_status*
         auto&& a0 = *player->player;
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::playback::StatusOf(a0))>> r;
         r.emplace(kiln::foundation::playback::StatusOf(a0));
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_playback_live_settings_of(kiln_player* player, kiln_media_item_live_configuration* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *player->player;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::playback::LiveSettingsOf(a0))>> r;
+        r.emplace(kiln::foundation::playback::LiveSettingsOf(a0));
         FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }

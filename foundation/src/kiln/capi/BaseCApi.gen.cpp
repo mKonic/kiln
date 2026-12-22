@@ -5146,6 +5146,7 @@ kiln::foundation::PointerSample ToCpp(const kiln_pointer_sample* in) {
     v.previousUptimeMillis = c.previous_uptime_millis;
     v.panDelta = kiln::ui::Offset{ c.pan_delta.x, c.pan_delta.y };
     v.zoom = c.zoom;
+    v.padAxis = kiln::ui::IndirectPointerEventPrimaryDirectionalMotionAxis(c.pad_axis);
     if (c.history) { v.history.clear(); for (size_t i = 0; i < c.history_count; ++i) v.history.insert(v.history.end(), ToCpp(&c.history[i])); }
     return v;
 }
@@ -5168,6 +5169,7 @@ void FromCpp(const kiln::foundation::PointerSample& v, kiln_pointer_sample* out,
     c.previous_uptime_millis = int64_t(v.previousUptimeMillis);
     c.pan_delta = kiln_offset{ (v.panDelta).x, (v.panDelta).y };
     c.zoom = float(v.zoom);
+    c.pad_axis = kiln_indirect_pointer_event_primary_directional_motion_axis(v.padAxis);
     if (!defaults && !v.history.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_pointer_moment>>(); for (const auto& x : v.history) { kiln_pointer_moment t98{}; t98.size = sizeof(t98); FromCpp(x, &t98); l->push_back(t98); } c.history = l->data(); c.history_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));

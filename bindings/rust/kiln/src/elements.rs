@@ -802,6 +802,8 @@ macro_rules! view { ($($t:ty),*) => { $(impl $t {
     pub fn on_reset(mut self, f: impl IntoCallback<sys::kiln_fn_view>) -> Self { put(&mut self.options.on_reset, f.into_callback()); self }
     /// The View leaves for good.
     pub fn on_release(mut self, f: impl IntoCallback<sys::kiln_fn_view>) -> Self { put(&mut self.options.on_release, f.into_callback()); self }
+    /// It is only looked at: touches go to what is behind it.
+    pub fn ignores_touches(mut self) -> Self { self.options.ignores_touches = true; self }
 })* } }
 view!(AndroidView, AndroidViewClass);
 

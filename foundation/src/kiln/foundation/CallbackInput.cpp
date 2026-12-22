@@ -195,6 +195,8 @@ namespace kiln::foundation {
                     s.consumed = c.isConsumed;
                     s.pressure = c.pressure;
                     s.uptimeMillis = c.uptimeMillis;
+                    s.previousUptimeMillis = c.previousUptimeMillis;
+                    s.padAxis = e.primaryDirectionalMotionAxis;
                     for (const auto& h : c.historical) s.history.push_back({ h.uptimeMillis, h.position });
                     samples.push_back(s);
                 }

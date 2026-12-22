@@ -87,7 +87,10 @@ namespace {
         const auto events = kpp::remember_state(0);
         const auto said = kpp::remember_state(std::string());
         kpp::spacer().size(20, 20).focus_requester(focus)
-            .on_indirect_pointer_events([=](kiln_indirect_pointer_event_type, const kiln_pointer_sample_list*) { events.set(events.get() + 1); return false; })
+            .on_indirect_pointer_events([=](kiln_indirect_pointer_event_type, const kiln_pointer_sample_list* pad) {
+                if (pad->items[0].pad_axis == KILN_INDIRECT_POINTER_EVENT_PRIMARY_DIRECTIONAL_MOTION_AXIS_Y) events.set(events.get() + 1);
+                return false;
+            })
             .detect_indirect_drags(kpp::IndirectDragGestures()
                 .on_drag_start([=](kiln_offset) { said.set("start"); })
                 .on_drag_end([=](kiln_offset) { said.set(said.get() + " end"); }))

@@ -82,6 +82,7 @@ namespace kiln::foundation {
         std::int64_t previousUptimeMillis = 0;
         Offset panDelta;            // two fingers on a trackpad
         float zoom = 1;             // a pinch on a trackpad
+        ui::IndirectPointerEventPrimaryDirectionalMotionAxis padAxis = ui::IndirectPointerEventPrimaryDirectionalMotionAxis::None;   // along which a touch pad beside the screen is long
         std::vector<PointerMoment> history;     // since the event before, the oldest first
     };
     // Every pointer event the element gets. `onEvent` returns whether it used the event: then nothing

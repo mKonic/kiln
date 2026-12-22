@@ -1604,7 +1604,7 @@ namespace {
     }
     fd::AndroidViewOptions ViewOptions(const kiln_android_view_options* o) {
         if (!o) return {};
-        return { ViewBlock(o->update), ViewBlock(o->on_reset), ViewBlock(o->on_release) };
+        return { ViewBlock(o->update), ViewBlock(o->on_reset), ViewBlock(o->on_release), !o->ignores_touches };
     }
 }
 KILN_API void kiln_android_view(kiln_key key, const kiln_modifier* m, kiln_fn_view_factory factory, const kiln_android_view_options* options) {

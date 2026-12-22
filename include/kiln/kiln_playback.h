@@ -480,6 +480,7 @@ struct kiln_playback_status {
     kiln_opt_i64 window_start_time_ms;
     int64_t window_clock_offset_ms;
     int64_t position_in_first_period_ms;
+    bool is_live;
 };
 KILN_API void kiln_playback_status_init(kiln_playback_status* s);
 struct kiln_playback_cue_place {
@@ -557,6 +558,7 @@ KILN_API void kiln_playback_set_wake_mode(kiln_player* player, kiln_wake_mode mo
 KILN_API void kiln_playback_set_stuck_timeouts(kiln_player* player, const kiln_playback_stuck_timeouts* timeouts);
 KILN_API void kiln_playback_set_video_window(kiln_player* player, void* window);
 KILN_API void kiln_playback_status_of(kiln_player* player, kiln_playback_status* out);
+KILN_API void kiln_playback_live_settings_of(kiln_player* player, kiln_media_item_live_configuration* out);
 KILN_API const char* kiln_playback_error_name(int32_t error_code);
 KILN_API kiln_playback_track_groups* kiln_playback_tracks_of(kiln_player* player);
 KILN_API void kiln_playback_set_track_selection(kiln_player* player, const kiln_track_selection_parameters* parameters);

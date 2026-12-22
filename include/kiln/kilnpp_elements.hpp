@@ -822,6 +822,8 @@ namespace kpp {
             AndroidView& on_reset(Callback<kiln_fn_view> f) { detail::put(m_O.on_reset, std::move(f)); return *this; }
             // The View leaves for good.
             AndroidView& on_release(Callback<kiln_fn_view> f) { detail::put(m_O.on_release, std::move(f)); return *this; }
+            // It is only looked at: touches go to what is behind it.
+            AndroidView& ignores_touches(bool on = true) { m_O.ignores_touches = on; return *this; }
         private:
             kiln_fn_view_factory m_Factory{};
             Words m_Class = nullptr;

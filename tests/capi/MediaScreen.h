@@ -87,6 +87,7 @@ inline void CheckMediaScreens(void (*content)(int part)) {
         s.state = media::PlaybackState::Ready;
         s.durationMs = 10000;
         s.bufferedPositionMs = 5000;
+        s.currentLiveConfiguration.emplace().targetOffsetMs = 4000;
         media::Tracks::Group audio;
         audio.id = "m1";
         audio.type = media::TrackType::Audio;
@@ -101,6 +102,7 @@ inline void CheckMediaScreens(void (*content)(int part)) {
         engine->onState(s, engine->load.loadId);
         r.WaitForIdle();
         CHECK_EQ(text(r, "tracks"), string("m1: en 128000 on, en 64000 off"));
+        CHECK_EQ(text(r, "status"), string("live, 4000 ms behind"));
         CHECK_EQ(text(r, "can"), string("can seek, cannot set the device's volume"));
         // One setting changed, the others kept.
         click(r, "select");

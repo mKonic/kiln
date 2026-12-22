@@ -246,6 +246,7 @@ namespace kpp::playback {
         Status& window_start_time_ms(int64_t v) { m_C.window_start_time_ms = kiln_opt_i64{ true, v }; return *this; }
         Status& window_clock_offset_ms(int64_t v) { m_C.window_clock_offset_ms = v; return *this; }
         Status& position_in_first_period_ms(int64_t v) { m_C.position_in_first_period_ms = v; return *this; }
+        Status& is_live(bool v) { m_C.is_live = v; return *this; }
     };
     class CuePlace : public Builder<kiln_playback_cue_place, kiln_playback_cue_place_init> {
     public:
@@ -563,6 +564,7 @@ namespace kpp::playback {
     inline void set_stuck_timeouts(kiln_player* player, Built<kiln_playback_stuck_timeouts> timeouts) { kiln_playback_set_stuck_timeouts(player, timeouts.get()); }
     inline void set_video_window(kiln_player* player, void* window) { kiln_playback_set_video_window(player, window); }
     inline kiln_playback_status status_of(kiln_player* player) { kiln_playback_status o; kiln_playback_status_init(&o); kiln_playback_status_of(player, &o); return o; }
+    inline kiln_media_item_live_configuration live_settings_of(kiln_player* player) { kiln_media_item_live_configuration o; kiln_media_item_live_configuration_init(&o); kiln_playback_live_settings_of(player, &o); return o; }
     inline std::string error_name(int32_t error_code) { return std::string(kpp::detail::Nz(kiln_playback_error_name(error_code))); }
     inline TrackGroups tracks_of(kiln_player* player) { return TrackGroups(kiln_playback_tracks_of(player)); }
     inline void set_track_selection(kiln_player* player, Built<kiln_track_selection_parameters> parameters) { kiln_playback_set_track_selection(player, parameters.get()); }

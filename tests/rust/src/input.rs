@@ -88,7 +88,10 @@ fn pad() {
     let events = remember_state(0);
     let said = remember_state(String::new());
     spacer().size(20, 20).focus_requester(focus)
-        .on_indirect_pointer_events(move |_, _| { events.set(events.get() + 1); false })
+        .on_indirect_pointer_events(move |_, pad| {
+            if pad[0].pad_axis == IndirectPointerEventPrimaryDirectionalMotionAxis::Y { events.set(events.get() + 1); }
+            false
+        })
         .detect_indirect_drags(IndirectDragGestures::new()
             .on_drag_start(move |_| said.set("start".to_string()))
             .on_drag_end(move |_| said.set(said.get() + " end")))

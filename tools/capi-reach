@@ -23,7 +23,8 @@ CALLS = (K.FUNCTION_DECL, K.CXX_METHOD, K.FUNCTION_TEMPLATE, K.CONVERSION_FUNCTI
 REVIEWED = 'tools/capi-reviewed.txt'
 ABOUT = '''Public C++ methods, fields and overloads that the C API does not use, each looked at: C, kiln++ and Rust have
 the same another way (a value a caller fills in or works out itself, a callback in place of a class, a setting
-of an options struct), or it is kiln's own inside. Whole classes and functions left out are in
+of an options struct), or it is kiln's own inside: what the platform side fills in, workarounds for devices,
+data for decoders, words of a language for screen readers, and calls one browser makes on a thread of its own. Whole classes and functions left out are in
 capi-left-out.txt, with a reason each. *2: that many overloads.
 Written by `tools/capi-reach --accept`; `--check` fails for what is new, so that it reaches all three languages.
 '''

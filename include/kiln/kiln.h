@@ -1089,6 +1089,7 @@ typedef struct kiln_android_view_options {
     kiln_fn_view update;       /* after the View is made and after each recomposition */
     kiln_fn_view on_reset;     /* set: the View is kept with a reused lazy item and reset here */
     kiln_fn_view on_release;   /* the View leaves for good */
+    bool ignores_touches;      /* it is only looked at: touches go to what is behind it */
 } kiln_android_view_options;
 KILN_API void kiln_android_view(kiln_key key, const kiln_modifier* modifier, kiln_fn_view_factory factory, const kiln_android_view_options* options);
 /* The same for a View class with a (Context) constructor, such as "android.webkit.WebView". */

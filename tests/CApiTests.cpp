@@ -1142,6 +1142,7 @@ TEST(CApiIntentsLaunchAndNew) {
 }
 
 TEST(CApiAndroidViewMakesUpdatesAndReleasesItsView) {
+    static int behind = 0;
     static int made, updates, released, dropped;
     made = updates = released = dropped = 0;
     static bool show;
@@ -1163,7 +1164,13 @@ TEST(CApiAndroidViewMakesUpdatesAndReleasesItsView) {
             auto guard = std::make_shared<Dropped>();
             kpp::android_view([guard](void*, void* context) { ++made; return context; }).size(60, 40)
                 .update([](void*, void*) { ++updates; }).on_release([](void*, void*) { ++released; });
+            kpp::stack().content([] {
+                kpp::spacer().size(60, 40).on_click([] { ++behind; });
+                kpp::android_view([](void*, void* context) { return context; }).size(60, 40).ignores_touches().test_tag("over");
+            });
         });
+        h.Tap("over");
+        CHECK(behind == 1);
         CHECK(made == 1);
         CHECK(updates >= 1);
         CHECK(released == 0);
