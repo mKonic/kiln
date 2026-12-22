@@ -2091,3 +2091,53 @@ TEST(CApiSecureStore) {
     CHECK(!store.text("k"));
     kiln_secure_store_clear(s);
 }
+
+namespace {
+    // Leaves `with` where the next call's locals will be.
+    [[gnu::noinline]] void DirtyStack(int with) {
+        volatile unsigned char bytes[16384];
+        for (auto& b : bytes) b = static_cast<unsigned char>(with);
+    }
+    // What a program with another version of a struct has around it: the library writes `size` bytes and no more.
+    template<typename T>
+    void CheckInitWritesOnly(size_t size, void (*init)(T*, size_t)) {
+        alignas(T) unsigned char memory[sizeof(T) + 64];
+        std::memset(memory, 0xA5, sizeof(memory));
+        DirtyStack(0x11);
+        init(reinterpret_cast<T*>(memory), size);
+        size_t said = 0;
+        std::memcpy(&said, memory, sizeof(said));
+        CHECK_EQ(said, std::min(size, sizeof(T)));
+        for (size_t i = sizeof(T); i < size; ++i) CHECK(memory[i] == 0);
+        for (size_t i = size; i < sizeof(memory); ++i) CHECK(memory[i] == 0xA5);
+        // The same values, whatever was on the stack: only the bytes between fields may differ.
+        T now;
+        DirtyStack(0x22);
+        init(&now, sizeof(T));
+        T then = now;
+        std::memcpy(reinterpret_cast<char*>(&then) + sizeof(size_t), memory + sizeof(size_t), said - sizeof(size_t));
+#if __has_builtin(__builtin_clear_padding)
+        __builtin_clear_padding(&now);
+        __builtin_clear_padding(&then);
+        CHECK(std::memcmp(&then, &now, sizeof(T)) == 0);
+#endif
+    }
+}
+
+TEST(CApiInitWritesNoMoreThanTheCallersStructHas) {
+    // Written by hand and generated; from an older header, this one and a newer one.
+    for (size_t size : { offsetof(kiln_row_options, vertical_alignment), sizeof(kiln_row_options), sizeof(kiln_row_options) + 16 })
+        CheckInitWritesOnly(size, kiln_row_options_init_sized);
+    for (size_t size : { offsetof(kiln_camera_options, extension), sizeof(kiln_camera_options), sizeof(kiln_camera_options) + 16 })
+        CheckInitWritesOnly(size, kiln_camera_options_init_sized);
+
+    // Too short for even its size: nothing is written.
+    kiln_row_options untouched;
+    std::memset(&untouched, 0xA5, sizeof(untouched));
+    kiln_row_options_init_sized(&untouched, 4);
+    CHECK_EQ(untouched.size, size_t(0xA5A5A5A5A5A5A5A5));
+
+    kiln_row_options row;
+    kiln_row_options_init(&row);
+    CHECK_EQ(row.size, sizeof(row));
+}

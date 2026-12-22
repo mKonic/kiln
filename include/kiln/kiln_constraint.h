@@ -81,7 +81,8 @@ struct kiln_constraint_layout_options {
     const kiln_anim_spec* animation;
     kiln_fn on_animation_end;
 };
-KILN_API void kiln_constraint_layout_options_init(kiln_constraint_layout_options* s);
+KILN_API void kiln_constraint_layout_options_init_sized(kiln_constraint_layout_options* s, size_t size);
+KILN_INLINE void kiln_constraint_layout_options_init(kiln_constraint_layout_options* s) { kiln_constraint_layout_options_init_sized(s, sizeof(*s)); }
 struct kiln_motion_carousel_options {
     size_t size;
     const char* backward_transition;
@@ -89,7 +90,8 @@ struct kiln_motion_carousel_options {
     const char* slot_prefix;
     bool show_slots;
 };
-KILN_API void kiln_motion_carousel_options_init(kiln_motion_carousel_options* s);
+KILN_API void kiln_motion_carousel_options_init_sized(kiln_motion_carousel_options* s, size_t size);
+KILN_INLINE void kiln_motion_carousel_options_init(kiln_motion_carousel_options* s) { kiln_motion_carousel_options_init_sized(s, sizeof(*s)); }
 struct kiln_constraint_chain_item {
     size_t size;
     const char* id;
@@ -99,7 +101,8 @@ struct kiln_constraint_chain_item {
     float after_gone;
     float weight;
 };
-KILN_API void kiln_constraint_chain_item_init(kiln_constraint_chain_item* s);
+KILN_API void kiln_constraint_chain_item_init_sized(kiln_constraint_chain_item* s, size_t size);
+KILN_INLINE void kiln_constraint_chain_item_init(kiln_constraint_chain_item* s) { kiln_constraint_chain_item_init_sized(s, sizeof(*s)); }
 struct kiln_constraint_flow_options {
     size_t size;
     bool vertical;
@@ -119,14 +122,16 @@ struct kiln_constraint_flow_options {
     float vertical_align;
     bool align_baselines;
 };
-KILN_API void kiln_constraint_flow_options_init(kiln_constraint_flow_options* s);
+KILN_API void kiln_constraint_flow_options_init_sized(kiln_constraint_flow_options* s, size_t size);
+KILN_INLINE void kiln_constraint_flow_options_init(kiln_constraint_flow_options* s) { kiln_constraint_flow_options_init_sized(s, sizeof(*s)); }
 struct kiln_constraint_grid_cells {
     size_t size;
     int32_t position;
     int32_t rows;
     int32_t columns;
 };
-KILN_API void kiln_constraint_grid_cells_init(kiln_constraint_grid_cells* s);
+KILN_API void kiln_constraint_grid_cells_init_sized(kiln_constraint_grid_cells* s, size_t size);
+KILN_INLINE void kiln_constraint_grid_cells_init(kiln_constraint_grid_cells* s) { kiln_constraint_grid_cells_init_sized(s, sizeof(*s)); }
 struct kiln_constraint_grid_options {
     size_t size;
     float horizontal_gap;
@@ -143,7 +148,8 @@ struct kiln_constraint_grid_options {
     bool spans_first;
     bool sub_grid_by_column_row;
 };
-KILN_API void kiln_constraint_grid_options_init(kiln_constraint_grid_options* s);
+KILN_API void kiln_constraint_grid_options_init_sized(kiln_constraint_grid_options* s, size_t size);
+KILN_INLINE void kiln_constraint_grid_options_init(kiln_constraint_grid_options* s) { kiln_constraint_grid_options_init_sized(s, sizeof(*s)); }
 struct kiln_constraint_size {
     size_t size;
     kiln_constraint_size_kind kind;
@@ -153,7 +159,8 @@ struct kiln_constraint_size {
     bool min_wrap_content;
     bool max_wrap_content;
 };
-KILN_API void kiln_constraint_size_init(kiln_constraint_size* s);
+KILN_API void kiln_constraint_size_init_sized(kiln_constraint_size* s, size_t size);
+KILN_INLINE void kiln_constraint_size_init(kiln_constraint_size* s) { kiln_constraint_size_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Constraints.h */

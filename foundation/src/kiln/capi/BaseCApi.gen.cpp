@@ -3548,7 +3548,8 @@ void FromCpp(const kiln::ui::Density& v, kiln_density* out, bool defaults) {
     c.density = float(v.density);
     c.font_scale = float(v.fontScale);
     c.font_weight_adjustment = int32_t(v.fontWeightAdjustment);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_density to write into needs kiln_density_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3581,7 +3582,8 @@ void FromCpp(const kiln::foundation::CornerShape& v, kiln_corner_shape* out, boo
     c.bottom_end = (v.bottomEnd).value;
     c.bottom_start = (v.bottomStart).value;
     c.percent = float(v.percent);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_corner_shape to write into needs kiln_corner_shape_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3608,7 +3610,8 @@ void FromCpp(const kiln::foundation::BlurStop& v, kiln_blur_stop* out, bool defa
     c.size = sizeof(c);
     c.fraction = float(v.fraction);
     c.radius = (v.radius).value;
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_blur_stop to write into needs kiln_blur_stop_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3643,7 +3646,8 @@ void FromCpp(const kiln::foundation::BlurRadiusSpec& v, kiln_blur_radius_spec* o
     if (!defaults) { c.end = ([&]() -> const kiln_offset* { if (!(v.end)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_offset>(); *p = kiln_offset{ ((*(v.end))).x, ((*(v.end))).y }; return p; }()); }
     if (!defaults) { c.center = ([&]() -> const kiln_offset* { if (!(v.center)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_offset>(); *p = kiln_offset{ ((*(v.center))).x, ((*(v.center))).y }; return p; }()); }
     c.fall_off = kiln_opt_float{ (v.fallOff).has_value(), (v.fallOff) ? (v.fallOff)->value : 0.0f };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_blur_radius_spec to write into needs kiln_blur_radius_spec_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3682,7 +3686,8 @@ void FromCpp(const kiln::foundation::RenderEffect& v, kiln_render_effect* out, b
     if (!defaults) { c.input = ((v.input) ? FromCppTransient(*(v.input)) : nullptr); }
     if (!defaults) { c.spec = ((v.spec) ? FromCppTransient(*(v.spec)) : nullptr); }
     c.grain_intensity = float(v.grainIntensity);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_render_effect to write into needs kiln_render_effect_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3713,7 +3718,8 @@ void FromCpp(const kiln::gfx::ColorFilter& v, kiln_color_filter* out, bool defau
     c.color = kiln::capi::FromColor(v.color);
     c.mode = kiln_blend_mode(v.mode);
     if (!defaults) { c.matrix_count = 20; c.matrix = [&] { auto* a = kiln::capi::NewTransient<std::array<float, 20>>(); *a = v.matrix; return a->data(); }(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_color_filter to write into needs kiln_color_filter_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3744,7 +3750,8 @@ void FromCpp(const kiln::foundation::LayerOutsets& v, kiln_layer_outsets* out, b
     c.top = (v.top).value;
     c.right = (v.right).value;
     c.bottom = (v.bottom).value;
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_layer_outsets to write into needs kiln_layer_outsets_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3815,7 +3822,8 @@ void FromCpp(const kiln::foundation::GraphicsLayerParams& v, kiln_graphics_layer
     if (!defaults) { c.clip_shape = kiln::capi::TransientShape(v.clipShape); }
     c.size_value = kiln_size{ (v.size).width, (v.size).height };
     if (!defaults) { c.outsets = FromCppTransient(v.outsets); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_graphics_layer_params to write into needs kiln_graphics_layer_params_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3839,7 +3847,8 @@ void FromCpp(const kiln::foundation::LayerBlockRefresh& v, kiln_layer_block_refr
     if (!out) return;
     kiln_layer_block_refresh c{};
     c.size = sizeof(c);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_layer_block_refresh to write into needs kiln_layer_block_refresh_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3866,7 +3875,8 @@ void FromCpp(const kiln::foundation::BlurredEdgeTreatment& v, kiln_blurred_edge_
     c.size = sizeof(c);
     c.clip = bool(v.clip);
     if (!defaults) { c.shape = kiln::capi::TransientShape(v.shape); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_blurred_edge_treatment to write into needs kiln_blurred_edge_treatment_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3899,7 +3909,8 @@ void FromCpp(const kiln::foundation::BlurScope& v, kiln_blur* out, bool defaults
     if (!defaults) { c.edge_treatment = FromCppTransient(v.edgeTreatment); }
     c.alpha = float(v.alpha);
     c.grain_intensity = float(v.grainIntensity);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_blur to write into needs kiln_blur_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3930,7 +3941,8 @@ void FromCpp(const kiln::foundation::BackdropBlurScope& v, kiln_backdrop_blur* o
     if (!defaults) { c.blur_radius_spec = FromCppTransient(v.blurRadiusSpec); }
     if (!defaults) { c.edge_treatment = FromCppTransient(v.edgeTreatment); }
     c.grain_intensity = float(v.grainIntensity);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_backdrop_blur to write into needs kiln_backdrop_blur_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3957,7 +3969,8 @@ void FromCpp(const kiln::foundation::FadeConfig& v, kiln_fade_config* out, bool 
     c.size = sizeof(c);
     c.alpha = float(v.alpha);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_fade_config to write into needs kiln_fade_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -3988,7 +4001,8 @@ void FromCpp(const kiln::foundation::ScaleConfig& v, kiln_scale_config* out, boo
     c.origin_x = float(v.originX);
     c.origin_y = float(v.originY);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scale_config to write into needs kiln_scale_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4015,7 +4029,8 @@ void FromCpp(const kiln::foundation::SlideConfig& v, kiln_slide_config* out, boo
     c.size = sizeof(c);
     if (!defaults) c.offset = Lend_kiln_fn_int_size_to_int_offset(v.offset);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_slide_config to write into needs kiln_slide_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4046,7 +4061,8 @@ void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_confi
     if (!defaults) c.size_value = Lend_kiln_fn_int_size_to_int_size(v.size);
     c.clip = bool(v.clip);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_change_size_config to write into needs kiln_change_size_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4077,7 +4093,8 @@ void FromCpp(const kiln::foundation::VeilConfig& v, kiln_veil_config* out, bool 
     c.target_color = kiln::capi::FromColor(v.targetColor);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
     c.match_parent_size = bool(v.matchParentSize);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_veil_config to write into needs kiln_veil_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4112,7 +4129,8 @@ void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_ex
     if (!defaults) { c.change_size = ([&]() -> const kiln_change_size_config* { if (!(v.changeSize)) return nullptr;  return FromCppTransient((*(v.changeSize))); }()); }
     if (!defaults) { c.veil = ([&]() -> const kiln_veil_config* { if (!(v.veil)) return nullptr;  return FromCppTransient((*(v.veil))); }()); }
     c.hold = bool(v.hold);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_enter_exit_transition_config to write into needs kiln_enter_exit_transition_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4137,7 +4155,8 @@ void FromCpp(const kiln::foundation::EnterTransition& v, kiln_enter_transition* 
     kiln_enter_transition c{};
     c.size = sizeof(c);
     if (!defaults) { c.config = FromCppTransient(v.config); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_enter_transition to write into needs kiln_enter_transition_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4162,7 +4181,8 @@ void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* ou
     kiln_exit_transition c{};
     c.size = sizeof(c);
     if (!defaults) { c.config = FromCppTransient(v.config); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_exit_transition to write into needs kiln_exit_transition_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4192,7 +4212,8 @@ void FromCpp(const kiln::foundation::MutableTransform& v, kiln_mutable_transform
     c.veil_match_parent_size = bool(v.veilMatchParentSize);
     if (!defaults) c.offset_velocity = Lend_kiln_fn_to_offset(v.offsetVelocityProvider);
     if (!defaults) c.shared_element_progress = Lend_kiln_fn_to_float(v.sharedElementProgressProvider);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_mutable_transform to write into needs kiln_mutable_transform_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4219,7 +4240,8 @@ void FromCpp(const kiln::foundation::SizeTransform& v, kiln_size_transform* out,
     c.size = sizeof(c);
     c.clip = bool(v.clip);
     if (!defaults) c.spec = Lend_kiln_fn_size_spec(v.spec);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_size_transform to write into needs kiln_size_transform_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4250,7 +4272,8 @@ void FromCpp(const kiln::foundation::ContentTransform& v, kiln_content_transform
     if (!defaults) { c.exit = FromCppTransient(v.exit); }
     c.target_content_z_index = float(v.targetContentZIndex);
     if (!defaults) { c.size_transform = ([&]() -> const kiln_size_transform* { if (!(v.sizeTransform)) return nullptr;  return FromCppTransient((*(v.sizeTransform))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_content_transform to write into needs kiln_content_transform_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4277,7 +4300,8 @@ void FromCpp(const kiln::foundation::ContentScale& v, kiln_content_scaling* out,
     c.size = sizeof(c);
     c.kind = kiln_content_scale_kind(v.kind);
     c.fixed = float(v.fixed);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_content_scaling to write into needs kiln_content_scaling_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4314,7 +4338,8 @@ void FromCpp(const kiln::foundation::BasicTextOptions& v, kiln_basic_text_option
     c.min_lines = int32_t(v.minLines);
     if (!defaults) c.color_by = Lend_kiln_fn_to_color(v.colorProducer);
     if (!defaults) { auto* h96 = kiln::capi::NewTransient<kiln_text_auto_size>(); h96->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h96->ptr = h96->owner.get(); c.auto_size = h96; }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_basic_text_options to write into needs kiln_basic_text_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4357,7 +4382,8 @@ void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties
     c.background_blur_radius = (v.backgroundBlurRadius).value;
     c.scrim_alpha = float(v.scrimAlpha);
     c.window_animations = bool(v.windowAnimations);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_dialog_properties to write into needs kiln_dialog_properties_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4418,7 +4444,8 @@ void FromCpp(const kiln::foundation::RgbProfile& v, kiln_rgb_profile* out, bool 
     if (!defaults) c.decode = Lend_kiln_fn_f64_to_f64(v.decode);
     c.min = float(v.min);
     c.max = float(v.max);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_rgb_profile to write into needs kiln_rgb_profile_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4447,7 +4474,8 @@ void FromCpp(const kiln::text::Shadow& v, kiln_text_shadow* out, bool defaults) 
     c.color = kiln::capi::FromColor(v.color);
     c.offset = kiln_offset{ (v.offset).x, (v.offset).y };
     c.blur_radius = float(v.blurRadius);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_shadow to write into needs kiln_text_shadow_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4476,7 +4504,8 @@ void FromCpp(const kiln::text::DrawStyle& v, kiln_text_draw_style* out, bool def
     c.stroke = bool(v.stroke);
     c.width = float(v.width);
     c.miter = float(v.miter);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_draw_style to write into needs kiln_text_draw_style_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4509,7 +4538,8 @@ void FromCpp(const kiln::gfx::Stroke& v, kiln_stroke* out, bool defaults) {
     c.cap = kiln_stroke_cap(v.cap);
     c.join = kiln_stroke_join(v.join);
     if (!defaults) { c.path_effect = kiln::capi::TransientOpaque<kiln_path_effect>(v.pathEffect); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_stroke to write into needs kiln_stroke_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4544,7 +4574,8 @@ void FromCpp(const kiln::foundation::DrawPaint& v, kiln_draw_paint* out, bool de
     if (!defaults) { c.stroke = ([&]() -> const kiln_stroke* { if (!(v.stroke)) return nullptr;  return FromCppTransient((*(v.stroke))); }()); }
     if (!defaults) { c.color_filter = ([&]() -> const kiln_color_filter* { if (!(v.colorFilter)) return nullptr;  return FromCppTransient((*(v.colorFilter))); }()); }
     c.blend_mode = kiln_blend_mode(v.blendMode);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_draw_paint to write into needs kiln_draw_paint_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4577,7 +4608,8 @@ void FromCpp(const kiln::foundation::PaintedMesh& v, kiln_painted_mesh* out, boo
     if (!defaults && !v.texturePositions.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_offset>>(); for (const auto& x : v.texturePositions) {  l->push_back(kiln_offset{ (x).x, (x).y }); } c.texture_positions = l->data(); c.texture_positions_count = l->size(); }
     if (!defaults && !v.colors.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_color>>(); for (const auto& x : v.colors) {  l->push_back(kiln::capi::FromColor(x)); } c.colors = l->data(); c.colors_count = l->size(); }
     if (!defaults && !v.indices.empty()) { auto* l = kiln::capi::NewTransient<std::vector<int32_t>>(); for (const auto& x : v.indices) {  l->push_back(int32_t(x)); } c.indices = l->data(); c.indices_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_painted_mesh to write into needs kiln_painted_mesh_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4612,7 +4644,8 @@ void FromCpp(const kiln::foundation::MeasureTextOptions& v, kiln_measure_text_op
     c.constraints = kiln::capi::FromConstraints(v.constraints);
     c.rtl = kiln_opt_bool{ (v.rtl).has_value(), (v.rtl).value_or(bool{}) };
     c.skip_cache = bool(v.skipCache);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_measure_text_options to write into needs kiln_measure_text_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4645,7 +4678,8 @@ void FromCpp(const kiln::foundation::ParticleMoment& v, kiln_particle_moment* ou
     c.spawn_index = int32_t(v.spawnIndex);
     c.spawn_count = int32_t(v.spawnCount);
     c.delta_seconds = float(v.deltaSeconds);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_particle_moment to write into needs kiln_particle_moment_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4700,7 +4734,8 @@ void FromCpp(const kiln::foundation::ParticleData& v, kiln_particle* out, bool d
     c.custom2 = float(v.custom2);
     c.custom3 = float(v.custom3);
     c.custom4 = float(v.custom4);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_particle to write into needs kiln_particle_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4729,7 +4764,8 @@ void FromCpp(const kiln::foundation::ParticleRules& v, kiln_particle_rules* out,
     c.size = sizeof(c);
     c.particles_per_second = float(v.particlesPerSecond);
     c.blend_mode = kiln_blend_mode(v.blendMode);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_particle_rules to write into needs kiln_particle_rules_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4758,7 +4794,8 @@ void FromCpp(const kiln::foundation::PolygonCornerRounding& v, kiln_polygon_corn
     c.value = float(v.value);
     c.unit = kiln_polygon_corner_rounding_unit(v.unit);
     c.smoothing = float(v.smoothing);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_polygon_corner_rounding to write into needs kiln_polygon_corner_rounding_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4799,7 +4836,8 @@ void FromCpp(const kiln::foundation::ClickableOptions& v, kiln_clickable_options
     c.use_local_indication = bool(v.useLocalIndication);
     if (!defaults) { c.on_long_click_label = ((v.onLongClickLabel) ? kiln::capi::TransientString(*(v.onLongClickLabel)) : nullptr); }
     c.haptic_feedback_enabled = bool(v.hapticFeedbackEnabled);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_clickable_options to write into needs kiln_clickable_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4833,7 +4871,8 @@ void FromCpp(const kiln::foundation::DraggableOptions& v, kiln_draggable_options
     c.start_drag_immediately = bool(v.startDragImmediately);
     if (!defaults) c.on_drag_started = Lend_kiln_fn_offset(v.onDragStarted);
     c.reverse_direction = bool(v.reverseDirection);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_draggable_options to write into needs kiln_draggable_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4868,7 +4907,8 @@ void FromCpp(const kiln::foundation::Draggable2DOptions& v, kiln_draggable_2d_op
     if (!defaults) c.on_drag_started = Lend_kiln_fn_offset(v.onDragStarted);
     if (!defaults) c.on_drag_stopped = Lend_kiln_fn_offset(v.onDragStopped);
     c.reverse_direction = bool(v.reverseDirection);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_draggable_2d_options to write into needs kiln_draggable_2d_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4903,7 +4943,8 @@ void FromCpp(const kiln::foundation::ScrollableOptions& v, kiln_scrollable_optio
     if (!defaults) { c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior); }
     if (!defaults) { auto* h98 = kiln::capi::NewTransient<kiln_bring_into_view_spec>(); h98->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h98->ptr = h98->owner.get(); c.bring_into_view_spec = h98; }
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scrollable_options to write into needs kiln_scrollable_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4938,7 +4979,8 @@ void FromCpp(const kiln::foundation::ScrollableAreaOptions& v, kiln_scrollable_a
     if (!defaults) { c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior); }
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
     if (!defaults) { auto* h100 = kiln::capi::NewTransient<kiln_bring_into_view_spec>(); h100->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h100->ptr = h100->owner.get(); c.bring_into_view_spec = h100; }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scrollable_area_options to write into needs kiln_scrollable_area_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -4970,7 +5012,8 @@ void FromCpp(const kiln::foundation::TapGestures& v, kiln_tap_gestures* out, boo
     if (!defaults) c.on_tap = Lend_kiln_fn_offset(v.onTap);
     if (!defaults) c.on_double_tap = Lend_kiln_fn_offset(v.onDoubleTap);
     if (!defaults) c.on_long_press = Lend_kiln_fn_offset(v.onLongPress);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_tap_gestures to write into needs kiln_tap_gestures_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5003,7 +5046,8 @@ void FromCpp(const kiln::foundation::DragGestures& v, kiln_drag_gestures* out, b
     c.after_long_press = bool(v.afterLongPress);
     if (!defaults) c.on_drag_start = Lend_kiln_fn_offset(v.onDragStart);
     if (!defaults) c.on_drag = Lend_kiln_fn_offset_offset(v.onDrag);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_drag_gestures to write into needs kiln_drag_gestures_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5034,7 +5078,8 @@ void FromCpp(const kiln::foundation::TransformGesture& v, kiln_transform_gesture
     c.pan = kiln_offset{ (v.pan).x, (v.pan).y };
     c.zoom = float(v.zoom);
     c.rotation = float(v.rotation);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_transform_gesture to write into needs kiln_transform_gesture_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5061,7 +5106,8 @@ void FromCpp(const kiln::foundation::PointerMoment& v, kiln_pointer_moment* out,
     c.size = sizeof(c);
     c.uptime_ms = int64_t(v.uptimeMillis);
     c.position = kiln_offset{ (v.position).x, (v.position).y };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_pointer_moment to write into needs kiln_pointer_moment_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5116,7 +5162,8 @@ void FromCpp(const kiln::foundation::PointerSample& v, kiln_pointer_sample* out,
     c.zoom = float(v.zoom);
     c.pad_axis = kiln_touch_pad_axis(v.padAxis);
     if (!defaults && !v.history.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_pointer_moment>>(); for (const auto& x : v.history) { kiln_pointer_moment t101{}; t101.size = sizeof(t101); FromCpp(x, &t101); l->push_back(t101); } c.history = l->data(); c.history_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_pointer_sample to write into needs kiln_pointer_sample_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5153,7 +5200,8 @@ void FromCpp(const kiln::foundation::DropEvent& v, kiln_drop_event* out, bool de
     if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
     if (!defaults) { c.note = kiln::capi::TransientString(std::string(v.note)); }
     c.taken = bool(v.taken);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_drop_event to write into needs kiln_drop_event_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5184,7 +5232,8 @@ void FromCpp(const kiln::foundation::DropTarget& v, kiln_drop_target* out, bool 
     kiln_drop_target c{};
     c.size = sizeof(c);
     if (!defaults && !v.mimeTypes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.mimeTypes) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.mime_types = l->data(); c.mime_types_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_drop_target to write into needs kiln_drop_target_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5217,7 +5266,8 @@ void FromCpp(const kiln::foundation::DragSource& v, kiln_drag_source* out, bool 
     if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
     if (!defaults) { c.note = kiln::capi::TransientString(std::string(v.note)); }
     c.other_apps = bool(v.otherApps);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_drag_source to write into needs kiln_drag_source_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5244,7 +5294,8 @@ void FromCpp(const kiln::foundation::SemanticsAction& v, kiln_semantics_action* 
     c.size = sizeof(c);
     if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
     if (!defaults) c.action = Lend_kiln_fn_to_bool(v.action);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_semantics_action to write into needs kiln_semantics_action_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5277,7 +5328,8 @@ void FromCpp(const kiln::foundation::ProgressRange& v, kiln_progress_range* out,
     c.end = float(v.end);
     c.steps = int32_t(v.steps);
     c.indeterminate = bool(v.indeterminate);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_progress_range to write into needs kiln_progress_range_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5304,7 +5356,8 @@ void FromCpp(const kiln::foundation::ListSize& v, kiln_list_size* out, bool defa
     c.size = sizeof(c);
     c.rows = int32_t(v.rows);
     c.columns = int32_t(v.columns);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_list_size to write into needs kiln_list_size_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5335,7 +5388,8 @@ void FromCpp(const kiln::foundation::ListPlace& v, kiln_list_place* out, bool de
     c.row_span = int32_t(v.rowSpan);
     c.column = int32_t(v.column);
     c.column_span = int32_t(v.columnSpan);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_list_place to write into needs kiln_list_place_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5364,7 +5418,8 @@ void FromCpp(const kiln::foundation::ScrollRange& v, kiln_scroll_range* out, boo
     if (!defaults) c.value = Lend_kiln_fn_to_float(v.value);
     if (!defaults) c.max = Lend_kiln_fn_to_float(v.max);
     c.reversed = bool(v.reversed);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scroll_range to write into needs kiln_scroll_range_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5397,7 +5452,8 @@ void FromCpp(const kiln::foundation::FillValue& v, kiln_fill_value* out, bool de
     c.on = bool(v.on);
     c.index = int32_t(v.index);
     c.date_ms = int64_t(v.dateMillis);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_fill_value to write into needs kiln_fill_value_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5424,7 +5480,8 @@ void FromCpp(const kiln::foundation::NamedValue& v, kiln_named_value* out, bool 
     c.size = sizeof(c);
     if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
     if (!defaults) { c.value = kiln::capi::TransientString(std::string(v.value)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_named_value to write into needs kiln_named_value_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5599,7 +5656,8 @@ void FromCpp(const kiln::foundation::SemanticsProperties& v, kiln_semantics_prop
     if (!defaults) c.on_clear_substitution = Lend_kiln_fn_to_bool(v.onClearSubstitution);
     if (!defaults) { c.fill_value = ([&]() -> const kiln_fill_value* { if (!(v.fillValue)) return nullptr;  return FromCppTransient((*(v.fillValue))); }()); }
     if (!defaults && !v.values.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_named_value>>(); for (const auto& x : v.values) { kiln_named_value t103{}; t103.size = sizeof(t103); FromCpp(x, &t103); l->push_back(t103); } c.values = l->data(); c.values_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_semantics_properties to write into needs kiln_semantics_properties_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5632,7 +5690,8 @@ void FromCpp(const kiln::ui::BackEvent& v, kiln_back_event* out, bool defaults) 
     c.progress = float(v.progress);
     c.swipe_edge = kiln_swipe_edge(v.swipeEdge);
     c.frame_time_ms = int64_t(v.frameTimeMillis);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_back_event to write into needs kiln_back_event_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5674,7 +5733,8 @@ void FromCpp(const kiln::foundation::AnchoredDragOptions& v, kiln_anchored_drag_
     if (!defaults) { c.snap_animation_spec = kiln::capi::TransientSpec(v.snapAnimationSpec); }
     c.velocity_threshold = kiln_opt_float{ (v.velocityThreshold).has_value(), (v.velocityThreshold) ? (v.velocityThreshold)->value : 0.0f };
     if (!defaults) c.change_velocity = Lend_kiln_fn_float_to_float(v.changeVelocity);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_anchored_drag_options to write into needs kiln_anchored_drag_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5701,7 +5761,8 @@ void FromCpp(const kiln::foundation::ImageHeader& v, kiln_image_header* out, boo
     c.size = sizeof(c);
     if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
     if (!defaults) { c.value = kiln::capi::TransientString(std::string(v.value)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_header to write into needs kiln_image_header_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5732,7 +5793,8 @@ void FromCpp(const kiln::foundation::ImageCorners& v, kiln_image_corners* out, b
     c.top_right = float(v.topRight);
     c.bottom_left = float(v.bottomLeft);
     c.bottom_right = float(v.bottomRight);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_corners to write into needs kiln_image_corners_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5792,7 +5854,8 @@ void FromCpp(const kiln::foundation::ImageLoad& v, kiln_image_load* out, bool de
     c.circle_crop = bool(v.circleCrop);
     if (!defaults) { c.corners = ([&]() -> const kiln_image_corners* { if (!(v.corners)) return nullptr;  return FromCppTransient((*(v.corners))); }()); }
     if (!defaults) { c.change_key = kiln::capi::TransientString(std::string(v.changeKey)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_load to write into needs kiln_image_load_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5834,7 +5897,8 @@ void FromCpp(const kiln::foundation::LoadedImageOptions& v, kiln_loaded_image_op
     if (!defaults) { c.color_filter = ([&]() -> const kiln_color_filter* { if (!(v.colorFilter)) return nullptr;  return FromCppTransient((*(v.colorFilter))); }()); }
     c.filter_quality = kiln_filter_quality(v.filterQuality);
     c.crossfade_ms = int32_t(v.crossfadeMillis);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_loaded_image_options to write into needs kiln_loaded_image_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5867,7 +5931,8 @@ void FromCpp(const kiln::foundation::PictureStore& v, kiln_image_store* out, boo
     c.find_shown = bool(v.findShown);
     if (!defaults) { c.folder = kiln::capi::TransientString(std::string(v.folder)); }
     c.disk_bytes = int64_t(v.diskBytes);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_store to write into needs kiln_image_store_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5898,7 +5963,8 @@ void FromCpp(const kiln::foundation::NestedScrolling& v, kiln_nested_scrolling* 
     if (!defaults) c.on_post_scroll = Lend_kiln_fn_post_scroll(v.onPostScroll);
     if (!defaults) c.on_pre_fling = Lend_kiln_fn_offset_to_offset(v.onPreFling);
     if (!defaults) c.on_post_fling = Lend_kiln_fn_offset_offset_to_offset(v.onPostFling);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nested_scrolling to write into needs kiln_nested_scrolling_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5926,7 +5992,8 @@ void FromCpp(const kiln::foundation::ContentReceiving& v, kiln_content_receiving
     if (!out) return;
     kiln_content_receiving c{};
     c.size = sizeof(c);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_content_receiving to write into needs kiln_content_receiving_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5959,7 +6026,8 @@ void FromCpp(const kiln::foundation::IndicationState& v, kiln_indication_state* 
     c.focused = bool(v.focused);
     c.dragged = bool(v.dragged);
     c.position = kiln_offset{ (v.position).x, (v.position).y };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_indication_state to write into needs kiln_indication_state_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -5991,7 +6059,8 @@ void FromCpp(const kiln::foundation::IndirectDragGestures& v, kiln_indirect_drag
     if (!defaults) c.on_drag_start = Lend_kiln_fn_offset(v.onDragStart);
     if (!defaults) c.on_drag = Lend_kiln_fn_offset(v.onDrag);
     if (!defaults) c.on_drag_end = Lend_kiln_fn_offset(v.onDragEnd);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_indirect_drag_gestures to write into needs kiln_indirect_drag_gestures_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6021,7 +6090,8 @@ void FromCpp(const kiln::foundation::TransformByHand& v, kiln_transform_by_hand*
     if (!defaults) c.offset_velocity = Lend_kiln_fn_to_offset(v.offsetVelocity);
     if (!defaults) c.shared_element_progress = Lend_kiln_fn_to_float(v.sharedElementProgress);
     c.veil_matches_parent_size = bool(v.veilMatchesParentSize);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_transform_by_hand to write into needs kiln_transform_by_hand_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6068,7 +6138,8 @@ void FromCpp(const kiln::foundation::SharedElementOptions& v, kiln_shared_elemen
     c.visible = kiln_opt_bool{ (v.visible).has_value(), (v.visible).value_or(bool{}) };
     if (!defaults) { auto* h109 = kiln::capi::NewTransient<kiln_shared_content>(); h109->owner = std::const_pointer_cast<kiln::foundation::SharedContent>(v.content); h109->ptr = h109->owner.get(); c.content = h109; }
     if (!defaults) c.placeholder_size = Lend_kiln_fn_int_size_int_size_to_int_size(v.placeholderSize);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_shared_element_options to write into needs kiln_shared_element_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6099,7 +6170,8 @@ void FromCpp(const kiln::foundation::ResizeMode& v, kiln_resize_mode* out, bool 
     if (!defaults) { c.content_scale = FromCppTransient(v.contentScale); }
     c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     c.fade_on_scale_layer = bool(v.fadeOnScaleLayer);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_resize_mode to write into needs kiln_resize_mode_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6128,7 +6200,8 @@ void FromCpp(const kiln::foundation::LazyItemAnimationSpecs& v, kiln_lazy_item_a
     if (!defaults) { c.fade_in = kiln::capi::TransientSpec(v.fadeIn); }
     if (!defaults) { c.placement = kiln::capi::TransientSpec(v.placement); }
     if (!defaults) { c.fade_out = kiln::capi::TransientSpec(v.fadeOut); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_lazy_item_animation_specs to write into needs kiln_lazy_item_animation_specs_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6163,7 +6236,8 @@ void FromCpp(const kiln::foundation::SnapPosition::Item& v, kiln_snap_position_i
     c.after_content_padding = int32_t(v.afterContentPadding);
     c.index = int32_t(v.index);
     c.count = int32_t(v.count);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_snap_position_item to write into needs kiln_snap_position_item_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6189,7 +6263,8 @@ void FromCpp(const kiln::foundation::SnapPosition& v, kiln_snap_position* out, b
     kiln_snap_position c{};
     c.size = sizeof(c);
     c.kind = kiln_snap_position_kind(v.kind);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_snap_position to write into needs kiln_snap_position_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6228,7 +6303,8 @@ void FromCpp(const kiln::ui::PopupProperties& v, kiln_popup_properties* out, boo
     c.clipping_enabled = bool(v.clippingEnabled);
     c.use_platform_default_width = bool(v.usePlatformDefaultWidth);
     c.scrim_alpha = float(v.scrimAlpha);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_popup_properties to write into needs kiln_popup_properties_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6256,7 +6332,8 @@ void FromCpp(const kiln::foundation::LayoutRules& v, kiln_layout_rules* out, boo
     if (!out) return;
     kiln_layout_rules c{};
     c.size = sizeof(c);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_layout_rules to write into needs kiln_layout_rules_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6286,7 +6363,8 @@ void FromCpp(const kiln::foundation::LazyItems& v, kiln_lazy_layout_items* out, 
     c.count = int32_t(v.count);
     if (!defaults) c.item_key = Lend_kiln_fn_int_to_key(v.itemKey);
     if (!defaults) c.content_type = Lend_kiln_fn_int_to_int(v.contentType);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_lazy_layout_items to write into needs kiln_lazy_layout_items_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6314,7 +6392,8 @@ void FromCpp(const kiln::foundation::Approach& v, kiln_approach* out, bool defau
     c.size = sizeof(c);
     if (!defaults) c.is_measuring = Lend_kiln_fn_int_size_to_bool(v.isMeasuring);
     if (!defaults) c.is_placing = Lend_kiln_fn_offset_to_bool(v.isPlacing);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_approach to write into needs kiln_approach_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6345,7 +6424,8 @@ void FromCpp(const kiln::foundation::PopupPlace& v, kiln_popup_place* out, bool 
     c.window = kiln_int_size{ (v.window).width, (v.window).height };
     c.popup = kiln_int_size{ (v.popup).width, (v.popup).height };
     c.rtl = bool(v.rtl);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_popup_place to write into needs kiln_popup_place_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6378,7 +6458,8 @@ void FromCpp(const kiln::foundation::PagerFling& v, kiln_pager_fling* out, bool 
     c.velocity = float(v.velocity);
     c.page_size = int32_t(v.pageSize);
     c.page_spacing = int32_t(v.pageSpacing);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_pager_fling to write into needs kiln_pager_fling_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6410,7 +6491,8 @@ void FromCpp(const kiln::foundation::SurfaceViewOptions& v, kiln_surface_view_op
     c.is_opaque = bool(v.isOpaque);
     c.buffer_size = kiln_int_size{ (v.bufferSize).width, (v.bufferSize).height };
     if (!defaults && !v.transform.empty()) { auto* l = kiln::capi::NewTransient<std::vector<float>>(); for (const auto& x : v.transform) {  l->push_back(float(x)); } c.transform = l->data(); c.transform_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_surface_view_options to write into needs kiln_surface_view_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6435,7 +6517,8 @@ void FromCpp(const kiln::ui::PlatformImeOptions& v, kiln_platform_ime_options* o
     kiln_platform_ime_options c{};
     c.size = sizeof(c);
     if (!defaults) { c.private_ime_options = ((v.privateImeOptions) ? kiln::capi::TransientString(*(v.privateImeOptions)) : nullptr); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_platform_ime_options to write into needs kiln_platform_ime_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6472,7 +6555,8 @@ void FromCpp(const kiln::foundation::KeyboardOptions& v, kiln_keyboard_options* 
     c.show_keyboard_on_focus = kiln_opt_bool{ (v.showKeyboardOnFocus).has_value(), (v.showKeyboardOnFocus).value_or(bool{}) };
     if (!defaults && !v.hintLocales.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.hintLocales) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.hint_locales = l->data(); c.hint_locales_count = l->size(); }
     if (!defaults) { c.platform_ime_options = ([&]() -> const kiln_platform_ime_options* { if (!(v.platformImeOptions)) return nullptr;  return FromCppTransient((*(v.platformImeOptions))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_keyboard_options to write into needs kiln_keyboard_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6501,7 +6585,8 @@ void FromCpp(const kiln::foundation::TextFieldLineLimits& v, kiln_text_field_lin
     c.single_line = bool(v.singleLine);
     c.min_height_in_lines = int32_t(v.minHeightInLines);
     c.max_height_in_lines = int32_t(v.maxHeightInLines);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_field_line_limits to write into needs kiln_text_field_line_limits_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6550,7 +6635,8 @@ void FromCpp(const kiln::foundation::BasicTextFieldOptions& v, kiln_basic_text_f
     if (!defaults) { c.output_transformation = kiln::capi::TransientOpaque<kiln_output_transformation>(v.outputTransformation); }
     if (!defaults) c.decorator = Lend_kiln_fn_fn_adapter_2(v.decorator);
     c.spell_check = bool(v.spellCheck);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_basic_text_field_options to write into needs kiln_basic_text_field_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6601,7 +6687,8 @@ void FromCpp(const kiln::foundation::TextHighlight& v, kiln_text_highlight* out,
     if (!defaults) c.border_color_by = Lend_kiln_fn_to_color(v.borderColorNow);
     if (!defaults) { c.border_brush = ([&]() -> const kiln_brush* { if (!(v.borderBrush)) return nullptr;  return kiln::capi::TransientOpaque<kiln_brush>(std::make_shared<const kiln::gfx::Brush>((*(v.borderBrush)))); }()); }
     c.alpha = float(v.alpha);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_highlight to write into needs kiln_text_highlight_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6635,7 +6722,8 @@ void FromCpp(const kiln::foundation::TextLink& v, kiln_text_link* out, bool defa
     if (!defaults) { c.focused = ([&]() -> const kiln_text_style* { if (!(v.focused)) return nullptr;  return kiln::capi::TransientTextStyle((*(v.focused))); }()); }
     if (!defaults) { c.hovered = ([&]() -> const kiln_text_style* { if (!(v.hovered)) return nullptr;  return kiln::capi::TransientTextStyle((*(v.hovered))); }()); }
     if (!defaults) { c.pressed = ([&]() -> const kiln_text_style* { if (!(v.pressed)) return nullptr;  return kiln::capi::TransientTextStyle((*(v.pressed))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_link to write into needs kiln_text_link_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6674,7 +6762,8 @@ void FromCpp(const kiln::foundation::TextBullet& v, kiln_text_bullet* out, bool 
     c.alpha = float(v.alpha);
     if (!defaults) { c.draw_style = FromCppTransient(v.drawStyle); }
     c.indentation = kiln::capi::FromTextUnit(v.indentation);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_bullet to write into needs kiln_text_bullet_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6703,7 +6792,8 @@ void FromCpp(const kiln::text::FontProvider& v, kiln_font_provider* out, bool de
     if (!defaults) { c.authority = kiln::capi::TransientString(std::string(v.authority)); }
     if (!defaults) { c.package = kiln::capi::TransientString(std::string(v.package)); }
     if (!defaults && !v.certificates.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.certificates) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.certificates = l->data(); c.certificates_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_provider to write into needs kiln_font_provider_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6728,7 +6818,8 @@ void FromCpp(const kiln::text::FontWeight& v, kiln_font_weight* out, bool defaul
     kiln_font_weight c{};
     c.size = sizeof(c);
     c.weight = int32_t(v.weight);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_weight to write into needs kiln_font_weight_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6757,7 +6848,8 @@ void FromCpp(const kiln::text::FontVariation::Setting& v, kiln_font_variation_se
     if (!defaults) { c.axis_name = kiln::capi::TransientString(std::string(v.axisName)); }
     c.value = float(v.value);
     c.needs_density = bool(v.needsDensity);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_variation_setting to write into needs kiln_font_variation_setting_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6782,7 +6874,8 @@ void FromCpp(const kiln::text::FontVariation::Settings& v, kiln_font_variation_s
     kiln_font_variation_settings c{};
     c.size = sizeof(c);
     if (!defaults && !v.settings.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font_variation_setting>>(); for (const auto& x : v.settings) { kiln_font_variation_setting t110{}; t110.size = sizeof(t110); FromCpp(x, &t110); l->push_back(t110); } c.settings = l->data(); c.settings_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_variation_settings to write into needs kiln_font_variation_settings_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6821,7 +6914,8 @@ void FromCpp(const kiln::text::Font& v, kiln_font* out, bool defaults) {
     c.style = kiln_font_style(v.style);
     if (!defaults) { c.variation_settings = kiln::capi::TransientString(std::string(v.variationSettings)); }
     if (!defaults) { c.variation = ([&]() -> const kiln_font_variation_settings* { if (!(v.variation)) return nullptr;  return FromCppTransient((*(v.variation))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font to write into needs kiln_font_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6850,7 +6944,8 @@ void FromCpp(const kiln::text::FontFamily& v, kiln_font_family* out, bool defaul
     c.kind = kiln_font_family_kind(v.kind);
     if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
     if (!defaults && !v.fonts.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font>>(); for (const auto& x : v.fonts) { kiln_font t111{}; t111.size = sizeof(t111); FromCpp(x, &t111); l->push_back(t111); } c.fonts = l->data(); c.fonts_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_family to write into needs kiln_font_family_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6877,7 +6972,8 @@ void FromCpp(const kiln::text::TextGeometricTransform& v, kiln_text_geometric_tr
     c.size = sizeof(c);
     c.scale_x = float(v.scaleX);
     c.skew_x = float(v.skewX);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_geometric_transform to write into needs kiln_text_geometric_transform_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6904,7 +7000,8 @@ void FromCpp(const kiln::text::TextIndent& v, kiln_text_indent* out, bool defaul
     c.size = sizeof(c);
     c.first_line = kiln::capi::FromTextUnit(v.firstLine);
     c.rest_line = kiln::capi::FromTextUnit(v.restLine);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_indent to write into needs kiln_text_indent_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6933,7 +7030,8 @@ void FromCpp(const kiln::text::LineHeightStyle& v, kiln_line_height_style* out, 
     c.alignment = float(v.alignment);
     c.trim = kiln_line_height_style_trim(v.trim);
     c.mode = kiln_line_height_style_mode(v.mode);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_line_height_style to write into needs kiln_line_height_style_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -6962,7 +7060,8 @@ void FromCpp(const kiln::text::LineBreak& v, kiln_line_break* out, bool defaults
     c.strategy = uint8_t(v.strategy);
     c.strictness = uint8_t(v.strictness);
     c.word_break = uint8_t(v.wordBreak);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_line_break to write into needs kiln_line_break_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7027,7 +7126,8 @@ void FromCpp(const kiln::foundation::TextStyleDetails& v, kiln_text_style_detail
     if (!defaults) { c.motion = ([&]() -> const kiln_text_motion* { if (!(v.motion)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_text_motion>(); *p = kiln_text_motion((*(v.motion))); return p; }()); }
     c.include_font_padding = kiln_opt_bool{ (v.includeFontPadding).has_value(), (v.includeFontPadding).value_or(bool{}) };
     if (!defaults) { c.emoji_support = ([&]() -> const kiln_emoji_support_match* { if (!(v.emojiSupport)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_emoji_support_match>(); *p = kiln_emoji_support_match((*(v.emojiSupport))); return p; }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_style_details to write into needs kiln_text_style_details_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7054,7 +7154,8 @@ void FromCpp(const kiln::foundation::InsetsContext& v, kiln_insets_context* out,
     c.size = sizeof(c);
     if (!defaults) { c.density = FromCppTransient(v.density); }
     c.direction = kiln_layout_direction(v.direction);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_insets_context to write into needs kiln_insets_context_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7087,7 +7188,8 @@ void FromCpp(const kiln::foundation::Scrollable2DOptions& v, kiln_scrollable_2d_
     c.reverse_direction = bool(v.reverseDirection);
     if (!defaults) { c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior); }
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scrollable_2d_options to write into needs kiln_scrollable_2d_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7114,7 +7216,8 @@ void FromCpp(const kiln::foundation::LightPosition& v, kiln_light_position* out,
     c.size = sizeof(c);
     c.kind = kiln_light_position_kind(v.kind);
     c.offset = kiln_dp_offset{ (v.offset).x.value, (v.offset).y.value };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_light_position to write into needs kiln_light_position_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7147,7 +7250,8 @@ void FromCpp(const kiln::foundation::SurfaceMaterial& v, kiln_surface_material* 
     c.specular_shininess = float(v.specularShininess);
     c.fresnel_reflectivity = float(v.fresnelReflectivity);
     c.fresnel_intensity = float(v.fresnelIntensity);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_surface_material to write into needs kiln_surface_material_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7178,7 +7282,8 @@ void FromCpp(const kiln::foundation::SurfaceGeometrySpec& v, kiln_surface_geomet
     if (!defaults) { c.shape = kiln::capi::TransientShape(v.shape); }
     c.thickness = (v.thickness).value;
     c.bevel_width = (v.bevelWidth).value;
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_surface_geometry_spec to write into needs kiln_surface_geometry_spec_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7225,7 +7330,8 @@ void FromCpp(const kiln::foundation::Light& v, kiln_light* out, bool defaults) {
     c.target_offset = kiln_dp_offset{ (v.targetOffset).x.value, (v.targetOffset).y.value };
     c.cone_angle_degrees = float(v.coneAngleDegrees);
     c.penumbra = float(v.penumbra);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_light to write into needs kiln_light_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7254,7 +7360,8 @@ void FromCpp(const kiln::foundation::IlluminationScope& v, kiln_illumination* ou
     if (!defaults && !v.lights.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_light>>(); for (const auto& x : v.lights) { kiln_light t113{}; t113.size = sizeof(t113); FromCpp(x, &t113); l->push_back(t113); } c.lights = l->data(); c.lights_count = l->size(); }
     if (!defaults) { c.surface_material = FromCppTransient(v.surfaceMaterial); }
     if (!defaults) { c.surface_geometry_spec = FromCppTransient(v.surfaceGeometrySpec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_illumination to write into needs kiln_illumination_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7281,7 +7388,8 @@ void FromCpp(const kiln::foundation::FlowOptions& v, kiln_flow_options* out, boo
     c.size = sizeof(c);
     c.max_items_in_each_line = int32_t(v.maxItemsInEachLine);
     c.max_lines = int32_t(v.maxLines);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_flow_options to write into needs kiln_flow_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7322,7 +7430,8 @@ void FromCpp(const kiln::ui::KeyEvent& v, kiln_key_event* out, bool defaults) {
     c.from_soft_keyboard = bool(v.fromSoftKeyboard);
     c.from_hardware_source = bool(v.fromHardwareSource);
     c.from_keyboard_source = bool(v.fromKeyboardSource);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_key_event to write into needs kiln_key_event_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7353,7 +7462,8 @@ void FromCpp(const kiln::ui::RotaryScrollEvent& v, kiln_rotary_scroll_event* out
     c.horizontal_scroll_pixels = float(v.horizontalScrollPixels);
     c.uptime_ms = int64_t(v.uptimeMillis);
     c.input_device_id = int32_t(v.inputDeviceId);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_rotary_scroll_event to write into needs kiln_rotary_scroll_event_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7378,7 +7488,8 @@ void FromCpp(const kiln::ui::FrameRateCategory& v, kiln_frame_rate_category* out
     kiln_frame_rate_category c{};
     c.size = sizeof(c);
     c.value = float(v.value);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_frame_rate_category to write into needs kiln_frame_rate_category_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7411,7 +7522,8 @@ void FromCpp(const kiln::foundation::DpTouchBoundsExpansion& v, kiln_dp_touch_bo
     c.end = (v.end).value;
     c.bottom = (v.bottom).value;
     c.absolute = bool(v.absolute);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_dp_touch_bounds_expansion to write into needs kiln_dp_touch_bounds_expansion_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7452,7 +7564,8 @@ void FromCpp(const kiln::foundation::MagnifierParams& v, kiln_magnifier_params* 
     c.corner_radius = (v.cornerRadius).value;
     c.elevation = (v.elevation).value;
     c.clipping_enabled = bool(v.clippingEnabled);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_magnifier_params to write into needs kiln_magnifier_params_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7491,7 +7604,8 @@ void FromCpp(const kiln::foundation::LookaheadAnimationVisualDebugConfig& v, kil
     c.unmatched_element_color = kiln::capi::FromColor(v.unmatchedElementColor);
     c.inactive_element_color = kiln::capi::FromColor(v.inactiveElementColor);
     c.show_active_element_visualizations = bool(v.showActiveElementVisualizations);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_lookahead_debug_config to write into needs kiln_lookahead_debug_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7514,7 +7628,8 @@ void FromCpp(const kiln::foundation::MarqueeSpacing& v, kiln_marquee_spacing* ou
     if (!out) return;
     kiln_marquee_spacing c{};
     c.size = sizeof(c);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_marquee_spacing to write into needs kiln_marquee_spacing_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7549,7 +7664,8 @@ void FromCpp(const kiln::foundation::MarqueeOptions& v, kiln_marquee_options* ou
     c.initial_delay_ms = int32_t(v.initialDelayMillis);
     if (!defaults) { c.spacing = FromCppTransient(v.spacing); }
     c.velocity = (v.velocity).value;
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_marquee_options to write into needs kiln_marquee_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7586,7 +7702,8 @@ void FromCpp(const kiln::gfx::shadow::Shadow& v, kiln_shadow* out, bool defaults
     if (!defaults) { c.brush = ([&]() -> const kiln_brush* { if (!(v.brush)) return nullptr;  return kiln::capi::TransientOpaque<kiln_brush>(std::make_shared<const kiln::gfx::Brush>((*(v.brush)))); }()); }
     c.alpha = float(v.alpha);
     c.blend_mode = kiln_blend_mode(v.blendMode);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_shadow to write into needs kiln_shadow_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7623,7 +7740,8 @@ void FromCpp(const kiln::foundation::ShadowScope& v, kiln_shadow_scope* out, boo
     if (!defaults) { c.brush = ([&]() -> const kiln_brush* { if (!(v.brush)) return nullptr;  return kiln::capi::TransientOpaque<kiln_brush>(std::make_shared<const kiln::gfx::Brush>((*(v.brush)))); }()); }
     c.alpha = float(v.alpha);
     c.blend_mode = kiln_blend_mode(v.blendMode);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_shadow_scope to write into needs kiln_shadow_scope_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7670,7 +7788,8 @@ void FromCpp(const kiln::foundation::BasicSecureTextFieldOptions& v, kiln_basic_
     if (!defaults) c.decorator = Lend_kiln_fn_fn_adapter_2(v.decorator);
     c.text_obfuscation_mode = kiln_text_obfuscation_mode(v.textObfuscationMode);
     c.text_obfuscation_character = uint32_t(v.textObfuscationCharacter);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_basic_secure_text_field_options to write into needs kiln_basic_secure_text_field_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7701,7 +7820,8 @@ void FromCpp(const kiln::foundation::ImageCacheSizes& v, kiln_image_cache_sizes*
     c.max_memory_bytes = int64_t(v.maxMemoryBytes);
     c.disk_bytes = int64_t(v.diskBytes);
     c.max_disk_bytes = int64_t(v.maxDiskBytes);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_cache_sizes to write into needs kiln_image_cache_sizes_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7738,7 +7858,8 @@ void FromCpp(const kiln::foundation::AnimKeyframe& v, kiln_anim_keyframe* out, b
     c.w = float(v.w);
     if (!defaults) { c.easing = kiln::capi::TransientOpaque<kiln_anim_easing>(v.easing); }
     c.arc = kiln_keyframe_arc(v.arc);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_anim_keyframe to write into needs kiln_anim_keyframe_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7763,7 +7884,8 @@ void FromCpp(const kiln::foundation::WindowInsetsSides& v, kiln_window_insets_si
     kiln_window_insets_sides c{};
     c.size = sizeof(c);
     c.value = uint8_t(v.value);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_window_insets_sides to write into needs kiln_window_insets_sides_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7790,7 +7912,8 @@ void FromCpp(const kiln::foundation::FlexBasis& v, kiln_flex_basis* out, bool de
     c.size = sizeof(c);
     c.kind = kiln_flex_basis_kind(v.kind);
     c.value = float(v.value);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_flex_basis to write into needs kiln_flex_basis_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7819,7 +7942,8 @@ void FromCpp(const kiln::foundation::GridTrackSize& v, kiln_grid_track_size* out
     c.type = kiln_grid_track_size_type(v.type);
     c.value = float(v.value);
     c.max_value = float(v.maxValue);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_grid_track_size to write into needs kiln_grid_track_size_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7846,7 +7970,8 @@ void FromCpp(const kiln::foundation::TextSelectionColors& v, kiln_text_selection
     c.size = sizeof(c);
     c.handle_color = kiln::capi::FromColor(v.handleColor);
     c.background_color = kiln::capi::FromColor(v.backgroundColor);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_text_selection_colors to write into needs kiln_text_selection_colors_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7873,7 +7998,8 @@ void FromCpp(const kiln::foundation::TransformOrigin& v, kiln_transform_origin* 
     c.size = sizeof(c);
     c.pivot_fraction_x = float(v.pivotFractionX);
     c.pivot_fraction_y = float(v.pivotFractionY);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_transform_origin to write into needs kiln_transform_origin_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7904,7 +8030,8 @@ void FromCpp(const kiln::foundation::ColorParts& v, kiln_color_parts* out, bool 
     c.second = float(v.second);
     c.third = float(v.third);
     c.alpha = float(v.alpha);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_color_parts to write into needs kiln_color_parts_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7935,7 +8062,8 @@ void FromCpp(const kiln::ui::IntRect& v, kiln_int_rect* out, bool defaults) {
     c.top = int32_t(v.top);
     c.right = int32_t(v.right);
     c.bottom = int32_t(v.bottom);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_int_rect to write into needs kiln_int_rect_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7962,7 +8090,8 @@ void FromCpp(const kiln::foundation::DragAnchor& v, kiln_drag_anchor* out, bool 
     c.size = sizeof(c);
     c.value = int32_t(v.value);
     c.position = float(v.position);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_drag_anchor to write into needs kiln_drag_anchor_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -7989,7 +8118,8 @@ void FromCpp(const kiln::foundation::StyleFill& v, kiln_style_fill* out, bool de
     c.size = sizeof(c);
     c.color = kiln::capi::FromColor(v.color);
     if (!defaults) { c.brush = ([&]() -> const kiln_brush* { if (!(v.brush)) return nullptr;  return kiln::capi::TransientOpaque<kiln_brush>(std::make_shared<const kiln::gfx::Brush>((*(v.brush)))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_style_fill to write into needs kiln_style_fill_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -8016,7 +8146,8 @@ void FromCpp(const kiln::foundation::StyleBreadth& v, kiln_style_breadth* out, b
     c.size = sizeof(c);
     c.distance = (v.distance).value;
     c.fraction = float(v.fraction);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_style_breadth to write into needs kiln_style_breadth_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -8029,529 +8160,791 @@ const kiln_style_breadth* FromCppTransient(const kiln::foundation::StyleBreadth&
 
 }
 
-KILN_API void kiln_density_init(kiln_density* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::Density{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_corner_shape_init(kiln_corner_shape* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::CornerShape{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_blur_stop_init(kiln_blur_stop* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BlurStop{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_blur_radius_spec_init(kiln_blur_radius_spec* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BlurRadiusSpec{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_render_effect_init(kiln_render_effect* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::RenderEffect{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_color_filter_init(kiln_color_filter* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::gfx::ColorFilter{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_layer_outsets_init(kiln_layer_outsets* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LayerOutsets{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_graphics_layer_params_init(kiln_graphics_layer_params* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::GraphicsLayerParams{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_layer_block_refresh_init(kiln_layer_block_refresh* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LayerBlockRefresh{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_blurred_edge_treatment_init(kiln_blurred_edge_treatment* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BlurredEdgeTreatment{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_blur_init(kiln_blur* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BlurScope{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_backdrop_blur_init(kiln_backdrop_blur* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BackdropBlurScope{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_fade_config_init(kiln_fade_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::FadeConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_scale_config_init(kiln_scale_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ScaleConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_slide_config_init(kiln_slide_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SlideConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_change_size_config_init(kiln_change_size_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ChangeSizeConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_veil_config_init(kiln_veil_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::VeilConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_enter_exit_transition_config_init(kiln_enter_exit_transition_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::EnterExitTransitionConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_enter_transition_init(kiln_enter_transition* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::EnterTransition{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_exit_transition_init(kiln_exit_transition* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ExitTransition{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_mutable_transform_init(kiln_mutable_transform* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::MutableTransform{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_size_transform_init(kiln_size_transform* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SizeTransform{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_content_transform_init(kiln_content_transform* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ContentTransform{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_content_scaling_init(kiln_content_scaling* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ContentScale{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_basic_text_options_init(kiln_basic_text_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BasicTextOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_dialog_properties_init(kiln_dialog_properties* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DialogProperties{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_rgb_profile_init(kiln_rgb_profile* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::RgbProfile{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_shadow_init(kiln_text_shadow* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::Shadow{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_draw_style_init(kiln_text_draw_style* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::DrawStyle{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_stroke_init(kiln_stroke* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::gfx::Stroke{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_draw_paint_init(kiln_draw_paint* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DrawPaint{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_painted_mesh_init(kiln_painted_mesh* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PaintedMesh{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_measure_text_options_init(kiln_measure_text_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::MeasureTextOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_particle_moment_init(kiln_particle_moment* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ParticleMoment{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_particle_init(kiln_particle* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ParticleData{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_particle_rules_init(kiln_particle_rules* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ParticleRules{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_polygon_corner_rounding_init(kiln_polygon_corner_rounding* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PolygonCornerRounding{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_clickable_options_init(kiln_clickable_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ClickableOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_draggable_options_init(kiln_draggable_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DraggableOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_draggable_2d_options_init(kiln_draggable_2d_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::Draggable2DOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_scrollable_options_init(kiln_scrollable_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ScrollableOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_scrollable_area_options_init(kiln_scrollable_area_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ScrollableAreaOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_tap_gestures_init(kiln_tap_gestures* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TapGestures{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_drag_gestures_init(kiln_drag_gestures* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DragGestures{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_transform_gesture_init(kiln_transform_gesture* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TransformGesture{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_pointer_moment_init(kiln_pointer_moment* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PointerMoment{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_pointer_sample_init(kiln_pointer_sample* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PointerSample{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_drop_event_init(kiln_drop_event* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DropEvent{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_drop_target_init(kiln_drop_target* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DropTarget{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_drag_source_init(kiln_drag_source* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DragSource{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_semantics_action_init(kiln_semantics_action* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SemanticsAction{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_progress_range_init(kiln_progress_range* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ProgressRange{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_list_size_init(kiln_list_size* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ListSize{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_list_place_init(kiln_list_place* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ListPlace{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_scroll_range_init(kiln_scroll_range* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ScrollRange{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_fill_value_init(kiln_fill_value* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::FillValue{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_named_value_init(kiln_named_value* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::NamedValue{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_semantics_properties_init(kiln_semantics_properties* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SemanticsProperties{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_back_event_init(kiln_back_event* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::BackEvent{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_anchored_drag_options_init(kiln_anchored_drag_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::AnchoredDragOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_image_header_init(kiln_image_header* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ImageHeader{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_image_corners_init(kiln_image_corners* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ImageCorners{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_image_load_init(kiln_image_load* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ImageLoad{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_loaded_image_options_init(kiln_loaded_image_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LoadedImageOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_image_store_init(kiln_image_store* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PictureStore{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_nested_scrolling_init(kiln_nested_scrolling* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::NestedScrolling{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_content_receiving_init(kiln_content_receiving* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ContentReceiving{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_indication_state_init(kiln_indication_state* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::IndicationState{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_indirect_drag_gestures_init(kiln_indirect_drag_gestures* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::IndirectDragGestures{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_transform_by_hand_init(kiln_transform_by_hand* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TransformByHand{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_shared_element_options_init(kiln_shared_element_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SharedElementOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_resize_mode_init(kiln_resize_mode* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ResizeMode{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_lazy_item_animation_specs_init(kiln_lazy_item_animation_specs* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LazyItemAnimationSpecs{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_snap_position_item_init(kiln_snap_position_item* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SnapPosition::Item{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_snap_position_init(kiln_snap_position* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SnapPosition{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_popup_properties_init(kiln_popup_properties* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::PopupProperties{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_layout_rules_init(kiln_layout_rules* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LayoutRules{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_lazy_layout_items_init(kiln_lazy_layout_items* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LazyItems{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_approach_init(kiln_approach* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::Approach{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_popup_place_init(kiln_popup_place* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PopupPlace{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_pager_fling_init(kiln_pager_fling* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PagerFling{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_surface_view_options_init(kiln_surface_view_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SurfaceViewOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_platform_ime_options_init(kiln_platform_ime_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::PlatformImeOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_keyboard_options_init(kiln_keyboard_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::KeyboardOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_field_line_limits_init(kiln_text_field_line_limits* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextFieldLineLimits{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_basic_text_field_options_init(kiln_basic_text_field_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BasicTextFieldOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_highlight_init(kiln_text_highlight* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextHighlight{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_link_init(kiln_text_link* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextLink{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_bullet_init(kiln_text_bullet* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextBullet{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_provider_init(kiln_font_provider* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontProvider{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_weight_init(kiln_font_weight* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontWeight{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_variation_setting_init(kiln_font_variation_setting* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontVariation::Setting{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_variation_settings_init(kiln_font_variation_settings* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontVariation::Settings{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_init(kiln_font* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::Font{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_family_init(kiln_font_family* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontFamily{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_geometric_transform_init(kiln_text_geometric_transform* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::TextGeometricTransform{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_indent_init(kiln_text_indent* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::TextIndent{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_line_height_style_init(kiln_line_height_style* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::LineHeightStyle{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_line_break_init(kiln_line_break* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::LineBreak{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_style_details_init(kiln_text_style_details* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextStyleDetails{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_insets_context_init(kiln_insets_context* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::InsetsContext{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_scrollable_2d_options_init(kiln_scrollable_2d_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::Scrollable2DOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_light_position_init(kiln_light_position* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LightPosition{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_surface_material_init(kiln_surface_material* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SurfaceMaterial{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_surface_geometry_spec_init(kiln_surface_geometry_spec* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SurfaceGeometrySpec{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_light_init(kiln_light* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::Light{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_illumination_init(kiln_illumination* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::IlluminationScope{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_flow_options_init(kiln_flow_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::FlowOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_key_event_init(kiln_key_event* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::KeyEvent{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_rotary_scroll_event_init(kiln_rotary_scroll_event* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::RotaryScrollEvent{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_frame_rate_category_init(kiln_frame_rate_category* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::FrameRateCategory{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_dp_touch_bounds_expansion_init(kiln_dp_touch_bounds_expansion* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DpTouchBoundsExpansion{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_magnifier_params_init(kiln_magnifier_params* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::MagnifierParams{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_lookahead_debug_config_init(kiln_lookahead_debug_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::LookaheadAnimationVisualDebugConfig{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_marquee_spacing_init(kiln_marquee_spacing* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::MarqueeSpacing{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_marquee_options_init(kiln_marquee_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::MarqueeOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_shadow_init(kiln_shadow* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::gfx::shadow::Shadow{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_shadow_scope_init(kiln_shadow_scope* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ShadowScope{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_basic_secure_text_field_options_init(kiln_basic_secure_text_field_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::BasicSecureTextFieldOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_image_cache_sizes_init(kiln_image_cache_sizes* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ImageCacheSizes{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_anim_keyframe_init(kiln_anim_keyframe* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::AnimKeyframe{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_window_insets_sides_init(kiln_window_insets_sides* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::WindowInsetsSides{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_flex_basis_init(kiln_flex_basis* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::FlexBasis{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_grid_track_size_init(kiln_grid_track_size* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::GridTrackSize{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_selection_colors_init(kiln_text_selection_colors* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextSelectionColors{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_transform_origin_init(kiln_transform_origin* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TransformOrigin{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_color_parts_init(kiln_color_parts* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ColorParts{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_int_rect_init(kiln_int_rect* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::IntRect{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_drag_anchor_init(kiln_drag_anchor* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DragAnchor{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_style_fill_init(kiln_style_fill* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::StyleFill{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_style_breadth_init(kiln_style_breadth* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::StyleBreadth{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_density_init_sized(kiln_density* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::Density{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_corner_shape_init_sized(kiln_corner_shape* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::CornerShape{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_blur_stop_init_sized(kiln_blur_stop* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BlurStop{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_blur_radius_spec_init_sized(kiln_blur_radius_spec* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BlurRadiusSpec{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_render_effect_init_sized(kiln_render_effect* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::RenderEffect{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_color_filter_init_sized(kiln_color_filter* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::gfx::ColorFilter{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_layer_outsets_init_sized(kiln_layer_outsets* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LayerOutsets{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_params_init_sized(kiln_graphics_layer_params* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::GraphicsLayerParams{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_layer_block_refresh_init_sized(kiln_layer_block_refresh* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LayerBlockRefresh{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_blurred_edge_treatment_init_sized(kiln_blurred_edge_treatment* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BlurredEdgeTreatment{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_blur_init_sized(kiln_blur* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BlurScope{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_backdrop_blur_init_sized(kiln_backdrop_blur* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BackdropBlurScope{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_fade_config_init_sized(kiln_fade_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::FadeConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_scale_config_init_sized(kiln_scale_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ScaleConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_slide_config_init_sized(kiln_slide_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SlideConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_change_size_config_init_sized(kiln_change_size_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ChangeSizeConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_veil_config_init_sized(kiln_veil_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::VeilConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_enter_exit_transition_config_init_sized(kiln_enter_exit_transition_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::EnterExitTransitionConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_enter_transition_init_sized(kiln_enter_transition* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::EnterTransition{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_exit_transition_init_sized(kiln_exit_transition* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ExitTransition{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_mutable_transform_init_sized(kiln_mutable_transform* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::MutableTransform{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_size_transform_init_sized(kiln_size_transform* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SizeTransform{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_content_transform_init_sized(kiln_content_transform* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ContentTransform{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_content_scaling_init_sized(kiln_content_scaling* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ContentScale{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_basic_text_options_init_sized(kiln_basic_text_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BasicTextOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_dialog_properties_init_sized(kiln_dialog_properties* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DialogProperties{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_rgb_profile_init_sized(kiln_rgb_profile* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::RgbProfile{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_shadow_init_sized(kiln_text_shadow* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::Shadow{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_draw_style_init_sized(kiln_text_draw_style* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::DrawStyle{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_stroke_init_sized(kiln_stroke* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::gfx::Stroke{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_draw_paint_init_sized(kiln_draw_paint* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DrawPaint{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_painted_mesh_init_sized(kiln_painted_mesh* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PaintedMesh{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_measure_text_options_init_sized(kiln_measure_text_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::MeasureTextOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_particle_moment_init_sized(kiln_particle_moment* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ParticleMoment{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_particle_init_sized(kiln_particle* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ParticleData{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_particle_rules_init_sized(kiln_particle_rules* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ParticleRules{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_corner_rounding_init_sized(kiln_polygon_corner_rounding* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PolygonCornerRounding{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_clickable_options_init_sized(kiln_clickable_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ClickableOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_draggable_options_init_sized(kiln_draggable_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DraggableOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_draggable_2d_options_init_sized(kiln_draggable_2d_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::Draggable2DOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_scrollable_options_init_sized(kiln_scrollable_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ScrollableOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_scrollable_area_options_init_sized(kiln_scrollable_area_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ScrollableAreaOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_tap_gestures_init_sized(kiln_tap_gestures* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TapGestures{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_drag_gestures_init_sized(kiln_drag_gestures* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DragGestures{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_transform_gesture_init_sized(kiln_transform_gesture* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TransformGesture{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_pointer_moment_init_sized(kiln_pointer_moment* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PointerMoment{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_pointer_sample_init_sized(kiln_pointer_sample* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PointerSample{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_drop_event_init_sized(kiln_drop_event* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DropEvent{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_drop_target_init_sized(kiln_drop_target* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DropTarget{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_drag_source_init_sized(kiln_drag_source* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DragSource{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_semantics_action_init_sized(kiln_semantics_action* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SemanticsAction{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_progress_range_init_sized(kiln_progress_range* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ProgressRange{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_list_size_init_sized(kiln_list_size* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ListSize{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_list_place_init_sized(kiln_list_place* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ListPlace{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_scroll_range_init_sized(kiln_scroll_range* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ScrollRange{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_fill_value_init_sized(kiln_fill_value* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::FillValue{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_named_value_init_sized(kiln_named_value* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::NamedValue{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_semantics_properties_init_sized(kiln_semantics_properties* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SemanticsProperties{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_back_event_init_sized(kiln_back_event* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::BackEvent{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_anchored_drag_options_init_sized(kiln_anchored_drag_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::AnchoredDragOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_image_header_init_sized(kiln_image_header* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ImageHeader{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_image_corners_init_sized(kiln_image_corners* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ImageCorners{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_image_load_init_sized(kiln_image_load* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ImageLoad{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_loaded_image_options_init_sized(kiln_loaded_image_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LoadedImageOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_image_store_init_sized(kiln_image_store* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PictureStore{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_nested_scrolling_init_sized(kiln_nested_scrolling* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::NestedScrolling{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_content_receiving_init_sized(kiln_content_receiving* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ContentReceiving{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_indication_state_init_sized(kiln_indication_state* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::IndicationState{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_indirect_drag_gestures_init_sized(kiln_indirect_drag_gestures* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::IndirectDragGestures{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_transform_by_hand_init_sized(kiln_transform_by_hand* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TransformByHand{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_shared_element_options_init_sized(kiln_shared_element_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SharedElementOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_resize_mode_init_sized(kiln_resize_mode* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ResizeMode{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_lazy_item_animation_specs_init_sized(kiln_lazy_item_animation_specs* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LazyItemAnimationSpecs{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_snap_position_item_init_sized(kiln_snap_position_item* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SnapPosition::Item{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_snap_position_init_sized(kiln_snap_position* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SnapPosition{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_popup_properties_init_sized(kiln_popup_properties* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::PopupProperties{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_layout_rules_init_sized(kiln_layout_rules* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LayoutRules{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_lazy_layout_items_init_sized(kiln_lazy_layout_items* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LazyItems{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_approach_init_sized(kiln_approach* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::Approach{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_popup_place_init_sized(kiln_popup_place* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PopupPlace{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_pager_fling_init_sized(kiln_pager_fling* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::PagerFling{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_surface_view_options_init_sized(kiln_surface_view_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SurfaceViewOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_ime_options_init_sized(kiln_platform_ime_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::PlatformImeOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_keyboard_options_init_sized(kiln_keyboard_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::KeyboardOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_field_line_limits_init_sized(kiln_text_field_line_limits* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TextFieldLineLimits{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_basic_text_field_options_init_sized(kiln_basic_text_field_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BasicTextFieldOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_highlight_init_sized(kiln_text_highlight* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TextHighlight{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_link_init_sized(kiln_text_link* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TextLink{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_bullet_init_sized(kiln_text_bullet* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TextBullet{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_font_provider_init_sized(kiln_font_provider* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::FontProvider{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_font_weight_init_sized(kiln_font_weight* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::FontWeight{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_font_variation_setting_init_sized(kiln_font_variation_setting* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::FontVariation::Setting{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_font_variation_settings_init_sized(kiln_font_variation_settings* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::FontVariation::Settings{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_font_init_sized(kiln_font* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::Font{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_font_family_init_sized(kiln_font_family* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::FontFamily{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_geometric_transform_init_sized(kiln_text_geometric_transform* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::TextGeometricTransform{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_indent_init_sized(kiln_text_indent* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::TextIndent{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_line_height_style_init_sized(kiln_line_height_style* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::LineHeightStyle{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_line_break_init_sized(kiln_line_break* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::text::LineBreak{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_style_details_init_sized(kiln_text_style_details* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TextStyleDetails{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_insets_context_init_sized(kiln_insets_context* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::InsetsContext{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_scrollable_2d_options_init_sized(kiln_scrollable_2d_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::Scrollable2DOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_light_position_init_sized(kiln_light_position* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LightPosition{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_surface_material_init_sized(kiln_surface_material* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SurfaceMaterial{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_surface_geometry_spec_init_sized(kiln_surface_geometry_spec* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SurfaceGeometrySpec{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_light_init_sized(kiln_light* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::Light{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_illumination_init_sized(kiln_illumination* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::IlluminationScope{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_flow_options_init_sized(kiln_flow_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::FlowOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_key_event_init_sized(kiln_key_event* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::KeyEvent{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_rotary_scroll_event_init_sized(kiln_rotary_scroll_event* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::RotaryScrollEvent{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_frame_rate_category_init_sized(kiln_frame_rate_category* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::FrameRateCategory{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_dp_touch_bounds_expansion_init_sized(kiln_dp_touch_bounds_expansion* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DpTouchBoundsExpansion{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_magnifier_params_init_sized(kiln_magnifier_params* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::MagnifierParams{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_lookahead_debug_config_init_sized(kiln_lookahead_debug_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::LookaheadAnimationVisualDebugConfig{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_marquee_spacing_init_sized(kiln_marquee_spacing* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::MarqueeSpacing{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_marquee_options_init_sized(kiln_marquee_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::MarqueeOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_shadow_init_sized(kiln_shadow* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::gfx::shadow::Shadow{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_shadow_scope_init_sized(kiln_shadow_scope* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ShadowScope{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_basic_secure_text_field_options_init_sized(kiln_basic_secure_text_field_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::BasicSecureTextFieldOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_image_cache_sizes_init_sized(kiln_image_cache_sizes* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ImageCacheSizes{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_anim_keyframe_init_sized(kiln_anim_keyframe* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::AnimKeyframe{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_window_insets_sides_init_sized(kiln_window_insets_sides* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::WindowInsetsSides{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_flex_basis_init_sized(kiln_flex_basis* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::FlexBasis{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_grid_track_size_init_sized(kiln_grid_track_size* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::GridTrackSize{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_selection_colors_init_sized(kiln_text_selection_colors* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TextSelectionColors{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_transform_origin_init_sized(kiln_transform_origin* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::TransformOrigin{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_color_parts_init_sized(kiln_color_parts* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::ColorParts{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_int_rect_init_sized(kiln_int_rect* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::ui::IntRect{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_drag_anchor_init_sized(kiln_drag_anchor* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::DragAnchor{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_style_fill_init_sized(kiln_style_fill* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::StyleFill{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_style_breadth_init_sized(kiln_style_breadth* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::StyleBreadth{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_anim_easing* kiln_anim_easing_keep(const kiln_anim_easing* it) { return it ? new kiln_anim_easing(*it) : nullptr; }

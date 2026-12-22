@@ -502,7 +502,8 @@ struct kiln_extra {
     const double* f64s;   /* NULL: the default */
     size_t f64s_count;
 };
-KILN_API void kiln_extra_init(kiln_extra* s);
+KILN_API void kiln_extra_init_sized(kiln_extra* s, size_t size);
+KILN_INLINE void kiln_extra_init(kiln_extra* s) { kiln_extra_init_sized(s, sizeof(*s)); }
 struct kiln_activity_request {
     size_t size;
     const char* action;
@@ -518,7 +519,8 @@ struct kiln_activity_request {
     const char* const* clip_uris;   /* NULL: the default */
     size_t clip_uris_count;
 };
-KILN_API void kiln_activity_request_init(kiln_activity_request* s);
+KILN_API void kiln_activity_request_init_sized(kiln_activity_request* s, size_t size);
+KILN_INLINE void kiln_activity_request_init(kiln_activity_request* s) { kiln_activity_request_init_sized(s, sizeof(*s)); }
 struct kiln_activity_options {
     size_t size;
     const char* enter_animation;
@@ -526,7 +528,8 @@ struct kiln_activity_options {
     kiln_opt_bool share_identity;
     kiln_opt_bool allow_pass_through_on_touch_outside;
 };
-KILN_API void kiln_activity_options_init(kiln_activity_options* s);
+KILN_API void kiln_activity_options_init_sized(kiln_activity_options* s, size_t size);
+KILN_INLINE void kiln_activity_options_init(kiln_activity_options* s) { kiln_activity_options_init_sized(s, sizeof(*s)); }
 struct kiln_share_content {
     size_t size;
     const char* text;
@@ -542,20 +545,23 @@ struct kiln_share_content {
     size_t streams_count;
     const char* mime_type;
 };
-KILN_API void kiln_share_content_init(kiln_share_content* s);
+KILN_API void kiln_share_content_init_sized(kiln_share_content* s, size_t size);
+KILN_INLINE void kiln_share_content_init(kiln_share_content* s) { kiln_share_content_init_sized(s, sizeof(*s)); }
 struct kiln_custom_tab_icon {
     size_t size;
     const uint8_t* encoded;   /* NULL: the default */
     size_t encoded_count;
     const char* drawable;
 };
-KILN_API void kiln_custom_tab_icon_init(kiln_custom_tab_icon* s);
+KILN_API void kiln_custom_tab_icon_init_sized(kiln_custom_tab_icon* s, size_t size);
+KILN_INLINE void kiln_custom_tab_icon_init(kiln_custom_tab_icon* s) { kiln_custom_tab_icon_init_sized(s, sizeof(*s)); }
 struct kiln_custom_tab_menu_item {
     size_t size;
     const char* label;
     const char* deep_link;
 };
-KILN_API void kiln_custom_tab_menu_item_init(kiln_custom_tab_menu_item* s);
+KILN_API void kiln_custom_tab_menu_item_init_sized(kiln_custom_tab_menu_item* s, size_t size);
+KILN_INLINE void kiln_custom_tab_menu_item_init(kiln_custom_tab_menu_item* s) { kiln_custom_tab_menu_item_init_sized(s, sizeof(*s)); }
 struct kiln_custom_tab_action_button {
     size_t size;
     const kiln_custom_tab_icon* icon;   /* NULL: the default */
@@ -563,7 +569,8 @@ struct kiln_custom_tab_action_button {
     const char* deep_link;
     bool tint;
 };
-KILN_API void kiln_custom_tab_action_button_init(kiln_custom_tab_action_button* s);
+KILN_API void kiln_custom_tab_action_button_init_sized(kiln_custom_tab_action_button* s, size_t size);
+KILN_INLINE void kiln_custom_tab_action_button_init(kiln_custom_tab_action_button* s) { kiln_custom_tab_action_button_init_sized(s, sizeof(*s)); }
 struct kiln_custom_content_action {
     size_t size;
     int32_t id;
@@ -571,7 +578,8 @@ struct kiln_custom_content_action {
     const char* deep_link;
     int32_t target_type;
 };
-KILN_API void kiln_custom_content_action_init(kiln_custom_content_action* s);
+KILN_API void kiln_custom_content_action_init_sized(kiln_custom_content_action* s, size_t size);
+KILN_INLINE void kiln_custom_content_action_init(kiln_custom_content_action* s) { kiln_custom_content_action_init_sized(s, sizeof(*s)); }
 struct kiln_custom_tabs_options {
     size_t size;
     kiln_color toolbar_color;
@@ -617,7 +625,8 @@ struct kiln_custom_tabs_options {
     kiln_opt_int pending_session_id;
     bool always_use_browser_ui;
 };
-KILN_API void kiln_custom_tabs_options_init(kiln_custom_tabs_options* s);
+KILN_API void kiln_custom_tabs_options_init_sized(kiln_custom_tabs_options* s, size_t size);
+KILN_INLINE void kiln_custom_tabs_options_init(kiln_custom_tabs_options* s) { kiln_custom_tabs_options_init_sized(s, sizeof(*s)); }
 struct kiln_custom_tab_color_scheme_params {
     size_t size;
     kiln_color toolbar_color;
@@ -625,7 +634,8 @@ struct kiln_custom_tab_color_scheme_params {
     kiln_color navigation_bar_color;
     kiln_color navigation_bar_divider_color;
 };
-KILN_API void kiln_custom_tab_color_scheme_params_init(kiln_custom_tab_color_scheme_params* s);
+KILN_API void kiln_custom_tab_color_scheme_params_init_sized(kiln_custom_tab_color_scheme_params* s, size_t size);
+KILN_INLINE void kiln_custom_tab_color_scheme_params_init(kiln_custom_tab_color_scheme_params* s) { kiln_custom_tab_color_scheme_params_init_sized(s, sizeof(*s)); }
 struct kiln_browser_tab_place {
     size_t size;
     int32_t left;
@@ -634,7 +644,8 @@ struct kiln_browser_tab_place {
     int32_t bottom;
     int32_t state;
 };
-KILN_API void kiln_browser_tab_place_init(kiln_browser_tab_place* s);
+KILN_API void kiln_browser_tab_place_init_sized(kiln_browser_tab_place* s, size_t size);
+KILN_INLINE void kiln_browser_tab_place_init(kiln_browser_tab_place* s) { kiln_browser_tab_place_init_sized(s, sizeof(*s)); }
 struct kiln_browser_events {
     size_t size;
     kiln_fn_int on_navigation;
@@ -651,13 +662,15 @@ struct kiln_browser_events {
     kiln_fn_browser_tab_place on_placed;
     kiln_fn_text_extra_values on_other;
 };
-KILN_API void kiln_browser_events_init(kiln_browser_events* s);
+KILN_API void kiln_browser_events_init_sized(kiln_browser_events* s, size_t size);
+KILN_INLINE void kiln_browser_events_init(kiln_browser_events* s) { kiln_browser_events_init_sized(s, sizeof(*s)); }
 struct kiln_http_field {
     size_t size;
     const char* name;
     const char* value;
 };
-KILN_API void kiln_http_field_init(kiln_http_field* s);
+KILN_API void kiln_http_field_init_sized(kiln_http_field* s, size_t size);
+KILN_INLINE void kiln_http_field_init(kiln_http_field* s) { kiln_http_field_init_sized(s, sizeof(*s)); }
 struct kiln_http_request {
     size_t size;
     const char* url;
@@ -673,7 +686,8 @@ struct kiln_http_request {
     const uint8_t* body_bytes;   /* NULL: the default */
     size_t body_bytes_count;
 };
-KILN_API void kiln_http_request_init(kiln_http_request* s);
+KILN_API void kiln_http_request_init_sized(kiln_http_request* s, size_t size);
+KILN_INLINE void kiln_http_request_init(kiln_http_request* s) { kiln_http_request_init_sized(s, sizeof(*s)); }
 struct kiln_palette_target {
     size_t size;
     float min_saturation;
@@ -687,7 +701,8 @@ struct kiln_palette_target {
     float population_weight;
     bool exclusive;
 };
-KILN_API void kiln_palette_target_init(kiln_palette_target* s);
+KILN_API void kiln_palette_target_init_sized(kiln_palette_target* s, size_t size);
+KILN_INLINE void kiln_palette_target_init(kiln_palette_target* s) { kiln_palette_target_init_sized(s, sizeof(*s)); }
 struct kiln_image_colors_options {
     size_t size;
     int32_t max_colors;
@@ -701,14 +716,16 @@ struct kiln_image_colors_options {
     const kiln_palette_target* targets;   /* NULL: the default */
     size_t targets_count;
 };
-KILN_API void kiln_image_colors_options_init(kiln_image_colors_options* s);
+KILN_API void kiln_image_colors_options_init_sized(kiln_image_colors_options* s, size_t size);
+KILN_INLINE void kiln_image_colors_options_init(kiln_image_colors_options* s) { kiln_image_colors_options_init_sized(s, sizeof(*s)); }
 struct kiln_hsl {
     size_t size;
     float hue;
     float saturation;
     float lightness;
 };
-KILN_API void kiln_hsl_init(kiln_hsl* s);
+KILN_API void kiln_hsl_init_sized(kiln_hsl* s, size_t size);
+KILN_INLINE void kiln_hsl_init(kiln_hsl* s) { kiln_hsl_init_sized(s, sizeof(*s)); }
 struct kiln_view_configuration {
     size_t size;
     int64_t long_press_timeout_ms;
@@ -725,7 +742,8 @@ struct kiln_view_configuration {
     float vertical_scroll_factor;
     float horizontal_scroll_factor;
 };
-KILN_API void kiln_view_configuration_init(kiln_view_configuration* s);
+KILN_API void kiln_view_configuration_init_sized(kiln_view_configuration* s, size_t size);
+KILN_INLINE void kiln_view_configuration_init(kiln_view_configuration* s) { kiln_view_configuration_init_sized(s, sizeof(*s)); }
 struct kiln_typed_input_options {
     size_t size;
     kiln_keyboard_type keyboard;
@@ -741,13 +759,15 @@ struct kiln_typed_input_options {
     kiln_fn_int_int on_select;
     kiln_fn_ime_action on_action;
 };
-KILN_API void kiln_typed_input_options_init(kiln_typed_input_options* s);
+KILN_API void kiln_typed_input_options_init_sized(kiln_typed_input_options* s, size_t size);
+KILN_INLINE void kiln_typed_input_options_init(kiln_typed_input_options* s) { kiln_typed_input_options_init_sized(s, sizeof(*s)); }
 struct kiln_back_destination {
     size_t size;
     const char* title;
     const char* url;
 };
-KILN_API void kiln_back_destination_init(kiln_back_destination* s);
+KILN_API void kiln_back_destination_init_sized(kiln_back_destination* s, size_t size);
+KILN_INLINE void kiln_back_destination_init(kiln_back_destination* s) { kiln_back_destination_init_sized(s, sizeof(*s)); }
 struct kiln_back_gesture_options {
     size_t size;
     bool enabled;
@@ -757,7 +777,8 @@ struct kiln_back_gesture_options {
     const kiln_back_destination* before;   /* NULL: the default */
     size_t before_count;
 };
-KILN_API void kiln_back_gesture_options_init(kiln_back_gesture_options* s);
+KILN_API void kiln_back_gesture_options_init_sized(kiln_back_gesture_options* s, size_t size);
+KILN_INLINE void kiln_back_gesture_options_init(kiln_back_gesture_options* s) { kiln_back_gesture_options_init_sized(s, sizeof(*s)); }
 struct kiln_notification_audio_attributes {
     size_t size;
     int32_t usage;
@@ -766,7 +787,8 @@ struct kiln_notification_audio_attributes {
     int32_t allowed_capture_policy;
     int32_t spatialization_behavior;
 };
-KILN_API void kiln_notification_audio_attributes_init(kiln_notification_audio_attributes* s);
+KILN_API void kiln_notification_audio_attributes_init_sized(kiln_notification_audio_attributes* s, size_t size);
+KILN_INLINE void kiln_notification_audio_attributes_init(kiln_notification_audio_attributes* s) { kiln_notification_audio_attributes_init_sized(s, sizeof(*s)); }
 struct kiln_notification_channel {
     size_t size;
     const char* id;
@@ -789,7 +811,8 @@ struct kiln_notification_channel {
     bool can_bypass_dnd;
     bool important_conversation;
 };
-KILN_API void kiln_notification_channel_init(kiln_notification_channel* s);
+KILN_API void kiln_notification_channel_init_sized(kiln_notification_channel* s, size_t size);
+KILN_INLINE void kiln_notification_channel_init(kiln_notification_channel* s) { kiln_notification_channel_init_sized(s, sizeof(*s)); }
 struct kiln_remote_input {
     size_t size;
     const char* label;
@@ -800,7 +823,8 @@ struct kiln_remote_input {
     const char* const* allowed_data_types;   /* NULL: the default */
     size_t allowed_data_types_count;
 };
-KILN_API void kiln_remote_input_init(kiln_remote_input* s);
+KILN_API void kiln_remote_input_init_sized(kiln_remote_input* s, size_t size);
+KILN_INLINE void kiln_remote_input_init(kiln_remote_input* s) { kiln_remote_input_init_sized(s, sizeof(*s)); }
 struct kiln_notification_action {
     size_t size;
     const char* title;
@@ -816,7 +840,8 @@ struct kiln_notification_action {
     kiln_action_emphasis emphasis_hint;
     kiln_action_style style_hint;
 };
-KILN_API void kiln_notification_action_init(kiln_notification_action* s);
+KILN_API void kiln_notification_action_init_sized(kiln_notification_action* s, size_t size);
+KILN_INLINE void kiln_notification_action_init(kiln_notification_action* s) { kiln_notification_action_init_sized(s, sizeof(*s)); }
 struct kiln_person {
     size_t size;
     const char* name;
@@ -826,7 +851,8 @@ struct kiln_person {
     bool bot;
     bool important;
 };
-KILN_API void kiln_person_init(kiln_person* s);
+KILN_API void kiln_person_init_sized(kiln_person* s, size_t size);
+KILN_INLINE void kiln_person_init(kiln_person* s) { kiln_person_init_sized(s, sizeof(*s)); }
 struct kiln_notification_message {
     size_t size;
     const char* text;
@@ -835,7 +861,8 @@ struct kiln_notification_message {
     const char* data_mime_type;
     const char* data_uri;
 };
-KILN_API void kiln_notification_message_init(kiln_notification_message* s);
+KILN_API void kiln_notification_message_init_sized(kiln_notification_message* s, size_t size);
+KILN_INLINE void kiln_notification_message_init(kiln_notification_message* s) { kiln_notification_message_init_sized(s, sizeof(*s)); }
 struct kiln_messaging_style {
     size_t size;
     const kiln_person* user;   /* NULL: the default */
@@ -846,13 +873,15 @@ struct kiln_messaging_style {
     const kiln_notification_message* historic_messages;   /* NULL: the default */
     size_t historic_messages_count;
 };
-KILN_API void kiln_messaging_style_init(kiln_messaging_style* s);
+KILN_API void kiln_messaging_style_init_sized(kiln_messaging_style* s, size_t size);
+KILN_INLINE void kiln_messaging_style_init(kiln_messaging_style* s) { kiln_messaging_style_init_sized(s, sizeof(*s)); }
 struct kiln_notification_target {
     size_t size;
     const char* data;
     const char* handler;
 };
-KILN_API void kiln_notification_target_init(kiln_notification_target* s);
+KILN_API void kiln_notification_target_init_sized(kiln_notification_target* s, size_t size);
+KILN_INLINE void kiln_notification_target_init(kiln_notification_target* s) { kiln_notification_target_init_sized(s, sizeof(*s)); }
 struct kiln_call_style {
     size_t size;
     kiln_call_style_type type;
@@ -866,7 +895,8 @@ struct kiln_call_style {
     uint32_t answer_button_color;
     uint32_t decline_button_color;
 };
-KILN_API void kiln_call_style_init(kiln_call_style* s);
+KILN_API void kiln_call_style_init_sized(kiln_call_style* s, size_t size);
+KILN_INLINE void kiln_call_style_init(kiln_call_style* s) { kiln_call_style_init_sized(s, sizeof(*s)); }
 struct kiln_progress_style_segment {
     size_t size;
     int32_t length;
@@ -874,7 +904,8 @@ struct kiln_progress_style_segment {
     uint32_t color;
     kiln_semantic_style semantic_style;
 };
-KILN_API void kiln_progress_style_segment_init(kiln_progress_style_segment* s);
+KILN_API void kiln_progress_style_segment_init_sized(kiln_progress_style_segment* s, size_t size);
+KILN_INLINE void kiln_progress_style_segment_init(kiln_progress_style_segment* s) { kiln_progress_style_segment_init_sized(s, sizeof(*s)); }
 struct kiln_progress_style_point {
     size_t size;
     int32_t position;
@@ -882,7 +913,8 @@ struct kiln_progress_style_point {
     uint32_t color;
     kiln_semantic_style semantic_style;
 };
-KILN_API void kiln_progress_style_point_init(kiln_progress_style_point* s);
+KILN_API void kiln_progress_style_point_init_sized(kiln_progress_style_point* s, size_t size);
+KILN_INLINE void kiln_progress_style_point_init(kiln_progress_style_point* s) { kiln_progress_style_point_init_sized(s, sizeof(*s)); }
 struct kiln_progress_style {
     size_t size;
     const kiln_progress_style_segment* segments;   /* NULL: the default */
@@ -896,7 +928,8 @@ struct kiln_progress_style {
     const char* start_icon;
     const char* end_icon;
 };
-KILN_API void kiln_progress_style_init(kiln_progress_style* s);
+KILN_API void kiln_progress_style_init_sized(kiln_progress_style* s, size_t size);
+KILN_INLINE void kiln_progress_style_init(kiln_progress_style* s) { kiln_progress_style_init_sized(s, sizeof(*s)); }
 struct kiln_notification_metric {
     size_t size;
     kiln_notification_metric_kind kind;
@@ -919,14 +952,16 @@ struct kiln_notification_metric {
     int64_t paused_ms;
     int64_t zero_elapsed_realtime_ms;
 };
-KILN_API void kiln_notification_metric_init(kiln_notification_metric* s);
+KILN_API void kiln_notification_metric_init_sized(kiln_notification_metric* s, size_t size);
+KILN_INLINE void kiln_notification_metric_init(kiln_notification_metric* s) { kiln_notification_metric_init_sized(s, sizeof(*s)); }
 struct kiln_metric_style {
     size_t size;
     const kiln_notification_metric* metrics;   /* NULL: the default */
     size_t metrics_count;
     int32_t critical_metric;
 };
-KILN_API void kiln_metric_style_init(kiln_metric_style* s);
+KILN_API void kiln_metric_style_init_sized(kiln_metric_style* s, size_t size);
+KILN_INLINE void kiln_metric_style_init(kiln_metric_style* s) { kiln_metric_style_init_sized(s, sizeof(*s)); }
 struct kiln_big_image_style {
     size_t size;
     const char* image;
@@ -934,7 +969,8 @@ struct kiln_big_image_style {
     const char* large_icon;
     bool show_big_image_when_collapsed;
 };
-KILN_API void kiln_big_image_style_init(kiln_big_image_style* s);
+KILN_API void kiln_big_image_style_init_sized(kiln_big_image_style* s, size_t size);
+KILN_INLINE void kiln_big_image_style_init(kiln_big_image_style* s) { kiln_big_image_style_init_sized(s, sizeof(*s)); }
 struct kiln_bubble_metadata {
     size_t size;
     const char* shortcut_id;
@@ -946,7 +982,8 @@ struct kiln_bubble_metadata {
     bool suppress_notification;
     const kiln_notification_target* dismissed;   /* NULL: the default */
 };
-KILN_API void kiln_bubble_metadata_init(kiln_bubble_metadata* s);
+KILN_API void kiln_bubble_metadata_init_sized(kiln_bubble_metadata* s, size_t size);
+KILN_INLINE void kiln_bubble_metadata_init(kiln_bubble_metadata* s) { kiln_bubble_metadata_init_sized(s, sizeof(*s)); }
 struct kiln_notification {
     size_t size;
     int32_t id;
@@ -1012,7 +1049,8 @@ struct kiln_notification {
     size_t people_count;
     const kiln_bubble_metadata* bubble;
 };
-KILN_API void kiln_notification_init(kiln_notification* s);
+KILN_API void kiln_notification_init_sized(kiln_notification* s, size_t size);
+KILN_INLINE void kiln_notification_init(kiln_notification* s) { kiln_notification_init_sized(s, sizeof(*s)); }
 struct kiln_capability_binding {
     size_t size;
     const char* capability;
@@ -1020,7 +1058,8 @@ struct kiln_capability_binding {
     const char* const* values;   /* NULL: the default */
     size_t values_count;
 };
-KILN_API void kiln_capability_binding_init(kiln_capability_binding* s);
+KILN_API void kiln_capability_binding_init_sized(kiln_capability_binding* s, size_t size);
+KILN_INLINE void kiln_capability_binding_init(kiln_capability_binding* s) { kiln_capability_binding_init_sized(s, sizeof(*s)); }
 struct kiln_shortcut {
     size_t size;
     const char* id;
@@ -1052,7 +1091,8 @@ struct kiln_shortcut {
     bool immutable;
     int64_t last_changed_timestamp_ms;
 };
-KILN_API void kiln_shortcut_init(kiln_shortcut* s);
+KILN_API void kiln_shortcut_init_sized(kiln_shortcut* s, size_t size);
+KILN_INLINE void kiln_shortcut_init(kiln_shortcut* s) { kiln_shortcut_init_sized(s, sizeof(*s)); }
 struct kiln_authentication_events {
     size_t size;
     kiln_fn_authenticated on_success;
@@ -1060,7 +1100,8 @@ struct kiln_authentication_events {
     kiln_fn on_failed;
     kiln_fn_text on_fallback;
 };
-KILN_API void kiln_authentication_events_init(kiln_authentication_events* s);
+KILN_API void kiln_authentication_events_init_sized(kiln_authentication_events* s, size_t size);
+KILN_INLINE void kiln_authentication_events_init(kiln_authentication_events* s) { kiln_authentication_events_init_sized(s, sizeof(*s)); }
 struct kiln_picture_in_picture_action {
     size_t size;
     const char* id;
@@ -1071,7 +1112,8 @@ struct kiln_picture_in_picture_action {
     bool show_icon;
     kiln_fn on_click;
 };
-KILN_API void kiln_picture_in_picture_action_init(kiln_picture_in_picture_action* s);
+KILN_API void kiln_picture_in_picture_action_init_sized(kiln_picture_in_picture_action* s, size_t size);
+KILN_INLINE void kiln_picture_in_picture_action_init(kiln_picture_in_picture_action* s) { kiln_picture_in_picture_action_init_sized(s, sizeof(*s)); }
 struct kiln_picture_in_picture_params {
     size_t size;
     int32_t aspect_width;
@@ -1091,7 +1133,8 @@ struct kiln_picture_in_picture_params {
     int32_t expanded_aspect_width;
     int32_t expanded_aspect_height;
 };
-KILN_API void kiln_picture_in_picture_params_init(kiln_picture_in_picture_params* s);
+KILN_API void kiln_picture_in_picture_params_init_sized(kiln_picture_in_picture_params* s, size_t size);
+KILN_INLINE void kiln_picture_in_picture_params_init(kiln_picture_in_picture_params* s) { kiln_picture_in_picture_params_init_sized(s, sizeof(*s)); }
 struct kiln_text_to_speech_events {
     size_t size;
     kiln_fn_bool on_ready;
@@ -1101,7 +1144,8 @@ struct kiln_text_to_speech_events {
     kiln_fn_text_bool on_stop;
     kiln_fn_text_int_int on_range;
 };
-KILN_API void kiln_text_to_speech_events_init(kiln_text_to_speech_events* s);
+KILN_API void kiln_text_to_speech_events_init_sized(kiln_text_to_speech_events* s, size_t size);
+KILN_INLINE void kiln_text_to_speech_events_init(kiln_text_to_speech_events* s) { kiln_text_to_speech_events_init_sized(s, sizeof(*s)); }
 struct kiln_speech_recognizer_events {
     size_t size;
     kiln_fn on_ready;
@@ -1112,7 +1156,8 @@ struct kiln_speech_recognizer_events {
     kiln_fn_recognized_speech on_result;
     kiln_fn_recognition_error on_error;
 };
-KILN_API void kiln_speech_recognizer_events_init(kiln_speech_recognizer_events* s);
+KILN_API void kiln_speech_recognizer_events_init_sized(kiln_speech_recognizer_events* s, size_t size);
+KILN_INLINE void kiln_speech_recognizer_events_init(kiln_speech_recognizer_events* s) { kiln_speech_recognizer_events_init_sized(s, sizeof(*s)); }
 struct kiln_key_gen_spec {
     size_t size;
     kiln_key_gen_spec_algorithm algorithm;
@@ -1133,7 +1178,8 @@ struct kiln_key_gen_spec {
     bool unlocked_device_required;
     bool is_strong_box_backed;
 };
-KILN_API void kiln_key_gen_spec_init(kiln_key_gen_spec* s);
+KILN_API void kiln_key_gen_spec_init_sized(kiln_key_gen_spec* s, size_t size);
+KILN_INLINE void kiln_key_gen_spec_init(kiln_key_gen_spec* s) { kiln_key_gen_spec_init_sized(s, sizeof(*s)); }
 struct kiln_work {
     size_t size;
     const char* worker;
@@ -1166,7 +1212,8 @@ struct kiln_work {
     const char* merger;
     int64_t keep_results_for_at_least_ms;
 };
-KILN_API void kiln_work_init(kiln_work* s);
+KILN_API void kiln_work_init_sized(kiln_work* s, size_t size);
+KILN_INLINE void kiln_work_init(kiln_work* s) { kiln_work_init_sized(s, sizeof(*s)); }
 struct kiln_work_filter {
     size_t size;
     const char* const* ids;   /* NULL: the default */
@@ -1179,14 +1226,16 @@ struct kiln_work_filter {
     size_t states_count;
     bool unfinished_only;
 };
-KILN_API void kiln_work_filter_init(kiln_work_filter* s);
+KILN_API void kiln_work_filter_init_sized(kiln_work_filter* s, size_t size);
+KILN_INLINE void kiln_work_filter_init(kiln_work_filter* s) { kiln_work_filter_init_sized(s, sizeof(*s)); }
 struct kiln_civil_date {
     size_t size;
     int32_t year;
     int32_t month;
     int32_t day;
 };
-KILN_API void kiln_civil_date_init(kiln_civil_date* s);
+KILN_API void kiln_civil_date_init_sized(kiln_civil_date* s, size_t size);
+KILN_INLINE void kiln_civil_date_init(kiln_civil_date* s) { kiln_civil_date_init_sized(s, sizeof(*s)); }
 struct kiln_network_state {
     size_t size;
     bool connected;
@@ -1194,7 +1243,8 @@ struct kiln_network_state {
     bool metered;
     kiln_network_state_transport transport;
 };
-KILN_API void kiln_network_state_init(kiln_network_state* s);
+KILN_API void kiln_network_state_init_sized(kiln_network_state* s, size_t size);
+KILN_INLINE void kiln_network_state_init(kiln_network_state* s) { kiln_network_state_init_sized(s, sizeof(*s)); }
 struct kiln_accessibility_service_state {
     size_t size;
     bool enabled;
@@ -1202,14 +1252,16 @@ struct kiln_accessibility_service_state {
     bool switch_access;
     bool voice_access;
 };
-KILN_API void kiln_accessibility_service_state_init(kiln_accessibility_service_state* s);
+KILN_API void kiln_accessibility_service_state_init_sized(kiln_accessibility_service_state* s, size_t size);
+KILN_INLINE void kiln_accessibility_service_state_init(kiln_accessibility_service_state* s) { kiln_accessibility_service_state_init_sized(s, sizeof(*s)); }
 struct kiln_vibration_step {
     size_t size;
     kiln_vibration_effect_primitive primitive;
     float scale;
     int32_t delay_ms;
 };
-KILN_API void kiln_vibration_step_init(kiln_vibration_step* s);
+KILN_API void kiln_vibration_step_init_sized(kiln_vibration_step* s, size_t size);
+KILN_INLINE void kiln_vibration_step_init(kiln_vibration_step* s) { kiln_vibration_step_init_sized(s, sizeof(*s)); }
 struct kiln_pick_visual_media_request {
     size_t size;
     const char* media_type;
@@ -1221,13 +1273,15 @@ struct kiln_pick_visual_media_request {
     size_t supported_hdr_types_count;
     bool transcode;
 };
-KILN_API void kiln_pick_visual_media_request_init(kiln_pick_visual_media_request* s);
+KILN_API void kiln_pick_visual_media_request_init_sized(kiln_pick_visual_media_request* s, size_t size);
+KILN_INLINE void kiln_pick_visual_media_request_init(kiln_pick_visual_media_request* s) { kiln_pick_visual_media_request_init_sized(s, sizeof(*s)); }
 struct kiln_prefetch_options {
     size_t size;
     bool requires_anonymous_ip_when_cross_origin;
     const char* source_origin;
 };
-KILN_API void kiln_prefetch_options_init(kiln_prefetch_options* s);
+KILN_API void kiln_prefetch_options_init_sized(kiln_prefetch_options* s, size_t size);
+KILN_INLINE void kiln_prefetch_options_init(kiln_prefetch_options* s) { kiln_prefetch_options_init_sized(s, sizeof(*s)); }
 struct kiln_auth_tab_options {
     size_t size;
     kiln_color toolbar_color;
@@ -1238,14 +1292,16 @@ struct kiln_auth_tab_options {
     kiln_opt_bool ephemeral_browsing;
     kiln_opt_int pending_session_id;
 };
-KILN_API void kiln_auth_tab_options_init(kiln_auth_tab_options* s);
+KILN_API void kiln_auth_tab_options_init_sized(kiln_auth_tab_options* s, size_t size);
+KILN_INLINE void kiln_auth_tab_options_init(kiln_auth_tab_options* s) { kiln_auth_tab_options_init_sized(s, sizeof(*s)); }
 struct kiln_auth_tab_color_scheme_params {
     size_t size;
     kiln_color toolbar_color;
     kiln_color navigation_bar_color;
     kiln_color navigation_bar_divider_color;
 };
-KILN_API void kiln_auth_tab_color_scheme_params_init(kiln_auth_tab_color_scheme_params* s);
+KILN_API void kiln_auth_tab_color_scheme_params_init_sized(kiln_auth_tab_color_scheme_params* s, size_t size);
+KILN_INLINE void kiln_auth_tab_color_scheme_params_init(kiln_auth_tab_color_scheme_params* s) { kiln_auth_tab_color_scheme_params_init_sized(s, sizeof(*s)); }
 struct kiln_other_credential_option {
     size_t size;
     const char* type;
@@ -1255,7 +1311,8 @@ struct kiln_other_credential_option {
     size_t candidate_query_data_count;
     bool is_system_provider_required;
 };
-KILN_API void kiln_other_credential_option_init(kiln_other_credential_option* s);
+KILN_API void kiln_other_credential_option_init_sized(kiln_other_credential_option* s, size_t size);
+KILN_INLINE void kiln_other_credential_option_init(kiln_other_credential_option* s) { kiln_other_credential_option_init_sized(s, sizeof(*s)); }
 struct kiln_credentials_wanted {
     size_t size;
     bool password;
@@ -1270,7 +1327,8 @@ struct kiln_credentials_wanted {
     bool prefer_immediately_available;
     bool prefer_identity_documents;
 };
-KILN_API void kiln_credentials_wanted_init(kiln_credentials_wanted* s);
+KILN_API void kiln_credentials_wanted_init_sized(kiln_credentials_wanted* s, size_t size);
+KILN_INLINE void kiln_credentials_wanted_init(kiln_credentials_wanted* s) { kiln_credentials_wanted_init_sized(s, sizeof(*s)); }
 struct kiln_credential_saving {
     size_t size;
     const char* origin;
@@ -1281,7 +1339,8 @@ struct kiln_credential_saving {
     const uint8_t* client_data_hash;   /* NULL: the default */
     size_t client_data_hash_count;
 };
-KILN_API void kiln_credential_saving_init(kiln_credential_saving* s);
+KILN_API void kiln_credential_saving_init_sized(kiln_credential_saving* s, size_t size);
+KILN_INLINE void kiln_credential_saving_init(kiln_credential_saving* s) { kiln_credential_saving_init_sized(s, sizeof(*s)); }
 struct kiln_other_credential {
     size_t size;
     const char* type;
@@ -1293,7 +1352,8 @@ struct kiln_other_credential {
     const char* user_display_name;
     bool is_system_provider_required;
 };
-KILN_API void kiln_other_credential_init(kiln_other_credential* s);
+KILN_API void kiln_other_credential_init_sized(kiln_other_credential* s, size_t size);
+KILN_INLINE void kiln_other_credential_init(kiln_other_credential* s) { kiln_other_credential_init_sized(s, sizeof(*s)); }
 struct kiln_text_toolbar_entries {
     size_t size;
     kiln_fn on_copy;
@@ -1302,20 +1362,23 @@ struct kiln_text_toolbar_entries {
     kiln_fn on_select_all;
     kiln_fn on_autofill;
 };
-KILN_API void kiln_text_toolbar_entries_init(kiln_text_toolbar_entries* s);
+KILN_API void kiln_text_toolbar_entries_init_sized(kiln_text_toolbar_entries* s, size_t size);
+KILN_INLINE void kiln_text_toolbar_entries_init(kiln_text_toolbar_entries* s) { kiln_text_toolbar_entries_init_sized(s, sizeof(*s)); }
 struct kiln_system_bar_style {
     size_t size;
     kiln_system_bar_style_mode mode;
     kiln_color light_scrim;
     kiln_color dark_scrim;
 };
-KILN_API void kiln_system_bar_style_init(kiln_system_bar_style* s);
+KILN_API void kiln_system_bar_style_init_sized(kiln_system_bar_style* s, size_t size);
+KILN_INLINE void kiln_system_bar_style_init(kiln_system_bar_style* s) { kiln_system_bar_style_init_sized(s, sizeof(*s)); }
 struct kiln_prompt_content_item {
     size_t size;
     kiln_prompt_content_item_kind kind;
     const char* text;
 };
-KILN_API void kiln_prompt_content_item_init(kiln_prompt_content_item* s);
+KILN_API void kiln_prompt_content_item_init_sized(kiln_prompt_content_item* s, size_t size);
+KILN_INLINE void kiln_prompt_content_item_init(kiln_prompt_content_item* s) { kiln_prompt_content_item_init_sized(s, sizeof(*s)); }
 struct kiln_prompt_content_view {
     size_t size;
     kiln_prompt_content_view_kind kind;
@@ -1323,14 +1386,16 @@ struct kiln_prompt_content_view {
     const kiln_prompt_content_item* items;   /* NULL: the default */
     size_t items_count;
 };
-KILN_API void kiln_prompt_content_view_init(kiln_prompt_content_view* s);
+KILN_API void kiln_prompt_content_view_init_sized(kiln_prompt_content_view* s, size_t size);
+KILN_INLINE void kiln_prompt_content_view_init(kiln_prompt_content_view* s) { kiln_prompt_content_view_init_sized(s, sizeof(*s)); }
 struct kiln_fallback {
     size_t size;
     kiln_fallback_kind kind;
     const char* text;
     int32_t icon_type;
 };
-KILN_API void kiln_fallback_init(kiln_fallback* s);
+KILN_API void kiln_fallback_init_sized(kiln_fallback* s, size_t size);
+KILN_INLINE void kiln_fallback_init(kiln_fallback* s) { kiln_fallback_init_sized(s, sizeof(*s)); }
 struct kiln_biometric_prompt {
     size_t size;
     const char* title;
@@ -1348,7 +1413,8 @@ struct kiln_biometric_prompt {
     const kiln_fallback* fallback_options;   /* NULL: the default */
     size_t fallback_options_count;
 };
-KILN_API void kiln_biometric_prompt_init(kiln_biometric_prompt* s);
+KILN_API void kiln_biometric_prompt_init_sized(kiln_biometric_prompt* s, size_t size);
+KILN_INLINE void kiln_biometric_prompt_init(kiln_biometric_prompt* s) { kiln_biometric_prompt_init_sized(s, sizeof(*s)); }
 struct kiln_crypto_object {
     size_t size;
     kiln_crypto_object_kind kind;
@@ -1369,7 +1435,8 @@ struct kiln_crypto_object {
     const uint8_t* output_iv;   /* NULL: the default */
     size_t output_iv_count;
 };
-KILN_API void kiln_crypto_object_init(kiln_crypto_object* s);
+KILN_API void kiln_crypto_object_init_sized(kiln_crypto_object* s, size_t size);
+KILN_INLINE void kiln_crypto_object_init(kiln_crypto_object* s) { kiln_crypto_object_init_sized(s, sizeof(*s)); }
 struct kiln_speech_options {
     size_t size;
     bool flush;
@@ -1377,7 +1444,8 @@ struct kiln_speech_options {
     float volume;
     float pan;
 };
-KILN_API void kiln_speech_options_init(kiln_speech_options* s);
+KILN_API void kiln_speech_options_init_sized(kiln_speech_options* s, size_t size);
+KILN_INLINE void kiln_speech_options_init(kiln_speech_options* s) { kiln_speech_options_init_sized(s, sizeof(*s)); }
 struct kiln_speech_recognizer_options {
     size_t size;
     const char* language;
@@ -1387,7 +1455,8 @@ struct kiln_speech_recognizer_options {
     bool web_search;
     int64_t complete_silence_ms;
 };
-KILN_API void kiln_speech_recognizer_options_init(kiln_speech_recognizer_options* s);
+KILN_API void kiln_speech_recognizer_options_init_sized(kiln_speech_recognizer_options* s, size_t size);
+KILN_INLINE void kiln_speech_recognizer_options_init(kiln_speech_recognizer_options* s) { kiln_speech_recognizer_options_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Launchers.h */

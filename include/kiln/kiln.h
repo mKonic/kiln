@@ -8,7 +8,8 @@
  *   loops. The call gets its own keyed group, so a call under a condition never takes another
  *   call's remembered state.
  * - Structs passed in start with `size_t size`. Options structs have `<name>_init(&o)`, which sets
- *   `size` and kiln's defaults; a zeroed struct is not valid. A NULL options pointer means the
+ *   `size` and kiln's defaults; a zeroed struct is not valid. `_init` gives `_init_sized` the size the
+ *   struct has in the program that is compiled, so a newer library writes no more than that. A NULL options pointer means the
  *   defaults.
  * - Callbacks are kiln_fn* structs { call, user, drop }. kiln owns them from the call that takes
  *   them and calls drop(user) once, when it no longer needs the callback. call == NULL: absent.
@@ -43,6 +44,13 @@ extern "C" {
 #define KILN_LITERAL_(T) T
 #else
 #define KILN_LITERAL_(T) (T)
+#endif
+
+/* A function in a header, compiled into the program that includes it. */
+#ifdef __cplusplus
+#define KILN_INLINE inline
+#else
+#define KILN_INLINE static inline
 #endif
 
 #define KILN_ABI_VERSION 1
@@ -382,7 +390,8 @@ typedef struct kiln_text_style_options {
      * kiln_text_style_details (kiln_base.h: fonts, gradients, shadows ...). The new style keeps nothing of it but its values. */
     const kiln_text_style* base;
 } kiln_text_style_options;
-KILN_API void kiln_text_style_options_init(kiln_text_style_options* options);
+KILN_API void kiln_text_style_options_init_sized(kiln_text_style_options* s, size_t size);
+KILN_INLINE void kiln_text_style_options_init(kiln_text_style_options* s) { kiln_text_style_options_init_sized(s, sizeof(*s)); }
 KILN_API kiln_text_style* kiln_text_style_of(const kiln_text_style_options* options);
 /* base.merge(other): other's set fields win. */
 KILN_API kiln_text_style* kiln_text_style_merge(const kiln_text_style* base, const kiln_text_style* other);
@@ -918,7 +927,8 @@ typedef struct kiln_box_options {
     kiln_alignment content_alignment;   /* top start */
     bool propagate_min_constraints;     /* false */
 } kiln_box_options;
-KILN_API void kiln_box_options_init(kiln_box_options* options);
+KILN_API void kiln_box_options_init_sized(kiln_box_options* s, size_t size);
+KILN_INLINE void kiln_box_options_init(kiln_box_options* s) { kiln_box_options_init_sized(s, sizeof(*s)); }
 KILN_API void kiln_box(kiln_key key, const kiln_modifier* modifier, const kiln_box_options* options, kiln_fn content);
 
 typedef struct kiln_row_options {
@@ -926,7 +936,8 @@ typedef struct kiln_row_options {
     kiln_arrangement horizontal_arrangement;   /* start */
     float vertical_alignment;                  /* KILN_ALIGN_START (top) */
 } kiln_row_options;
-KILN_API void kiln_row_options_init(kiln_row_options* options);
+KILN_API void kiln_row_options_init_sized(kiln_row_options* s, size_t size);
+KILN_INLINE void kiln_row_options_init(kiln_row_options* s) { kiln_row_options_init_sized(s, sizeof(*s)); }
 KILN_API void kiln_row(kiln_key key, const kiln_modifier* modifier, const kiln_row_options* options, kiln_fn content);
 
 typedef struct kiln_column_options {
@@ -934,7 +945,8 @@ typedef struct kiln_column_options {
     kiln_arrangement vertical_arrangement;     /* top */
     float horizontal_alignment;                /* KILN_ALIGN_START */
 } kiln_column_options;
-KILN_API void kiln_column_options_init(kiln_column_options* options);
+KILN_API void kiln_column_options_init_sized(kiln_column_options* s, size_t size);
+KILN_INLINE void kiln_column_options_init(kiln_column_options* s) { kiln_column_options_init_sized(s, sizeof(*s)); }
 KILN_API void kiln_column(kiln_key key, const kiln_modifier* modifier, const kiln_column_options* options, kiln_fn content);
 
 KILN_API void kiln_spacer(kiln_key key, const kiln_modifier* modifier);
@@ -1064,7 +1076,8 @@ typedef struct kiln_image_options {
     kiln_content_scale content_scale;  /* fit */
     float alpha;                       /* 1 */
 } kiln_image_options;
-KILN_API void kiln_image_options_init(kiln_image_options* options);
+KILN_API void kiln_image_options_init_sized(kiln_image_options* s, size_t size);
+KILN_INLINE void kiln_image_options_init(kiln_image_options* s) { kiln_image_options_init_sized(s, sizeof(*s)); }
 /* content_description NULL: decorative. */
 KILN_API void kiln_image(kiln_key key, const kiln_image_bitmap* bitmap, const char* content_description,
                          const kiln_modifier* modifier, const kiln_image_options* options);
@@ -1091,7 +1104,8 @@ typedef struct kiln_async_image_options {
     bool circle_crop;                  /* CircleCropTransformation */
     float corner_radius;               /* RoundedCornersTransformation, px; 0: none */
 } kiln_async_image_options;
-KILN_API void kiln_async_image_options_init(kiln_async_image_options* options);
+KILN_API void kiln_async_image_options_init_sized(kiln_async_image_options* s, size_t size);
+KILN_INLINE void kiln_async_image_options_init(kiln_async_image_options* s) { kiln_async_image_options_init_sized(s, sizeof(*s)); }
 KILN_API void kiln_async_image(kiln_key key, const char* model, const char* content_description,
                                const kiln_modifier* modifier, const kiln_async_image_options* options);
 
@@ -1166,7 +1180,8 @@ typedef struct kiln_lazy_list_options {
     struct kiln_lazy_layout_cache_window* cache_window;   /* kiln_lazy_cache_window*: how far beyond the ends items
                                                              are kept ready; NULL: about one item ahead */
 } kiln_lazy_list_options;
-KILN_API void kiln_lazy_list_options_init(kiln_lazy_list_options* options);
+KILN_API void kiln_lazy_list_options_init_sized(kiln_lazy_list_options* s, size_t size);
+KILN_INLINE void kiln_lazy_list_options_init(kiln_lazy_list_options* s) { kiln_lazy_list_options_init_sized(s, sizeof(*s)); }
 /* state NULL: a remembered state at this call. */
 KILN_API void kiln_lazy_column(kiln_key key, const kiln_modifier* modifier, kiln_lazy_list_state* state,
                                const kiln_lazy_list_options* options, kiln_fn_lazy content);
@@ -1220,7 +1235,8 @@ typedef struct kiln_lazy_grid_options {
     struct kiln_lazy_layout_cache_window* cache_window;   /* kiln_lazy_cache_window*: how far beyond the ends items
                                                              are kept ready; NULL: about one item ahead */
 } kiln_lazy_grid_options;
-KILN_API void kiln_lazy_grid_options_init(kiln_lazy_grid_options* options);
+KILN_API void kiln_lazy_grid_options_init_sized(kiln_lazy_grid_options* s, size_t size);
+KILN_INLINE void kiln_lazy_grid_options_init(kiln_lazy_grid_options* s) { kiln_lazy_grid_options_init_sized(s, sizeof(*s)); }
 /* state NULL: a remembered state at this call. */
 KILN_API void kiln_lazy_vertical_grid(kiln_key key, const kiln_modifier* modifier, kiln_grid_cells columns, kiln_lazy_grid_state* state,
                                       const kiln_lazy_grid_options* options, kiln_fn_lazy_grid content);
@@ -1265,7 +1281,8 @@ typedef struct kiln_staggered_grid_options {
     struct kiln_lazy_layout_cache_window* cache_window;   /* kiln_lazy_cache_window*: how far beyond the ends items
                                                              are kept ready; NULL: about one item ahead */
 } kiln_staggered_grid_options;
-KILN_API void kiln_staggered_grid_options_init(kiln_staggered_grid_options* options);
+KILN_API void kiln_staggered_grid_options_init_sized(kiln_staggered_grid_options* s, size_t size);
+KILN_INLINE void kiln_staggered_grid_options_init(kiln_staggered_grid_options* s) { kiln_staggered_grid_options_init_sized(s, sizeof(*s)); }
 /* state NULL: a remembered state at this call. */
 KILN_API void kiln_vertical_staggered_grid(kiln_key key, const kiln_modifier* modifier, kiln_grid_cells columns,
                                                 kiln_staggered_grid_state* state, const kiln_staggered_grid_options* options,
@@ -1305,7 +1322,8 @@ typedef struct kiln_pager_options {
     struct kiln_overscroll_effect* overscroll;   /* NULL: the platform's stretch (kiln_overscroll_factory_*) */
     bool overscroll_enabled;                     /* false: nothing happens at the ends */
 } kiln_pager_options;
-KILN_API void kiln_pager_options_init(kiln_pager_options* options);
+KILN_API void kiln_pager_options_init_sized(kiln_pager_options* s, size_t size);
+KILN_INLINE void kiln_pager_options_init(kiln_pager_options* s) { kiln_pager_options_init_sized(s, sizeof(*s)); }
 KILN_API void kiln_horizontal_pager(kiln_key key, const kiln_modifier* modifier, kiln_pager_state* state,
                                     const kiln_pager_options* options, kiln_fn_int page);
 KILN_API void kiln_vertical_pager(kiln_key key, const kiln_modifier* modifier, kiln_pager_state* state,
@@ -1355,7 +1373,8 @@ typedef struct kiln_volition_adapter {
     kiln_fn_volition_lines destinations;    /* absent: none */
     kiln_fn_volition_go go;                 /* absent: goes nowhere */
 } kiln_volition_adapter;
-KILN_API void kiln_volition_adapter_init(kiln_volition_adapter* adapter);
+KILN_API void kiln_volition_adapter_init_sized(kiln_volition_adapter* s, size_t size);
+KILN_INLINE void kiln_volition_adapter_init(kiln_volition_adapter* s) { kiln_volition_adapter_init_sized(s, sizeof(*s)); }
 KILN_API kiln_volition_registration* kiln_volition_register(const kiln_volition_adapter* adapter);
 /* Ends the registration and drops its callbacks. */
 KILN_API void kiln_volition_unregister(kiln_volition_registration* registration);

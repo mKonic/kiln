@@ -52,7 +52,8 @@ struct kiln_glass_look {
     float shadow_offset;
     kiln_color solid;
 };
-KILN_API void kiln_glass_look_init(kiln_glass_look* s);
+KILN_API void kiln_glass_look_init_sized(kiln_glass_look* s, size_t size);
+KILN_INLINE void kiln_glass_look_init(kiln_glass_look* s) { kiln_glass_look_init_sized(s, sizeof(*s)); }
 struct kiln_glass_style {
     size_t size;
     const kiln_glass_look* look;
@@ -60,7 +61,8 @@ struct kiln_glass_style {
     bool interactive;
     bool visible;
 };
-KILN_API void kiln_glass_style_init(kiln_glass_style* s);
+KILN_API void kiln_glass_style_init_sized(kiln_glass_style* s, size_t size);
+KILN_INLINE void kiln_glass_style_init(kiln_glass_style* s) { kiln_glass_style_init_sized(s, sizeof(*s)); }
 struct kiln_glass_button_options {
     size_t size;
     const kiln_glass_style* style;   /* NULL: the default */
@@ -68,7 +70,8 @@ struct kiln_glass_button_options {
     bool enabled;
     const char* label;
 };
-KILN_API void kiln_glass_button_options_init(kiln_glass_button_options* s);
+KILN_API void kiln_glass_button_options_init_sized(kiln_glass_button_options* s, size_t size);
+KILN_INLINE void kiln_glass_button_options_init(kiln_glass_button_options* s) { kiln_glass_button_options_init_sized(s, sizeof(*s)); }
 struct kiln_glass_slider_options {
     size_t size;
     float start;
@@ -76,27 +79,31 @@ struct kiln_glass_slider_options {
     bool enabled;
     kiln_fn on_value_change_finished;
 };
-KILN_API void kiln_glass_slider_options_init(kiln_glass_slider_options* s);
+KILN_API void kiln_glass_slider_options_init_sized(kiln_glass_slider_options* s, size_t size);
+KILN_INLINE void kiln_glass_slider_options_init(kiln_glass_slider_options* s) { kiln_glass_slider_options_init_sized(s, sizeof(*s)); }
 struct kiln_glass_menu_options {
     size_t size;
     const kiln_glass_style* style;   /* NULL: the default */
     float width;
     float corner;
 };
-KILN_API void kiln_glass_menu_options_init(kiln_glass_menu_options* s);
+KILN_API void kiln_glass_menu_options_init_sized(kiln_glass_menu_options* s, size_t size);
+KILN_INLINE void kiln_glass_menu_options_init(kiln_glass_menu_options* s) { kiln_glass_menu_options_init_sized(s, sizeof(*s)); }
 struct kiln_glass_sheet_options {
     size_t size;
     const kiln_glass_style* style;   /* NULL: the default */
     float corner;
     float scrim;
 };
-KILN_API void kiln_glass_sheet_options_init(kiln_glass_sheet_options* s);
+KILN_API void kiln_glass_sheet_options_init_sized(kiln_glass_sheet_options* s, size_t size);
+KILN_INLINE void kiln_glass_sheet_options_init(kiln_glass_sheet_options* s) { kiln_glass_sheet_options_init_sized(s, sizeof(*s)); }
 struct kiln_glass_tab {
     size_t size;
     const char* label;
     kiln_fn_color icon;
 };
-KILN_API void kiln_glass_tab_init(kiln_glass_tab* s);
+KILN_API void kiln_glass_tab_init_sized(kiln_glass_tab* s, size_t size);
+KILN_INLINE void kiln_glass_tab_init(kiln_glass_tab* s) { kiln_glass_tab_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Glass.h */

@@ -70,7 +70,10 @@ void kiln_main(kiln_app* a) {
 * **Options.** Optional parameters are in options structs. Initialize one with its
   `_init` function, such as `kiln_row_options_init(&o)`, before setting fields. A zeroed
   struct is not valid. `NULL` means the defaults. Initialize output structs the same way:
-  `size` tells the library how much it can write.
+  `size` tells the library how much it can write. `_init` is compiled into your program and
+  passes the size the struct has there to `_init_sized`, so a newer library never writes past
+  a struct from an older header. From a language that does not read C headers, call
+  `_init_sized(&o, size)`.
 * **Modifiers.** `kiln_mod_*` functions chain, starting from `NULL`:
   `kiln_mod_padding_all(kiln_mod_fill_max_width(NULL, 1), 16)`.
 * **What a call gives is lent.** Modifiers, shapes, text styles, animation specs, images and

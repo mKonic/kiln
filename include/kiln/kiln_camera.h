@@ -353,13 +353,15 @@ struct kiln_camera_session_stream {
     int64_t dynamic_range_profile;
     int64_t stream_use_case;
 };
-KILN_API void kiln_camera_session_stream_init(kiln_camera_session_stream* s);
+KILN_API void kiln_camera_session_stream_init_sized(kiln_camera_session_stream* s, size_t size);
+KILN_INLINE void kiln_camera_session_stream_init(kiln_camera_session_stream* s) { kiln_camera_session_stream_init_sized(s, sizeof(*s)); }
 struct kiln_frame_rates {
     size_t size;
     int32_t min;
     int32_t max;
 };
-KILN_API void kiln_frame_rates_init(kiln_frame_rates* s);
+KILN_API void kiln_frame_rates_init_sized(kiln_frame_rates* s, size_t size);
+KILN_INLINE void kiln_frame_rates_init(kiln_frame_rates* s) { kiln_frame_rates_init_sized(s, sizeof(*s)); }
 struct kiln_camera_session_question {
     size_t size;
     const kiln_camera_session_stream* streams;   /* NULL: the default */
@@ -368,7 +370,8 @@ struct kiln_camera_session_question {
     const kiln_frame_rates* frame_rates;   /* NULL: the default */
     bool high_speed;
 };
-KILN_API void kiln_camera_session_question_init(kiln_camera_session_question* s);
+KILN_API void kiln_camera_session_question_init_sized(kiln_camera_session_question* s, size_t size);
+KILN_INLINE void kiln_camera_session_question_init(kiln_camera_session_question* s) { kiln_camera_session_question_init_sized(s, sizeof(*s)); }
 struct kiln_camera_overlay_targets {
     size_t size;
     bool preview;
@@ -376,13 +379,15 @@ struct kiln_camera_overlay_targets {
     bool images;
     int32_t queue_depth;
 };
-KILN_API void kiln_camera_overlay_targets_init(kiln_camera_overlay_targets* s);
+KILN_API void kiln_camera_overlay_targets_init_sized(kiln_camera_overlay_targets* s, size_t size);
+KILN_INLINE void kiln_camera_overlay_targets_init(kiln_camera_overlay_targets* s) { kiln_camera_overlay_targets_init_sized(s, sizeof(*s)); }
 struct kiln_resolution_strategy {
     size_t size;
     kiln_int_size bound;
     kiln_resolution_fallback fallback;
 };
-KILN_API void kiln_resolution_strategy_init(kiln_resolution_strategy* s);
+KILN_API void kiln_resolution_strategy_init_sized(kiln_resolution_strategy* s, size_t size);
+KILN_INLINE void kiln_resolution_strategy_init(kiln_resolution_strategy* s) { kiln_resolution_strategy_init_sized(s, sizeof(*s)); }
 struct kiln_camera_size_choice {
     size_t size;
     kiln_resolution_aspect_ratio aspect;
@@ -391,7 +396,8 @@ struct kiln_camera_size_choice {
     bool prefer_higher_resolution;
     kiln_fn_int_size_int_to_int rank;
 };
-KILN_API void kiln_camera_size_choice_init(kiln_camera_size_choice* s);
+KILN_API void kiln_camera_size_choice_init_sized(kiln_camera_size_choice* s, size_t size);
+KILN_INLINE void kiln_camera_size_choice_init(kiln_camera_size_choice* s) { kiln_camera_size_choice_init_sized(s, sizeof(*s)); }
 struct kiln_image_capture_options {
     size_t size;
     kiln_capture_mode capture_mode;
@@ -406,7 +412,8 @@ struct kiln_image_capture_options {
     kiln_fn_i64_u64 on_screen_flash;
     kiln_fn on_screen_flash_end;
 };
-KILN_API void kiln_image_capture_options_init(kiln_image_capture_options* s);
+KILN_API void kiln_image_capture_options_init_sized(kiln_image_capture_options* s, size_t size);
+KILN_INLINE void kiln_image_capture_options_init(kiln_image_capture_options* s) { kiln_image_capture_options_init_sized(s, sizeof(*s)); }
 struct kiln_image_analysis_options {
     size_t size;
     kiln_analysis_format format;
@@ -419,14 +426,16 @@ struct kiln_image_analysis_options {
     kiln_opt_bool one_pixel_shift;
     const kiln_camera_size_choice* frame_size;
 };
-KILN_API void kiln_image_analysis_options_init(kiln_image_analysis_options* s);
+KILN_API void kiln_image_analysis_options_init_sized(kiln_image_analysis_options* s, size_t size);
+KILN_INLINE void kiln_image_analysis_options_init(kiln_image_analysis_options* s) { kiln_image_analysis_options_init_sized(s, sizeof(*s)); }
 struct kiln_audio_format {
     size_t size;
     int32_t sample_rate;
     int32_t channels;
     kiln_pcm_encoding encoding;
 };
-KILN_API void kiln_audio_format_init(kiln_audio_format* s);
+KILN_API void kiln_audio_format_init_sized(kiln_audio_format* s, size_t size);
+KILN_INLINE void kiln_audio_format_init(kiln_audio_format* s) { kiln_audio_format_init_sized(s, sizeof(*s)); }
 struct kiln_recorded_sound_step {
     size_t size;
     kiln_fn_audio_format_to_bool on_start;
@@ -434,7 +443,8 @@ struct kiln_recorded_sound_step {
     kiln_fn on_flush;
     kiln_fn on_end;
 };
-KILN_API void kiln_recorded_sound_step_init(kiln_recorded_sound_step* s);
+KILN_API void kiln_recorded_sound_step_init_sized(kiln_recorded_sound_step* s, size_t size);
+KILN_INLINE void kiln_recorded_sound_step_init(kiln_recorded_sound_step* s) { kiln_recorded_sound_step_init_sized(s, sizeof(*s)); }
 struct kiln_video_capture_options {
     size_t size;
     const kiln_quality* qualities;   /* NULL: the default */
@@ -453,13 +463,15 @@ struct kiln_video_capture_options {
     kiln_hdr_video_profile_source hdr_profile_source;
     kiln_mirror_mode mirror;
 };
-KILN_API void kiln_video_capture_options_init(kiln_video_capture_options* s);
+KILN_API void kiln_video_capture_options_init_sized(kiln_video_capture_options* s, size_t size);
+KILN_INLINE void kiln_video_capture_options_init(kiln_video_capture_options* s) { kiln_video_capture_options_init_sized(s, sizeof(*s)); }
 struct kiln_dynamic_range {
     size_t size;
     kiln_dynamic_range_encoding encoding;
     int32_t bit_depth;
 };
-KILN_API void kiln_dynamic_range_init(kiln_dynamic_range* s);
+KILN_API void kiln_dynamic_range_init_sized(kiln_dynamic_range* s, size_t size);
+KILN_INLINE void kiln_dynamic_range_init(kiln_dynamic_range* s) { kiln_dynamic_range_init_sized(s, sizeof(*s)); }
 struct kiln_camera_effect {
     size_t size;
     bool preview;
@@ -479,7 +491,8 @@ struct kiln_camera_effect {
     kiln_fn_text on_error;
     bool input_is_surface_texture;
 };
-KILN_API void kiln_camera_effect_init(kiln_camera_effect* s);
+KILN_API void kiln_camera_effect_init_sized(kiln_camera_effect* s, size_t size);
+KILN_INLINE void kiln_camera_effect_init(kiln_camera_effect* s) { kiln_camera_effect_init_sized(s, sizeof(*s)); }
 struct kiln_physical_camera_outputs {
     size_t size;
     const char* preview;
@@ -488,20 +501,23 @@ struct kiln_physical_camera_outputs {
     const char* video_capture;
     const char* secondary_preview;
 };
-KILN_API void kiln_physical_camera_outputs_init(kiln_physical_camera_outputs* s);
+KILN_API void kiln_physical_camera_outputs_init_sized(kiln_physical_camera_outputs* s, size_t size);
+KILN_INLINE void kiln_physical_camera_outputs_init(kiln_physical_camera_outputs* s) { kiln_physical_camera_outputs_init_sized(s, sizeof(*s)); }
 struct kiln_high_speed_options {
     size_t size;
     const kiln_frame_rates* frame_rates;   /* NULL: the default */
     bool with_preview;
     bool slow_motion;
 };
-KILN_API void kiln_high_speed_options_init(kiln_high_speed_options* s);
+KILN_API void kiln_high_speed_options_init_sized(kiln_high_speed_options* s, size_t size);
+KILN_INLINE void kiln_high_speed_options_init(kiln_high_speed_options* s) { kiln_high_speed_options_init_sized(s, sizeof(*s)); }
 struct kiln_hdr_video_options {
     size_t size;
     const kiln_dynamic_range* range;   /* NULL: the default */
     bool with_sdr_preview;
 };
-KILN_API void kiln_hdr_video_options_init(kiln_hdr_video_options* s);
+KILN_API void kiln_hdr_video_options_init_sized(kiln_hdr_video_options* s, size_t size);
+KILN_INLINE void kiln_hdr_video_options_init(kiln_hdr_video_options* s) { kiln_hdr_video_options_init_sized(s, sizeof(*s)); }
 struct kiln_camera_feature {
     size_t size;
     kiln_camera_feature_kind kind;
@@ -511,7 +527,8 @@ struct kiln_camera_feature {
     kiln_quality quality;
     kiln_image_capture_format image_format;
 };
-KILN_API void kiln_camera_feature_init(kiln_camera_feature* s);
+KILN_API void kiln_camera_feature_init_sized(kiln_camera_feature* s, size_t size);
+KILN_INLINE void kiln_camera_feature_init(kiln_camera_feature* s) { kiln_camera_feature_init_sized(s, sizeof(*s)); }
 struct kiln_camera_view_port {
     size_t size;
     kiln_int_size aspect_ratio;
@@ -519,7 +536,8 @@ struct kiln_camera_view_port {
     kiln_view_port_scale scale;
     bool right_to_left;
 };
-KILN_API void kiln_camera_view_port_init(kiln_camera_view_port* s);
+KILN_API void kiln_camera_view_port_init_sized(kiln_camera_view_port* s, size_t size);
+KILN_INLINE void kiln_camera_view_port_init(kiln_camera_view_port* s) { kiln_camera_view_port_init_sized(s, sizeof(*s)); }
 struct kiln_camera_options {
     size_t size;
     const kiln_image_capture_options* images;
@@ -548,7 +566,8 @@ struct kiln_camera_options {
     kiln_opt_i64 open_retry_ms;
     kiln_opt_bool force_repeating_stream;
 };
-KILN_API void kiln_camera_options_init(kiln_camera_options* s);
+KILN_API void kiln_camera_options_init_sized(kiln_camera_options* s, size_t size);
+KILN_INLINE void kiln_camera_options_init(kiln_camera_options* s) { kiln_camera_options_init_sized(s, sizeof(*s)); }
 struct kiln_camera_viewfinder_options {
     size_t size;
     bool tap_to_focus;
@@ -556,7 +575,8 @@ struct kiln_camera_viewfinder_options {
     kiln_fn_bool on_tap_to_focus;
     kiln_camera_preview_stream stream;
 };
-KILN_API void kiln_camera_viewfinder_options_init(kiln_camera_viewfinder_options* s);
+KILN_API void kiln_camera_viewfinder_options_init_sized(kiln_camera_viewfinder_options* s, size_t size);
+KILN_INLINE void kiln_camera_viewfinder_options_init(kiln_camera_viewfinder_options* s) { kiln_camera_viewfinder_options_init_sized(s, sizeof(*s)); }
 struct kiln_camera_composition_settings {
     size_t size;
     float alpha;
@@ -569,7 +589,8 @@ struct kiln_camera_composition_settings {
     uint32_t border_argb;
     int32_t z_order;
 };
-KILN_API void kiln_camera_composition_settings_init(kiln_camera_composition_settings* s);
+KILN_API void kiln_camera_composition_settings_init_sized(kiln_camera_composition_settings* s, size_t size);
+KILN_INLINE void kiln_camera_composition_settings_init(kiln_camera_composition_settings* s) { kiln_camera_composition_settings_init_sized(s, sizeof(*s)); }
 struct kiln_camera_mix_options {
     size_t size;
     const kiln_video_capture_options* video;   /* NULL: the default */
@@ -582,7 +603,8 @@ struct kiln_camera_mix_options {
     size_t overlays_count;
     const kiln_camera_view_port* view_port;
 };
-KILN_API void kiln_camera_mix_options_init(kiln_camera_mix_options* s);
+KILN_API void kiln_camera_mix_options_init_sized(kiln_camera_mix_options* s, size_t size);
+KILN_INLINE void kiln_camera_mix_options_init(kiln_camera_mix_options* s) { kiln_camera_mix_options_init_sized(s, sizeof(*s)); }
 struct kiln_focus_point {
     size_t size;
     float x;
@@ -593,7 +615,8 @@ struct kiln_focus_point {
     bool exposure;
     bool white_balance;
 };
-KILN_API void kiln_focus_point_init(kiln_focus_point* s);
+KILN_API void kiln_focus_point_init_sized(kiln_focus_point* s, size_t size);
+KILN_INLINE void kiln_focus_point_init(kiln_focus_point* s) { kiln_focus_point_init_sized(s, sizeof(*s)); }
 struct kiln_camera_state {
     size_t size;
     kiln_camera_state_type type;
@@ -617,7 +640,8 @@ struct kiln_camera_state {
     kiln_opt_int extension_strength;
     kiln_opt_int extension_mode;
 };
-KILN_API void kiln_camera_state_init(kiln_camera_state* s);
+KILN_API void kiln_camera_state_init_sized(kiln_camera_state* s, size_t size);
+KILN_INLINE void kiln_camera_state_init(kiln_camera_state* s) { kiln_camera_state_init_sized(s, sizeof(*s)); }
 struct kiln_focus_options {
     size_t size;
     int64_t cancel_after_ms;
@@ -625,13 +649,15 @@ struct kiln_focus_options {
     bool lock_exposure;
     bool lock_white_balance;
 };
-KILN_API void kiln_focus_options_init(kiln_focus_options* s);
+KILN_API void kiln_focus_options_init_sized(kiln_focus_options* s, size_t size);
+KILN_INLINE void kiln_focus_options_init(kiln_focus_options* s) { kiln_focus_options_init_sized(s, sizeof(*s)); }
 struct kiln_image_latency {
     size_t size;
     kiln_opt_i64 capture_ms;
     kiln_opt_i64 processing_ms;
 };
-KILN_API void kiln_image_latency_init(kiln_image_latency* s);
+KILN_API void kiln_image_latency_init_sized(kiln_image_latency* s, size_t size);
+KILN_INLINE void kiln_image_latency_init(kiln_image_latency* s) { kiln_image_latency_init_sized(s, sizeof(*s)); }
 struct kiln_camera_output_numbers {
     size_t size;
     bool open;
@@ -639,7 +665,8 @@ struct kiln_camera_output_numbers {
     const kiln_int_rect* crop;   /* NULL: the default */
     int32_t rotation_degrees;
 };
-KILN_API void kiln_camera_output_numbers_init(kiln_camera_output_numbers* s);
+KILN_API void kiln_camera_output_numbers_init_sized(kiln_camera_output_numbers* s, size_t size);
+KILN_INLINE void kiln_camera_output_numbers_init(kiln_camera_output_numbers* s) { kiln_camera_output_numbers_init_sized(s, sizeof(*s)); }
 struct kiln_gallery_value {
     size_t size;
     const char* column;
@@ -650,21 +677,24 @@ struct kiln_gallery_value {
     const uint8_t* bytes;   /* NULL: the default */
     size_t bytes_count;
 };
-KILN_API void kiln_gallery_value_init(kiln_gallery_value* s);
+KILN_API void kiln_gallery_value_init_sized(kiln_gallery_value* s, size_t size);
+KILN_INLINE void kiln_gallery_value_init(kiln_gallery_value* s) { kiln_gallery_value_init_sized(s, sizeof(*s)); }
 struct kiln_gallery_entry {
     size_t size;
     const char* collection;
     const kiln_gallery_value* values;   /* NULL: the default */
     size_t values_count;
 };
-KILN_API void kiln_gallery_entry_init(kiln_gallery_entry* s);
+KILN_API void kiln_gallery_entry_init_sized(kiln_gallery_entry* s, size_t size);
+KILN_INLINE void kiln_gallery_entry_init(kiln_gallery_entry* s) { kiln_gallery_entry_init_sized(s, sizeof(*s)); }
 struct kiln_image_place {
     size_t size;
     const char* file;
     const kiln_gallery_entry* gallery;
     kiln_fn_image_bytes_to_bool write;
 };
-KILN_API void kiln_image_place_init(kiln_image_place* s);
+KILN_API void kiln_image_place_init_sized(kiln_image_place* s, size_t size);
+KILN_INLINE void kiln_image_place_init(kiln_image_place* s) { kiln_image_place_init_sized(s, sizeof(*s)); }
 struct kiln_image_location {
     size_t size;
     double latitude;
@@ -674,7 +704,8 @@ struct kiln_image_location {
     kiln_opt_i64 time_ms;
     const char* provider;
 };
-KILN_API void kiln_image_location_init(kiln_image_location* s);
+KILN_API void kiln_image_location_init_sized(kiln_image_location* s, size_t size);
+KILN_INLINE void kiln_image_location_init(kiln_image_location* s) { kiln_image_location_init_sized(s, sizeof(*s)); }
 struct kiln_take_image_options {
     size_t size;
     const kiln_image_place* place;   /* NULL: the default */
@@ -684,7 +715,8 @@ struct kiln_take_image_options {
     const kiln_image_location* location;
     int32_t display_rotation;
 };
-KILN_API void kiln_take_image_options_init(kiln_take_image_options* s);
+KILN_API void kiln_take_image_options_init_sized(kiln_take_image_options* s, size_t size);
+KILN_INLINE void kiln_take_image_options_init(kiln_take_image_options* s) { kiln_take_image_options_init_sized(s, sizeof(*s)); }
 struct kiln_take_image_events {
     size_t size;
     kiln_fn on_started;
@@ -692,13 +724,15 @@ struct kiln_take_image_events {
     kiln_fn_image_bitmap on_postview;
     kiln_fn_taken_image on_done;
 };
-KILN_API void kiln_take_image_events_init(kiln_take_image_events* s);
+KILN_API void kiln_take_image_events_init_sized(kiln_take_image_events* s, size_t size);
+KILN_INLINE void kiln_take_image_events_init(kiln_take_image_events* s) { kiln_take_image_events_init_sized(s, sizeof(*s)); }
 struct kiln_recording_location {
     size_t size;
     double latitude;
     double longitude;
 };
-KILN_API void kiln_recording_location_init(kiln_recording_location* s);
+KILN_API void kiln_recording_location_init_sized(kiln_recording_location* s, size_t size);
+KILN_INLINE void kiln_recording_location_init(kiln_recording_location* s) { kiln_recording_location_init_sized(s, sizeof(*s)); }
 struct kiln_recording_options {
     size_t size;
     const char* file;
@@ -712,7 +746,8 @@ struct kiln_recording_options {
     const kiln_recording_location* location;
     bool persistent;
 };
-KILN_API void kiln_recording_options_init(kiln_recording_options* s);
+KILN_API void kiln_recording_options_init_sized(kiln_recording_options* s, size_t size);
+KILN_INLINE void kiln_recording_options_init(kiln_recording_options* s) { kiln_recording_options_init_sized(s, sizeof(*s)); }
 struct kiln_camera_numbers {
     size_t size;
     kiln_lens_facing facing;
@@ -740,7 +775,8 @@ struct kiln_camera_numbers {
     int32_t default_torch_strength_level;
     int32_t max_torch_strength_level;
 };
-KILN_API void kiln_camera_numbers_init(kiln_camera_numbers* s);
+KILN_API void kiln_camera_numbers_init_sized(kiln_camera_numbers* s, size_t size);
+KILN_INLINE void kiln_camera_numbers_init(kiln_camera_numbers* s) { kiln_camera_numbers_init_sized(s, sizeof(*s)); }
 struct kiln_high_speed_mode {
     size_t size;
     kiln_quality quality;
@@ -749,7 +785,8 @@ struct kiln_high_speed_mode {
     int32_t max_frame_rate;
     int32_t bit_rate;
 };
-KILN_API void kiln_high_speed_mode_init(kiln_high_speed_mode* s);
+KILN_API void kiln_high_speed_mode_init_sized(kiln_high_speed_mode* s, size_t size);
+KILN_INLINE void kiln_high_speed_mode_init(kiln_high_speed_mode* s) { kiln_high_speed_mode_init_sized(s, sizeof(*s)); }
 struct kiln_camera_dynamic_range_profile {
     size_t size;
     const kiln_dynamic_range* range;   /* NULL: the default */
@@ -757,7 +794,8 @@ struct kiln_camera_dynamic_range_profile {
     uint64_t companion_mask;
     bool extra_latency;
 };
-KILN_API void kiln_camera_dynamic_range_profile_init(kiln_camera_dynamic_range_profile* s);
+KILN_API void kiln_camera_dynamic_range_profile_init_sized(kiln_camera_dynamic_range_profile* s, size_t size);
+KILN_INLINE void kiln_camera_dynamic_range_profile_init(kiln_camera_dynamic_range_profile* s) { kiln_camera_dynamic_range_profile_init_sized(s, sizeof(*s)); }
 struct kiln_extension_controls {
     size_t size;
     bool zoom_ratio;
@@ -778,7 +816,8 @@ struct kiln_extension_controls {
     kiln_opt_i64 min_latency_ms;
     kiln_opt_i64 max_latency_ms;
 };
-KILN_API void kiln_extension_controls_init(kiln_extension_controls* s);
+KILN_API void kiln_extension_controls_init_sized(kiln_extension_controls* s, size_t size);
+KILN_INLINE void kiln_extension_controls_init(kiln_extension_controls* s) { kiln_extension_controls_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Capture.h */

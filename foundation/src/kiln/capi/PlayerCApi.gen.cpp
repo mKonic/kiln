@@ -215,7 +215,8 @@ void FromCpp(const kiln::foundation::playback::PlayerJump& v, kiln_player_jump* 
     c.to_index = int32_t(v.toIndex);
     c.to_ms = int64_t(v.toMs);
     c.reason = kiln_discontinuity_reason(v.reason);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_player_jump to write into needs kiln_player_jump_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -245,7 +246,8 @@ void FromCpp(const kiln::foundation::playback::PlayerEvents& v, kiln_player_even
     kiln_player_events c{};
     c.size = sizeof(c);
     if (!defaults) c.on_item = Lend_kiln_fn_int_media_item_transition_reason(v.onItem);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_player_events to write into needs kiln_player_events_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -280,7 +282,8 @@ void FromCpp(const kiln::media::CaptionStyle& v, kiln_caption_style* out, bool d
     c.edge_type = int32_t(v.edgeType);
     c.edge_color = uint32_t(v.edgeColor);
     if (!defaults) { c.typeface = kiln::capi::TransientString(std::string(v.typeface)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_caption_style to write into needs kiln_caption_style_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -315,7 +318,8 @@ void FromCpp(const kiln::foundation::SubtitleViewOptions& v, kiln_subtitle_view_
     c.apply_embedded_font_sizes = bool(v.applyEmbeddedFontSizes);
     c.bottom_padding_fraction = float(v.bottomPaddingFraction);
     c.output = kiln_subtitle_output(v.output);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_subtitle_view_options to write into needs kiln_subtitle_view_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -346,7 +350,8 @@ void FromCpp(const kiln::foundation::VideoSurfaceOptions& v, kiln_video_surface_
     c.show_subtitles = bool(v.showSubtitles);
     if (!defaults) { c.subtitles = FromCppTransient(v.subtitles); }
     c.protected_playback = bool(v.protectedPlayback);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_video_surface_options to write into needs kiln_video_surface_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -405,7 +410,8 @@ void FromCpp(const kiln::media::Cue& v, kiln_cue* out, bool defaults) {
     c.vertical_type = int32_t(v.verticalType);
     c.shear_degrees = float(v.shearDegrees);
     c.z_index = int32_t(v.zIndex);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_cue to write into needs kiln_cue_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -430,7 +436,8 @@ void FromCpp(const kiln::foundation::playback::CueOptions& v, kiln_cue_options* 
     kiln_cue_options c{};
     c.size = sizeof(c);
     if (!defaults && !v.cues.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_cue>>(); for (const auto& x : v.cues) { kiln_cue t19{}; t19.size = sizeof(t19); FromCpp(x, &t19); l->push_back(t19); } c.cues = l->data(); c.cues_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_cue_options to write into needs kiln_cue_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -463,7 +470,8 @@ void FromCpp(const kiln::media::Rating& v, kiln_rating* out, bool defaults) {
     c.liked = bool(v.liked);
     c.max_stars = int32_t(v.maxStars);
     c.value = float(v.value);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_rating to write into needs kiln_rating_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -495,7 +503,8 @@ void FromCpp(const kiln::foundation::playback::MediaSessionOptions& v, kiln_medi
     c.size = sizeof(c);
     if (!defaults) { c.activity_uri = kiln::capi::TransientString(std::string(v.activityUri)); }
     c.notification = bool(v.notification);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_session_options to write into needs kiln_media_session_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -522,7 +531,8 @@ void FromCpp(const kiln::foundation::playback::LicenseHeader& v, kiln_license_he
     c.size = sizeof(c);
     if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
     if (!defaults) { c.value = kiln::capi::TransientString(std::string(v.value)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_license_header to write into needs kiln_license_header_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -557,7 +567,8 @@ void FromCpp(const kiln::foundation::playback::License& v, kiln_license* out, bo
     c.force_url = bool(v.forceUrl);
     if (!defaults && v.keySetId) { auto* l = kiln::capi::NewTransient<std::vector<uint8_t>>(); for (const auto& x : (*v.keySetId)) {  l->push_back(uint8_t(x)); } c.key_set_id = l->data(); c.key_set_id_count = l->size(); }
     c.multi_session = bool(v.multiSession);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_license to write into needs kiln_license_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -666,7 +677,8 @@ void FromCpp(const kiln::foundation::playback::PlayerState& v, kiln_player_state
     c.window_start_time_ms = kiln_opt_i64{ (v.windowStartTimeMs).has_value(), (v.windowStartTimeMs).value_or(long{}) };
     c.window_clock_offset_ms = int64_t(v.windowClockOffsetMs);
     c.position_in_first_period_ms = int64_t(v.positionInFirstPeriodMs);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_player_state to write into needs kiln_player_state_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -757,7 +769,8 @@ void FromCpp(const kiln::media::MediaMetadata& v, kiln_media_metadata* out, bool
     if (!defaults) { c.compilation = kiln::capi::TransientString(std::string(v.compilation)); }
     if (!defaults) { c.station = kiln::capi::TransientString(std::string(v.station)); }
     if (!defaults) { c.media_type = ([&]() -> const kiln_media_type* { if (!(v.mediaType)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_media_type>(); *p = kiln_media_type((*(v.mediaType))); return p; }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_metadata to write into needs kiln_media_metadata_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -790,7 +803,8 @@ void FromCpp(const kiln::media::MediaItem::ClippingConfiguration& v, kiln_media_
     c.relative_to_live_window = bool(v.relativeToLiveWindow);
     c.relative_to_default_position = bool(v.relativeToDefaultPosition);
     c.starts_at_key_frame = bool(v.startsAtKeyFrame);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_item_clipping_configuration to write into needs kiln_media_item_clipping_configuration_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -827,7 +841,8 @@ void FromCpp(const kiln::media::MediaItem::SubtitleConfiguration& v, kiln_media_
     if (!defaults) { c.id = kiln::capi::TransientString(std::string(v.id)); }
     c.selection_flags = int32_t(v.selectionFlags);
     c.role_flags = int32_t(v.roleFlags);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_item_subtitle_configuration to write into needs kiln_media_item_subtitle_configuration_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -860,7 +875,8 @@ void FromCpp(const kiln::media::MediaItem::LiveConfiguration& v, kiln_media_item
     c.max_offset_ms = int64_t(v.maxOffsetMs);
     c.min_playback_speed = float(v.minPlaybackSpeed);
     c.max_playback_speed = float(v.maxPlaybackSpeed);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_item_live_configuration to write into needs kiln_media_item_live_configuration_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -903,7 +919,8 @@ void FromCpp(const kiln::foundation::playback::MediaItem& v, kiln_media_item* ou
     if (!defaults) { c.license = ([&]() -> const kiln_license* { if (!(v.license)) return nullptr;  return FromCppTransient((*(v.license))); }()); }
     if (!defaults) { c.request_uri = kiln::capi::TransientString(std::string(v.requestUri)); }
     if (!defaults) { c.search_query = kiln::capi::TransientString(std::string(v.searchQuery)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_item to write into needs kiln_media_item_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -932,7 +949,8 @@ void FromCpp(const kiln::foundation::playback::SeekSteps& v, kiln_seek_steps* ou
     c.back_ms = int64_t(v.backMs);
     c.forward_ms = int64_t(v.forwardMs);
     c.previous_within_ms = int64_t(v.previousWithinMs);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_seek_steps to write into needs kiln_seek_steps_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -963,7 +981,8 @@ void FromCpp(const kiln::media::AudioAttributes& v, kiln_audio_attributes* out, 
     c.content_type = kiln_audio_content_type(v.contentType);
     c.allowed_capture_policy = int32_t(v.allowedCapturePolicy);
     c.spatialization_behavior = int32_t(v.spatializationBehavior);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_audio_attributes to write into needs kiln_audio_attributes_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -994,7 +1013,8 @@ void FromCpp(const kiln::foundation::playback::StuckTimeouts& v, kiln_stuck_time
     c.playing_ms = int32_t(v.playingMs);
     c.not_ending_ms = int32_t(v.notEndingMs);
     c.suppressed_ms = int32_t(v.suppressedMs);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_stuck_timeouts to write into needs kiln_stuck_timeouts_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1023,7 +1043,8 @@ void FromCpp(const kiln::media::TrackSelectionOverride& v, kiln_track_selection_
     c.type = kiln_track_type(v.type);
     if (!defaults) { c.group_id = kiln::capi::TransientString(std::string(v.groupId)); }
     if (!defaults && !v.trackIndices.empty()) { auto* l = kiln::capi::NewTransient<std::vector<int32_t>>(); for (const auto& x : v.trackIndices) {  l->push_back(int32_t(x)); } c.track_indices = l->data(); c.track_indices_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_track_selection_override to write into needs kiln_track_selection_override_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1120,7 +1141,8 @@ void FromCpp(const kiln::media::TrackSelectionParameters& v, kiln_track_selectio
     c.use_preferred_text_languages_and_role_flags_from_captioning_manager = bool(v.usePreferredTextLanguagesAndRoleFlagsFromCaptioningManager);
     if (!defaults && !v.disabledTrackTypes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_track_type>>(); for (const auto& x : v.disabledTrackTypes) {  l->push_back(kiln_track_type(x)); } c.disabled_track_types = l->data(); c.disabled_track_types_count = l->size(); }
     if (!defaults && !v.overrides.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_track_selection_override>>(); for (const auto& x : v.overrides) { kiln_track_selection_override t22{}; t22.size = sizeof(t22); FromCpp(x, &t22); l->push_back(t22); } c.overrides = l->data(); c.overrides_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_track_selection_parameters to write into needs kiln_track_selection_parameters_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1169,7 +1191,8 @@ void FromCpp(const kiln::foundation::playback::CuePlace& v, kiln_cue_place* out,
     c.shear_degrees = float(v.shearDegrees);
     c.z_index = int32_t(v.zIndex);
     c.window_color = ((v.windowColor) ? kiln::capi::FromColor(*(v.windowColor)) : KILN_COLOR_UNSPECIFIED);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_cue_place to write into needs kiln_cue_place_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1208,7 +1231,8 @@ void FromCpp(const kiln::media::CommandButton& v, kiln_command_button* out, bool
     if (!defaults && !v.slots.empty()) { auto* l = kiln::capi::NewTransient<std::vector<int32_t>>(); for (const auto& x : v.slots) {  l->push_back(int32_t(x)); } c.slots = l->data(); c.slots_count = l->size(); }
     c.enabled = bool(v.enabled);
     c.compact_view_index = int32_t(v.compactViewIndex);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_command_button to write into needs kiln_command_button_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1235,7 +1259,8 @@ void FromCpp(const kiln::foundation::playback::MediaSessionExtra& v, kiln_media_
     c.size = sizeof(c);
     if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
     if (!defaults) { c.value = kiln::capi::TransientString(std::string(v.value)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_session_extra to write into needs kiln_media_session_extra_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1296,7 +1321,8 @@ void FromCpp(const kiln::foundation::playback::TrackNumbers& v, kiln_track_numbe
     c.role_flags = int32_t(v.roleFlags);
     c.accessibility_channel = int32_t(v.accessibilityChannel);
     c.is_protected = bool(v.isProtected);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_track_numbers to write into needs kiln_track_numbers_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1309,109 +1335,161 @@ const kiln_track_numbers* FromCppTransient(const kiln::foundation::playback::Tra
 
 }
 
-KILN_API void kiln_player_jump_init(kiln_player_jump* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::PlayerJump{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_player_jump_init_sized(kiln_player_jump* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::PlayerJump{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_player_events_init(kiln_player_events* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::PlayerEvents{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_player_events_init_sized(kiln_player_events* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::PlayerEvents{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_caption_style_init(kiln_caption_style* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::CaptionStyle{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_caption_style_init_sized(kiln_caption_style* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::CaptionStyle{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_subtitle_view_options_init(kiln_subtitle_view_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::SubtitleViewOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_subtitle_view_options_init_sized(kiln_subtitle_view_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::SubtitleViewOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_video_surface_options_init(kiln_video_surface_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::VideoSurfaceOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_video_surface_options_init_sized(kiln_video_surface_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::VideoSurfaceOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_cue_init(kiln_cue* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::Cue{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_cue_init_sized(kiln_cue* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::Cue{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_cue_options_init(kiln_cue_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::CueOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_cue_options_init_sized(kiln_cue_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::CueOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_rating_init(kiln_rating* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::Rating{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_rating_init_sized(kiln_rating* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::Rating{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_session_options_init(kiln_media_session_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::MediaSessionOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_session_options_init_sized(kiln_media_session_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::MediaSessionOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_license_header_init(kiln_license_header* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::LicenseHeader{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_license_header_init_sized(kiln_license_header* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::LicenseHeader{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_license_init(kiln_license* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::License{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_license_init_sized(kiln_license* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::License{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_player_state_init(kiln_player_state* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::PlayerState{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_player_state_init_sized(kiln_player_state* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::PlayerState{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_metadata_init(kiln_media_metadata* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::MediaMetadata{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_metadata_init_sized(kiln_media_metadata* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::MediaMetadata{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_item_clipping_configuration_init(kiln_media_item_clipping_configuration* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::MediaItem::ClippingConfiguration{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_item_clipping_configuration_init_sized(kiln_media_item_clipping_configuration* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::MediaItem::ClippingConfiguration{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_item_subtitle_configuration_init(kiln_media_item_subtitle_configuration* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::MediaItem::SubtitleConfiguration{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_item_subtitle_configuration_init_sized(kiln_media_item_subtitle_configuration* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::MediaItem::SubtitleConfiguration{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_item_live_configuration_init(kiln_media_item_live_configuration* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::MediaItem::LiveConfiguration{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_item_live_configuration_init_sized(kiln_media_item_live_configuration* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::MediaItem::LiveConfiguration{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_item_init(kiln_media_item* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::MediaItem{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_item_init_sized(kiln_media_item* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::MediaItem{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_seek_steps_init(kiln_seek_steps* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::SeekSteps{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_seek_steps_init_sized(kiln_seek_steps* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::SeekSteps{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_audio_attributes_init(kiln_audio_attributes* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::AudioAttributes{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_audio_attributes_init_sized(kiln_audio_attributes* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::AudioAttributes{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_stuck_timeouts_init(kiln_stuck_timeouts* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::StuckTimeouts{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_stuck_timeouts_init_sized(kiln_stuck_timeouts* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::StuckTimeouts{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_track_selection_override_init(kiln_track_selection_override* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::TrackSelectionOverride{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_track_selection_override_init_sized(kiln_track_selection_override* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::TrackSelectionOverride{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_track_selection_parameters_init(kiln_track_selection_parameters* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::TrackSelectionParameters{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_track_selection_parameters_init_sized(kiln_track_selection_parameters* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::TrackSelectionParameters{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_cue_place_init(kiln_cue_place* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::CuePlace{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_cue_place_init_sized(kiln_cue_place* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::CuePlace{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_command_button_init(kiln_command_button* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::CommandButton{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_command_button_init_sized(kiln_command_button* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::CommandButton{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_media_session_extra_init(kiln_media_session_extra* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::MediaSessionExtra{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_media_session_extra_init_sized(kiln_media_session_extra* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::MediaSessionExtra{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_track_numbers_init(kiln_track_numbers* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::playback::TrackNumbers{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_track_numbers_init_sized(kiln_track_numbers* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::playback::TrackNumbers{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_player* kiln_remember_player(kiln_key key) {

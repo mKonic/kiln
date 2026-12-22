@@ -112,7 +112,8 @@ void FromCpp(const kiln::glass::GlassLook& v, kiln_glass_look* out, bool default
     c.shadow_radius = (v.shadowRadius).value;
     c.shadow_offset = (v.shadowOffset).value;
     c.solid = kiln::capi::FromColor(v.solid);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_look to write into needs kiln_glass_look_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -143,7 +144,8 @@ void FromCpp(const kiln::glass::GlassStyle& v, kiln_glass_style* out, bool defau
     c.tint = kiln::capi::FromColor(v.tint);
     c.interactive = bool(v.interactive);
     c.visible = bool(v.visible);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_style to write into needs kiln_glass_style_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -176,7 +178,8 @@ void FromCpp(const kiln::foundation::CornerShape& v, kiln_corner_shape* out, boo
     c.bottom_end = (v.bottomEnd).value;
     c.bottom_start = (v.bottomStart).value;
     c.percent = float(v.percent);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_corner_shape to write into needs kiln_corner_shape_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -207,7 +210,8 @@ void FromCpp(const kiln::glass::GlassButtonOptions& v, kiln_glass_button_options
     if (!defaults) { c.shape = FromCppTransient(v.shape); }
     c.enabled = bool(v.enabled);
     if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_button_options to write into needs kiln_glass_button_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -237,7 +241,8 @@ void FromCpp(const kiln::glass::GlassSliderOptions& v, kiln_glass_slider_options
     c.start = float(v.start);
     c.end = float(v.end);
     c.enabled = bool(v.enabled);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_slider_options to write into needs kiln_glass_slider_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -266,7 +271,8 @@ void FromCpp(const kiln::glass::GlassMenuOptions& v, kiln_glass_menu_options* ou
     if (!defaults) { c.style = FromCppTransient(v.style); }
     c.width = (v.width).value;
     c.corner = (v.corner).value;
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_menu_options to write into needs kiln_glass_menu_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -295,7 +301,8 @@ void FromCpp(const kiln::glass::GlassSheetOptions& v, kiln_glass_sheet_options* 
     if (!defaults) { c.style = FromCppTransient(v.style); }
     c.corner = (v.corner).value;
     c.scrim = float(v.scrim);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_sheet_options to write into needs kiln_glass_sheet_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -322,7 +329,8 @@ void FromCpp(const kiln::glass::GlassTab& v, kiln_glass_tab* out, bool defaults)
     c.size = sizeof(c);
     if (!defaults) { c.label = kiln::capi::TransientString(std::string(v.label)); }
     if (!defaults) c.icon = Lend_kiln_fn_color(v.icon);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_glass_tab to write into needs kiln_glass_tab_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -335,33 +343,47 @@ const kiln_glass_tab* FromCppTransient(const kiln::glass::GlassTab& v) {
 
 }
 
-KILN_API void kiln_glass_look_init(kiln_glass_look* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassLook{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_look_init_sized(kiln_glass_look* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassLook{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_style_init(kiln_glass_style* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassStyle{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_style_init_sized(kiln_glass_style* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassStyle{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_button_options_init(kiln_glass_button_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassButtonOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_button_options_init_sized(kiln_glass_button_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassButtonOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_slider_options_init(kiln_glass_slider_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassSliderOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_slider_options_init_sized(kiln_glass_slider_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassSliderOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_menu_options_init(kiln_glass_menu_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassMenuOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_menu_options_init_sized(kiln_glass_menu_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassMenuOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_sheet_options_init(kiln_glass_sheet_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassSheetOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_sheet_options_init_sized(kiln_glass_sheet_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassSheetOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_tab_init(kiln_glass_tab* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassTab{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_glass_tab_init_sized(kiln_glass_tab* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::glass::GlassTab{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API void kiln_glass_look_clear(kiln_key key, kiln_glass_look* out) {

@@ -84,7 +84,8 @@ void FromCpp(const kiln::constraintlayout::plain::LayoutOptions& v, kiln_constra
     kiln_constraint_layout_options c{};
     c.size = sizeof(c);
     if (!defaults) { c.animation = kiln::capi::TransientSpec(v.animation); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_constraint_layout_options to write into needs kiln_constraint_layout_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -115,7 +116,8 @@ void FromCpp(const kiln::constraintlayout::MotionCarouselOptions& v, kiln_motion
     if (!defaults) { c.forward_transition = kiln::capi::TransientString(std::string(v.forwardTransition)); }
     if (!defaults) { c.slot_prefix = kiln::capi::TransientString(std::string(v.slotPrefix)); }
     c.show_slots = bool(v.showSlots);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_motion_carousel_options to write into needs kiln_motion_carousel_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -150,7 +152,8 @@ void FromCpp(const kiln::constraintlayout::plain::ChainItem& v, kiln_constraint_
     c.before_gone = (v.beforeGone).value;
     c.after_gone = (v.afterGone).value;
     c.weight = float(v.weight);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_constraint_chain_item to write into needs kiln_constraint_chain_item_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -205,7 +208,8 @@ void FromCpp(const kiln::constraintlayout::plain::FlowOptions& v, kiln_constrain
     c.horizontal_align = float(v.horizontalAlign);
     c.vertical_align = float(v.verticalAlign);
     c.align_baselines = bool(v.alignBaselines);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_constraint_flow_options to write into needs kiln_constraint_flow_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -234,7 +238,8 @@ void FromCpp(const kiln::constraintlayout::plain::GridCells& v, kiln_constraint_
     c.position = int32_t(v.position);
     c.rows = int32_t(v.rows);
     c.columns = int32_t(v.columns);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_constraint_grid_cells to write into needs kiln_constraint_grid_cells_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -275,7 +280,8 @@ void FromCpp(const kiln::constraintlayout::plain::GridOptions& v, kiln_constrain
     c.by_columns = bool(v.byColumns);
     c.spans_first = bool(v.spansFirst);
     c.sub_grid_by_column_row = bool(v.subGridByColumnRow);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_constraint_grid_options to write into needs kiln_constraint_grid_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -310,7 +316,8 @@ void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size*
     c.max = (v.max).value;
     c.min_wrap_content = bool(v.minWrapContent);
     c.max_wrap_content = bool(v.maxWrapContent);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_constraint_size to write into needs kiln_constraint_size_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -323,33 +330,47 @@ const kiln_constraint_size* FromCppTransient(const kiln::constraintlayout::plain
 
 }
 
-KILN_API void kiln_constraint_layout_options_init(kiln_constraint_layout_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::LayoutOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_constraint_layout_options_init_sized(kiln_constraint_layout_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::plain::LayoutOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_motion_carousel_options_init(kiln_motion_carousel_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::MotionCarouselOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_motion_carousel_options_init_sized(kiln_motion_carousel_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::MotionCarouselOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_chain_item_init(kiln_constraint_chain_item* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::ChainItem{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_constraint_chain_item_init_sized(kiln_constraint_chain_item* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::plain::ChainItem{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_flow_options_init(kiln_constraint_flow_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::FlowOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_constraint_flow_options_init_sized(kiln_constraint_flow_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::plain::FlowOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_grid_cells_init(kiln_constraint_grid_cells* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::GridCells{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_constraint_grid_cells_init_sized(kiln_constraint_grid_cells* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::plain::GridCells{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_grid_options_init(kiln_constraint_grid_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::GridOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_constraint_grid_options_init_sized(kiln_constraint_grid_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::plain::GridOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_constraint_size_init(kiln_constraint_size* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::Size{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_constraint_size_init_sized(kiln_constraint_size* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::constraintlayout::plain::Size{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_constraint_set* kiln_constraint_remember_set(kiln_key key, kiln_constraint_fn_constraint describe, kiln_key input) {

@@ -53,7 +53,8 @@ struct kiln_nav_change {
     const char* to;
     kiln_swipe_edge edge;
 };
-KILN_API void kiln_nav_change_init(kiln_nav_change* s);
+KILN_API void kiln_nav_change_init_sized(kiln_nav_change* s, size_t size);
+KILN_INLINE void kiln_nav_change_init(kiln_nav_change* s) { kiln_nav_change_init_sized(s, sizeof(*s)); }
 struct kiln_nav_host_options {
     size_t size;
     const char* route;
@@ -70,7 +71,8 @@ struct kiln_nav_host_options {
     kiln_nav_fn_change_to_exit_transition gesture_exit;
     const kiln_size_transform* size_transform;
 };
-KILN_API void kiln_nav_host_options_init(kiln_nav_host_options* s);
+KILN_API void kiln_nav_host_options_init_sized(kiln_nav_host_options* s, size_t size);
+KILN_INLINE void kiln_nav_host_options_init(kiln_nav_host_options* s) { kiln_nav_host_options_init_sized(s, sizeof(*s)); }
 struct kiln_nav_navigate_options {
     size_t size;
     bool launch_single_top;
@@ -79,14 +81,16 @@ struct kiln_nav_navigate_options {
     bool pop_up_to_inclusive;
     bool pop_up_to_save_state;
 };
-KILN_API void kiln_nav_navigate_options_init(kiln_nav_navigate_options* s);
+KILN_API void kiln_nav_navigate_options_init_sized(kiln_nav_navigate_options* s, size_t size);
+KILN_INLINE void kiln_nav_navigate_options_init(kiln_nav_navigate_options* s) { kiln_nav_navigate_options_init_sized(s, sizeof(*s)); }
 struct kiln_nav_deep_link {
     size_t size;
     const char* uri;
     const char* action;
     const char* mime_type;
 };
-KILN_API void kiln_nav_deep_link_init(kiln_nav_deep_link* s);
+KILN_API void kiln_nav_deep_link_init_sized(kiln_nav_deep_link* s, size_t size);
+KILN_INLINE void kiln_nav_deep_link_init(kiln_nav_deep_link* s) { kiln_nav_deep_link_init_sized(s, sizeof(*s)); }
 struct kiln_nav_argument {
     size_t size;
     const char* name;
@@ -94,7 +98,8 @@ struct kiln_nav_argument {
     bool nullable;
     const char* default_value;
 };
-KILN_API void kiln_nav_argument_init(kiln_nav_argument* s);
+KILN_API void kiln_nav_argument_init_sized(kiln_nav_argument* s, size_t size);
+KILN_INLINE void kiln_nav_argument_init(kiln_nav_argument* s) { kiln_nav_argument_init_sized(s, sizeof(*s)); }
 struct kiln_nav_destination_options {
     size_t size;
     const kiln_nav_argument* arguments;   /* NULL: the default */
@@ -115,7 +120,8 @@ struct kiln_nav_destination_options {
     kiln_nav_fn_change_to_exit_transition gesture_exit;
     const kiln_size_transform* size_transform;
 };
-KILN_API void kiln_nav_destination_options_init(kiln_nav_destination_options* s);
+KILN_API void kiln_nav_destination_options_init_sized(kiln_nav_destination_options* s, size_t size);
+KILN_INLINE void kiln_nav_destination_options_init(kiln_nav_destination_options* s) { kiln_nav_destination_options_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Navigation.h */

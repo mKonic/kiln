@@ -227,7 +227,8 @@ void FromCpp(const kiln::foundation::FadeConfig& v, kiln_fade_config* out, bool 
     c.size = sizeof(c);
     c.alpha = float(v.alpha);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_fade_config to write into needs kiln_fade_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -258,7 +259,8 @@ void FromCpp(const kiln::foundation::ScaleConfig& v, kiln_scale_config* out, boo
     c.origin_x = float(v.originX);
     c.origin_y = float(v.originY);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scale_config to write into needs kiln_scale_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -285,7 +287,8 @@ void FromCpp(const kiln::foundation::SlideConfig& v, kiln_slide_config* out, boo
     c.size = sizeof(c);
     if (!defaults) c.offset = Lend_kiln_fn_int_size_to_int_offset(v.offset);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_slide_config to write into needs kiln_slide_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -316,7 +319,8 @@ void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_confi
     if (!defaults) c.size_value = Lend_kiln_fn_int_size_to_int_size(v.size);
     c.clip = bool(v.clip);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_change_size_config to write into needs kiln_change_size_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -347,7 +351,8 @@ void FromCpp(const kiln::foundation::VeilConfig& v, kiln_veil_config* out, bool 
     c.target_color = kiln::capi::FromColor(v.targetColor);
     if (!defaults) { c.spec = kiln::capi::TransientSpec(v.spec); }
     c.match_parent_size = bool(v.matchParentSize);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_veil_config to write into needs kiln_veil_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -382,7 +387,8 @@ void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_ex
     if (!defaults) { c.change_size = ([&]() -> const kiln_change_size_config* { if (!(v.changeSize)) return nullptr;  return FromCppTransient((*(v.changeSize))); }()); }
     if (!defaults) { c.veil = ([&]() -> const kiln_veil_config* { if (!(v.veil)) return nullptr;  return FromCppTransient((*(v.veil))); }()); }
     c.hold = bool(v.hold);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_enter_exit_transition_config to write into needs kiln_enter_exit_transition_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -407,7 +413,8 @@ void FromCpp(const kiln::foundation::EnterTransition& v, kiln_enter_transition* 
     kiln_enter_transition c{};
     c.size = sizeof(c);
     if (!defaults) { c.config = FromCppTransient(v.config); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_enter_transition to write into needs kiln_enter_transition_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -432,7 +439,8 @@ void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* ou
     kiln_exit_transition c{};
     c.size = sizeof(c);
     if (!defaults) { c.config = FromCppTransient(v.config); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_exit_transition to write into needs kiln_exit_transition_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -461,7 +469,8 @@ void FromCpp(const kiln::navigation::plain::Change& v, kiln_nav_change* out, boo
     if (!defaults) { c.from = kiln::capi::TransientString(std::string(v.from)); }
     if (!defaults) { c.to = kiln::capi::TransientString(std::string(v.to)); }
     c.edge = kiln_swipe_edge(v.edge);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nav_change to write into needs kiln_nav_change_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -488,7 +497,8 @@ void FromCpp(const kiln::foundation::SizeTransform& v, kiln_size_transform* out,
     c.size = sizeof(c);
     c.clip = bool(v.clip);
     if (!defaults) c.spec = Lend_kiln_fn_size_spec(v.spec);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_size_transform to write into needs kiln_size_transform_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -531,7 +541,8 @@ void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_option
     if (!defaults) { c.exit = ([&]() -> const kiln_exit_transition* { if (!(v.exit)) return nullptr;  return FromCppTransient((*(v.exit))); }()); }
     if (!defaults) { c.pop_exit = ([&]() -> const kiln_exit_transition* { if (!(v.popExit)) return nullptr;  return FromCppTransient((*(v.popExit))); }()); }
     if (!defaults) { c.size_transform = ([&]() -> const kiln_size_transform* { if (!(v.sizeTransform)) return nullptr;  return FromCppTransient((*(v.sizeTransform))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nav_host_options to write into needs kiln_nav_host_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -564,7 +575,8 @@ void FromCpp(const kiln::navigation::plain::NavigateOptions& v, kiln_nav_navigat
     if (!defaults) { c.pop_up_to = ((v.popUpTo) ? kiln::capi::TransientString(*(v.popUpTo)) : nullptr); }
     c.pop_up_to_inclusive = bool(v.popUpToInclusive);
     c.pop_up_to_save_state = bool(v.popUpToSaveState);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nav_navigate_options to write into needs kiln_nav_navigate_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -593,7 +605,8 @@ void FromCpp(const kiln::navigation::plain::DeepLink& v, kiln_nav_deep_link* out
     if (!defaults) { c.uri = ((v.uri) ? kiln::capi::TransientString(*(v.uri)) : nullptr); }
     if (!defaults) { c.action = ((v.action) ? kiln::capi::TransientString(*(v.action)) : nullptr); }
     if (!defaults) { c.mime_type = ((v.mimeType) ? kiln::capi::TransientString(*(v.mimeType)) : nullptr); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nav_deep_link to write into needs kiln_nav_deep_link_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -624,7 +637,8 @@ void FromCpp(const kiln::navigation::plain::Argument& v, kiln_nav_argument* out,
     c.type = kiln_nav_type(v.type);
     c.nullable = bool(v.nullable);
     if (!defaults) { c.default_value = ((v.defaultValue) ? kiln::capi::TransientString(*(v.defaultValue)) : nullptr); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nav_argument to write into needs kiln_nav_argument_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -669,7 +683,8 @@ void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_dest
     if (!defaults) { c.exit = ([&]() -> const kiln_exit_transition* { if (!(v.exit)) return nullptr;  return FromCppTransient((*(v.exit))); }()); }
     if (!defaults) { c.pop_exit = ([&]() -> const kiln_exit_transition* { if (!(v.popExit)) return nullptr;  return FromCppTransient((*(v.popExit))); }()); }
     if (!defaults) { c.size_transform = ([&]() -> const kiln_size_transform* { if (!(v.sizeTransform)) return nullptr;  return FromCppTransient((*(v.sizeTransform))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_nav_destination_options to write into needs kiln_nav_destination_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -712,7 +727,8 @@ void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties
     c.background_blur_radius = (v.backgroundBlurRadius).value;
     c.scrim_alpha = float(v.scrimAlpha);
     c.window_animations = bool(v.windowAnimations);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_dialog_properties to write into needs kiln_dialog_properties_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -725,29 +741,41 @@ const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogPro
 
 }
 
-KILN_API void kiln_nav_change_init(kiln_nav_change* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::Change{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_nav_change_init_sized(kiln_nav_change* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::navigation::plain::Change{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_nav_host_options_init(kiln_nav_host_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::HostOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_nav_host_options_init_sized(kiln_nav_host_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::navigation::plain::HostOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_nav_navigate_options_init(kiln_nav_navigate_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::NavigateOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_nav_navigate_options_init_sized(kiln_nav_navigate_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::navigation::plain::NavigateOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_nav_deep_link_init(kiln_nav_deep_link* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::DeepLink{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_nav_deep_link_init_sized(kiln_nav_deep_link* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::navigation::plain::DeepLink{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_nav_argument_init(kiln_nav_argument* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::Argument{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_nav_argument_init_sized(kiln_nav_argument* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::navigation::plain::Argument{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_nav_destination_options_init(kiln_nav_destination_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::DestinationOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_nav_destination_options_init_sized(kiln_nav_destination_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::navigation::plain::DestinationOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_nav_controller* kiln_nav_remember_controller(kiln_key key) {

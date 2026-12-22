@@ -122,7 +122,8 @@ struct kiln_widget_paint {
     kiln_color night;
     const char* resource;
 };
-KILN_API void kiln_widget_paint_init(kiln_widget_paint* s);
+KILN_API void kiln_widget_paint_init_sized(kiln_widget_paint* s, size_t size);
+KILN_INLINE void kiln_widget_paint_init(kiln_widget_paint* s) { kiln_widget_paint_init_sized(s, sizeof(*s)); }
 struct kiln_widget_image {
     size_t size;
     const char* drawable;
@@ -130,7 +131,8 @@ struct kiln_widget_image {
     const uint8_t* bytes;   /* NULL: the default */
     size_t bytes_count;
 };
-KILN_API void kiln_widget_image_init(kiln_widget_image* s);
+KILN_API void kiln_widget_image_init_sized(kiln_widget_image* s, size_t size);
+KILN_INLINE void kiln_widget_image_init(kiln_widget_image* s) { kiln_widget_image_init_sized(s, sizeof(*s)); }
 struct kiln_widget_tap_value {
     size_t size;
     const char* name;
@@ -139,7 +141,8 @@ struct kiln_widget_tap_value {
     kiln_opt_float float_value;
     kiln_opt_bool bool_value;
 };
-KILN_API void kiln_widget_tap_value_init(kiln_widget_tap_value* s);
+KILN_API void kiln_widget_tap_value_init_sized(kiln_widget_tap_value* s, size_t size);
+KILN_INLINE void kiln_widget_tap_value_init(kiln_widget_tap_value* s) { kiln_widget_tap_value_init_sized(s, sizeof(*s)); }
 struct kiln_widget_tap {
     size_t size;
     bool open_app;
@@ -152,7 +155,8 @@ struct kiln_widget_tap {
     const kiln_widget_tap_value* values;   /* NULL: the default */
     size_t values_count;
 };
-KILN_API void kiln_widget_tap_init(kiln_widget_tap* s);
+KILN_API void kiln_widget_tap_init_sized(kiln_widget_tap* s, size_t size);
+KILN_INLINE void kiln_widget_tap_init(kiln_widget_tap* s) { kiln_widget_tap_init_sized(s, sizeof(*s)); }
 struct kiln_widget_look_options {
     size_t size;
     kiln_opt_float width;
@@ -193,7 +197,8 @@ struct kiln_widget_look_options {
     const kiln_widget_tap* tap;
     const char* ripple;
 };
-KILN_API void kiln_widget_look_options_init(kiln_widget_look_options* s);
+KILN_API void kiln_widget_look_options_init_sized(kiln_widget_look_options* s, size_t size);
+KILN_INLINE void kiln_widget_look_options_init(kiln_widget_look_options* s) { kiln_widget_look_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_text_options {
     size_t size;
     const kiln_widget_paint* color;
@@ -206,26 +211,30 @@ struct kiln_widget_text_options {
     const char* font;
     int32_t max_lines;
 };
-KILN_API void kiln_widget_text_options_init(kiln_widget_text_options* s);
+KILN_API void kiln_widget_text_options_init_sized(kiln_widget_text_options* s, size_t size);
+KILN_INLINE void kiln_widget_text_options_init(kiln_widget_text_options* s) { kiln_widget_text_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_image_options {
     size_t size;
     kiln_widget_image_scale scale;
     const kiln_widget_paint* tint;
     float alpha;
 };
-KILN_API void kiln_widget_image_options_init(kiln_widget_image_options* s);
+KILN_API void kiln_widget_image_options_init_sized(kiln_widget_image_options* s, size_t size);
+KILN_INLINE void kiln_widget_image_options_init(kiln_widget_image_options* s) { kiln_widget_image_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_progress_options {
     size_t size;
     kiln_opt_float progress;
     const kiln_widget_paint* color;
     const kiln_widget_paint* track;
 };
-KILN_API void kiln_widget_progress_options_init(kiln_widget_progress_options* s);
+KILN_API void kiln_widget_progress_options_init_sized(kiln_widget_progress_options* s, size_t size);
+KILN_INLINE void kiln_widget_progress_options_init(kiln_widget_progress_options* s) { kiln_widget_progress_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_spinner_options {
     size_t size;
     const kiln_widget_paint* color;
 };
-KILN_API void kiln_widget_spinner_options_init(kiln_widget_spinner_options* s);
+KILN_API void kiln_widget_spinner_options_init_sized(kiln_widget_spinner_options* s, size_t size);
+KILN_INLINE void kiln_widget_spinner_options_init(kiln_widget_spinner_options* s) { kiln_widget_spinner_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_toggle_options {
     size_t size;
     const kiln_widget_paint* checked_color;
@@ -234,7 +243,8 @@ struct kiln_widget_toggle_options {
     const kiln_widget_paint* unchecked_track;
     const char* label;
 };
-KILN_API void kiln_widget_toggle_options_init(kiln_widget_toggle_options* s);
+KILN_API void kiln_widget_toggle_options_init_sized(kiln_widget_toggle_options* s, size_t size);
+KILN_INLINE void kiln_widget_toggle_options_init(kiln_widget_toggle_options* s) { kiln_widget_toggle_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_list_options {
     size_t size;
     const char* enter_animation;
@@ -242,7 +252,8 @@ struct kiln_widget_list_options {
     kiln_opt_bool share_identity;
     kiln_opt_bool allow_pass_through_on_touch_outside;
 };
-KILN_API void kiln_widget_list_options_init(kiln_widget_list_options* s);
+KILN_API void kiln_widget_list_options_init_sized(kiln_widget_list_options* s, size_t size);
+KILN_INLINE void kiln_widget_list_options_init(kiln_widget_list_options* s) { kiln_widget_list_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_title_options {
     size_t size;
     const kiln_widget_paint* icon_color;
@@ -250,20 +261,23 @@ struct kiln_widget_title_options {
     const kiln_widget_paint* color;
     const char* font;
 };
-KILN_API void kiln_widget_title_options_init(kiln_widget_title_options* s);
+KILN_API void kiln_widget_title_options_init_sized(kiln_widget_title_options* s, size_t size);
+KILN_INLINE void kiln_widget_title_options_init(kiln_widget_title_options* s) { kiln_widget_title_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_label_options {
     size_t size;
     const kiln_widget_image* icon;
     const kiln_widget_paint* color;
     int32_t max_lines;
 };
-KILN_API void kiln_widget_label_options_init(kiln_widget_label_options* s);
+KILN_API void kiln_widget_label_options_init_sized(kiln_widget_label_options* s, size_t size);
+KILN_INLINE void kiln_widget_label_options_init(kiln_widget_label_options* s) { kiln_widget_label_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_icon_button_options {
     size_t size;
     const kiln_widget_paint* color;
     bool filled;
 };
-KILN_API void kiln_widget_icon_button_options_init(kiln_widget_icon_button_options* s);
+KILN_API void kiln_widget_icon_button_options_init_sized(kiln_widget_icon_button_options* s, size_t size);
+KILN_INLINE void kiln_widget_icon_button_options_init(kiln_widget_icon_button_options* s) { kiln_widget_icon_button_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_theme_options {
     size_t size;
     const kiln_widget_paint* primary;
@@ -294,7 +308,8 @@ struct kiln_widget_theme_options {
     const kiln_widget_paint* inverse_primary;
     const kiln_widget_paint* widget_background;
 };
-KILN_API void kiln_widget_theme_options_init(kiln_widget_theme_options* s);
+KILN_API void kiln_widget_theme_options_init_sized(kiln_widget_theme_options* s, size_t size);
+KILN_INLINE void kiln_widget_theme_options_init(kiln_widget_theme_options* s) { kiln_widget_theme_options_init_sized(s, sizeof(*s)); }
 struct kiln_widget_definition {
     size_t size;
     kiln_widget_sizes sizes;
@@ -311,13 +326,15 @@ struct kiln_widget_definition {
     const kiln_size* preview_responsive_sizes;   /* NULL: the default */
     size_t preview_responsive_sizes_count;
 };
-KILN_API void kiln_widget_definition_init(kiln_widget_definition* s);
+KILN_API void kiln_widget_definition_init_sized(kiln_widget_definition* s, size_t size);
+KILN_INLINE void kiln_widget_definition_init(kiln_widget_definition* s) { kiln_widget_definition_init_sized(s, sizeof(*s)); }
 struct kiln_widget_pin_options {
     size_t size;
     kiln_size preview;
     const char* link;
 };
-KILN_API void kiln_widget_pin_options_init(kiln_widget_pin_options* s);
+KILN_API void kiln_widget_pin_options_init_sized(kiln_widget_pin_options* s, size_t size);
+KILN_INLINE void kiln_widget_pin_options_init(kiln_widget_pin_options* s) { kiln_widget_pin_options_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Widgets.h */

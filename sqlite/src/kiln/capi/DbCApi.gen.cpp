@@ -70,7 +70,8 @@ void FromCpp(const kiln::sqlite::plain::Migration& v, kiln_db_migration* out, bo
     c.size = sizeof(c);
     c.from = int32_t(v.from);
     c.to = int32_t(v.to);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_db_migration to write into needs kiln_db_migration_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -129,7 +130,8 @@ void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool d
     c.connection_pool_timeout_ms = int32_t(v.connectionPoolTimeoutMs);
     c.allow_data_loss_on_recovery = bool(v.allowDataLossOnRecovery);
     c.auto_close_timeout_ms = int32_t(v.autoCloseTimeoutMs);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_db_options to write into needs kiln_db_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -142,13 +144,17 @@ const kiln_db_options* FromCppTransient(const kiln::sqlite::plain::Options& v) {
 
 }
 
-KILN_API void kiln_db_migration_init(kiln_db_migration* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::sqlite::plain::Migration{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_db_migration_init_sized(kiln_db_migration* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::sqlite::plain::Migration{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_db_options_init(kiln_db_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::sqlite::plain::Options{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_db_options_init_sized(kiln_db_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::sqlite::plain::Options{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_db_database* kiln_db_open(const kiln_db_options* options) {

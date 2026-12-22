@@ -177,6 +177,16 @@ namespace kiln::capi {
         return out;
     }
 
+    // The other way, for `_init_sized`: writes the caller's `size` bytes, not one more. What a newer header has is zero.
+    template<typename T>
+    void FillOptions(T* out, size_t size, T from) {
+        if (!out || size < sizeof(size_t)) return;
+        const size_t n = std::min(size, sizeof(T));
+        from.size = n;
+        std::memset(static_cast<void*>(out), 0, size);
+        std::memcpy(static_cast<void*>(out), &from, n);
+    }
+
     foundation::ShapePtr ToShape(const kiln_shape* s);   // null: null
     const text::TextStyle* ToTextStyle(const kiln_text_style* s);   // null: null
 

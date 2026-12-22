@@ -63,7 +63,8 @@ void FromCpp(const kiln::paging::PagingConfig& v, kiln_paging_config* out, bool 
     c.initial_load_size = int32_t(v.initialLoadSize);
     c.max_size = int32_t(v.maxSize);
     c.jump_threshold = int32_t(v.jumpThreshold);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_paging_config to write into needs kiln_paging_config_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -76,9 +77,11 @@ const kiln_paging_config* FromCppTransient(const kiln::paging::PagingConfig& v) 
 
 }
 
-KILN_API void kiln_paging_config_init(kiln_paging_config* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::paging::PagingConfig{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_paging_config_init_sized(kiln_paging_config* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::paging::PagingConfig{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_paging_config* config, kiln_paging_fn_load load, const char* initial_key, kiln_key input) {

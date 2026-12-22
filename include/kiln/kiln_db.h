@@ -52,7 +52,8 @@ struct kiln_db_migration {
     int32_t to;
     kiln_db_fn_connection migrate;
 };
-KILN_API void kiln_db_migration_init(kiln_db_migration* s);
+KILN_API void kiln_db_migration_init_sized(kiln_db_migration* s, size_t size);
+KILN_INLINE void kiln_db_migration_init(kiln_db_migration* s) { kiln_db_migration_init_sized(s, sizeof(*s)); }
 struct kiln_db_options {
     size_t size;
     const char* name;
@@ -79,7 +80,8 @@ struct kiln_db_options {
     int32_t auto_close_timeout_ms;
     kiln_fn_text_to_bool on_open_failed;
 };
-KILN_API void kiln_db_options_init(kiln_db_options* s);
+KILN_API void kiln_db_options_init_sized(kiln_db_options* s, size_t size);
+KILN_INLINE void kiln_db_options_init(kiln_db_options* s) { kiln_db_options_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Database.h */

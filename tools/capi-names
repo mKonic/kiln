@@ -102,7 +102,7 @@ def read():
     for path in headers:
         text = path.read_text().replace('\\\n', ' ')
         for name, body in re.findall(r'^#define (KILN_\w+)(.*)$', text, re.M):
-            if not body.strip() or name in ('KILN_API', 'KILN_LITERAL_'):
+            if not body.strip() or name in ('KILN_API', 'KILN_INLINE', 'KILN_LITERAL_'):
                 continue
             out[name] = 'icon' if name.startswith('KILN_ICON_') else 'define ' + ' '.join(body.split())
     return out, faults
@@ -116,7 +116,7 @@ def broken(name, now):
     low = own.lower()
     words = low.split('_')
     constant = name.startswith('KILN_')     # an enum's name and one of its values, in the platform's words
-    if '.' not in name and len(name) > LONGEST and not name.endswith('_init') and name.startswith('kiln_'):
+    if '.' not in name and len(name) > LONGEST and not name.endswith(('_init', '_init_sized')) and name.startswith('kiln_'):
         yield f'{len(name)} characters, more than {LONGEST}'
     for a, b in zip(words, words[1:]):
         if a == b and not constant and '_fn_' not in name:

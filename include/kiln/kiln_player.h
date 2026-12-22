@@ -238,7 +238,8 @@ struct kiln_player_jump {
     int64_t to_ms;
     kiln_discontinuity_reason reason;
 };
-KILN_API void kiln_player_jump_init(kiln_player_jump* s);
+KILN_API void kiln_player_jump_init_sized(kiln_player_jump* s, size_t size);
+KILN_INLINE void kiln_player_jump_init(kiln_player_jump* s) { kiln_player_jump_init_sized(s, sizeof(*s)); }
 struct kiln_player_events {
     size_t size;
     kiln_fn_int_media_item_transition_reason on_item;
@@ -248,7 +249,8 @@ struct kiln_player_events {
     kiln_fn on_first_frame;
     kiln_fn_cue_list on_cues;
 };
-KILN_API void kiln_player_events_init(kiln_player_events* s);
+KILN_API void kiln_player_events_init_sized(kiln_player_events* s, size_t size);
+KILN_INLINE void kiln_player_events_init(kiln_player_events* s) { kiln_player_events_init_sized(s, sizeof(*s)); }
 struct kiln_caption_style {
     size_t size;
     uint32_t foreground_color;
@@ -258,7 +260,8 @@ struct kiln_caption_style {
     uint32_t edge_color;
     const char* typeface;
 };
-KILN_API void kiln_caption_style_init(kiln_caption_style* s);
+KILN_API void kiln_caption_style_init_sized(kiln_caption_style* s, size_t size);
+KILN_INLINE void kiln_caption_style_init(kiln_caption_style* s) { kiln_caption_style_init_sized(s, sizeof(*s)); }
 struct kiln_subtitle_view_options {
     size_t size;
     const kiln_caption_style* style;
@@ -268,7 +271,8 @@ struct kiln_subtitle_view_options {
     float bottom_padding_fraction;
     kiln_subtitle_output output;
 };
-KILN_API void kiln_subtitle_view_options_init(kiln_subtitle_view_options* s);
+KILN_API void kiln_subtitle_view_options_init_sized(kiln_subtitle_view_options* s, size_t size);
+KILN_INLINE void kiln_subtitle_view_options_init(kiln_subtitle_view_options* s) { kiln_subtitle_view_options_init_sized(s, sizeof(*s)); }
 struct kiln_video_surface_options {
     size_t size;
     bool keep_aspect_ratio;
@@ -276,7 +280,8 @@ struct kiln_video_surface_options {
     const kiln_subtitle_view_options* subtitles;   /* NULL: the default */
     bool protected_playback;
 };
-KILN_API void kiln_video_surface_options_init(kiln_video_surface_options* s);
+KILN_API void kiln_video_surface_options_init_sized(kiln_video_surface_options* s, size_t size);
+KILN_INLINE void kiln_video_surface_options_init(kiln_video_surface_options* s) { kiln_video_surface_options_init_sized(s, sizeof(*s)); }
 struct kiln_cue {
     size_t size;
     const kiln_annotated_string* text;
@@ -298,13 +303,15 @@ struct kiln_cue {
     float shear_degrees;
     int32_t z_index;
 };
-KILN_API void kiln_cue_init(kiln_cue* s);
+KILN_API void kiln_cue_init_sized(kiln_cue* s, size_t size);
+KILN_INLINE void kiln_cue_init(kiln_cue* s) { kiln_cue_init_sized(s, sizeof(*s)); }
 struct kiln_cue_options {
     size_t size;
     const kiln_cue* cues;   /* NULL: the default */
     size_t cues_count;
 };
-KILN_API void kiln_cue_options_init(kiln_cue_options* s);
+KILN_API void kiln_cue_options_init_sized(kiln_cue_options* s, size_t size);
+KILN_INLINE void kiln_cue_options_init(kiln_cue_options* s) { kiln_cue_options_init_sized(s, sizeof(*s)); }
 struct kiln_rating {
     size_t size;
     kiln_rating_kind kind;
@@ -313,7 +320,8 @@ struct kiln_rating {
     int32_t max_stars;
     float value;
 };
-KILN_API void kiln_rating_init(kiln_rating* s);
+KILN_API void kiln_rating_init_sized(kiln_rating* s, size_t size);
+KILN_INLINE void kiln_rating_init(kiln_rating* s) { kiln_rating_init_sized(s, sizeof(*s)); }
 struct kiln_media_session_options {
     size_t size;
     kiln_fn on_skip_to_previous;
@@ -324,13 +332,15 @@ struct kiln_media_session_options {
     kiln_fn_rating on_rating;
     kiln_fn_media_items_wanted on_items_wanted;
 };
-KILN_API void kiln_media_session_options_init(kiln_media_session_options* s);
+KILN_API void kiln_media_session_options_init_sized(kiln_media_session_options* s, size_t size);
+KILN_INLINE void kiln_media_session_options_init(kiln_media_session_options* s) { kiln_media_session_options_init_sized(s, sizeof(*s)); }
 struct kiln_license_header {
     size_t size;
     const char* name;
     const char* value;
 };
-KILN_API void kiln_license_header_init(kiln_license_header* s);
+KILN_API void kiln_license_header_init_sized(kiln_license_header* s, size_t size);
+KILN_INLINE void kiln_license_header_init(kiln_license_header* s) { kiln_license_header_init_sized(s, sizeof(*s)); }
 struct kiln_license {
     size_t size;
     const char* scheme;
@@ -342,7 +352,8 @@ struct kiln_license {
     size_t key_set_id_count;
     bool multi_session;
 };
-KILN_API void kiln_license_init(kiln_license* s);
+KILN_API void kiln_license_init_sized(kiln_license* s, size_t size);
+KILN_INLINE void kiln_license_init(kiln_license* s) { kiln_license_init_sized(s, sizeof(*s)); }
 struct kiln_player_state {
     size_t size;
     kiln_playback_state state;
@@ -389,7 +400,8 @@ struct kiln_player_state {
     int64_t window_clock_offset_ms;
     int64_t position_in_first_period_ms;
 };
-KILN_API void kiln_player_state_init(kiln_player_state* s);
+KILN_API void kiln_player_state_init_sized(kiln_player_state* s, size_t size);
+KILN_INLINE void kiln_player_state_init(kiln_player_state* s) { kiln_player_state_init_sized(s, sizeof(*s)); }
 struct kiln_media_metadata {
     size_t size;
     const char* title;
@@ -428,7 +440,8 @@ struct kiln_media_metadata {
     const char* station;
     const kiln_media_type* media_type;
 };
-KILN_API void kiln_media_metadata_init(kiln_media_metadata* s);
+KILN_API void kiln_media_metadata_init_sized(kiln_media_metadata* s, size_t size);
+KILN_INLINE void kiln_media_metadata_init(kiln_media_metadata* s) { kiln_media_metadata_init_sized(s, sizeof(*s)); }
 struct kiln_media_item_clipping_configuration {
     size_t size;
     int64_t start_position_ms;
@@ -437,7 +450,8 @@ struct kiln_media_item_clipping_configuration {
     bool relative_to_default_position;
     bool starts_at_key_frame;
 };
-KILN_API void kiln_media_item_clipping_configuration_init(kiln_media_item_clipping_configuration* s);
+KILN_API void kiln_media_item_clipping_configuration_init_sized(kiln_media_item_clipping_configuration* s, size_t size);
+KILN_INLINE void kiln_media_item_clipping_configuration_init(kiln_media_item_clipping_configuration* s) { kiln_media_item_clipping_configuration_init_sized(s, sizeof(*s)); }
 struct kiln_media_item_subtitle_configuration {
     size_t size;
     const char* uri;
@@ -448,7 +462,8 @@ struct kiln_media_item_subtitle_configuration {
     int32_t selection_flags;
     int32_t role_flags;
 };
-KILN_API void kiln_media_item_subtitle_configuration_init(kiln_media_item_subtitle_configuration* s);
+KILN_API void kiln_media_item_subtitle_configuration_init_sized(kiln_media_item_subtitle_configuration* s, size_t size);
+KILN_INLINE void kiln_media_item_subtitle_configuration_init(kiln_media_item_subtitle_configuration* s) { kiln_media_item_subtitle_configuration_init_sized(s, sizeof(*s)); }
 struct kiln_media_item_live_configuration {
     size_t size;
     int64_t target_offset_ms;
@@ -457,7 +472,8 @@ struct kiln_media_item_live_configuration {
     float min_playback_speed;
     float max_playback_speed;
 };
-KILN_API void kiln_media_item_live_configuration_init(kiln_media_item_live_configuration* s);
+KILN_API void kiln_media_item_live_configuration_init_sized(kiln_media_item_live_configuration* s, size_t size);
+KILN_INLINE void kiln_media_item_live_configuration_init(kiln_media_item_live_configuration* s) { kiln_media_item_live_configuration_init_sized(s, sizeof(*s)); }
 struct kiln_media_item {
     size_t size;
     const char* uri;
@@ -472,14 +488,16 @@ struct kiln_media_item {
     const char* request_uri;
     const char* search_query;
 };
-KILN_API void kiln_media_item_init(kiln_media_item* s);
+KILN_API void kiln_media_item_init_sized(kiln_media_item* s, size_t size);
+KILN_INLINE void kiln_media_item_init(kiln_media_item* s) { kiln_media_item_init_sized(s, sizeof(*s)); }
 struct kiln_seek_steps {
     size_t size;
     int64_t back_ms;
     int64_t forward_ms;
     int64_t previous_within_ms;
 };
-KILN_API void kiln_seek_steps_init(kiln_seek_steps* s);
+KILN_API void kiln_seek_steps_init_sized(kiln_seek_steps* s, size_t size);
+KILN_INLINE void kiln_seek_steps_init(kiln_seek_steps* s) { kiln_seek_steps_init_sized(s, sizeof(*s)); }
 struct kiln_audio_attributes {
     size_t size;
     kiln_audio_usage usage;
@@ -487,7 +505,8 @@ struct kiln_audio_attributes {
     int32_t allowed_capture_policy;
     int32_t spatialization_behavior;
 };
-KILN_API void kiln_audio_attributes_init(kiln_audio_attributes* s);
+KILN_API void kiln_audio_attributes_init_sized(kiln_audio_attributes* s, size_t size);
+KILN_INLINE void kiln_audio_attributes_init(kiln_audio_attributes* s) { kiln_audio_attributes_init_sized(s, sizeof(*s)); }
 struct kiln_stuck_timeouts {
     size_t size;
     int32_t buffering_ms;
@@ -495,7 +514,8 @@ struct kiln_stuck_timeouts {
     int32_t not_ending_ms;
     int32_t suppressed_ms;
 };
-KILN_API void kiln_stuck_timeouts_init(kiln_stuck_timeouts* s);
+KILN_API void kiln_stuck_timeouts_init_sized(kiln_stuck_timeouts* s, size_t size);
+KILN_INLINE void kiln_stuck_timeouts_init(kiln_stuck_timeouts* s) { kiln_stuck_timeouts_init_sized(s, sizeof(*s)); }
 struct kiln_track_selection_override {
     size_t size;
     kiln_track_type type;
@@ -503,7 +523,8 @@ struct kiln_track_selection_override {
     const int32_t* track_indices;   /* NULL: the default */
     size_t track_indices_count;
 };
-KILN_API void kiln_track_selection_override_init(kiln_track_selection_override* s);
+KILN_API void kiln_track_selection_override_init_sized(kiln_track_selection_override* s, size_t size);
+KILN_INLINE void kiln_track_selection_override_init(kiln_track_selection_override* s) { kiln_track_selection_override_init_sized(s, sizeof(*s)); }
 struct kiln_track_selection_parameters {
     size_t size;
     int32_t max_video_width;
@@ -554,7 +575,8 @@ struct kiln_track_selection_parameters {
     const kiln_track_selection_override* overrides;   /* NULL: the default */
     size_t overrides_count;
 };
-KILN_API void kiln_track_selection_parameters_init(kiln_track_selection_parameters* s);
+KILN_API void kiln_track_selection_parameters_init_sized(kiln_track_selection_parameters* s, size_t size);
+KILN_INLINE void kiln_track_selection_parameters_init(kiln_track_selection_parameters* s) { kiln_track_selection_parameters_init_sized(s, sizeof(*s)); }
 struct kiln_cue_place {
     size_t size;
     float line;
@@ -571,7 +593,8 @@ struct kiln_cue_place {
     int32_t z_index;
     kiln_color window_color;
 };
-KILN_API void kiln_cue_place_init(kiln_cue_place* s);
+KILN_API void kiln_cue_place_init_sized(kiln_cue_place* s, size_t size);
+KILN_INLINE void kiln_cue_place_init(kiln_cue_place* s) { kiln_cue_place_init_sized(s, sizeof(*s)); }
 struct kiln_command_button {
     size_t size;
     int32_t icon;
@@ -584,13 +607,15 @@ struct kiln_command_button {
     bool enabled;
     int32_t compact_view_index;
 };
-KILN_API void kiln_command_button_init(kiln_command_button* s);
+KILN_API void kiln_command_button_init_sized(kiln_command_button* s, size_t size);
+KILN_INLINE void kiln_command_button_init(kiln_command_button* s) { kiln_command_button_init_sized(s, sizeof(*s)); }
 struct kiln_media_session_extra {
     size_t size;
     const char* name;
     const char* value;
 };
-KILN_API void kiln_media_session_extra_init(kiln_media_session_extra* s);
+KILN_API void kiln_media_session_extra_init_sized(kiln_media_session_extra* s, size_t size);
+KILN_INLINE void kiln_media_session_extra_init(kiln_media_session_extra* s) { kiln_media_session_extra_init_sized(s, sizeof(*s)); }
 struct kiln_track_numbers {
     size_t size;
     int32_t bitrate;
@@ -613,7 +638,8 @@ struct kiln_track_numbers {
     int32_t accessibility_channel;
     bool is_protected;
 };
-KILN_API void kiln_track_numbers_init(kiln_track_numbers* s);
+KILN_API void kiln_track_numbers_init_sized(kiln_track_numbers* s, size_t size);
+KILN_INLINE void kiln_track_numbers_init(kiln_track_numbers* s) { kiln_track_numbers_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Playback.h */

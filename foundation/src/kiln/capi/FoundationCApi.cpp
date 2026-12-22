@@ -648,13 +648,12 @@ KILN_API kiln_shape* kiln_shape_cut_absolute(float tl, float tr, float br, float
 KILN_API kiln_shape* kiln_shape_keep(const kiln_shape* s) { return Retain(const_cast<kiln_shape*>(s)); }
 KILN_API void kiln_shape_free(kiln_shape* s) { Release(s); }
 
-KILN_API void kiln_text_style_options_init(kiln_text_style_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->font_size_sp = NAN;
-    o->letter_spacing_sp = NAN;
-    o->line_height_sp = NAN;
+KILN_API void kiln_text_style_options_init_sized(kiln_text_style_options* out, size_t size) {
+    kiln_text_style_options o{};
+    o.font_size_sp = NAN;
+    o.letter_spacing_sp = NAN;
+    o.line_height_sp = NAN;
+    FillOptions(out, size, o);
 }
 KILN_API kiln_text_style* kiln_text_style_of(const kiln_text_style_options* in) {
     TRY {
@@ -1384,11 +1383,10 @@ KILN_API void kiln_canvas(kiln_key key, const kiln_modifier* m, kiln_fn_draw f) 
 
 // --- Layouts ------------------------------------------------------------------------------------
 
-KILN_API void kiln_box_options_init(kiln_box_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->content_alignment = KILN_ALIGN_TOP_START;
+KILN_API void kiln_box_options_init_sized(kiln_box_options* out, size_t size) {
+    kiln_box_options o{};
+    o.content_alignment = KILN_ALIGN_TOP_START;
+    FillOptions(out, size, o);
 }
 KILN_API void kiln_box(kiln_key key, const kiln_modifier* m, const kiln_box_options* in, kiln_fn content) {
     TRY {
@@ -1397,12 +1395,11 @@ KILN_API void kiln_box(kiln_key key, const kiln_modifier* m, const kiln_box_opti
     } CATCH_VOID
 }
 
-KILN_API void kiln_row_options_init(kiln_row_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->horizontal_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
-    o->vertical_alignment = KILN_ALIGN_START;
+KILN_API void kiln_row_options_init_sized(kiln_row_options* out, size_t size) {
+    kiln_row_options o{};
+    o.horizontal_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
+    o.vertical_alignment = KILN_ALIGN_START;
+    FillOptions(out, size, o);
 }
 KILN_API void kiln_row(kiln_key key, const kiln_modifier* m, const kiln_row_options* in, kiln_fn content) {
     TRY {
@@ -1413,12 +1410,11 @@ KILN_API void kiln_row(kiln_key key, const kiln_modifier* m, const kiln_row_opti
     } CATCH_VOID
 }
 
-KILN_API void kiln_column_options_init(kiln_column_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->vertical_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
-    o->horizontal_alignment = KILN_ALIGN_START;
+KILN_API void kiln_column_options_init_sized(kiln_column_options* out, size_t size) {
+    kiln_column_options o{};
+    o.vertical_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
+    o.horizontal_alignment = KILN_ALIGN_START;
+    FillOptions(out, size, o);
 }
 KILN_API void kiln_column(kiln_key key, const kiln_modifier* m, const kiln_column_options* in, kiln_fn content) {
     TRY {
@@ -1791,13 +1787,12 @@ KILN_API const char* kiln_annotated_string_annotation(const kiln_annotated_strin
     } CATCH(nullptr)
 }
 
-KILN_API void kiln_image_options_init(kiln_image_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->alignment = KILN_ALIGN_CENTER;
-    o->content_scale = KILN_CONTENT_SCALE_FIT;
-    o->alpha = 1;
+KILN_API void kiln_image_options_init_sized(kiln_image_options* out, size_t size) {
+    kiln_image_options o{};
+    o.alignment = KILN_ALIGN_CENTER;
+    o.content_scale = KILN_CONTENT_SCALE_FIT;
+    o.alpha = 1;
+    FillOptions(out, size, o);
 }
 namespace {
     fd::ContentScale ToContentScale(kiln_content_scale s) {
@@ -1837,13 +1832,12 @@ KILN_API void kiln_icon(kiln_key key, const char* icon, const char* description,
     } CATCH_VOID
 }
 
-KILN_API void kiln_async_image_options_init(kiln_async_image_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->alignment = KILN_ALIGN_CENTER;
-    o->content_scale = KILN_CONTENT_SCALE_FIT;
-    o->alpha = 1;
+KILN_API void kiln_async_image_options_init_sized(kiln_async_image_options* out, size_t size) {
+    kiln_async_image_options o{};
+    o.alignment = KILN_ALIGN_CENTER;
+    o.content_scale = KILN_CONTENT_SCALE_FIT;
+    o.alpha = 1;
+    FillOptions(out, size, o);
 }
 KILN_API void kiln_async_image(kiln_key key, const char* model, const char* description, const kiln_modifier* m,
                                const kiln_async_image_options* in) {
@@ -2035,14 +2029,13 @@ KILN_API void kiln_lazy_sticky_header(kiln_lazy* scope, const kiln_key* key, kil
     } CATCH_VOID
 }
 
-KILN_API void kiln_lazy_list_options_init(kiln_lazy_list_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
-    o->alignment = KILN_ALIGN_START;
-    o->user_scroll_enabled = true;
-    o->overscroll_enabled = true;
+KILN_API void kiln_lazy_list_options_init_sized(kiln_lazy_list_options* out, size_t size) {
+    kiln_lazy_list_options o{};
+    o.arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
+    o.alignment = KILN_ALIGN_START;
+    o.user_scroll_enabled = true;
+    o.overscroll_enabled = true;
+    FillOptions(out, size, o);
 }
 
 namespace {
@@ -2171,14 +2164,13 @@ KILN_API void kiln_lazy_grid_sticky_header(kiln_lazy_grid* scope, const kiln_key
         scope->scope->StickyHeader(fn ? fn : [](int) {}, key ? ToKey(*key) : rt::Key::Positional(), scope->types.One());
     } CATCH_VOID
 }
-KILN_API void kiln_lazy_grid_options_init(kiln_lazy_grid_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->main_axis_arrangement = { KILN_ARRANGE_AUTO, 0, NAN, false, nullptr };
-    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
-    o->user_scroll_enabled = true;
-    o->overscroll_enabled = true;
+KILN_API void kiln_lazy_grid_options_init_sized(kiln_lazy_grid_options* out, size_t size) {
+    kiln_lazy_grid_options o{};
+    o.main_axis_arrangement = { KILN_ARRANGE_AUTO, 0, NAN, false, nullptr };
+    o.cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
+    o.user_scroll_enabled = true;
+    o.overscroll_enabled = true;
+    FillOptions(out, size, o);
 }
 namespace {
     void LazyGrid(bool vertical, kiln_key key, const kiln_modifier* m, kiln_grid_cells cells, kiln_lazy_grid_state* state,
@@ -2281,13 +2273,12 @@ KILN_API void kiln_staggered_grid_items(kiln_staggered_grid* scope, int32_t coun
         scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), std::move(fullFn), scope->types.Each());
     } CATCH_VOID
 }
-KILN_API void kiln_staggered_grid_options_init(kiln_staggered_grid_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
-    o->user_scroll_enabled = true;
-    o->overscroll_enabled = true;
+KILN_API void kiln_staggered_grid_options_init_sized(kiln_staggered_grid_options* out, size_t size) {
+    kiln_staggered_grid_options o{};
+    o.cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
+    o.user_scroll_enabled = true;
+    o.overscroll_enabled = true;
+    FillOptions(out, size, o);
 }
 namespace {
     void LazyStaggeredGrid(bool vertical, kiln_key key, const kiln_modifier* m, kiln_grid_cells cells, kiln_staggered_grid_state* state,
@@ -2366,14 +2357,13 @@ KILN_API void kiln_pager_state_scroll_to_page(kiln_pager_state* s, int32_t page,
         if (fn) fn();
     } CATCH_VOID
 }
-KILN_API void kiln_pager_options_init(kiln_pager_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->user_scroll_enabled = true;
-    o->overscroll_enabled = true;
-    o->snap_pages = 1;
-    o->snap_threshold = 0.5f;
+KILN_API void kiln_pager_options_init_sized(kiln_pager_options* out, size_t size) {
+    kiln_pager_options o{};
+    o.user_scroll_enabled = true;
+    o.overscroll_enabled = true;
+    o.snap_pages = 1;
+    o.snap_threshold = 0.5f;
+    FillOptions(out, size, o);
 }
 namespace {
     void Pager(bool horizontal, kiln_key key, const kiln_modifier* m, kiln_pager_state* state, const kiln_pager_options* in, kiln_fn_int page) {
@@ -2470,10 +2460,9 @@ namespace {
     }
 }
 
-KILN_API void kiln_volition_adapter_init(kiln_volition_adapter* a) {
-    if (!a) return;
-    *a = {};
-    a->size = sizeof(*a);
+KILN_API void kiln_volition_adapter_init_sized(kiln_volition_adapter* out, size_t size) {
+    kiln_volition_adapter o{};
+    FillOptions(out, size, o);
 }
 
 KILN_API kiln_volition_registration* kiln_volition_register(const kiln_volition_adapter* in) {

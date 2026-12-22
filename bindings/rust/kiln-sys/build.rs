@@ -93,7 +93,16 @@ fn main() {
         .generate()
         .expect("bindgen failed on kiln's headers");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    bindings.write_to_file(out.join("bindings.rs")).unwrap();
+    let mut text = bindings.to_string();
+    // The headers' `_init` functions are inline, which bindgen leaves out: each says how large the
+    // struct is in the program that is compiled.
+    let inits: String = text.lines()
+        .filter_map(|l| l.trim().strip_prefix("pub fn ")?.split('(').next()?.strip_suffix("_init_sized"))
+        .map(|t| format!("#[inline]\npub unsafe extern \"C\" fn {t}_init(s: *mut {t}) {{ unsafe {{ {t}_init_sized(s, ::std::mem::size_of::<{t}>()) }} }}\n"))
+        .collect();
+    assert!(!inits.is_empty(), "no _init_sized functions in kiln's headers");
+    text.push_str(&inits);
+    std::fs::write(out.join("bindings.rs"), text).unwrap();
 }
 
 fn run(cmd: &mut Command) {

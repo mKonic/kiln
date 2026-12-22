@@ -53,7 +53,8 @@ struct kiln_paging_config {
     int32_t max_size;
     int32_t jump_threshold;
 };
-KILN_API void kiln_paging_config_init(kiln_paging_config* s);
+KILN_API void kiln_paging_config_init_sized(kiln_paging_config* s, size_t size);
+KILN_INLINE void kiln_paging_config_init(kiln_paging_config* s) { kiln_paging_config_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Paging.h */

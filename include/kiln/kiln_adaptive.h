@@ -125,7 +125,8 @@ struct kiln_adaptive_hinge {
     bool is_separating;
     bool is_occluding;
 };
-KILN_API void kiln_adaptive_hinge_init(kiln_adaptive_hinge* s);
+KILN_API void kiln_adaptive_hinge_init_sized(kiln_adaptive_hinge* s, size_t size);
+KILN_INLINE void kiln_adaptive_hinge_init(kiln_adaptive_hinge* s) { kiln_adaptive_hinge_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_suite_options {
     size_t size;
     kiln_adaptive_suite_type type;
@@ -136,7 +137,8 @@ struct kiln_adaptive_suite_options {
     kiln_arrangement item_arrangement;
     float action_alignment;
 };
-KILN_API void kiln_adaptive_suite_options_init(kiln_adaptive_suite_options* s);
+KILN_API void kiln_adaptive_suite_options_init_sized(kiln_adaptive_suite_options* s, size_t size);
+KILN_INLINE void kiln_adaptive_suite_options_init(kiln_adaptive_suite_options* s) { kiln_adaptive_suite_options_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_suite_item_options {
     size_t size;
     kiln_adaptive_suite_type type;
@@ -150,7 +152,8 @@ struct kiln_adaptive_suite_item_options {
     kiln_color disabled_icon_color;
     kiln_color disabled_text_color;
 };
-KILN_API void kiln_adaptive_suite_item_options_init(kiln_adaptive_suite_item_options* s);
+KILN_API void kiln_adaptive_suite_item_options_init_sized(kiln_adaptive_suite_item_options* s, size_t size);
+KILN_INLINE void kiln_adaptive_suite_item_options_init(kiln_adaptive_suite_item_options* s) { kiln_adaptive_suite_item_options_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_adapt {
     size_t size;
     kiln_adaptive_no_room kind;
@@ -163,19 +166,22 @@ struct kiln_adaptive_adapt {
     kiln_opt_float min_size;
     kiln_opt_float max_size;
 };
-KILN_API void kiln_adaptive_adapt_init(kiln_adaptive_adapt* s);
+KILN_API void kiln_adaptive_adapt_init_sized(kiln_adaptive_adapt* s, size_t size);
+KILN_INLINE void kiln_adaptive_adapt_init(kiln_adaptive_adapt* s) { kiln_adaptive_adapt_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_destination {
     size_t size;
     kiln_adaptive_pane pane;
     const char* content;
 };
-KILN_API void kiln_adaptive_destination_init(kiln_adaptive_destination* s);
+KILN_API void kiln_adaptive_destination_init_sized(kiln_adaptive_destination* s, size_t size);
+KILN_INLINE void kiln_adaptive_destination_init(kiln_adaptive_destination* s) { kiln_adaptive_destination_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_anchor {
     size_t size;
     kiln_adaptive_anchor_kind kind;
     float at;
 };
-KILN_API void kiln_adaptive_anchor_init(kiln_adaptive_anchor* s);
+KILN_API void kiln_adaptive_anchor_init_sized(kiln_adaptive_anchor* s, size_t size);
+KILN_INLINE void kiln_adaptive_anchor_init(kiln_adaptive_anchor* s) { kiln_adaptive_anchor_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_panes_options {
     size_t size;
     kiln_opt_int columns;
@@ -200,7 +206,8 @@ struct kiln_adaptive_panes_options {
     const kiln_fling_behavior* fling;
     kiln_fn_float_to_float take_drag;
 };
-KILN_API void kiln_adaptive_panes_options_init(kiln_adaptive_panes_options* s);
+KILN_API void kiln_adaptive_panes_options_init_sized(kiln_adaptive_panes_options* s, size_t size);
+KILN_INLINE void kiln_adaptive_panes_options_init(kiln_adaptive_panes_options* s) { kiln_adaptive_panes_options_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_pane_look {
     size_t size;
     kiln_opt_float width;
@@ -214,7 +221,8 @@ struct kiln_adaptive_pane_look {
     const kiln_anim_spec* bounds;
     bool still;
 };
-KILN_API void kiln_adaptive_pane_look_init(kiln_adaptive_pane_look* s);
+KILN_API void kiln_adaptive_pane_look_init_sized(kiln_adaptive_pane_look* s, size_t size);
+KILN_INLINE void kiln_adaptive_pane_look_init(kiln_adaptive_pane_look* s) { kiln_adaptive_pane_look_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_panes_look_options {
     size_t size;
     const kiln_adaptive_pane_look* main_look;
@@ -224,7 +232,8 @@ struct kiln_adaptive_panes_look_options {
     kiln_adaptive_back_until back_until;
     kiln_adaptive_pane_order order;
 };
-KILN_API void kiln_adaptive_panes_look_options_init(kiln_adaptive_panes_look_options* s);
+KILN_API void kiln_adaptive_panes_look_options_init_sized(kiln_adaptive_panes_look_options* s, size_t size);
+KILN_INLINE void kiln_adaptive_panes_look_options_init(kiln_adaptive_panes_look_options* s) { kiln_adaptive_panes_look_options_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_display_options {
     size_t size;
     kiln_alignment alignment;
@@ -247,7 +256,8 @@ struct kiln_adaptive_display_options {
     kiln_adaptive_fn_together arrange;
     kiln_adaptive_fn_inner around;
 };
-KILN_API void kiln_adaptive_display_options_init(kiln_adaptive_display_options* s);
+KILN_API void kiln_adaptive_display_options_init_sized(kiln_adaptive_display_options* s, size_t size);
+KILN_INLINE void kiln_adaptive_display_options_init(kiln_adaptive_display_options* s) { kiln_adaptive_display_options_init_sized(s, sizeof(*s)); }
 struct kiln_adaptive_window {
     size_t size;
     kiln_adaptive_size_class width;
@@ -255,7 +265,8 @@ struct kiln_adaptive_window {
     bool is_tabletop;
     int32_t hinges;
 };
-KILN_API void kiln_adaptive_window_init(kiln_adaptive_window* s);
+KILN_API void kiln_adaptive_window_init_sized(kiln_adaptive_window* s, size_t size);
+KILN_INLINE void kiln_adaptive_window_init(kiln_adaptive_window* s) { kiln_adaptive_window_init_sized(s, sizeof(*s)); }
 
 /* Functions */
 /* Adaptive.h */

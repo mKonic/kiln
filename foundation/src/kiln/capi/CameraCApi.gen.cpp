@@ -491,7 +491,8 @@ void FromCpp(const kiln::foundation::capture::CameraSessionStream& v, kiln_camer
     if (!defaults) { c.physical_camera_id = kiln::capi::TransientString(std::string(v.physicalCameraId)); }
     c.dynamic_range_profile = int64_t(v.dynamicRangeProfile);
     c.stream_use_case = int64_t(v.streamUseCase);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_session_stream to write into needs kiln_camera_session_stream_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -518,7 +519,8 @@ void FromCpp(const kiln::foundation::capture::FrameRates& v, kiln_frame_rates* o
     c.size = sizeof(c);
     c.min = int32_t(v.minimum);
     c.max = int32_t(v.maximum);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_frame_rates to write into needs kiln_frame_rates_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -549,7 +551,8 @@ void FromCpp(const kiln::foundation::capture::CameraSessionQuestion& v, kiln_cam
     if (!defaults) { c.stabilization = ([&]() -> const kiln_stabilization_mode* { if (!(v.stabilization)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_stabilization_mode>(); *p = kiln_stabilization_mode((*(v.stabilization))); return p; }()); }
     if (!defaults) { c.frame_rates = FromCppTransient(v.frameRates); }
     c.high_speed = bool(v.highSpeed);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_session_question to write into needs kiln_camera_session_question_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -580,7 +583,8 @@ void FromCpp(const kiln::foundation::capture::CameraOverlayTargets& v, kiln_came
     c.video = bool(v.video);
     c.images = bool(v.images);
     c.queue_depth = int32_t(v.queueDepth);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_overlay_targets to write into needs kiln_camera_overlay_targets_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -607,7 +611,8 @@ void FromCpp(const kiln::media::ResolutionStrategy& v, kiln_resolution_strategy*
     c.size = sizeof(c);
     c.bound = kiln_int_size{ (v.bound).width, (v.bound).height };
     c.fallback = kiln_resolution_fallback(v.fallback);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_resolution_strategy to write into needs kiln_resolution_strategy_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -640,7 +645,8 @@ void FromCpp(const kiln::foundation::capture::CameraSizeChoice& v, kiln_camera_s
     if (!defaults) { c.near = ([&]() -> const kiln_resolution_strategy* { if (!(v.near)) return nullptr;  return FromCppTransient((*(v.near))); }()); }
     c.prefer_higher_resolution = bool(v.preferHigherResolution);
     if (!defaults) c.rank = Lend_kiln_fn_int_size_int_to_int(v.rank);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_size_choice to write into needs kiln_camera_size_choice_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -684,7 +690,8 @@ void FromCpp(const kiln::foundation::capture::ImageCaptureOptions& v, kiln_image
     if (!defaults) { c.image_size = ([&]() -> const kiln_camera_size_choice* { if (!(v.imageSize)) return nullptr;  return FromCppTransient((*(v.imageSize))); }()); }
     if (!defaults) { c.postview_size = ([&]() -> const kiln_camera_size_choice* { if (!(v.postviewSize)) return nullptr;  return FromCppTransient((*(v.postviewSize))); }()); }
     if (!defaults) c.on_screen_flash = Lend_kiln_fn_i64_u64(v.onScreenFlash);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_capture_options to write into needs kiln_image_capture_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -725,7 +732,8 @@ void FromCpp(const kiln::foundation::capture::ImageAnalysisOptions& v, kiln_imag
     c.viewfinder = kiln_camera_preview_stream(v.viewfinder);
     c.one_pixel_shift = kiln_opt_bool{ (v.onePixelShift).has_value(), (v.onePixelShift).value_or(bool{}) };
     if (!defaults) { c.frame_size = ([&]() -> const kiln_camera_size_choice* { if (!(v.frameSize)) return nullptr;  return FromCppTransient((*(v.frameSize))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_analysis_options to write into needs kiln_image_analysis_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -754,7 +762,8 @@ void FromCpp(const kiln::foundation::capture::AudioFormat& v, kiln_audio_format*
     c.sample_rate = int32_t(v.sampleRate);
     c.channels = int32_t(v.channels);
     c.encoding = kiln_pcm_encoding(v.encoding);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_audio_format to write into needs kiln_audio_format_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -781,7 +790,8 @@ void FromCpp(const kiln::foundation::capture::RecordedSoundStep& v, kiln_recorde
     if (!out) return;
     kiln_recorded_sound_step c{};
     c.size = sizeof(c);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_recorded_sound_step to write into needs kiln_recorded_sound_step_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -830,7 +840,8 @@ void FromCpp(const kiln::foundation::capture::VideoCaptureOptions& v, kiln_video
     if (!defaults && !v.soundSteps.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_recorded_sound_step>>(); for (const auto& x : v.soundSteps) { kiln_recorded_sound_step t21{}; t21.size = sizeof(t21); FromCpp(x, &t21); l->push_back(t21); } c.sound_steps = l->data(); c.sound_steps_count = l->size(); }
     c.hdr_profile_source = kiln_hdr_video_profile_source(v.hdrProfileSource);
     c.mirror = kiln_mirror_mode(v.mirror);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_video_capture_options to write into needs kiln_video_capture_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -857,7 +868,8 @@ void FromCpp(const kiln::media::DynamicRange& v, kiln_dynamic_range* out, bool d
     c.size = sizeof(c);
     c.encoding = kiln_dynamic_range_encoding(v.encoding);
     c.bit_depth = int32_t(v.bitDepth);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_dynamic_range to write into needs kiln_dynamic_range_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -903,7 +915,8 @@ void FromCpp(const kiln::foundation::capture::CameraEffect& v, kiln_camera_effec
     if (!defaults) c.on_share_output_end = Lend_kiln_fn_i64_bool_bool(v.onShareOutputEnd);
     if (!defaults) c.on_share_end = Lend_kiln_fn_i64(v.onShareEnd);
     c.input_is_surface_texture = bool(v.inputIsSurfaceTexture);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_effect to write into needs kiln_camera_effect_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -936,7 +949,8 @@ void FromCpp(const kiln::media::PhysicalCameraOutputs& v, kiln_physical_camera_o
     if (!defaults) { c.image_analysis = kiln::capi::TransientString(std::string(v.imageAnalysis)); }
     if (!defaults) { c.video_capture = kiln::capi::TransientString(std::string(v.videoCapture)); }
     if (!defaults) { c.secondary_preview = kiln::capi::TransientString(std::string(v.secondaryPreview)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_physical_camera_outputs to write into needs kiln_physical_camera_outputs_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -965,7 +979,8 @@ void FromCpp(const kiln::foundation::capture::HighSpeedOptions& v, kiln_high_spe
     if (!defaults) { c.frame_rates = FromCppTransient(v.frameRates); }
     c.with_preview = bool(v.withPreview);
     c.slow_motion = bool(v.slowMotion);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_high_speed_options to write into needs kiln_high_speed_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -992,7 +1007,8 @@ void FromCpp(const kiln::media::HdrVideoOptions& v, kiln_hdr_video_options* out,
     c.size = sizeof(c);
     if (!defaults) { c.range = FromCppTransient(v.range); }
     c.with_sdr_preview = bool(v.withSdrPreview);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_hdr_video_options to write into needs kiln_hdr_video_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1027,7 +1043,8 @@ void FromCpp(const kiln::foundation::capture::CameraFeature& v, kiln_camera_feat
     c.max_frame_rate = int32_t(v.maxFrameRate);
     c.quality = kiln_quality(v.quality);
     c.image_format = kiln_image_capture_format(v.imageFormat);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_feature to write into needs kiln_camera_feature_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1058,7 +1075,8 @@ void FromCpp(const kiln::media::CameraViewPort& v, kiln_camera_view_port* out, b
     c.target_rotation_degrees = int32_t(v.targetRotationDegrees);
     c.scale = kiln_view_port_scale(v.scale);
     c.right_to_left = bool(v.rightToLeft);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_view_port to write into needs kiln_camera_view_port_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1123,7 +1141,8 @@ void FromCpp(const kiln::foundation::capture::CameraOptions& v, kiln_camera_opti
     c.preview_mirror = kiln_mirror_mode(v.previewMirror);
     c.open_retry_ms = kiln_opt_i64{ (v.openRetryMs).has_value(), (v.openRetryMs).value_or(long{}) };
     c.force_repeating_stream = kiln_opt_bool{ (v.forceRepeatingStream).has_value(), (v.forceRepeatingStream).value_or(bool{}) };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_options to write into needs kiln_camera_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1153,7 +1172,8 @@ void FromCpp(const kiln::foundation::capture::CameraViewfinderOptions& v, kiln_c
     c.tap_to_focus = bool(v.tapToFocus);
     c.pinch_to_zoom = bool(v.pinchToZoom);
     c.stream = kiln_camera_preview_stream(v.stream);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_viewfinder_options to write into needs kiln_camera_viewfinder_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1194,7 +1214,8 @@ void FromCpp(const kiln::media::CameraCompositionSettings& v, kiln_camera_compos
     c.border_width_ratio = float(v.borderWidthRatio);
     c.border_argb = uint32_t(v.borderArgb);
     c.z_order = int32_t(v.zOrder);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_composition_settings to write into needs kiln_camera_composition_settings_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1231,7 +1252,8 @@ void FromCpp(const kiln::foundation::capture::CameraMixOptions& v, kiln_camera_m
     if (!defaults && !v.effects.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_effect>>(); for (const auto& x : v.effects) { kiln_camera_effect t26{}; t26.size = sizeof(t26); FromCpp(x, &t26); l->push_back(t26); } c.effects = l->data(); c.effects_count = l->size(); }
     if (!defaults && !v.overlays.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_overlay*>>(); for (const auto& x : v.overlays) { auto* h27 = kiln::capi::NewTransient<kiln_camera_overlay>(); h27->owner = std::const_pointer_cast<kiln::foundation::capture::CameraOverlay>(x); h27->ptr = h27->owner.get(); l->push_back(h27); } c.overlays = l->data(); c.overlays_count = l->size(); }
     if (!defaults) { c.view_port = ([&]() -> const kiln_camera_view_port* { if (!(v.viewPort)) return nullptr;  return FromCppTransient((*(v.viewPort))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_mix_options to write into needs kiln_camera_mix_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1268,7 +1290,8 @@ void FromCpp(const kiln::foundation::capture::FocusPoint& v, kiln_focus_point* o
     c.focus = bool(v.focus);
     c.exposure = bool(v.exposure);
     c.white_balance = bool(v.whiteBalance);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_focus_point to write into needs kiln_focus_point_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1331,7 +1354,8 @@ void FromCpp(const kiln::foundation::capture::CameraState& v, kiln_camera_state*
     c.stabilization = kiln_opt_int{ (v.stabilization).has_value(), (v.stabilization).value_or(int{}) };
     c.extension_strength = kiln_opt_int{ (v.extensionStrength).has_value(), (v.extensionStrength).value_or(int{}) };
     c.extension_mode = kiln_opt_int{ (v.extensionMode).has_value(), (v.extensionMode).value_or(int{}) };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_state to write into needs kiln_camera_state_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1362,7 +1386,8 @@ void FromCpp(const kiln::foundation::capture::FocusOptions& v, kiln_focus_option
     c.lock_focus = bool(v.lockFocus);
     c.lock_exposure = bool(v.lockExposure);
     c.lock_white_balance = bool(v.lockWhiteBalance);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_focus_options to write into needs kiln_focus_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1389,7 +1414,8 @@ void FromCpp(const kiln::foundation::capture::ImageLatency& v, kiln_image_latenc
     c.size = sizeof(c);
     c.capture_ms = kiln_opt_i64{ (v.captureMs).has_value(), (v.captureMs).value_or(long{}) };
     c.processing_ms = kiln_opt_i64{ (v.processingMs).has_value(), (v.processingMs).value_or(long{}) };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_latency to write into needs kiln_image_latency_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1420,7 +1446,8 @@ void FromCpp(const kiln::ui::IntRect& v, kiln_int_rect* out, bool defaults) {
     c.top = int32_t(v.top);
     c.right = int32_t(v.right);
     c.bottom = int32_t(v.bottom);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_int_rect to write into needs kiln_int_rect_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1451,7 +1478,8 @@ void FromCpp(const kiln::foundation::capture::CameraOutputNumbers& v, kiln_camer
     c.buffer_size = kiln_int_size{ (v.bufferSize).width, (v.bufferSize).height };
     if (!defaults) { c.crop = FromCppTransient(v.crop); }
     c.rotation_degrees = int32_t(v.rotationDegrees);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_output_numbers to write into needs kiln_camera_output_numbers_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1486,7 +1514,8 @@ void FromCpp(const kiln::foundation::capture::GalleryValue& v, kiln_gallery_valu
     c.i64 = int64_t(v.i64);
     c.f64 = double(v.f64);
     if (!defaults && !v.bytes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<uint8_t>>(); for (const auto& x : v.bytes) {  l->push_back(uint8_t(x)); } c.bytes = l->data(); c.bytes_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_gallery_value to write into needs kiln_gallery_value_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1513,7 +1542,8 @@ void FromCpp(const kiln::foundation::capture::GalleryEntry& v, kiln_gallery_entr
     c.size = sizeof(c);
     if (!defaults) { c.collection = kiln::capi::TransientString(std::string(v.collection)); }
     if (!defaults && !v.values.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_gallery_value>>(); for (const auto& x : v.values) { kiln_gallery_value t28{}; t28.size = sizeof(t28); FromCpp(x, &t28); l->push_back(t28); } c.values = l->data(); c.values_count = l->size(); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_gallery_entry to write into needs kiln_gallery_entry_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1541,7 +1571,8 @@ void FromCpp(const kiln::foundation::capture::ImagePlace& v, kiln_image_place* o
     c.size = sizeof(c);
     if (!defaults) { c.file = kiln::capi::TransientString(std::string(v.file)); }
     if (!defaults) { c.gallery = ([&]() -> const kiln_gallery_entry* { if (!(v.gallery)) return nullptr;  return FromCppTransient((*(v.gallery))); }()); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_place to write into needs kiln_image_place_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1576,7 +1607,8 @@ void FromCpp(const kiln::foundation::capture::ImageLocation& v, kiln_image_locat
     c.speed_meters_per_second = kiln_opt_float{ (v.speedMetersPerSecond).has_value(), (v.speedMetersPerSecond).value_or(float{}) };
     c.time_ms = kiln_opt_i64{ (v.timeMs).has_value(), (v.timeMs).value_or(long{}) };
     if (!defaults) { c.provider = kiln::capi::TransientString(std::string(v.provider)); }
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_image_location to write into needs kiln_image_location_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1611,7 +1643,8 @@ void FromCpp(const kiln::foundation::capture::TakeImageOptions& v, kiln_take_ima
     c.upside_down = bool(v.upsideDown);
     if (!defaults) { c.location = ([&]() -> const kiln_image_location* { if (!(v.location)) return nullptr;  return FromCppTransient((*(v.location))); }()); }
     c.display_rotation = int32_t(v.displayRotation);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_take_image_options to write into needs kiln_take_image_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1638,7 +1671,8 @@ void FromCpp(const kiln::foundation::capture::TakeImageEvents& v, kiln_take_imag
     if (!out) return;
     kiln_take_image_events c{};
     c.size = sizeof(c);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_take_image_events to write into needs kiln_take_image_events_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1665,7 +1699,8 @@ void FromCpp(const kiln::media::RecordingLocation& v, kiln_recording_location* o
     c.size = sizeof(c);
     c.latitude = double(v.latitude);
     c.longitude = double(v.longitude);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_recording_location to write into needs kiln_recording_location_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1708,7 +1743,8 @@ void FromCpp(const kiln::foundation::capture::RecordingOptions& v, kiln_recordin
     c.max_duration_ms = int64_t(v.maxDurationMs);
     if (!defaults) { c.location = ([&]() -> const kiln_recording_location* { if (!(v.location)) return nullptr;  return FromCppTransient((*(v.location))); }()); }
     c.persistent = bool(v.persistent);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_recording_options to write into needs kiln_recording_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1779,7 +1815,8 @@ void FromCpp(const kiln::foundation::capture::CameraNumbers& v, kiln_camera_numb
     c.video_stabilization = bool(v.videoStabilization);
     c.default_torch_strength_level = int32_t(v.defaultTorchStrengthLevel);
     c.max_torch_strength_level = int32_t(v.maxTorchStrengthLevel);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_numbers to write into needs kiln_camera_numbers_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1812,7 +1849,8 @@ void FromCpp(const kiln::foundation::capture::HighSpeedMode& v, kiln_high_speed_
     c.min_frame_rate = int32_t(v.minFrameRate);
     c.max_frame_rate = int32_t(v.maxFrameRate);
     c.bit_rate = int32_t(v.bitRate);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_high_speed_mode to write into needs kiln_high_speed_mode_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1843,7 +1881,8 @@ void FromCpp(const kiln::media::CameraDynamicRangeProfile& v, kiln_camera_dynami
     c.id = uint64_t(v.id);
     c.companion_mask = uint64_t(v.companionMask);
     c.extra_latency = bool(v.extraLatency);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_dynamic_range_profile to write into needs kiln_camera_dynamic_range_profile_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1900,7 +1939,8 @@ void FromCpp(const kiln::foundation::capture::ExtensionControls& v, kiln_extensi
     c.progress = bool(v.progress);
     c.min_latency_ms = kiln_opt_i64{ (v.minLatencyMs).has_value(), (v.minLatencyMs).value_or(long{}) };
     c.max_latency_ms = kiln_opt_i64{ (v.maxLatencyMs).has_value(), (v.maxLatencyMs).value_or(long{}) };
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_extension_controls to write into needs kiln_extension_controls_init first");
+    const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
 }
@@ -1913,161 +1953,239 @@ const kiln_extension_controls* FromCppTransient(const kiln::foundation::capture:
 
 }
 
-KILN_API void kiln_camera_session_stream_init(kiln_camera_session_stream* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraSessionStream{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_session_stream_init_sized(kiln_camera_session_stream* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraSessionStream{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_frame_rates_init(kiln_frame_rates* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::FrameRates{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_frame_rates_init_sized(kiln_frame_rates* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::FrameRates{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_session_question_init(kiln_camera_session_question* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraSessionQuestion{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_session_question_init_sized(kiln_camera_session_question* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraSessionQuestion{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_overlay_targets_init(kiln_camera_overlay_targets* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraOverlayTargets{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_overlay_targets_init_sized(kiln_camera_overlay_targets* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraOverlayTargets{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_resolution_strategy_init(kiln_resolution_strategy* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::ResolutionStrategy{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_resolution_strategy_init_sized(kiln_resolution_strategy* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::ResolutionStrategy{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_size_choice_init(kiln_camera_size_choice* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraSizeChoice{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_size_choice_init_sized(kiln_camera_size_choice* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraSizeChoice{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_image_capture_options_init(kiln_image_capture_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::ImageCaptureOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_image_capture_options_init_sized(kiln_image_capture_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::ImageCaptureOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_image_analysis_options_init(kiln_image_analysis_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::ImageAnalysisOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_image_analysis_options_init_sized(kiln_image_analysis_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::ImageAnalysisOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_audio_format_init(kiln_audio_format* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::AudioFormat{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_audio_format_init_sized(kiln_audio_format* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::AudioFormat{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_recorded_sound_step_init(kiln_recorded_sound_step* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::RecordedSoundStep{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_recorded_sound_step_init_sized(kiln_recorded_sound_step* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::RecordedSoundStep{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_video_capture_options_init(kiln_video_capture_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::VideoCaptureOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_video_capture_options_init_sized(kiln_video_capture_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::VideoCaptureOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_dynamic_range_init(kiln_dynamic_range* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::DynamicRange{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_dynamic_range_init_sized(kiln_dynamic_range* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::DynamicRange{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_effect_init(kiln_camera_effect* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraEffect{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_effect_init_sized(kiln_camera_effect* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraEffect{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_physical_camera_outputs_init(kiln_physical_camera_outputs* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::PhysicalCameraOutputs{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_physical_camera_outputs_init_sized(kiln_physical_camera_outputs* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::PhysicalCameraOutputs{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_high_speed_options_init(kiln_high_speed_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::HighSpeedOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_high_speed_options_init_sized(kiln_high_speed_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::HighSpeedOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_hdr_video_options_init(kiln_hdr_video_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::HdrVideoOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_hdr_video_options_init_sized(kiln_hdr_video_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::HdrVideoOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_feature_init(kiln_camera_feature* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraFeature{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_feature_init_sized(kiln_camera_feature* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraFeature{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_view_port_init(kiln_camera_view_port* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::CameraViewPort{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_view_port_init_sized(kiln_camera_view_port* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::CameraViewPort{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_options_init(kiln_camera_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_options_init_sized(kiln_camera_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_viewfinder_options_init(kiln_camera_viewfinder_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraViewfinderOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_viewfinder_options_init_sized(kiln_camera_viewfinder_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraViewfinderOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_composition_settings_init(kiln_camera_composition_settings* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::CameraCompositionSettings{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_composition_settings_init_sized(kiln_camera_composition_settings* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::CameraCompositionSettings{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_mix_options_init(kiln_camera_mix_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraMixOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_mix_options_init_sized(kiln_camera_mix_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraMixOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_focus_point_init(kiln_focus_point* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::FocusPoint{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_focus_point_init_sized(kiln_focus_point* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::FocusPoint{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_state_init(kiln_camera_state* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraState{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_state_init_sized(kiln_camera_state* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraState{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_focus_options_init(kiln_focus_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::FocusOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_focus_options_init_sized(kiln_focus_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::FocusOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_image_latency_init(kiln_image_latency* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::ImageLatency{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_image_latency_init_sized(kiln_image_latency* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::ImageLatency{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_output_numbers_init(kiln_camera_output_numbers* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraOutputNumbers{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_output_numbers_init_sized(kiln_camera_output_numbers* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraOutputNumbers{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_gallery_value_init(kiln_gallery_value* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::GalleryValue{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_gallery_value_init_sized(kiln_gallery_value* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::GalleryValue{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_gallery_entry_init(kiln_gallery_entry* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::GalleryEntry{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_gallery_entry_init_sized(kiln_gallery_entry* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::GalleryEntry{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_image_place_init(kiln_image_place* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::ImagePlace{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_image_place_init_sized(kiln_image_place* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::ImagePlace{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_image_location_init(kiln_image_location* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::ImageLocation{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_image_location_init_sized(kiln_image_location* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::ImageLocation{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_take_image_options_init(kiln_take_image_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::TakeImageOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_take_image_options_init_sized(kiln_take_image_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::TakeImageOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_take_image_events_init(kiln_take_image_events* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::TakeImageEvents{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_take_image_events_init_sized(kiln_take_image_events* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::TakeImageEvents{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_recording_location_init(kiln_recording_location* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::RecordingLocation{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_recording_location_init_sized(kiln_recording_location* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::RecordingLocation{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_recording_options_init(kiln_recording_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::RecordingOptions{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_recording_options_init_sized(kiln_recording_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::RecordingOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_numbers_init(kiln_camera_numbers* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::CameraNumbers{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_numbers_init_sized(kiln_camera_numbers* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::CameraNumbers{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_high_speed_mode_init(kiln_high_speed_mode* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::HighSpeedMode{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_high_speed_mode_init_sized(kiln_high_speed_mode* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::HighSpeedMode{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_camera_dynamic_range_profile_init(kiln_camera_dynamic_range_profile* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::media::CameraDynamicRangeProfile{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_camera_dynamic_range_profile_init_sized(kiln_camera_dynamic_range_profile* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::media::CameraDynamicRangeProfile{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_extension_controls_init(kiln_extension_controls* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::capture::ExtensionControls{}, s, true); } KILN_CAPI_CATCH()
+KILN_API void kiln_extension_controls_init_sized(kiln_extension_controls* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::foundation::capture::ExtensionControls{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API size_t kiln_camera_ids(const char** items, size_t capacity) {
