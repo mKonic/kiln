@@ -45,16 +45,17 @@ inline void CheckWindowScreen(void (*content)()) {
     work::SetWorkHost({ .schedule = [&](const work::WorkSpec& s, std::int64_t) { jobs[work::JobId(s.id)] = s.id; }, .cancel = [&](int id) { jobs.erase(id); }, .finished = [](int, bool) {}, .now = [&] { return clock; } });
     alarm::SetAlarmHost({ .pending = [] { return std::vector<alarm::Alarm>{ { .name = "tea", .triggerAtMillis = 5000, .payload = "green" } }; } });
     {
+        // Like an activity's, it outlives the content.
+        int drawn = 0;
+        ui::FullyDrawnReporter reporter([](auto f) { f(); }, [&] { ++drawn; });
         kiln::test::ComposeUiTest rule;
         auto& owner = rule.Owner();
         std::vector<std::pair<std::uint32_t, bool>> bars;
         std::optional<std::pair<bool, bool>> icons;
         std::optional<ui::SystemBarStyle> style;
-        int drawn = 0;
         owner.SetInsetsVisibilityHost({ .setVisible = [&](std::uint32_t t, bool show) { bars.emplace_back(t, show); }, .setBehavior = [](int) {} });
         owner.SetSystemBarsAppearanceHost([&](bool s, bool n) { icons = { s, n }; });
         owner.SetEdgeToEdgeHost([&](const ui::SystemBarStyle& s, const ui::SystemBarStyle&) { style = s; });
-        ui::FullyDrawnReporter reporter([](auto f) { f(); }, [&] { ++drawn; });
         ui::Configuration device;
         device.fontScale = 1.5f;
         device.densityDpi = 420;
