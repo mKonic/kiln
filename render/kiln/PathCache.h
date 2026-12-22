@@ -2,7 +2,7 @@
 
 // Coverage masks of paths in atlas pages (Skia's atlas path renderer, simplified): masks are
 // keyed by path, style, scale and subpixel offset, so a path moved by whole pixels reuses its
-// mask. Pages keep a CPU copy and upload one dirty rectangle per frame.
+// mask. A frame's new masks go up together, in one wait on the GPU.
 
 #include "kiln/QuadRenderer.h"
 #include "kiln/graphics/Rasterizer.h"
@@ -39,13 +39,13 @@ namespace kiln {
         static constexpr std::size_t kMaxDedicatedPages = 4;
         struct Page {
             std::unique_ptr<AtlasPage> gpu;
-            std::vector<std::uint8_t> rgba;
+            std::vector<hearth::TextureRegion> added;   // since the last Sync
+            std::vector<std::uint8_t> pixels;           // theirs, one after another
             int width = int(kPageSize), height = int(kPageSize);
             bool dedicated = false;          // one oversized mask
             std::uint64_t dedicatedKey = 0;  // the entry it holds
             std::uint64_t lastUse = 0;
             int shelfY = 0, shelfH = 0, cursorX = 0;
-            int dirtyX0 = INT32_MAX, dirtyY0 = INT32_MAX, dirtyX1 = 0, dirtyY1 = 0;
         };
         bool Place(Page& p, int w, int h, int& outX, int& outY);
         Page* DedicatedPage(std::uint64_t key, int w, int h);

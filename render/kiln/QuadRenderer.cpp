@@ -10,16 +10,16 @@ namespace kiln {
 
     using namespace hearth;
 
-    AtlasPage::AtlasPage(Device& device, std::uint32_t width, std::uint32_t height)
+    AtlasPage::AtlasPage(Device& device, std::uint32_t width, std::uint32_t height, Kind kind)
         : m_Width(width), m_Height(height) {
         TextureDesc desc;
         desc.width = width;
         desc.height = height;
-        desc.format = Format::RGBA8_UNORM;
+        desc.format = kind == Kind::Coverage ? Format::R8_UNORM : Format::RGBA8_UNORM;
+        desc.alphaOnly = kind == Kind::Coverage;
+        desc.cleared = true;
         desc.debugName = "kiln.atlas";
         m_Texture = device.CreateTexture(desc);
-        std::vector<std::uint8_t> clear(std::size_t(width) * height * 4, 0);
-        m_Texture->Upload(clear.data(), clear.size());
     }
 
     AtlasPage::AtlasPage(Device& device, std::uint32_t width, std::uint32_t height, const void* rgba)

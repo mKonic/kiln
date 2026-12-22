@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <span>
 #include <vector>
 
 namespace kiln {
@@ -32,7 +33,9 @@ namespace kiln {
     // whoever rasterises into it; Upload() pushes the dirty region to the GPU before drawing.
     class AtlasPage {
     public:
-        AtlasPage(hearth::Device& device, std::uint32_t width, std::uint32_t height);
+        enum class Kind : std::uint8_t { Color, Coverage };
+        // Coverage: a byte a pixel, read as white with it as the alpha.
+        AtlasPage(hearth::Device& device, std::uint32_t width, std::uint32_t height, Kind kind = Kind::Color);
         // A whole image uploaded once. No mip chain: Android draws bitmaps with bilinear sampling
         // alone (hwui Paint::sampling() is SkSamplingOptions(filterMode)), so a minified photo
         // keeps the same detail it has there.
@@ -42,6 +45,8 @@ namespace kiln {
             : m_Texture(std::move(texture)), m_Width(width), m_Height(height) {}
         void Upload(const void* rgba, std::uint32_t strideBytes, std::uint32_t x, std::uint32_t y,
                     std::uint32_t w, std::uint32_t h);
+        // The pixels of each region after those of the one before.
+        void Upload(const void* pixels, std::span<const hearth::TextureRegion> regions) { m_Texture->UploadRegions(pixels, regions); }
         const hearth::Ref<hearth::Texture>& Texture() const { return m_Texture; }
         std::uint32_t Width() const { return m_Width; }
         std::uint32_t Height() const { return m_Height; }

@@ -1,14 +1,13 @@
 #include "kiln/PathCache.h"
 
 #include <algorithm>
-#include <climits>
 
 namespace kiln {
 
     void PathCache::BeginFrame() {
         std::erase_if(m_Retired, [](Retired& r) { return --r.frames <= 0; });
         if (!m_Overflowed) return;
-        // Start over in the pages already allocated: creating and destroying 16 MB pages costs
+        // Start over in the pages already allocated: creating and destroying large pages costs
         // hundreds of milliseconds on slow devices, so pages are kept for the app's lifetime.
         m_Overflowed = false;
         m_Entries.clear();
@@ -47,10 +46,12 @@ namespace kiln {
             }
         }
         if (!page->gpu) {
-            page->gpu = std::make_unique<AtlasPage>(m_Device, std::uint32_t(page->width), std::uint32_t(page->height));
-            page->rgba.assign(std::size_t(page->width) * page->height * 4, 0);
+            page->gpu = std::make_unique<AtlasPage>(m_Device, std::uint32_t(page->width), std::uint32_t(page->height), AtlasPage::Kind::Coverage);
         }
         page->dedicatedKey = key;
+        // Of several masks in one frame the last is the one that goes up.
+        page->added.clear();
+        page->pixels.clear();
         return page;
     }
 
@@ -76,39 +77,29 @@ namespace kiln {
         if (mask.width <= 0) return nullptr;
         int px = 0, py = 0;
         Page* page = nullptr;
+        const bool overflowed = m_Overflowed;
         if (w > int(kPageSize) || h > int(kPageSize)) {
             page = DedicatedPage(key, w, h);
         } else {
-            for (Page& p : m_Pages)
+            for (Page& p : m_Pages) {
                 if (Place(p, w, h, px, py)) { page = &p; break; }
-            if (!page) m_Overflowed = true;   // reset at the next frame
+                if (!p.dedicated) m_Overflowed = true;   // full: reset at the next frame
+            }
+            if (page) m_Overflowed = overflowed;
         }
         if (!page) {
             m_Pages.emplace_back();
             Page& p = m_Pages.back();
-            p.gpu = std::make_unique<AtlasPage>(m_Device, kPageSize, kPageSize);
-            p.rgba.assign(std::size_t(kPageSize) * kPageSize * 4, 0);
+            p.gpu = std::make_unique<AtlasPage>(m_Device, kPageSize, kPageSize, AtlasPage::Kind::Coverage);
             if (!Place(p, w, h, px, py)) return nullptr;
             page = &p;
         }
-        if (!page->gpu) {
-            page->gpu = std::make_unique<AtlasPage>(m_Device, kPageSize, kPageSize);
-            page->rgba.assign(std::size_t(kPageSize) * kPageSize * 4, 0);
-        }
-        // White with coverage in alpha (the TintedCoverage mode reads .a); clear the padding.
-        for (int y = 0; y < h; ++y) {
-            std::uint8_t* row = &page->rgba[(std::size_t(py + y) * page->width + px) * 4];
-            for (int x = 0; x < w; ++x) {
-                const int mx = x - pad, my = y - pad;
-                const bool inside = mx >= 0 && my >= 0 && mx < mask.width && my < mask.height;
-                row[x * 4 + 0] = row[x * 4 + 1] = row[x * 4 + 2] = 255;
-                row[x * 4 + 3] = inside ? mask.alpha[std::size_t(my) * mask.width + mx] : 0;
-            }
-        }
-        page->dirtyX0 = std::min(page->dirtyX0, px);
-        page->dirtyY0 = std::min(page->dirtyY0, py);
-        page->dirtyX1 = std::max(page->dirtyX1, px + w);
-        page->dirtyY1 = std::max(page->dirtyY1, py + h);
+        // The padding is cleared: something else may have been there.
+        const std::size_t start = page->pixels.size();
+        page->added.push_back({ std::uint32_t(px), std::uint32_t(py), std::uint32_t(w), std::uint32_t(h) });
+        page->pixels.resize(start + std::size_t(w) * h, 0);
+        for (int y = 0; y < mask.height; ++y)
+            std::copy_n(&mask.alpha[std::size_t(y) * mask.width], mask.width, &page->pixels[start + std::size_t(y + pad) * w + pad]);
         page->lastUse = ++m_Inserts;
         const float invW = 1.0f / float(page->width), invH = 1.0f / float(page->height);
         Entry e;
@@ -123,12 +114,10 @@ namespace kiln {
 
     void PathCache::Sync() {
         for (Page& p : m_Pages) {
-            if (!p.gpu || p.dirtyX1 <= p.dirtyX0) continue;
-            const std::uint32_t x = std::uint32_t(p.dirtyX0), y = std::uint32_t(p.dirtyY0);
-            p.gpu->Upload(&p.rgba[(std::size_t(y) * p.width + x) * 4], std::uint32_t(p.width) * 4, x, y,
-                          std::uint32_t(p.dirtyX1 - p.dirtyX0), std::uint32_t(p.dirtyY1 - p.dirtyY0));
-            p.dirtyX0 = p.dirtyY0 = INT32_MAX;
-            p.dirtyX1 = p.dirtyY1 = 0;
+            if (!p.gpu || p.added.empty()) continue;
+            p.gpu->Upload(p.pixels.data(), p.added);
+            p.added.clear();
+            p.pixels = {};   // most frames add nothing
         }
     }
 

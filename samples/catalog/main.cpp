@@ -33,6 +33,7 @@
 #include <kiln/material3/TextField.h>
 #include <kiln/material3/TextFieldDefaults.h>
 #include <kiln/runtime/Composition.h>
+#include <kiln/text/DateFormat.h>
 
 #include <algorithm>
 #include <map>
@@ -615,6 +616,19 @@ namespace catalog {
 extern "C" void kiln_main(kiln_app* app) {
 #if !defined(__ANDROID__)
     if (const char* golden = std::getenv("KILN_CATALOG_GOLDEN")) {
+        // The calendars circle today: the same day in every run.
+        struct FixedToday : kiln::text::DateFormatBackend {
+            kiln::text::DateFormatBackend& real = kiln::text::BuiltInDateFormat();
+            std::string FormatSkeleton(std::int64_t ms, std::string_view s, std::string_view l) override { return real.FormatSkeleton(ms, s, l); }
+            std::string FormatPattern(std::int64_t ms, std::string_view p, std::string_view l) override { return real.FormatPattern(ms, p, l); }
+            std::optional<kiln::text::CivilDate> Parse(std::string_view t, std::string_view p, std::string_view l) override { return real.Parse(t, p, l); }
+            std::string ShortDatePattern(std::string_view l) override { return real.ShortDatePattern(l); }
+            int FirstDayOfWeek(std::string_view l) override { return real.FirstDayOfWeek(l); }
+            std::vector<std::pair<std::string, std::string>> WeekdayNames(std::string_view l) override { return real.WeekdayNames(l); }
+            kiln::text::CivilDate Today() override { return { 2026, 12, 21 }; }
+        };
+        static FixedToday today;
+        kiln::text::SetDateFormat(&today);
         const std::string dir = golden;
         kiln::SetContent(app, [dir] { catalog::CatalogTheme([dir] { catalog::Golden(dir); }); });
         return;
