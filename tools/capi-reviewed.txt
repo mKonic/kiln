@@ -1,0 +1,1129 @@
+Public C++ methods, fields and overloads that the C API does not use, each looked at: C, kiln++ and Rust have
+the same another way (a value a caller fills in or works out itself, a callback in place of a class, a setting
+of an options struct), or it is kiln's own inside. Whole classes and functions left out are in
+capi-left-out.txt, with a reason each. *2: that many overloads.
+Written by `tools/capi-reach --accept`; `--check` fails for what is new, so that it reaches all three languages.
+
+constraintlayout/constraintlayout/ConstraintLayout.h
+    functions: ConstraintLayout*3 LayoutId
+    BaselineAnchor: id reference
+    ConstrainScope: CenterAround*2 ContainerObject LinkTo*3 id parent
+    ConstrainScope::Property: Get
+    ConstraintSet: ApplyTo*2 Equals IsDirty Override
+    ConstraintSetScope: CreateRefFor CreateRefsFor*2
+    Dimension: AsCLElement
+    FlowParams: Padding*2
+    GridFlag: IsPlaceLayoutsOnSpansFirst IsSubGridByColRow None value
+    HorizontalAnchor: id index reference
+    HorizontalChainReference: absoluteLeft absoluteRight end start
+    HorizontalChainScope: id parent
+    Skip: description
+    Span: description
+    VerticalAnchor: id index reference
+    VerticalChainReference: bottom top
+    VerticalChainScope: id parent
+
+constraintlayout/constraintlayout/MotionLayout.h
+    functions: Items MakeMotionScene MakeTransition*2
+    Arc: Above Below Flip None StartHorizontal StartVertical name
+    Easing: Accelerate Anticipate Cubic Decelerate Linear Overshoot Standard name
+    MotionCarouselScope: ItemsWithProperties
+    MotionLayoutScope: CustomFontSize GetCustomProperties GetMotionProperties MotionColor MotionDistance MotionFloat MotionFontSize MotionInt OnStartEndBoundsChanged
+    MotionLayoutScope::CustomProperties: Distance FontSize GetColor GetFloat GetInt
+    MotionLayoutScope::MotionProperties: Distance FontSize GetColor GetFloat GetInt Id Tag
+    MotionScene: Equals GetConstraintSetInstance GetTransitionInstance
+    Transition: Equals GetEndConstraintSetId GetStartConstraintSetId
+
+core/App.h
+    App: AddFrameStage AddWindow AnimationScale Dispatcher EnsurePage FocusedRect ForgetPage Frame FramePending GetConfiguration GetLifecycle GetOwner HandleLifecycleEvent HasFocusableContent HostFocusSearch HostRequestFocus ImportHardwareBuffer IsBetterFocusCandidate LastFramePhases LastSubmitMs MoveFocusFromIndirectFling Presented ProcessIndirectPointer ProcessKey*2 ProcessKeyPreIme*2 ProcessPointer*2 ProcessRotary RemoveWindow RenderToPixels RestoreState RunIdle SavePipelineCache SaveState Set24HourFormat SetAnimationScale SetConfiguration SetDensity SetFontWeightAdjustment SetHighContrastText SetLayoutDirection SetPipelineCachePath SetTelevision SurfaceCreated SurfaceDestroyed SurfaceResized TrimMemory UploadPage ViewResized WaitGpuIdle WindowSize WindowSurfaceCreated WindowSurfaceDestroyed WindowSurfaceResized
+    App::FramePhases: animate compose draw layout prefetch wait
+
+core/Function.h
+    functions: <deduction guide for Function>
+
+core/Log.h
+    functions: Info
+
+core/LongLived.h
+    LongLived: foreignHandle
+
+core/TextBackend.h
+    GlyphQuad: run
+    ParagraphIntrinsicWidths: maxWidth minWidth
+
+core/Uri.h
+    Uri: Authority Decode Encode Fragment PathSegments Query QueryParameterNames QueryParameters Scheme ToString
+
+core/animation/Animatable.h
+    functions: Animate
+    Animatable: AnimateTo Dims LowerBound UpperBound
+    AnimationResult: endValue endVelocity
+
+core/animation/Animation.h
+    functions: AnimateDecay*2 AnimateTo*2
+    Animation: DurationNanos IsFinishedFromNanos IsInfinite TargetValue ValueFromNanos VelocityFromNanos
+    DeferredTargetAnimation: PendingTarget
+
+core/animation/Decay.h
+    DecaySpec: AbsVelocityThreshold DurationNanos ValueAt VelocityAt
+    ExponentialDecay: AbsVelocityThreshold DurationNanos TargetValue ValueAt VelocityAt
+    SplineDecay: Distance DurationNanos TargetValue ValueAt VelocityAt
+
+core/animation/Spec.h
+    Keyframe: AtFraction
+    SpringMotion: value velocity
+
+core/datastore/DataStore.h
+    DataStore: Current Data FetchCurrentData
+    Serializer: defaultValue readFrom writeTo
+
+core/datastore/Preferences.h
+    MutablePreferences: PutAll
+    PreferenceKey: name
+    Preferences: Contains Size
+    PreferencesDataStore: Data FetchCurrentData OpenFile
+
+core/glance/Glance.h
+    functions: AndroidRemoteViews Background Button CheckBox Clickable CurrentState*2 Draw GetAppWidgetState*2 GlanceTheme Height LazyColumn LazyVerticalGrid Padding*2 ProvideContent RadioButton RegisterActionCallback RequestPin Size*3 StartActivity Switch UpdateAppWidgetState UpdateIf Width
+    Action: block component foregroundService key parameters uri
+    ActionParameters: AsMap Contains GetOrDefault IsEmpty
+    ActionParameters::Key: name to
+    Alignment: BottomCenter BottomEnd BottomStart Center CenterEnd CenterStart TopCenter TopEnd TopStart
+    ButtonColors: backgroundColor contentColor
+    CheckboxDefaults: colors*2
+    ColorProvider: IsResource day night
+    Dimension: Expand
+    Drawing: contents errorLayout failed found
+    FontFamily: Cursive Monospace SansSerif Serif
+    GlanceModifier: All Any FoldIn FoldOut Items Then*2
+    GlanceModifier::Item: absolute action alpha bottom bottomRes color colorFilter contentScale dimension image kind left leftRes right rightRes rippleOverride semantics top topRes value
+    ImageProvider: Bitmap Resource Uri
+    LazyListScope: Items ItemsIndexed
+    MutableActionParameters: Clear Remove Set
+    RadioButtonDefaults: colors*2
+    SemanticsConfiguration: Get GetOrElseNullable GetOrNull Set
+    SemanticsProperties: ContentDescription TestTag
+    SemanticsPropertyKey: Merge mergePolicy name
+    SwitchDefaults: colors*2
+    TextDecoration: Combine Contains LineThrough None Underline
+
+core/glance/GlanceComponents.h
+    functions: CircleIconButton FilledButton OutlineButton Scaffold SquareIconButton
+
+core/graphics/Brush.h
+    Brush: ApplyTo IntrinsicSize IsLayered Resolve
+
+core/graphics/ColorFilter.h
+    ColorMatrix: ConvertRgbToYuv ConvertYuvToRgb Get Reset Set*2 SetToRotateBlue SetToRotateGreen SetToRotateRed SetToScale
+
+core/graphics/ColorSpace.h
+    functions: ComponentCount
+    ColorSpace: FromXyz*2 Id Model ToXyz*2
+    ColorSpaces: All Match
+    Rgb: Eotf FromLinear FromXyz GetMaxValue GetMinValue GetTransferParameters GetWhitePoint InverseTransform IsSrgb IsWideGamut Oetf Primaries ToLinear ToXyz Transform
+    TransferParameters: IsHLGish IsPQish
+    WhitePoint: FromXyz ToXyz
+
+core/graphics/Image.h
+    DecodedImage: height premultiplied rgba sourceHeight sourceWidth width
+    ImageBitmap: ByteCount Config Decode HasAlpha Token
+    ImageBitmap::Weak: Expired Lock
+
+core/graphics/Palette.h
+    functions: SetAlphaComponent
+    Palette: ColorFor DarkMutedSwatch DarkVibrantSwatch DefaultFilter DominantColor FromPixels FromSwatches LightMutedSwatch LightVibrantSwatch MutedSwatch Quantize VibrantSwatch
+    Palette::Builder: ClearRegion ClearTargets
+    Palette::Swatch: Hsl
+
+core/graphics/Path.h
+    functions: Lerp
+    Matrix: IsIdentity Map MaxScale Scale Translate
+    Path: AddArcRad AddOvalAt ArcToRad Combine ConicWeights Flatten Hash Points Verbs
+    RoundRect: Contains Height Width
+
+core/graphics/PathEffect.h
+    PathEffect: Apply FillsResult Hash Outset
+
+core/graphics/PathIterator.h
+    PathIterator: CalculateSize
+
+core/graphics/PathMeasure.h
+    PathMeasure: GetSegment Length Position SetPath Tangent
+
+core/graphics/Shadow.h
+    functions: AmbientBlurRadius AmbientRecipAlpha GetSpotParams SpotBlurRadius
+
+core/graphics/Shape.h
+    GenericShape: CreateOutline
+    Outline: Bounds Contains ToPath value
+    Shape: Equals
+
+core/graphics/Vertices.h
+    Vertices: TriangleList
+
+core/graphics/vector/ImageVector.h
+    ImageVector: autoMirror defaultHeight defaultWidth genId name root tintBlendMode tintColor viewportHeight viewportWidth
+    ImageVector::Builder: AddGroup AddPath ClearGroup
+
+core/image/ImageLoader.h
+    CircleCropTransformation: CacheKey Transform
+    ImageLoader: CachedPlaceholder Execute
+    RoundedCornersTransformation: CacheKey Transform
+    Transformation: CacheKey Transform
+    Transformations: CacheKey empty
+
+core/lifecycle/Lifecycle.h
+    functions: TargetState ToString*2
+    Lifecycle: AddObserver CoroutineScope CurrentState CurrentStateFlow RemoveObserver
+
+core/lifecycle/LifecycleCompose.h
+    functions: DropUnlessResumed DropUnlessStarted
+    LifecycleResumePauseEffectScope: GetLifecycle
+    LifecycleStartStopEffectScope: GetLifecycle
+
+core/lifecycle/SavedStateHandle.h
+    SavedStateHandle: ClearSavedStateProvider Contains CreateHandle Get GetMutableStateFlow GetOrCreateSavedStateHandle IsEmpty Keys Remove SaveState SetSavedStateProvider
+
+core/lifecycle/ViewModel.h
+    CreationExtras: Contains Empty Get
+    ViewModel: AddCloseable*2 Clear GetCloseable IsCleared
+
+core/lifecycle/ViewModelCompose.h
+    functions: Saveable*2 ViewModelOf
+
+core/media/AudioProcessor.h
+    AudioProcessor: Configure Flush GetOutput QueueInput Reset
+    PcmFormat: BytesPerFrame
+
+core/media/Camera.h
+    Camera: GetFlashMode PreviewBinding PreviewCropFlow*2 PreviewLensFacing*2 PreviewRotationDegrees PreviewSize SetPreviewSurface*2 StartFileDescriptorRecording StartMediaStoreRecording StartRecording VideoSize VideoViewPortInfo
+    CameraError: kind
+    CameraInfo: SupportsTorchStrength UltraHighResolutionSensorSupported analysisNeedsPixelShift hdrVideoNeedsMatchingPreview maximumResolutionActiveArray torchForScreenFlash3a zoomRatioControl
+    FocusMeteringAction: AddPoint
+    PhysicalCameraOutputs: Empty
+    Recording: Active
+
+core/media/CameraEffect.h
+    CameraEffect: Has
+    ImageProcessor: Process
+    SharedSurfaceProcessor: OpenShared
+    SharedSurfaceProcessor::Session: AddOutput Input RemoveOutput UpdateOutputTransform
+    SurfaceProcessor: Start Stop SupportsDynamicRange SupportsOutputCrop UpdateOutputTransform
+
+core/media/CameraHdrVideo.h
+    functions: AvailableHdrVideoProfiles
+
+core/media/ConcurrentCamera.h
+    ConcurrentCameraComposition: PreviewSize SetPreviewSurface State StateFlow
+
+core/media/MediaItem.h
+    MediaMetadata: MaybeSetArtworkData Populate
+    ShuffleOrder: CloneAndClear CloneAndInsert CloneAndRemove FirstIndex LastIndex Length NextIndex PreviousIndex Shuffled
+
+core/media/MediaSession.h
+    CommandButton: FirstSlot
+    MediaSession: Id MediaButtonPreferences Metadata SessionActivity SessionExtras SetCustomLayout Snapshot
+
+core/media/OverlayEffect.h
+    OverlayEffect: ClearOnDraw QueueDepth
+
+core/media/Player.h
+    Player: AddMediaItem*2 GetPlaybackParameters GetRepeatMode HasNextMediaItem HasPreviousMediaItem IsCommandAvailable IsCurrentMediaItemDynamic IsCurrentMediaItemLive IsCurrentMediaItemSeekable MoveMediaItem RemoveMediaItem ReplaceMediaItem SetMediaItem*2 SetPlayWhenReady SetPlaybackSpeed ShuffleModeEnabled
+    PlayerState: currentLiveConfiguration playlistVersion
+    PositionInfo: mediaId
+
+core/media/TrackSelection.h
+    Format: SetBitrates cueReplacementBehavior initializationData selectionPriority
+    OverrideChoice: groupId track
+    TrackSelectionParameters: AddOverride ClearOverridesOfType ClearVideoSizeConstraints ClearViewportSizeConstraints SetMaxVideoSize SetMaxVideoSizeSd SetMinVideoSize SetOverrideForType SetTrackTypeDisabled SetViewportSize SetViewportSizeToPhysicalDisplaySize
+    Tracks::Group: IsSupported
+
+core/net/Http.h
+    Headers: Contains Remove Set
+    HttpCall: Cancelled Progress SetAbort progressSink
+
+core/runtime/Channel.h
+    Channel: Close Closed Conflated TryReceive
+    Channel::Receive: await_suspend ch
+
+core/runtime/Composition.h
+    functions: ReadFrom ReadProvided StoreComputedLocal
+    Composition: AnyHasInvalidScopes ApplyCoroutineContext CompositeKey CurrentFrameGate CurrentLocalContext CurrentRecomposeScope CurrentScope Deactivate EffectContextOf GetDispatcher HasInvalidScopes HasInvalidations Inspect IsDeactivated Movable MovedKeys Node NodeKeyHash Provide ProvideComputed ProvideDefault ReadIfProvided Recompose RecomposeAll Reload ReusableContent ReusableContentHost SetContent SetFrameGate SetParentContext SetTracer SideEffect TotalRuns
+    Composition::Inspected: depth key node scope type
+    Group: effect key keys kind node remembered scope slot type
+    Group::EffectState: disposer job revision
+    Group::RememberState: notified observer
+    Key: CallSite
+    Local: ComputeDefault HasComputedDefault
+    Scope: Depth Invalid Runs
+
+core/runtime/CoroutineScope.h
+    CoroutineScope: context gate jobs
+
+core/runtime/Flow.h
+    functions: CollectAsState*2 Combine Drop Filter First Merge OnStart Take ToList Transform
+    Flow: Collect Create Identity
+
+core/runtime/Saveable.h
+    SaveableStateHolder: Close Keys Open Restore Save
+    SavedValue: IsNull SavedValue
+    Saver: restore save
+
+core/runtime/State.h
+    functions: RequireWritable
+    Observation: ApplyChanges HasPendingChanges SetChangeListener Track TrackReadOnly
+    State: Peek Update
+
+core/runtime/Task.h
+    Delay: ms
+    Dispatcher: AddFrameWaiter AddTimer AdvanceTimeBy BecomeUi HasFrameWaiters LastFrameTimeNanos NextTimer Now RemoveTracer RunFrame RunPending SetRemoteWake SetTracer SetVirtualTime VirtualTime requestFrame wake
+    FrameGate: held
+    Job: Active Cancelled
+    JobState: context dispatcher done error gate resuming root unregister
+    NextFrame: time
+    Task: Handle*2 Release*2 await_suspend
+    Task::promise_type: value
+
+core/runtime/TaskDispatchers.h
+    TaskDispatchers: IO
+
+core/speech/SpeechRecognizer.h
+    functions: ToString
+    SpeechRecognizer: OnEvent
+
+core/speech/TextToSpeech.h
+    TextToSpeech: OnDone OnError OnRangeStart OnStart OnStatus OnStop
+
+core/text/AnnotatedString.h
+    AnnotatedString: Bullets Empty FlatMapAnnotations Get GetDrawAnnotations GetTtsAnnotations HasDrawAnnotations HasEqualAnnotations HasLinkAnnotations HasSameDrawAffectingAnnotations HasSameLayoutAffectingAnnotations HasStringAnnotations MapAnnotations NormalizedParagraphStyles ParagraphStyles SpanStyles
+    AnnotatedStringBuilder: AddBullet AddStringAnnotation AddStyle*2 Append*2 Pop PushDrawAnnotation PushTtsAnnotation WithAnnotation WithBulletList*2 WithDrawAnnotation WithLink WithStyle*2
+    AnnotatedStringBuilder::BulletScope: WithBulletListItem*2 builder stack
+    BackgroundAnnotation::SpreadValues: All Symmetric
+    Bullet: DefaultPadding DefaultSize
+    DrawAnnotation: drawBehind drawOver
+    Range: end item start tag
+    StringAnnotation: value
+
+core/text/Locale.h
+    LocaleList: Contains ContainsAll GetAdjustedDefault GetFirstMatch GetFirstMatchIndex IndexOf IsEmpty Locales Size ToLanguageTags begin end
+
+core/text/LocaleFormat.h
+    FormatArg: FormatArg value
+
+core/text/Paragraph.h
+    Paragraph: BoundingBox Cursor Data FillBoundingBoxes GetPathForRange Height HorizontalPosition IsRtlCharAt Length LineCount LineForOffset LineForVertical OffsetForPosition RangeForRect Request RunStyles SelectionRects Width WordBoundary
+    TextLayoutResult: LayoutInput Paragraphs PathFromBoundingBoxes SharedParagraphs
+
+core/text/TextStyle.h
+    functions: Contains Grade Italic Lerp*2 MakeSetting MakeSettings OpticalSizing Slant ToSp*2 ToString Weight Width
+    BaselineShift: None Subscript Superscript
+    Font: variation
+    FontWeight: Black Bold ExtraBold ExtraLight Light Medium SemiBold Thin W100 W200 W300 W500 W600 W700 W800 W900
+    LineHeightStyle: Default TrimFirstLineTop TrimLastLineBottom
+    ParagraphStyle: IncludeFontPadding
+    PlatformParagraphStyle: Default Merge
+    Setting: ToVariationValue axisName needsDensity value
+    Settings: Merge*2 NeedsDensity ToString settings
+    SpanStyle: HasSameLayoutAffectingAttributes HasSameNonLayoutAttributes platformStyle
+    TextStyle: HasSameDrawAffectingAttributes HasSameLayoutAffectingAttributes Merge*2 PlatformStyle SetPlatformStyle ToParagraphStyle ToSpanStyle WithAlign WithColor WithFontSize WithLetterSpacing WithLineHeight WithWeight
+    TextUnit: IsSpecified TakeOrElse Unspecified type
+
+core/ui/Accessibility.h
+    functions: CharacterFollowing CharacterPreceding LineFollowing LinePreceding PageFollowing PagePreceding ParagraphFollowing ParagraphPreceding WordFollowing WordPreceding
+    Strings: ForLocale inProgress indeterminate locale notSelected selected stateEmpty stateOff stateOn switchRole tab templatePercent
+
+core/ui/ActivityIntent.h
+    functions: StartActivity
+
+core/ui/ActivityResult.h
+    ActivityResultRegistry: DispatchActivityResult DispatchParsed HasCallback Host Launch Register SetHost Unregister
+
+core/ui/AppDirectories.h
+    functions: PackageName
+
+core/ui/AppResources.h
+    functions: PluralStringResource StringResource
+    AppResources: Format GetBoolean GetColor GetDimension GetDrawable GetIntArray GetInteger GetQuantityString GetString GetStringArray
+
+core/ui/Autofill.h
+    AutofillManager: OnCredentialError OnCredentialResult OnEndApplyChanges OnFocusChanged PerformAutofill RequestAutofill Structure
+
+core/ui/Biometric.h
+    BiometricPromptInfo: IsDeviceCredentialAllowed SetDeviceCredentialAllowed
+    CryptoObject: Agree Decrypt Encrypt MacOf Operation Sign
+    Fallback: CustomOption DeviceCredential
+
+core/ui/BringIntoView.h
+    functions: BringIntoView
+    BringIntoViewResponder: BringChildIntoView CalculateRectForParent
+
+core/ui/Clip.h
+    ClipEntry: ReadPlainText
+    ClipMetadata: CompareMimeTypes HasHtml HasPlainText HasText HasUrl
+
+core/ui/ColorSpace.h
+    functions: Luminance
+
+core/ui/CredentialManager.h
+    CreateCredentialRequest: FinalCredentialData candidateQueryData credentialData displayInfo isAutoSelectAllowed isSystemProviderRequired origin preferImmediatelyAvailableCredentials type
+    GetCredentialRequest: MetadataBundle
+
+core/ui/CustomTabsClient.h
+    CustomTabsCallback: extraCallbackWithResult
+    CustomTabsClient: AttachAuthTabSession AttachSession NewAuthTabSession
+    CustomTabsSession: Id PackageName Prefetch SessionId
+
+core/ui/DocumentFile.h
+    DocumentFile: GetKind IsDocumentUri SetHost
+    DocumentFile::DocumentInfo: displayName flags lastModified mimeType size
+    DocumentFile::Host: Children Create Delete HasPermission IsDocumentUri Query Rename TreeDocumentUri
+
+core/ui/DragAndDrop.h
+    DragAndDropEvent: action
+    DragAndDropTarget: OnChanged OnDrop OnEnded OnEntered OnExited OnMoved OnStarted
+
+core/ui/Draw.h
+    ContentDrawScope: SetContent SwapContent
+    DrawScope: BeginLayerProjective BeginModulateAlpha BeginRecording CaptureBackdrop CaptureFrame ClipRoundRect CollectLive CurrentTransform DrawArc DrawBackdrop DrawCircle DrawExternalFrame DrawGlass DrawLighting DrawMaskShader DrawOval DrawParagraph*2 DrawPath*2 DrawPoints DrawRect*2 DrawRipple DrawRoundRect*3 DrawVertices EndLayerEffects EndLayerProjective EndModulateAlpha EndRecording Finish HighContrastText HighContrastTextBackground IsCapturingFrame IsRecording MeasureInk Record RecordLive RecordOnly Replay RotateRad SetDirection SetLayerBackdropAlpha SetRecordOnly WithTransform
+    DrawScope::LayerBlur: decal grain grainCell intensity maxRadius sigmaX sigmaY
+    DrawScope::Ripple: color maxRadius origin progress radius resolution sparkleColor touch turbulencePhase
+
+core/ui/Focus.h
+    FocusProperties: Cancel canFocus down end focusRect left next onEnter onExit previous right start up
+    FocusRequester: Add AliveToken FindFocusTarget Remove
+    KeyEvent: Alt Ctrl Meta Shift
+
+core/ui/Geometry.h
+    functions: Lerp*3 ToDpSize ToOffset ToRect*2 ToSize*2
+    Alignment: Align BottomCenter BottomEnd BottomStart CenterEnd CenterStart TopCenter TopEnd
+    AlignmentH: Align CenterHorizontally End absolute
+    AlignmentV: Align Bottom CenterVertically Top
+    Color: Alpha Blue Cyan DarkGray Gray Green LightGray Magenta Red Transparent WithAlpha Yellow
+    Constraints: Constrain*2 ConstrainHeight ConstrainWidth CopyMaxDimensions Fixed FixedHeight FixedWidth HasBoundedHeight HasBoundedWidth HasFixedHeight HasFixedWidth IsSatisfiedBy IsZero Offset
+    Density: DpToSp PxToSp RoundToPx ToDp ToPx
+    Dp: TakeOrElse
+    DpSize: Specified Unspecified
+    IntRect: Deflate Empty GetSize Height Inflate MaxDimension MinDimension Overlaps Width
+    Offset: GetDistance GetDistanceSquared IsValid Specified TakeOrElse Unspecified
+    Rect: Contains Deflate Empty GetSize Height Inflate Intersect IsFinite IsInfinite MaxDimension MinDimension Overlaps Translate Width
+    Size: MaxDimension MinDimension Specified TakeOrElse Unspecified
+
+core/ui/IndirectPointer.h
+    IndirectPointerEvent: primaryDirectionalMotionAxis
+    IndirectPointerInputModifier: OnCancelIndirectPointerInput OnIndirectPointerEvent
+
+core/ui/InputDevices.h
+    InputDeviceInfo: keyboardType sources
+    InputDevices: Clear HasKeyboardAndMouse ListenerCount Remove SetListenerHost Update
+
+core/ui/InsetsRulers.h
+    WindowInsetsRulers: Disable Enabled GetAnimation InnermostOf Maximum Type
+
+core/ui/InteropView.h
+    ChildSurfaceHost: configure create info releasePackage show
+
+core/ui/Layout.h
+    functions: Measure
+    AlignmentLine: Combine
+    HorizontalRuler: Derived MaxOf MinOf
+    LambdaMeasurePolicy: Measure
+    LayoutCoordinates: Get GetSize IntroducesMotionFrameOfReference LocalPositionOf ProvidedAlignmentLines TransformFrom TransformToScreen alive at coordinator lookahead node tracked
+    LookaheadScope: LocalLookaheadPositionOf ToLookaheadCoordinates
+    MeasurePolicy: Measure OnDeactivate
+    MeasureResult: height place width
+    MeasureScope: Layout
+    Placeable: MeasuredSize MeasurementConstraints
+    PlacementScope: CoordinatesRead Direction Insets IsLookingAhead ParentWidth PlaceRelativeWithLayer SetCoordinates SetInsets SetRulerLookup
+    RectRulers: InnermostOf OutermostOf
+    Ruler: Id IsVertical
+    RulerScope: LocalToRoot ProvidesRelative Values
+    VerticalRuler: Derived MaxOf MinOf
+
+core/ui/LayoutNode.h
+    LayoutNode: AliveToken AsLookaheadMeasurable AsMeasurable BoundsInRoot ChangeDisabledInteractionCount Children ContentToRoot CoordinatesOf CoordinatorToRoot Depth Draw DrawAfter DrawDirty FoldedParent ForceRemeasure GetLayoutDirection GetOwner GetParentData HitSteps InnerCoordinates InnerRectInRoot InnerSize InnerToRoot InvalidateDraw IsInUserInteractionDisabledSubtree IsModifierPlaced IsOutMostLookaheadRoot IsPlaced IsUserInteractionDisabled IsVirtual IsVirtualLookaheadRoot LayoutModifierRectInRoot LocalToRoot LookaheadPosition LookaheadRoot LookaheadSize MapPoint MarkDetachedFromParentLookaheadPass ModifierNodes NodeDensity NotifyDensityChange NotifyLayoutDirectionChange NotifyViewConfigurationChange OnDeactivate OnReuse OuterCoordinates ParentNode PlaceOrder Placed PointerSpace Policy Position PositionInRoot RectInRoot RequestLookaheadRelayout RequestLookaheadRemeasure RequestRelayout RetainMeasurementsForReuse SemanticsId SetChildren SetChildrenDuringMeasure SetChildrenPlacedByParent SetForwardsChildRemeasure SetLayoutDirection SetLocalDensity SetMeasureManagedChildren SetMeasurePolicy SetModifier SetVirtual SetVirtualLookaheadRoot SetZIndexFromChildren Size SpaceToRoot TraverseAncestorsImpl TraverseDescendantsImpl UnmapPoint UpdateParentData ZIndex ZSortedChildren
+    LayoutNode::HitStep: clip mod size toRoot
+    Owner: AcceptStylusHandwritingDelegation Accessibility AccessibilityServices ActiveFocus ActivityResults AddExternalSurface AddInteropView AddPopup AddWindowMovedListener ApplyFlagSecure Autofill BuildSemanticsTree CaptureFocus ClearFocus ClipboardAnnotatedText ClipboardClip ClipboardHasText ClipboardText Config*2 ContentBounds ContentConstraintsForRoot ContextMenu CurrentPointerIcon CurrentTextToolbarClient CustomClearFocus CustomEnterExit CustomRequestFocus DeadChar DecrementKeepScreenOnCount DecrementSensitiveComponentCount Dialogs Direction DispatchExternalSurfaceChanged DispatchExternalSurfaceCreated DispatchExternalSurfaceDestroyed DispatchExternalSurfaceFrameAvailable DispatchIndirectPointerCancel DispatchIndirectPointerEvent DispatchInterceptedSoftKeyboardEvent DispatchKeyEvent DispatchOnScrollChanged DispatchRotaryEvent DragAndDrop Draw DrawGeneration DrawRetention DrawWith ExternalSurfaceFrame FindBySemanticsId FlagSecure FocusCaptured FocusChildrenOf FocusRectOf FocusSearch FocusedPath FocusedRect FontGeneration ForwardsTextToolbarSelection FreeFocus GetAutoClearFocusBehavior GetDensity GetInputMode HasFocusableContent HasInteractionFilters HideSoftKeyboard HideTextToolbar HighContrastText IncrementKeepScreenOnCount IncrementSensitiveComponentCount Insets InteropViewClientOf InteropViewOf InteropViews InvalidateAllDraws InvalidateFocusOf InvalidateSemantics IsContentWindowFocused IsInteractionBarrier IsOccludedByInteractionBarrier*2 IsWindowFocused KeepScreenOnCount KeyboardController LastFrameRateVote Magnifier MeasureAndLayout MeasureContent MoveFocus NeedsMeasureOrLayout NextSemanticsId NotifyLayoutChange ObservedDensity ObservedWindowSize OnFontsChanged OnHostFocusChanged OnRendererReady OnTextToolbarDestroyed OnTextToolbarItem OnWindowMovedOnScreen OpenUri PasswordVisibility PerformHapticFeedback PlayAudioEffect PlaySoundEffect PopupDisplayBounds PopupOf PopupWindows Popups PrepareStylusHandwritingDelegation ProcessPointer ReadContent RecommendedTimeoutMillis Rects RegisterInteractionBarrier ReleaseContentPermission ReleasePointerIcon RemoveExternalSurface RemoveInteropView RemovePopup RemoveWindowMovedListener RenderToPixels RendererGeneration ReplaceViewRect RequestAutofill RequestFocus RequestFrame RequestOnPositionedCallback RequestPointerIcon RequestRectangleOnScreen ResetFocus Root ScreenOrigin ScrollCaptureInProgress ScrollCaptureManager SemanticsConfigVersion SemanticsVersion SensitiveComponentCount Service SetAccessibilityServices SetAutoClearFocusBehavior SetAutofillHost SetCancelPointerInputOnUnplaced SetClipboardAnnotatedText SetClipboardClip SetClipboardHost SetClipboardText SetContentConstraints SetContentHost SetContextMenuHost SetDeadCharCombiner SetDensity SetDialogHost SetDirection SetDrawRetention SetEdgeToEdgeHost SetExternalSurfaceHost SetFlagSecure SetFlagSecureHost SetHapticHost SetHighContrastText SetInputMode SetInsetsVisibilityHost SetInteropViewHost SetMagnifierHost SetOffscreenRenderer SetOnAccessibilityChange SetOnContentSizeChanged SetOnSemanticsChanged SetPasswordVisibility SetPlayAudioEffect SetPlaySoundEffect SetPointerIconHost SetPopupHost SetRecommendedTimeoutHost SetRequestFrame SetRequestHostFocus SetRequestRectangleOnScreen SetScreenHost SetScreenOffset SetScreenOrigin SetScrollCaptureInProgress SetShadowLight SetSpellCheckHost SetSystemBarsAppearanceHost SetText SetTextClassifierHost SetTextInputHost SetTextToolbarHost SetUriHandler SetViewConfiguration SetViewRectsHost SetWindowFocused ShadowLight Shadows ShowSoftKeyboard ShowTextToolbar SpellChecker StartStylusHandwriting StateOf Text TextClassifier TextToolbarEntries TextToolbarRect TextToolbarShown TopFocusablePopup UnregisterInteractionBarrier UpdateCursorAnchorInfo UpdateExternalSurface UpdatePopup ViewRects VoteFrameRate WindowRoot WindowSize
+    Owner::ClipboardHost: getAnnotatedText getClip getMetadata getText hasText setAnnotatedText setClip setText
+    Owner::ContentHost: read releasePermission
+    Owner::HitEntry: inBounds mod nearby node
+    Owner::InsetsVisibilityHost: setBehavior setVisible
+    Owner::MagnifierConfig: clippingEnabled cornerRadiusPx elevationPx heightPx initialZoom useTextDefault widthPx
+    Owner::MagnifierHost: canUpdateZoom create destroy dismiss show size updateContent
+    Owner::TextToolbarHost: hide move selection show update
+
+core/ui/Locals.h
+    PinnableContainer: Pin Release
+
+core/ui/MediaQuery.h
+    functions: MediaQuery
+    UiMediaScope::WindowPosture: IsFlat
+
+core/ui/Modifier.h
+    DrawModifier: Draw LayerAlpha LayerClipContains LayerProjective LayerTransform PlacementLayerKind SamePlacementLayer
+    LayoutModifier: AsApproach MaxIntrinsicHeight MaxIntrinsicWidth Measure MinIntrinsicHeight MinIntrinsicWidth
+    Modifier: All Any Elements Empty FoldIn FoldOut
+    ModifierNode: AliveToken AsBeyondBoundsLayout AsBringIntoViewResponder AsDragAndDrop AsDraw AsFocusEvent AsFocusProperties AsFocusTarget AsGlobalPositionAware AsIndirectPointerInput AsKeyInput AsLayout AsLayoutAware AsNestedScroll AsParentData AsPointerInput AsRotaryInput AsSemantics AsSoftKeyboardInterception AsTraversable ClipsChildren Current DispatchOnScrollChanged InvalidateLayerTransform InvalidateMeasure InvalidateParentData InvalidatePlacement InvalidateSemantics IsAttached IsScrollableContainer ObserveReads OnAttach OnDensityChange OnDetach OnLayoutDirectionChange OnObservedReadsChanged OnReset Provide
+    ParentData: alignBy alignByBlock alignH alignV boxAlign fill fillCrossAxisFraction fillHorizontalFraction fillVerticalFraction layoutId matchParentSize weight
+    ParentDataModifier: ModifyParentData
+
+core/ui/NestedScroll.h
+    NestedScrollConnection: OnPostFling OnPostScroll OnPreFling OnPreScroll
+
+core/ui/Notifications.h
+    functions: Notify
+    NotificationActionEvent: handler
+    NotificationChannelGroup: channels
+    ProgressStyle: ProgressMax
+
+core/ui/PlatformServices.h
+    TextToolbar: Status
+
+core/ui/Pointer.h
+    FrameRateCategory: Default High Normal
+    PointerInputChange: ChangedToDown ChangedToDownIgnoreConsumed ChangedToUp ChangedToUpIgnoreConsumed IsOutOfBounds PositionChange PositionChangeIgnoreConsumed PositionChanged PositionChangedIgnoreConsumed consumed windowOriginOnScreen
+    PointerKeyboardModifiers: packed
+
+core/ui/Popup.h
+    AlignmentOffsetPositionProvider: CalculatePosition
+    PopupPositionProvider: CalculatePosition
+
+core/ui/RectCallbacks.h
+    RelativeLayoutBounds: BoundsInRoot FractionVisibleIn FractionVisibleInWindowWithInsets Height PositionInRoot PositionInScreen PositionInWindow Width
+
+core/ui/Semantics.h
+    FillableData: FromText
+    ProgressBarRangeInfo: Indeterminate
+    SemanticsConfiguration: Contains ContainsImportantForAccessibility Equivalent GetOrNull HasContent Merge Overlay SameCustomKeys clearAndSet credentialRequest custom getTextLayoutResult indexForKey inputTextSuggestionState invisibleToUser mergeDescendants scrollByOffset scrollViewportLength scrollViewportPadding textSpans
+    SemanticsConfiguration::CustomValue: merge value
+    SemanticsPropertyKey: mergePolicy name
+
+core/ui/Sensors.h
+    SensorEvent: type
+    SensorSubscription: Reset
+
+core/ui/Share.h
+    ReceivedShare: multiple
+
+core/ui/SystemBars.h
+    SystemBarStyle: Auto Dark DefaultNavigation DefaultStatus Light
+
+core/ui/TextInput.h
+    ImeOptions: acceptsContent hintLocales platformImeOptions stylusHandwriting
+    TextInputSession: BeginBatchEdit CancelHandwritingPreview CommitContent CommitText DeleteSurroundingText DeleteSurroundingTextInCodePoints EndBatchEdit FinishComposingText Options PerformHandwritingGesture PerformImeAction PreviewHandwritingGesture RequestCursorUpdates SetComposingRegion SetComposingText SetSelection Snapshot UpdateDirectTouchInteraction
+
+core/ui/TextToolbar.h
+    TextToolbarEntry: classification group id index kind label
+
+core/ui/VelocityTracker.h
+    VelocityTracker: AddIndirectPointerInputChange AddPointerInputChange
+
+core/ui/Volition.h
+    functions: Call
+    Context: activity
+    Value: v
+    Window: name originX originY owner
+
+core/work/Alarm.h
+    functions: Decode
+
+core/work/Data.h
+    Data: Empty FromByteArray GetBooleanArray GetByte GetDouble GetDoubleArray GetFloat GetFloatArray GetInt GetIntArray GetLong GetLongArray GetNullableStringArray HasKeyWithValueOfType Size ToByteArray
+    Data::Builder: Put PutAll*2 PutBooleanArray PutByte PutFloat PutFloatArray PutIntArray
+
+core/work/Work.h
+    functions: Decode Enqueue EnqueueUniqueWork
+    WorkContinuation: GetWorkInfosFlow Then
+    WorkRequest: Periodic
+
+foundation/foundation/AnchoredDraggable.h
+    functions: DefaultPositionalThreshold
+    AnchoredDraggableState: AnimateToResolving AnimationRunning BeginUserDrag EndUserDrag Fling MaxPosition MinPosition OffsetValue RequireOffset UserDragBy
+    DraggableAnchors: AnchorAt ClosestAnchor HasPositionFor PositionAt Size
+
+foundation/foundation/AndroidExternalSurface.h
+    ChildSurfaceHostScope: IsActive
+    SurfaceCoroutineScope: IsActive
+
+foundation/foundation/AndroidView.h
+    AndroidViewOptions: acceptsPointerInput
+
+foundation/foundation/Animate.h
+    functions: Dp Int IntOffset IntSize Offset Rect Size
+
+foundation/foundation/AnimatedVisibility.h
+    AnimatedContentTransitionScope: contentAlignment initialState layoutDirection sizes targetState
+    AnimatedContentTransitionScope::Sizes: container lastSize target targetSizes
+    AnimatedVisibilityScope: transition
+    MutableContentTransform: InitialContentTransform SharedElementProgress TargetContentTransform
+    MutableTransform: Clear Update
+    SizeTransform: CreateAnimationSpec
+    TransformScope: AlphaMutated OffsetMutated OriginMutated Reset ScaleMutated VeilMutated
+
+foundation/foundation/Arrangement.h
+    Arrangement: AbsoluteAligned AbsoluteSpacedBy Aligned*2 Arrange SpacedBy Spacing
+    ArrangementPolicy: Arrange Equals Spacing
+
+foundation/foundation/AsyncImage.h
+    functions: AsyncImage RememberAsyncImagePainter SubcomposeAsyncImage
+    AsyncImageState: painter
+    SubcomposeAsyncImageScope: alignment alpha colorFilter contentDescription contentScale painter
+
+foundation/foundation/BringIntoView.h
+    BringIntoViewRequester: Add AliveToken Remove
+
+foundation/foundation/Compose.h
+    functions: Column Layout RememberState Row
+
+foundation/foundation/Dialog.h
+    functions: Dialog
+
+foundation/foundation/Draggable.h
+    Drag2DScope: DragBy dragBy
+    DragScope: dragBy
+    Draggable2DState: Drag SetDragging
+    DraggableState: LastDensity SetDensity SetDragging
+
+foundation/foundation/DrawCache.h
+    CacheDrawScope: ObtainShadowContext
+    DrawResult: Draw
+
+foundation/foundation/FlexBox.h
+    functions: FlexBox
+    FlexBoxConfigScope: alignContent alignItems baselineBlock baselineLine columnGap constraints direction justifyContent maxItemsInEachLine rowGap wrap
+    FlexConfigScope: alignSelf baselineBlock baselineLine basis flexBoxCrossAxisMaxPx flexBoxCrossAxisMinPx flexBoxMainAxisMaxPx flexBoxMainAxisMinPx grow order shrink
+
+foundation/foundation/Gestures.h
+    functions: Clickable PointerInput
+    DpTouchBoundsExpansion: Resolve
+    PointerInputScope: AwaitPointerEventWithTimeout Config CurrentEvent ExtendedTouchPadding GetDensity InScrollableContainer InterceptOutOfBoundsChildEvents SetInterceptOutOfBoundsChildEvents Size
+    PointerInputScope::Await: pass scope timeoutMillis
+    TapCallbacks: onPressScoped
+
+foundation/foundation/GraphicsLayer.h
+    GraphicsLayer: DisplayList IsReleased Outline Record Release SetOutline SetOutsets
+
+foundation/foundation/Grid.h
+    functions: GridItem
+    Fr: value
+    GridConfigurationScope: Columns MinMax Rows columnGap columnSpecs constraints flow namedAreas rowGap rowSpecs
+    GridConfigurationScope::AreaBounds: column columnSpan row rowSpan
+
+foundation/foundation/Image.h
+    BitmapPainter: Draw Equals IntrinsicSize
+    BrushPainter: Draw Equals GetBrush IntrinsicSize
+    ColorPainter: Draw Equals GetColor IntrinsicSize
+    ContentScale: ComputeScaleFactor FixedScale
+    Painter: Equals
+
+foundation/foundation/IndirectDrag.h
+    IndirectDragDetector: Dragging Process Reset maximumFlingVelocity touchSlop
+    IndirectDragDetector::Callbacks: canStart ownsDrag startDragImmediately
+
+foundation/foundation/Insets.h
+    InsetsContext: holder
+    WindowInsets: AsPaddingValues Bottom FromState Left Right Top
+    WindowInsetsSides: HasAny
+
+foundation/foundation/Interaction.h
+    Indication: Create
+    Interaction: id
+
+foundation/foundation/LayoutConfig.h
+    LayoutConfig: Configure Empty LayoutConfig<Scope> Then
+
+foundation/foundation/Layouts.h
+    functions: Background*2 Clip GraphicsLayer
+    BlurRadiusSpec: CreateRenderEffect
+    CornerShape: Pill Rounded
+    GraphicsLayerParams: outsetsPx
+    LayerOutsets: All Symmetric Zero
+    LayoutBoundsHolder: SetBounds
+    PaddingValues: CalculateBottomPadding CalculateEndPadding CalculateLeftPadding CalculateRightPadding CalculateStartPadding CalculateTopPadding rtlAware
+    RenderEffect: Blur Offset
+    TransformOrigin: Center
+
+foundation/foundation/Lazy.h
+    functions: LazyItemFadeReader
+    GridCells: CellSizes
+    LazyGridLayoutInfo: afterContentPadding beforeContentPadding maxSpan orientation reverseLayout viewportEndOffset viewportSize viewportStartOffset
+    LazyGridScope: intervals
+    LazyGridState: ScrollIndicator
+    LazyListScope: intervals
+    LazyListState: ScrollIndicator
+    LazyStaggeredGridScope: intervals
+    LazyStaggeredGridState: ScrollIndicator
+
+foundation/foundation/LazyLayout.h
+    LazyLayoutCacheWindow: CalculateAheadWindow CalculateBehindWindow IsNonScrollCachingEnabled
+    LazyLayoutItemProvider: GetContentType GetIndex GetKey Item ItemCount
+    LazyLayoutMeasureScope: Measure
+    LazyLayoutPinnedItemList: Pin Release
+    LazyLayoutPinnedItemList::PinnedItem: key
+    LazyLayoutPrefetchState: CollectNestedPrefetchRequests SetTarget
+    LazyLayoutPrefetchState::NestedPrefetchScope: SchedulePrecomposition SchedulePrecompositionAndPremeasure nestedPrefetchItemCount requests
+    LazyLayoutPrefetchState::PrefetchHandle: MarkAsUrgent
+    LazyLayoutPrefetchState::PrefetchResultScope: GetSize PlaceablesCount index sizes
+    LazyLayoutPrefetchState::Target: content provider subcompose
+
+foundation/foundation/Lighting.h
+    IlluminationScope: MaxLightsAllowed
+    LightAnchorState: Coordinates PeekCoordinates SetCoordinates
+    LightPosition: IsSpecified
+    SurfaceMaterial: Diffuse Fresnel IsDiffuseEnabled IsFresnelEnabled IsSpecularEnabled Specular
+
+foundation/foundation/Marquee.h
+    MarqueeSpacing: Calculate calculate
+
+foundation/foundation/MeshGradient.h
+    MeshGradientPainter: Draw IntrinsicSize
+
+foundation/foundation/MutatorMutex.h
+    MutatorMutex: CanAcquire TryMutate
+
+foundation/foundation/NavigationEvent.h
+    NavigationEvent: frameTimeMillis
+    NavigationEventState: BackInfo CurrentInfo ForwardInfo m_Back m_Current m_Forward m_Registered m_Transition
+
+foundation/foundation/Overscroll.h
+    OverscrollEffect: Advance Invalidate RedrawSignal UpdateSize Visual clock density
+
+foundation/foundation/Pager.h
+    functions: RememberPagerState
+    PageSize: Fill
+    PagerState: ConsumeScrollDelta FirstVisiblePage FirstVisiblePageOffset GestureInProgress PageSize PageSpacing ScrollIndicator SetGestureDelta SetGestureInProgress SetPageCount SetPageCountProvider SetSnapPosition SnapOffset UpdateCurrentPage UpdateTargetPage
+    PagerState::LayoutInfoData: snapPosition
+
+foundation/foundation/PainterResource.h
+    functions: PainterResource
+
+foundation/foundation/Particles.h
+    ParticleEmitter: onSpawn particlesPerSecond
+    ParticleUpdateScope: deltaTimeNanos
+
+foundation/foundation/PolygonShape.h
+    PolygonShape: AbsoluteRectangle Circle CreateOutline Rectangle ResolvePolygon
+    PolygonShapeScope: Polygon*2 density layoutDirection
+    PolygonShapeTransformScope: Reset Transform density hasMatrix layoutDirection matrix size
+
+foundation/foundation/Popup.h
+    functions: Popup
+
+foundation/foundation/Scroll.h
+    NestedScrollDispatcher: node
+    ScrollScope: scrollBy
+    ScrollState: CanScrollBackward CanScrollForward ConsumeScrollDelta ContentSize ScrollIndicator SetBounds ViewportSize
+    ScrollableState: AliveToken AwaitScrollDependencies BeginScroll*2 CanStartScroll EndScroll IsCurrentScroll LaysOutOnScroll Scroll ScrollBy StopScroll
+
+foundation/foundation/Scrollable2D.h
+    functions: AnimateScrollBy ScrollBy
+    Scrollable2DState: AliveToken BeginScroll CanStartScroll EndScroll IsCurrentScroll Scroll SetConsume
+    Scrollable2DState::Scroll2DScope: ScrollBy scrollBy
+
+foundation/foundation/Shapes.h
+    functions: CutCorner PolygonToPath RoundedCorner
+    CornerBasedShape: Copy CreateOutline*2 bottomEnd bottomStart topEnd topStart
+    CornerSize: Lerp Percent Px ToPx
+
+foundation/foundation/SharedTransition.h
+    PlaceholderSize: CalculateSize
+    ResizeMode: RemeasureToBounds ScaleToBounds
+    SharedContentConfig: deferredTransitionBehavior
+    SharedContentState: ClipPathInOverlay Config DebugLabel InternalState IsEnabledByUser Key ParentSharedContentState SetConfig SetInternalState
+    SharedTransitionScope: RememberSharedContentState Root
+
+foundation/foundation/Snapping.h
+    SnapPosition: Position
+
+foundation/foundation/Subcompose.h
+    functions: BoxWithConstraints
+    BoxWithConstraintsScope: constraints density
+    SubcomposeLayoutState: CreatePausedPrecomposition Impl PrecomposeStable RequestPrefetchFrame SlotReusePolicy
+    SubcomposeLayoutState::PausedPrecomposition: Apply Cancel IsComplete Resume
+    SubcomposeLayoutState::PrecomposedSlotHandle: PlaceablesCount PrefetchedHolder Premeasure PremeasureSize
+    SubcomposeMeasureScope: Subcompose
+
+foundation/foundation/TextureAtlas.h
+    TextureAtlasScope: AddSprite
+
+foundation/foundation/Transformable.h
+    TransformableState: BeginTransform EndTransform IsCurrent Transform
+    TransformableState::TransformScope: TransformBy TransformByWithCentroid apply
+
+foundation/foundation/Transition.h
+    functions: UpdateTransition
+    DeferredAnimation: Detach Rebind Update Value
+    DeferredTransitionState: m_Current m_Pending m_Target
+    InfiniteTransition: playTime
+    MutableTransitionState: m_Current m_Running m_Target
+    SeekableTransitionState: CheckTotalDuration Composed StateVersion TransitionConfigured TransitionRemoved
+    Transition: AttachToParent Core*2 CurrentSegment DeferredBase Finish InitialAnimationState IsDeferred MarkDeferred SegmentId SetCurrent SetPlaytimeAfterInitialAndTargetStateEstablished SetStates TargetReached UpdatePendingTarget UpdateTarget
+    Transition::Segment: IsTransitioningTo initialState targetState
+
+foundation/foundation/VectorPainter.h
+    functions: RememberVectorPainter
+    VectorPainter: Draw Image IntrinsicSize
+
+foundation/foundation/VideoSurface.h
+    VideoSurfaceOptions: subtitles
+
+foundation/foundation/activity/ActivityResult.h
+    functions: ClipDataUris DataIfOk
+    ActivityResultContract: CreateIntent GetSynchronousResult ParseResult
+    ActivityResultLauncher: Contract
+    ActivityResultLauncher::Shared: contract key onResult registry
+    CaptureVideo: ParseResult
+    CreateDocument: ParseResult mimeType
+    GetContent: ParseResult
+    GetMultipleContents: ParseResult
+    OpenDocument: ParseResult
+    OpenDocumentTree: ParseResult
+    OpenMultipleDocuments: ParseResult
+    PickContact: ParseResult
+    PickMultipleVisualMedia: CreateIntent ParseResult maxItems
+    PickVisualMedia: CreateIntent ParseResult
+    RequestMultiplePermissions: Create CreateIntent GetSynchronousResult ParseResult
+    RequestPermission: CreateIntent GetSynchronousResult ParseResult
+    StartActivityForResult: CreateIntent ParseResult
+    TakePicture: ParseResult
+
+foundation/foundation/activity/AuthTab.h
+    AuthTabOptions: session
+    AuthenticateUser: CreateIntent ParseResult
+
+foundation/foundation/content/ReceiveContent.h
+    MediaType: All HtmlText Image PlainText Text
+    ReceiveContentListener: OnDragEnd OnDragEnter OnDragExit OnDragStart OnReceive
+    TransferableContent: ReadPlainText clipMetadata permission
+
+foundation/foundation/draganddrop/DragAndDrop.h
+    functions: DragAndDropSource
+
+foundation/foundation/style/Style.h
+    AnimateStyleScope: Animate*2
+    NestedStyleKey: Label ToString
+
+foundation/foundation/style/StyleProperty.h
+    functions: StyleLocalOf StylePropertyOf
+    Breadth: None kind
+    Fill: AsBrush AsColor None
+    Shadows: None kind
+    StylePropertyBase: DefaultAny EqualAny LerpAny ToString
+
+foundation/foundation/style/StyleResolver.h
+    StyleResolver: Animations Bind BindParent Collect DiscardUnneededProperties Dispose GetStyleState Locals Node Properties ResolveLocal ResolveNestedStyle SetStyleState Style TraverseAncestors Unbind UpdateProperties
+    StyleResolverScope: CurrentValue GetDensity LocalNode RoundToPx ToDp ToPx
+
+foundation/foundation/style/StyleState.h
+    functions: GetValueFrom SetValueTo
+    MutableStyleState: Flag Flags GetCustomValue InteractionSource IsChecked ProcessInteractions Remove SetCustomValue UpdateFlags
+    StyleStateKey: DefaultValue
+
+foundation/foundation/text/BasicText.h
+    functions: BasicText*4
+    BasicTextOptions: styleProvider
+
+foundation/foundation/text/BasicTextField.h
+    BasicTextFieldOptions: codepointTransformation isPassword
+
+foundation/foundation/text/Selection.h
+    functions: Adjust AwaitSelectionGestures IsCollapsed IsCopyKeyEvent LocalPositionOf PositionInRoot SelectionGestures TextDirectionForOffset VisibleBounds
+    AnchorInfo: direction offset selectableId
+    Coordinates: GetSize IsAttached ToRoot alive at node
+    MouseSelectionObserver: OnDrag OnDragDone OnExtend OnExtendDrag OnStart
+    Selectable: AppendSelectableInfoToBuilder GetBoundingBox GetCenterYForOffset GetHandlePosition GetLastVisibleOffset GetLayoutCoordinates GetLineHeight GetLineLeft GetLineRight GetRangeOfLineContaining GetSelectAllSelection GetText backend bringIntoView coordinatesCallback layoutCallback pinnableContainer selectableId
+    SelectableInfo: AnchorForOffset MakeSingleLayoutSelection RawCrossStatus ShouldRecomputeSelection TextLength backend layout rawEndHandleOffset rawPreviousHandleOffset rawStartHandleOffset selectableId slot
+    Selection: Max Merge Min end handlesCrossed start
+    SelectionLayout: CreateSubSelections Cross CurrentInfo EndInfo FirstInfo ForEachMiddleInfo InfoForSelectable LastInfo ShouldRecomputeSelection Size StartInfo endSlot indexById infos isStartHandle previousSelection startSlot
+    SelectionLayoutBuilder: AppendInfo AppendSelectableInfo Build IsEmpty allowSelectionBetweenSelectables compareIds containerCoordinates currentPosition isStartHandle previousHandlePosition previousLayout previousSelection
+    SelectionRegistrar: Find HasSelection NextSelectableId NotifyPositionChange NotifySelectableChange NotifySelectionUpdate NotifySelectionUpdateEnd NotifySelectionUpdateSelectAll NotifySelectionUpdateStart PeekNextId Selectables Sort Subscribe Unsubscribe afterSelectableUnsubscribe onPositionChange onSelectableChange onSelectionUpdate onSelectionUpdateEnd onSelectionUpdateSelectAll onSelectionUpdateStart subselections
+    SelectionState: GetSelectableTexts SelectedTexts
+    TextDragObserver: OnCancel OnDown OnDrag OnStart OnStop OnUp
+
+foundation/foundation/text/TextAutoSize.h
+    TextAutoSize: Equals
+
+foundation/foundation/text/TextFieldState.h
+    functions: Merge
+    TextFieldState: AddNotifyImeListener AliveToken CheckNotInOnTextChanged EditAsUser EditWithNoSideEffects ParagraphStyles Peek RemoveNotifyImeListener Restore Save SetOnTextChanged SetTextAndSelectAll SpanStyles SuggestionSelected Text UndoManager UserCommit Version
+    TextFieldState::Saved: selection styles text undo
+
+foundation/foundation/text/TextMeasurer.h
+    functions: DrawText
+    TextMeasurer: Backend Measure*2
+
+foundation/foundation/text/contextmenu/TextContextMenu.h
+    functions: PlatformId ProcessText
+    TextContextMenuBuilderScope: AddComponent AddFilter Build TextClassificationItem
+    TextContextMenuItem: key leadingIcon onClick
+    TextContextMenuTextClassificationItem: classification index key
+
+foundation/foundation/text/handwriting/StylusHandwriting.h
+    functions: StylusHandwriting
+
+foundation/foundation/text/input/TextFieldBuffer.h
+    TextFieldBuffer: AddStyle*2 Append CharAt ClearHighlight CommitComposition ComposingAnnotations Composition Delete GetExpandPolicy GetStyle GetTextFieldTextStyles GetTextRange HasComposition HasSelection Highlight Insert IsValid OriginalValue PlaceCursorAfterCharAt PlaceCursorBeforeCharAt Replace SetComposition SetExpandPolicy SetHighlight SetSelectionCoerced SetStyle SetTextRange StyleBuffer ToTextFieldCharSequence*2 Tracker suggestionSelected
+    TextRange: Collapsed Contains*2 Intersects Reversed
+
+foundation/foundation/text/input/TextStyleBuffer.h
+    functions: GetImmutableStyles GetStyles
+
+foundation/foundation/text/input/Transformations.h
+    functions: ToUpperCase
+    KeyboardOptions: Merge ToImeOptions
+    OutputTransformation: TransformOutput
+
+glass/glass/Glass.h
+    GlassStyle: Interactive Look Tint
+
+material3/material3/AppBar.h
+    BottomAppBarState: Saver
+    TopAppBarColors: ContainerColor Copy
+    TopAppBarState: Saver isScrollingContentAtStart
+
+material3/material3/AppBarRow.h
+    AppBarScope: Items
+
+material3/material3/Button.h
+    ButtonColors: ContainerColor ContentColor Copy
+    ButtonShapes: Copy
+
+material3/material3/ButtonGroup.h
+    ButtonGroupScope: Items
+
+material3/material3/Card.h
+    CardColors: ContainerColor ContentColor Copy
+
+material3/material3/Carousel.h
+    CarouselState: PagerState Saver
+
+material3/material3/Checkbox.h
+    CheckboxColors: BorderColor BoxColor CheckmarkColor Copy IndicatorColor
+
+material3/material3/Chip.h
+    ChipColors: ContainerColor Copy LabelColor LeadingIconContentColor TrailingIconContentColor
+    ChipShapes: Copy
+    SelectableChipColors: ContainerColor Copy LabelColor LeadingIconContentColor TrailingIconContentColor
+
+material3/material3/DatePicker.h
+    DatePickerState: Calendar
+    IntRange: Contains Count
+
+material3/material3/DateRangePicker.h
+    DateRangePickerState: Calendar
+
+material3/material3/FloatingActionButton.h
+    FloatingActionButtonElevation: TonalElevation
+
+material3/material3/FloatingActionButtonMenu.h
+    FloatingActionButtonMenuScope: state
+
+material3/material3/FloatingToolbar.h
+    FloatingToolbarColors: Copy
+
+material3/material3/IconButton.h
+    IconButtonColors: ContainerColor ContentColor Copy
+    IconButtonShapes: Copy
+    IconToggleButtonColors: ContainerColor ContentColor Copy
+    IconToggleButtonShapes: Copy
+
+material3/material3/ListItem.h
+    ListItemColors: ContainerColor ContentColor Copy LeadingContentColor OverlineContentColor SupportingContentColor TrailingContentColor
+    ListItemShapes: Copy ShapeForInteraction
+
+material3/material3/MaterialTheme.h
+    functions: Value*4
+
+material3/material3/Menu.h
+    functions: rememberDropdownMenuPopupPositionProvider
+    MenuGroupShapes: Copy
+    MenuItemColors: ContainerColor Copy LeadingIconColor TextColor TrailingIconColor
+    MenuItemShapes: Copy
+    SelectableMenuItemColors: ContainerColor Copy LeadingIconColor TextColor TrailingContentColor
+
+material3/material3/NavigationBar.h
+    NavigationBarItemColors: Copy IconColor IndicatorColor TextColor
+
+material3/material3/NavigationDrawer.h
+    DrawerState: Anchored*2 Saver closeDrawerMotionSpec openDrawerMotionSpec
+    NavigationDrawerItemColors: BadgeColor ContainerColor IconColor TextColor
+
+material3/material3/NavigationItem.h
+    NavigationItemColors: Copy IconColor TextColor
+
+material3/material3/NavigationRail.h
+    NavigationRailItemColors: Copy IconColor IndicatorColor TextColor
+
+material3/material3/RadioButton.h
+    RadioButtonColors: Copy RadioColor
+
+material3/material3/Scrollbar.h
+    InteractiveScrollbarColors: ThumbColor
+
+material3/material3/SearchBar.h
+    AppBarWithSearchColors: AppBarContainerColor SearchBarContainerColor
+    SearchBarScrollState: Saver
+    SearchBarState: Saver animationSpecForCollapse animationSpecForContentFadeIn animationSpecForContentFadeOut animationSpecForExpand collapsedBounds collapsedPlaced expandsToFullScreen
+
+material3/material3/SegmentedButton.h
+    SegmentedButtonColors: BorderColor ContainerColor ContentColor Copy
+
+material3/material3/SheetState.h
+    SheetState: Anchored*2 Saver anchoredDraggableMotionSpec hideMotionSpec showMotionSpec
+    SheetValues: Contains
+
+material3/material3/Slider.h
+    RangeSliderState: AliveToken Saver
+    SliderColors: Copy ThumbColor TickColor TrackColor
+    SliderState: AliveToken Saver shouldAutoSnap
+
+material3/material3/SwipeToDismissBox.h
+    SwipeToDismissBoxState: Anchored*2 Saver
+
+material3/material3/Switch.h
+    SwitchColors: BorderColor Copy IconColor ThumbColor TrackColor
+
+material3/material3/TabRow.h
+    TabPosition: Right
+
+material3/material3/TextFieldColors.h
+    TextFieldColors: ContainerColor CursorColor IndicatorColor LabelColor LeadingIconColor PlaceholderColor PrefixColor SuffixColor SupportingTextColor TextColor TrailingIconColor
+    TextFieldLabelPosition: ShowsExpanded
+    TextFieldLabelScope: LabelMinimizedProgress
+
+material3/material3/TimePicker.h
+    TimeInputColors: PeriodSelectorContainerColor PeriodSelectorContentColor TimeSelectorContainerColor TimeSelectorContentColor
+    TimePickerColors: ClockDialContentColor PeriodSelectorContainerColor PeriodSelectorContentColor TimeSelectorContainerColor TimeSelectorContentColor
+
+material3/material3/ToggleButton.h
+    ToggleButtonColors: ContainerColor ContentColor Copy
+    ToggleButtonShapes: Copy
+
+material3/material3/Tooltip.h
+    RichTooltipColors: Copy
+
+material3/material3/Typography.h
+    Typography::Overrides: bodyLarge bodyLargeEmphasized bodyMedium bodyMediumEmphasized bodySmall bodySmallEmphasized displayLarge displayLargeEmphasized displayMedium displayMediumEmphasized displaySmall displaySmallEmphasized headlineLarge headlineLargeEmphasized headlineMedium headlineMediumEmphasized headlineSmall headlineSmallEmphasized labelLarge labelLargeEmphasized labelMedium labelMediumEmphasized labelSmall labelSmallEmphasized titleLarge titleLargeEmphasized titleMedium titleMediumEmphasized titleSmall titleSmallEmphasized
+
+material3/material3/WideNavigationRail.h
+    functions: indicatorPadding
+    WideNavigationRailColors: Copy
+    WideNavigationRailItemOptions: indicatorPadding
+
+material3/material3/adaptive/NavigationSuiteScaffold.h
+    functions: NavigationSuiteScaffold ToString calculateFromAdaptiveInfo containerColor contentColor verticalArrangement
+
+material3/material3/adaptive/PaneExpansion.h
+    DragToResizeState: AnimateTo CurrentState DispatchRawDelta DraggableState GetDraggedHeight GetDraggedWidth NextState Orientation maxSize minSize scope
+    PaneExpansionAnchor: Description PositionIn
+    PaneExpansionState: AnimateTo CurrentDraggingOffset CurrentMeasuredDraggingOffset DefaultAnchoringAnimationSpec DraggableState FirstPaneProportion FirstPaneWidth GetData IsDragging IsDraggingOrSettling IsSettling IsUnspecified LaunchSettle MaxExpansionWidth NextAnchor OnExpansionOffsetMeasured OnMeasured Restore SettleToAnchorIfNeeded SnapToAnchor
+    PaneExpansionState::Data: currentAnchor currentDraggingOffset firstPaneProportion firstPaneWidth
+
+material3/material3/adaptive/PaneMotion.h
+    functions: AnimationSpec DelayedAnimationSpec DelayedOffsetAnimationSpec DelayedSizeAnimationSpec OffsetAnimationSpec SizeAnimationSpec VisibilityAnimationSpec
+
+material3/material3/adaptive/PaneScaffoldValue.h
+    PaneAdaptedValue: Expanded Hidden Levitated Reflowed alignment dragToResizeState reflowUnder scrim
+    PaneExpansionStateKey: expandedPanes
+    PaneScaffoldDirective: Default excludedBounds
+    ThreePaneScaffoldDestinationItem: contentKey pane
+    ThreePaneScaffoldHorizontalOrder: IndexOf ToLtrOrder
+
+material3/material3/adaptive/ThreePaneScaffold.h
+    functions: AnimatedPane ThreePaneScaffold
+    ThreePaneScaffoldPaneScope: isInteractable paneMotion paneRole
+    ThreePaneScaffoldScope: FocusRequesterOf LookaheadScopeCoordinates MotionDataProvider MotionProgress SaveableStateHolder ScaffoldStateTransition m_FocusRequesters m_Holder m_Lookahead m_Motion m_State m_Transition
+
+material3/material3/adaptive/ThreePaneScaffoldNavigator.h
+    ThreePaneScaffoldNavigator: IsDestinationHistoryAware SetDestinationHistoryAware Update backJob
+
+material3/material3/adaptive/WindowAdaptiveInfo.h
+    WindowSizeClass: ComputeFromDpSize IsAtLeastBreakpoint IsHeightAtLeastBreakpoint IsWidthAtLeastBreakpoint WindowHeightSizeClass WindowWidthSizeClass
+
+material3/material3/adaptive/navigation3/SceneStrategies.h
+    ListDetailSceneStrategy: CalculateScene adaptStrategies backNavigationBehavior directive options
+    SupportingPaneSceneStrategy: CalculateScene PaneAnimation PreferredPaneSize*2 adaptStrategies backNavigationBehavior directive options
+
+navigation/navigation/NavController.h
+    NavBackStackEntry: ArgumentsAsSavedState CurrentState DefaultViewModelCreationExtras DefaultViewModelProviderFactory GetInt GetLifecycle GetString GetViewModelStore Id MaxLifecycle SaveState SavedStateRegistry SetDestination SetHostLifecycleState SetMaxLifecycle UpdateState
+    NavOptions: popUpToId
+    NavigatorBackStack: AddInternal CreateBackStackEntry GetNavigator MarkTransitionComplete Pop PrepareForTransition Push
+
+navigation/navigation/NavDestination.h
+    DeepLinkMatch: HasMatchingArgs destination hasMatchingAction isExactDeepLink matchingArgs matchingPathSegments mimeTypeMatchLevel
+    NavArgument: IsDefaultValuePresent
+    NavDeepLink: Action ArgumentsNames CalculateMatchingPathSegments GetMatchingArguments GetMatchingPathAndQueryArgs GetMimeTypeMatchRating IsExactDeepLink Matches*2 MimeType UriPattern
+    NavDeepLinkRequest: FromAction FromMimeType ToString
+    NavDestination: AddArgument AddDeepLink*2 AddInDefaultArgs Arguments DeepLinks DisplayName HasDeepLink*2 HasRoute Hierarchy Id IsFloatingWindow IsGraph IsSupportingPane MatchDeepLink MatchRoute NavigatorName RemoveArgument SetId SetParent SetRoute label
+    NavGraph: AddDestination ChildHierarchy Clear DisplayName FindNode*2 FindNodeComprehensive FindStartDestination IsGraph MatchDeepLink MatchDeepLinkComprehensive MatchRouteComprehensive NodeById Nodes Remove SetStartDestination StartDestDisplayName StartDestinationId StartDestinationRoute
+
+navigation/navigation/NavHost.h
+    functions: EnterTransition ExitTransition NavHost PredictivePopEnterTransition PredictivePopExitTransition
+    NavGraphBuilder: AddDestination Build Provider
+    NavHostController: CreateGraph
+    NavTransitionScope: scope
+
+navigation3/navigation3/DecoratedNavEntries.h
+    NavBackStack: Add AddAll*2 Clear ContainsAll Empty IndexOf Last LastOrNull LiveKeys Remove RemoveAll RemoveAt RetainAll Set Size begin end
+
+navigation3/navigation3/DeepLink.h
+    DeepLinkMatch: CompareTo arguments fromUri isExactPath key matchingPathArgumentCount
+    DeepLinkRequest: ActionExtra Extras GetUri MimeTypeExtra
+
+navigation3/navigation3/NavDisplay.h
+    functions: NavDisplay*3 PredictivePopTransformSpecOf
+    NavDisplayOptions: contentAlignment entryDecorators onBack popTransitionSpec predictivePopTransformSpec predictivePopTransitionSpec sceneDecoratorStrategies sceneStrategies sharedTransitionScope sizeTransform transitionSpec
+
+navigation3/navigation3/NavEntry.h
+    functions: Contains EntryProvider Get
+    NavEntry: Metadata
+    NavEntryDecorator: Decorate OnPop
+
+navigation3/navigation3/ResultEventBus.h
+    functions: ResultEffect
+    ResultEventBus: ChannelFor Generation KeyOf RemoveAllResults RemoveResult SendResult
+
+navigation3/navigation3/Scene.h
+    DialogSceneStrategy: CalculateScene
+    Scene: Content Entries Equals IsOverlay Key Metadata PreviousEntries
+    SceneStrategyScope: onBack
+    SinglePaneSceneStrategy: CalculateScene
+
+navigation3/navigation3/SceneState.h
+    functions: NavigationBackHandler RememberNavigationEventState
+
+paging/paging/LazyPagingItems.h
+    functions: CollectAsLazyPagingItems ItemContentType ItemKey
+    LazyPagingItems: CollectLoadState CollectPagingData ItemSnapshot
+
+paging/paging/LoadState.h
+    CombinedLoadStates: HasError IsIdle mediator source
+    LoadState: Error ErrorMessage IsNotLoading Loading NotLoading kind
+    PagingConfig: Resolved
+
+paging/paging/Pager.h
+    Pager: Append Prepend Refresh*2 Retry
+
+paging/paging/PagingDataPresenter.h
+    PagingDataFlow: Identity Replay flow replay
+
+paging/paging/PagingSource.h
+    InvalidatingPagingSourceFactory: PagingSources
+    LoadError: error
+    LoadParams: key loadSize placeholdersEnabled type
+    Page: begin data end itemsAfter itemsBefore nextKey prevKey
+    PagingSource: GetRefreshKey Invalid Invalidate JumpingSupported KeyReuseSupported Load RegisterInvalidatedCallback UnregisterInvalidatedCallback
+    PagingState: ClosestItemAroundPosition ClosestPageToPosition IsEmpty anchorPosition config leadingPlaceholderCount loadKeys pages
+
+paging/paging/RemoteMediator.h
+    MediatorResult: Failed
+    MediatorResult::Error: throwable
+    RemoteMediator: Initialize Load
+
+sqlite/sqlite/Database.h
+    Database: ClearAllTablesBlocking Invalidations IsOpen Path RefreshInvalidations
+    DatabaseOptions: queryDispatcher
+
+sqlite/sqlite/SQLite.h
+    Connection: Close Handle InTransaction IsOpen Open*2 Query WithTransaction*2
+    Error: code
+    Statement: Bind*10 BindAll BindBool BindFloat BindInt Close ColumnNames GetBool GetFloat GetInt Handle

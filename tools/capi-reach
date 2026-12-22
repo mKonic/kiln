@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+# What of the public C++ the C API is made from, as the compiler sees it: every function, method, field and
+# base class of the public headers, and whether the C API's sources use exactly that one. gen-capi --check
+# compares names of classes and functions; this also sees a missing method, option or overload.
+#
+#   tools/capi-reach [--build build/host] [--all] [header part ...]
+#   tools/capi-reach --check       fails for what is not used and not in tools/capi-reviewed.txt either
+#   tools/capi-reach --accept      writes that file: only once each new line has been looked at
+#
+# Prints what is not used, by header. A name can be missing here and still have its C form another way.
+import argparse, concurrent.futures, fnmatch, importlib.machinery, importlib.util, json, multiprocessing, os, re, shlex, sys
+import clang.cindex as ci
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+loader = importlib.machinery.SourceFileLoader('gen_capi', os.path.join(ROOT, 'tools/gen-capi'))
+sys.dont_write_bytecode = True
+gen = importlib.util.module_from_spec(importlib.util.spec_from_loader('gen_capi', loader))
+loader.exec_module(gen)
+K = ci.CursorKind
+CALLS = (K.FUNCTION_DECL, K.CXX_METHOD, K.FUNCTION_TEMPLATE, K.CONVERSION_FUNCTION)
+
+
+REVIEWED = 'tools/capi-reviewed.txt'
+ABOUT = '''Public C++ methods, fields and overloads that the C API does not use, each looked at: C, kiln++ and Rust have
+the same another way (a value a caller fills in or works out itself, a callback in place of a class, a setting
+of an options struct), or it is kiln's own inside. Whole classes and functions left out are in
+capi-left-out.txt, with a reason each. *2: that many overloads.
+Written by `tools/capi-reach --accept`; `--check` fails for what is new, so that it reaches all three languages.
+'''
+
+
+def reviewed_form(out):
+    text = ABOUT
+    for header in sorted(out):
+        classes = {}
+        for _, name, _ in out[header]:
+            of, _, member = name.rpartition('::')
+            classes.setdefault(of, []).append(member)
+        text += f'\n{header}\n'
+        for of in sorted(classes):
+            names = [n + (f'*{classes[of].count(n)}' if classes[of].count(n) > 1 else '') for n in sorted(set(classes[of]))]
+            text += f'    {of or "functions"}: {" ".join(names)}\n'
+    return text
+
+
+def entries(text):
+    found, header = {}, ''
+    for line in text[text.index('\n\n'):].splitlines():
+        if line.startswith('    '):
+            of, _, names = line.strip().partition(': ')
+            for n in names.split():
+                name, _, count = n.partition('*')
+                found[f'{header}: {"" if of == "functions" else of + "::"}{name}'] = int(count or 1)
+        elif line:
+            header = line
+    return found
+
+
+def made_from(path):
+    return any(fnmatch.fnmatch(os.path.relpath(path, ROOT), g) for g in gen.MADE_FROM)
+
+
+def flags_of(command):
+    args = shlex.split(command)[1:]
+    out, skip = [], False
+    for a in args:
+        if skip or a in ('-o', '-c'):
+            skip = a in ('-o', '-c') and not skip
+            continue
+        out.append(a)
+    resource = os.popen('clang -print-resource-dir').read().strip()
+    return out + ['-resource-dir', resource]
+
+
+def origin(c):
+    """A template's own declaration for one of its instances."""
+    t = ci.conf.lib.clang_getSpecializedCursorTemplate(c)
+    return c if ci.conf.lib.clang_Cursor_isNull(t) else t
+
+
+def usr(c):
+    return origin(c).get_usr()
+
+
+def used_by(job):
+    """The USRs one source of the C API uses, and the structs it fills in by position."""
+    path, command = job
+    # A little of clang's API that the Python side does not declare.
+    lib = ci.conf.lib
+    lib.clang_getSpecializedCursorTemplate.argtypes = [ci.Cursor]
+    lib.clang_getSpecializedCursorTemplate.restype = ci.Cursor
+    tu = ci.Index.create().parse(path, args=flags_of(command))
+    bad = [str(d) for d in tu.diagnostics if d.severity >= ci.Diagnostic.Error]
+    used, public, makes = set(), {}, {}
+
+    def walk(c, into):
+        for x in c.get_children():
+            r = x.referenced
+            if r is not None and r.kind != K.NAMESPACE and r != x:
+                into.add(usr(r))
+            if x.kind == K.INIT_LIST_EXPR:
+                given = list(x.get_children())
+                if not any(g.kind == K.MEMBER_REF for g in given):
+                    fields = [f for f in x.type.get_canonical().get_fields()]
+                    into.update(f.get_usr() for f in fields[:len(given)])
+            walk(x, into)
+
+    def declare(c, inside):
+        for x in c.get_children():
+            f = x.location.file
+            if f is None:
+                continue
+            name = f.name
+            if x.kind == K.NAMESPACE:
+                if x.spelling not in ('detail', 'internal', 'std'):
+                    declare(x, inside)
+                continue
+            if not os.path.realpath(name).startswith(ROOT):
+                continue
+            rel = os.path.relpath(os.path.realpath(name), ROOT)
+            if made_from(name):
+                walk(x, used)
+            elif rel.split('/')[0] in gen.PUBLIC and rel.endswith('.h') and '/detail/' not in rel and '/internal/' not in rel:
+                offer(x, rel, '')
+
+    def offer(x, rel, within):
+        if x.kind in (K.STRUCT_DECL, K.CLASS_DECL, K.CLASS_TEMPLATE) and x.is_definition():
+            here = within + x.spelling + '::'
+            for m in x.get_children():
+                if m.access_specifier == ci.AccessSpecifier.PUBLIC:
+                    offer(m, rel, here)
+        elif x.kind in CALLS or x.kind == K.FIELD_DECL:
+            n = x.spelling
+            if n.startswith('operator') or not n:
+                return
+            public[x.get_usr()] = (rel, within + n, x.type.spelling, x.location.line)
+            # A function that makes its own class sets that class's fields.
+            if x.kind in CALLS and x.is_definition() and x.result_type.get_declaration().get_usr() == x.semantic_parent.get_usr():
+                walk(x, makes.setdefault(x.get_usr(), set()))
+
+    declare(tu.cursor, None)
+    return path, bad, used, public, makes
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--build', default=os.path.join(ROOT, 'build/host'))
+    ap.add_argument('--all', action='store_true', help='also what tools/capi-left-out.txt gives a reason for')
+    ap.add_argument('--check', action='store_true', help=f'fail for what is not in {REVIEWED}')
+    ap.add_argument('--accept', action='store_true', help=f'write {REVIEWED}')
+    ap.add_argument('parts', nargs='*')
+    a = ap.parse_args()
+    db = json.load(open(os.path.join(a.build, 'compile_commands.json')))
+    jobs = list({e['file']: (e['file'], e['command']) for e in db if made_from(e['file'])}.values())
+    used, public, makes = set(), {}, {}
+    with concurrent.futures.ProcessPoolExecutor(min(8, os.cpu_count() or 1), mp_context=multiprocessing.get_context('fork')) as pool:
+        for path, bad, u, p, m in pool.map(used_by, jobs):
+            if bad:
+                sys.exit('\n'.join([f'cannot read {path}', *bad[:3]]))
+            used |= u
+            public.update(p)
+            makes.update(m)
+    for _ in range(3):
+        used |= {x for f, xs in makes.items() if f in used for x in xs}
+    left = {}
+    for line in open(os.path.join(ROOT, gen.LEFT_OUT), encoding='utf-8'):
+        if line.startswith('    '):
+            header, _, names = line.strip().partition(': ')
+            left.setdefault(header, set()).update(names.split())
+    out = {}
+    for u, (rel, name, kind, line) in public.items():
+        header = rel.replace('/src/kiln/', '/')
+        if u in used or (a.parts and not any(p in header for p in a.parts)):
+            continue
+        if not a.all:
+            reasons = [n for g, n in left.items() if fnmatch.fnmatch(header, g)]
+            if any('*' in n or name.split('::')[0] in n or name in n for n in reasons):
+                continue
+        out.setdefault(header, []).append((line, name, kind))
+    if a.check or a.accept:
+        path, now = os.path.join(ROOT, REVIEWED), reviewed_form(out)
+        if a.accept:
+            return open(path, 'w', encoding='utf-8').write(now) and None
+        before, after = entries(open(path, encoding='utf-8').read()), entries(now)
+        new = [f'{n} has no C form' for n in sorted(after) if after[n] > before.get(n, 0)]
+        gone = [f'{n} is in {REVIEWED}, but is gone or has a C form' for n in sorted(before) if before[n] > after.get(n, 0)]
+        if new or gone:
+            sys.exit('\n'.join(['Give what is new here to C, kiln++ and Rust too; what they have another way, or is kiln\'s own, goes into '
+                                f'{REVIEWED} with tools/capi-reach --accept:', *new, *gone]))
+        return print(len(public), 'public C++ functions, methods and fields: all with a C form or reviewed')
+    for header in sorted(out):
+        print(header)
+        for line, name, kind in sorted(out[header]):
+            print(f'    {line}: {name}  {kind}'[:200])
+    print(sum(map(len, out.values())), 'of', len(public), 'not used', file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()

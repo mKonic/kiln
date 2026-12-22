@@ -202,6 +202,7 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         // The generator compiles as the desktop build does.
         Tree::open(Target::Desktop, None)?;
         ui::output(Command::new(root.join("tools/gen-capi")).arg("--check").current_dir(&root))?;
+        ui::output(Command::new(root.join("tools/capi-reach")).arg("--check").current_dir(&root))?;
         ui::status("Checking the Rust crate with every feature");
         ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--examples", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
             .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1").env("RUSTFLAGS", "-Dwarnings"))?;
