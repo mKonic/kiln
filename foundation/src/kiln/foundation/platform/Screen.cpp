@@ -214,7 +214,14 @@ namespace kiln::foundation::platform {
     void TypedInput::Stop() { if (m_Session->owner) m_Session->owner->StopTextInput(*m_Session); }
     bool TypedInput::IsActive() const { return m_Session->owner && m_Session->owner->ActiveTextInput() == m_Session.get(); }
     void TypedInput::SetText(const std::string& text, int selectionStart, int selectionEnd, int composingStart, int composingEnd) {
-        ui::TextInputSnapshot next{ ToUtf16(text), std::min(selectionStart, selectionEnd), std::max(selectionStart, selectionEnd), composingStart, composingEnd };
+        ui::TextInputSnapshot next{ .text = ToUtf16(text) };
+        // The keyboard cuts the text at these, so none may be past its end.
+        const auto inText = [length = int(next.text.size())](int i) { return std::clamp(i, 0, length); };
+        next.selStart = inText(std::min(selectionStart, selectionEnd));
+        next.selEnd = inText(std::max(selectionStart, selectionEnd));
+        const int from = inText(composingStart), to = inText(composingEnd);
+        next.compStart = from < to && composingStart >= 0 ? from : -1;
+        next.compEnd = from < to && composingStart >= 0 ? to : -1;
         auto& now = m_Session->now;
         const bool moved = next.selStart != now.selStart || next.selEnd != now.selEnd || next.compStart != now.compStart || next.compEnd != now.compEnd;
         const bool other = next.text != now.text;

@@ -156,6 +156,7 @@ inline void CheckWindowScreen(void (*content)()) {
         auto* typing = owner.ActiveTextInput();
         CHECK(typing && typing->Options().keyboardType == ui::KeyboardType::Uri && typing->Options().imeAction == ui::ImeAction::Go);
         if (typing) {
+            CHECK(typing->Snapshot().selStart == 0 && typing->Snapshot().selEnd == 0);   // the screen says 4, past the end
             typing->CommitText(u"ab\U0001F600", 1, false);
             rule.WaitForIdle();
             CHECK_EQ(text("typed"), string("ab\U0001F600"));
