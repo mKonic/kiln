@@ -21,6 +21,7 @@
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/AdaptiveSource.h"
 #include "kiln/media/stream/CeaTrackBuffer.h"
+#include "kiln/media/stream/HttpCachedSource.h"
 #include "kiln/media/stream/CeaTransport.h"
 #include "kiln/media/stream/MatroskaText.h"
 #include "kiln/media/stream/Mp4CaptionReader.h"
@@ -123,9 +124,14 @@ namespace kiln::android {
             // Encrypted WebM tracks, which the platform's extractor takes for clear ones: kiln reads
             // what is in front of their frames.
             std::vector<media::stream::MatroskaProtectedTrack> webmProtected;
-            std::unique_ptr<media::stream::HttpMediaSource> httpAv;
-            std::optional<std::uint64_t> httpAvSize;
-            std::mutex httpAvMutex; // Its platform extractors may read on different Binder threads.
+            // What is at `url`, for all that read it.
+            std::shared_ptr<media::stream::HttpCachedSource> web;
+            // The extractors that read through kiln, by their data source. They read on Binder threads.
+            struct Reader {
+                Source* source;
+                std::atomic<std::uint64_t> at{ 0 };   // after what it read last
+            };
+            std::map<AMediaDataSource*, std::unique_ptr<Reader>> readers;
             ~Source() { if (fd >= 0) close(fd); }
         };
 
@@ -161,24 +167,24 @@ namespace kiln::android {
         // entry. Its A/V reader sees those caption-only tracks as padding. The
         // original file, track sample offsets, and A/V data are unchanged.
         ssize_t ReadCaptionMaskedAv(void* user, off64_t offset, void* buffer, size_t size) {
-            auto& source = *static_cast<Source*>(user);
+            auto& reader = *static_cast<Source::Reader*>(user);
+            auto& source = *reader.source;
             if (!size) return 0;
             if (offset < 0) return -1;
             const auto start = std::uint64_t(offset);
             // Binder's CallbackDataSource retains a short final read when the next
             // read returns zero. Returning -1 discards that read as an I/O error.
-            const auto length = source.httpAv ? source.httpAvSize : std::optional(LocalSourceSize(source));
+            const auto length = source.web ? source.web->Length() : std::optional(LocalSourceSize(source));
             if (length && start >= *length) return 0;
             std::size_t n = 0;
-            if (source.httpAv) {
+            if (source.web) {
                 auto out = std::span(static_cast<std::uint8_t*>(buffer), length ? std::size_t(std::min<std::uint64_t>(size, *length - start)) : size);
                 try {
-                    std::lock_guard lock(source.httpAvMutex);
                     while (n < out.size()) {
-                        const auto got = source.httpAv->ReadAt(start + n, out.subspan(n));
+                        const auto got = source.web->ReadAt(start + n, out.subspan(n));
                         if (!got) {
-                            if (length) return -1;
-                            break; // unknown-length HTTP response reached EOF
+                            if (source.web->LastError() != media::stream::HttpCachedSource::Error::None) return -1;
+                            break; // a response of unknown length ended
                         }
                         n += got;
                     }
@@ -188,6 +194,7 @@ namespace kiln::android {
                 if (!n) return -1;
             }
             const auto end = start + n;
+            reader.at = end;
             const auto mask = [&](std::uint64_t at, const auto& with, std::size_t length) {
                 const auto from = std::max<std::uint64_t>(start, at), to = std::min<std::uint64_t>(end, at + length);
                 if (from < to) std::memcpy(static_cast<char*>(buffer) + (from - start), std::data(with) + (from - at), to - from);
@@ -197,38 +204,28 @@ namespace kiln::android {
             return ssize_t(n);
         }
         ssize_t CaptionMaskedAvSize(void* user) {
-            const auto& source = *static_cast<const Source*>(user);
-            if (!source.httpAv) return ssize_t(LocalSourceSize(source));
-            return source.httpAvSize ? ssize_t(*source.httpAvSize) : -1;
+            const auto& source = *static_cast<const Source::Reader*>(user)->source;
+            if (!source.web) return ssize_t(LocalSourceSize(source));
+            const auto length = source.web->Length();
+            return length ? ssize_t(*length) : -1;
         }
         bool OpenRemoteMp4Av(Source& source) {
             try {
-                auto reader = std::make_unique<media::stream::HttpMediaSource>(net::GetHttpEngine(), source.url);
-                if (!reader->Open()) return false;
+                const auto& reader = source.web;
                 const auto length = reader->Length();
-                if (length && *length > std::uint64_t(std::numeric_limits<ssize_t>::max())) return false;
                 auto boxes = media::stream::ReadMp4CaptionBoxTypes(length.value_or(UINT64_MAX), [&](auto at, void* dest, auto bytes) {
                     return reader->ReadAt(at, std::span(static_cast<std::uint8_t*>(dest), bytes));
                 });
                 if (boxes.empty()) return false;
                 source.captionBoxTypes = std::move(boxes);
-                source.httpAvSize = length;
-                source.httpAv = std::move(reader);
                 return true;
             } catch (const std::exception&) { return false; }
         }
         // Finds the encrypted tracks of a WebM file and has them read as ones that are not.
         void OpenProtectedWebm(Source& source) {
             try {
-                std::unique_ptr<media::stream::HttpMediaSource> reader;
-                std::optional<std::uint64_t> length;
-                if (source.url.empty()) length = LocalSourceSize(source);
-                else {
-                    reader = std::make_unique<media::stream::HttpMediaSource>(net::GetHttpEngine(), source.url);
-                    if (!reader->Open()) return;
-                    length = reader->Length();
-                    if (length && *length > std::uint64_t(std::numeric_limits<ssize_t>::max())) return;
-                }
+                const auto& reader = source.web;
+                const auto length = reader ? reader->Length() : std::optional(LocalSourceSize(source));
                 std::vector<std::uint8_t> header;
                 for (const std::size_t limit : { std::size_t(16) << 10, std::size_t(256) << 10, std::size_t(4) << 20 }) {
                     const auto wanted = std::size_t(std::min<std::uint64_t>(limit, length.value_or(limit)));
@@ -243,10 +240,6 @@ namespace kiln::android {
                     if (auto tracks = media::stream::ReadMatroskaProtectedTracks(header)) {
                         if (tracks->empty()) return;
                         source.webmProtected = std::move(*tracks);
-                        if (reader) {
-                            source.httpAvSize = length;
-                            source.httpAv = std::move(reader);
-                        }
                         return;
                     }
                     if (have < limit) return;
@@ -260,6 +253,7 @@ namespace kiln::android {
             auto prefixed = [&](const char* p) { return uri.rfind(p, 0) == 0; };
             if (prefixed("http://") || prefixed("https://")) {
                 s->url = uri;
+                s->web = std::make_shared<media::stream::HttpCachedSource>(net::GetHttpEngine(), uri);
                 return s;
             }
             if (prefixed("asset:///") || prefixed("file:///android_asset/")) {
@@ -846,6 +840,16 @@ namespace kiln::android {
             std::function<std::unique_ptr<SampleSource>()> makeReader;
             bool drmProtected = false;
             bool secureDecoderRequired = false;
+            // A web file's: it waits for more to arrive, and what it has goes up to there.
+            bool starved = false;
+            std::int64_t fedUs = 0;
+            // The extractor takes several samples from the file at once. How many, and in how many
+            // bytes, is as it was the last time; at first what NuMediaExtractor takes of a sound, for it
+            // has those by then.
+            struct Fetch {
+                std::uint64_t at = 0, bytes = 32 << 10;
+                int samples = 64, taken = 0;
+            } fetch;
             std::shared_ptr<TrackDrmSession> drmSession; // Retained until after the codec drains and releases its crypto binding.
             std::shared_ptr<const media::stream::DrmInitData> streamProtection;
             std::optional<media::stream::Uuid> firstStreamKey;
@@ -891,15 +895,15 @@ namespace kiln::android {
         AMediaExtractor* NewExtractor(Source& s, AMediaDataSource** dataSource) {
             AMediaExtractor* ex = AMediaExtractor_new();
             media_status_t r;
-            if (!s.captionBoxTypes.empty() || !s.webmProtected.empty()) {
+            if (s.web || !s.captionBoxTypes.empty() || !s.webmProtected.empty()) {
                 *dataSource = AMediaDataSource_new();
-                AMediaDataSource_setUserdata(*dataSource, &s);
+                auto& reader = s.readers[*dataSource];
+                reader.reset(new Source::Reader{ &s });
+                AMediaDataSource_setUserdata(*dataSource, reader.get());
                 AMediaDataSource_setReadAt(*dataSource, &ReadCaptionMaskedAv);
                 AMediaDataSource_setGetSize(*dataSource, &CaptionMaskedAvSize);
                 AMediaDataSource_setClose(*dataSource, &MemoryClose);
                 r = AMediaExtractor_setDataSourceCustom(ex, *dataSource);
-            } else if (!s.url.empty()) {
-                r = AMediaExtractor_setDataSource(ex, s.url.c_str());
             } else if (s.bytes) {
                 *dataSource = AMediaDataSource_new();
                 AMediaDataSource_setUserdata(*dataSource, s.bytes.get());
@@ -924,7 +928,6 @@ namespace kiln::android {
                 AskToQuit();
                 m_Thread.join();
             }
-            // The platform's extractor cannot be interrupted while it connects.
             bool Quit() override {
                 AskToQuit();
                 std::unique_lock lock(m_Mutex);
@@ -932,12 +935,15 @@ namespace kiln::android {
             }
             void AskToQuit() {
                 std::shared_ptr<net::HttpCall> drm, renewal;
+                std::shared_ptr<media::stream::HttpCachedSource> web;
                 {
                     std::lock_guard lock(m_Mutex);
                     m_Quit = true;
+                    web = m_Web.lock();
                     drm = m_DrmHttp;
                     renewal = m_DrmWake->CallLocked();
                 }
+                if (web) web->Cancel();
                 if (drm) drm->Cancel();
                 if (renewal) renewal->Cancel();
                 m_Cv.notify_all();
@@ -945,12 +951,15 @@ namespace kiln::android {
 
             void Load(media::EngineLoad load) override {
                 std::shared_ptr<net::HttpCall> drm, renewal;
+                std::shared_ptr<media::stream::HttpCachedSource> web;
                 Command([&] {
+                    web = m_Web.lock();
                     drm = m_DrmHttp;
                     renewal = m_DrmWake->CallLocked();
                     m_Load = std::move(load);
                     m_UriChanged = true;
                 });
+                if (web) web->Cancel();
                 if (drm) drm->Cancel();
                 if (renewal) renewal->Cancel();
             }
@@ -1151,6 +1160,18 @@ namespace kiln::android {
                 m_State.playWhenReady = m_PlayingWanted;
             }
 
+            // The web file cannot be read.
+            void FailWeb() {
+                using Error = media::stream::HttpCachedSource::Error;
+                const auto error = m_Source->web->LastError();
+                const int status = m_Source->web->LastStatus();
+                Fail(error == Error::Status ? "the server answered " + std::to_string(status) + " for " + m_Source->url : "cannot load " + m_Source->url,
+                     error == Error::Status      ? media::PlaybackException::IoBadHttpStatus
+                     : error == Error::Cleartext ? media::PlaybackException::IoCleartextNotPermitted
+                     : error == Error::Permission ? media::PlaybackException::IoNoPermission
+                                                 : media::PlaybackException::IoNetworkConnectionFailed);
+            }
+
             void ProtectionError() {
                 Fail("The media contains encrypted samples and no DRM session is available.", media::PlaybackException::DrmSchemeUnsupported);
             }
@@ -1223,11 +1244,24 @@ namespace kiln::android {
                 if (!m_Source)
                     return Fail(error, uri.starts_with("http") ? media::PlaybackException::IoNetworkConnectionFailed
                                                               : media::PlaybackException::IoFileNotFound);
+                if (m_Source->web) {
+                    {
+                        std::lock_guard lock(m_Mutex);
+                        if (m_Quit || m_UriChanged) return Close();
+                        m_Web = m_Source->web;
+                    }
+                    if (!m_Source->web->Open()) {
+                        {
+                            std::lock_guard lock(m_Mutex);
+                            if (m_Quit || m_UriChanged) return Close();
+                        }
+                        return FailWeb();
+                    }
+                }
                 OpenLocalTextTracks();
                 AMediaDataSource* probeSource = nullptr;
                 AMediaExtractor* probe = NewExtractor(*m_Source, &probeSource);
-                // Preserve the native URL path unless AOSP cannot open the movie.
-                // In that case try masking only validated caption-only track boxes.
+                // When AOSP cannot open the movie, try masking only validated caption-only track boxes.
                 if (!m_Source->url.empty() && (!probe || !AMediaExtractor_getTrackCount(probe)) && OpenRemoteMp4Av(*m_Source)) {
                     if (probe) AMediaExtractor_delete(probe);
                     if (probeSource) AMediaDataSource_delete(probeSource);
@@ -1289,15 +1323,15 @@ namespace kiln::android {
                     if (container && AMediaFormat_getString(container.get(), AMEDIAFORMAT_KEY_MIME, &value) && value) {
                         const std::string_view mime(value);
                         if (!m_Source->url.empty() && (mime.find("matroska") != std::string_view::npos || mime.ends_with("/webm"))) {
-                            m_RemoteMatroskaText = std::make_unique<media::stream::RemoteMatroskaText>(net::GetHttpEngine(), m_Source->url);
-                        } else if (!m_Source->url.empty() && (m_Source->httpAv || mime.ends_with("/mp4") || mime.ends_with("/quicktime"))) {
-                            m_RemoteMp4Captions = std::make_unique<media::stream::RemoteMp4Captions>(net::GetHttpEngine(), m_Source->url);
+                            m_RemoteMatroskaText = std::make_unique<media::stream::RemoteMatroskaText>(net::GetHttpEngine(), m_Source->web->Address());
+                        } else if (!m_Source->url.empty() && (!m_Source->captionBoxTypes.empty() || mime.ends_with("/mp4") || mime.ends_with("/quicktime"))) {
+                            m_RemoteMp4Captions = std::make_unique<media::stream::RemoteMp4Captions>(net::GetHttpEngine(), m_Source->web->Address());
                         } else if (mime == "video/mp2ts" || mime == media::stream::MimeTypes::VIDEO_MP2T) {
                             const auto first = std::ranges::find(m_Types, media::TrackType::Video);
                             if (first != m_Types.end()) {
                                 m_ProgressiveCaptionVideo = int(first - m_Types.begin());
                                 if (!m_Source->url.empty()) {
-                                    m_RemoteTsCaptions = std::make_unique<AndroidTsCaptions>(net::GetHttpEngine(), m_Source->url, m_ProgressiveCaptionVideo);
+                                    m_RemoteTsCaptions = std::make_unique<AndroidTsCaptions>(net::GetHttpEngine(), m_Source->web->Address(), m_ProgressiveCaptionVideo);
                                 } else if (auto captions = media::stream::ReadTsCaptionServices(LocalSourceSize(*m_Source), [&](auto at, auto bytes) {
                                     return ReadLocalSource(*m_Source, at, bytes.data(), bytes.size());
                                 })) m_InbandFormats = std::move(*captions);
@@ -1835,6 +1869,7 @@ namespace kiln::android {
                 const char* mime = nullptr;
                 AMediaFormat_getString(t->format, AMEDIAFORMAT_KEY_MIME, &mime);
                 t->mime = mime ? mime : "";
+                if (t->video) t->fetch.samples = 1;
                 // The nth encrypted track of its type, when the file has several.
                 std::size_t nth = 0;
                 for (int i = 0; i < index; ++i) nth += m_Types[std::size_t(i)] == m_Types[std::size_t(index)];
@@ -1848,7 +1883,7 @@ namespace kiln::android {
 
             void SeekProgressiveTrack(Track& t, std::int64_t positionUs) {
                 const auto result = AMediaExtractor_seekTo(t.extractor, positionUs, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
-                const bool sequentialMp4 = m_Source && m_Source->httpAv && !m_Source->httpAv->UsesRanges();
+                const bool sequentialMp4 = m_Source && m_Source->web && !m_Source->web->UsesRanges();
                 if (!m_RemoteTsCaptions && !m_RemoteMatroskaText && !sequentialMp4) return;
                 const auto canDecodeHere = [&] {
                     return AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0 &&
@@ -3050,6 +3085,13 @@ namespace kiln::android {
             }
             // DefaultLoadControl.shouldStartPlayback: 2.5 s loaded ahead (5 s after a rebuffer, at
             // most half a live stream's target offset), or everything.
+            // A track of a web file waits for data, and has nothing left to play.
+            bool Starved() {
+                constexpr std::int64_t kHeldUs = 100'000;   // by the decoder and the output, which do not end
+                for (Track* t : { m_Video.get(), m_Audio.get() })
+                    if (t && t->starved && t->codec && !t->inputDone && t->fedUs - kHeldUs <= ClockUs()) return true;
+                return false;
+            }
             bool StreamsReadyToPlay() const {
                 if ((!m_Adaptive && !m_Rtsp) || StreamsEnded()) return true;
                 if (StreamsStarving()) return false;
@@ -3351,8 +3393,17 @@ namespace kiln::android {
             }
 
             // tellSource false: the source moved by itself (an RTSP discontinuity).
-            void Seek(std::int64_t us, bool tellSource = true) {
+            void Seek(std::int64_t us, bool tellSource = true, bool loops = false) {
                 m_PendingVideo = -1;
+                if (!loops) {
+                    // Not playing until it does so from there: finding the place in a web file can take a while.
+                    m_State.state = media::PlaybackState::Buffering;
+                    SetPlaying(m_PlayingWanted);
+                    if (m_Source && m_Source->web) {
+                        m_ClockBaseUs = us;
+                        Report();
+                    }
+                }
                 // Streams load again from the segment containing the position.
                 // The readers stop before their pieces go; they start again on the new ones.
                 for (Track* t : { m_Video.get(), m_Audio.get() })
@@ -3417,7 +3468,9 @@ namespace kiln::android {
                             if (!(t == m_Video.get() ? CreateVideoCodec() : CreateAudioCodec())) return;
                         }
                     }
-                    t->fed = false;
+                    t->fed = t->starved = false;
+                    t->fedUs = us;
+                    t->fetch = { .samples = t->video ? 1 : 64 };
                     t->inputDone = t->outputDone = false;
                     t->seekTargetUs = us;
                 }
@@ -3427,9 +3480,7 @@ namespace kiln::android {
                     AAudioStream_requestFlush(m_Stream);
                     m_StreamStarted = false;
                 }
-                bool wasEnded = m_State.state == media::PlaybackState::Ended;
                 StartFrom(us);
-                if (wasEnded) m_Playing = false;
             }
 
             // Everything there is to hear was decoded and handed to the output.
@@ -3534,10 +3585,39 @@ namespace kiln::android {
                 return false;
             }
 
+            Source::Reader* WebReader(const Track& t) const {
+                if (!m_Source || !m_Source->web || t.streamed) return nullptr;
+                const auto found = m_Source->readers.find(t.dataSource);
+                return found == m_Source->readers.end() ? nullptr : found->second.get();
+            }
+            // Whether the track's next samples have arrived. The extractor would wait for them, and
+            // the player with it.
+            bool HasArrived(Track& t) {
+                constexpr std::uint64_t kLeast = 4 << 10, kAgain = 32 << 10, kMost = 512 << 10;
+                auto* reader = WebReader(t);
+                if (!reader) return true;
+                // The extractor has it; stepping past the last one takes the next.
+                if (!t.starved && t.fetch.taken + 1 < t.fetch.samples) return true;
+                const auto needed = std::clamp(t.fetch.bytes + t.fetch.bytes / 4, t.starved ? kAgain : kLeast, kMost);
+                t.starved = !m_Source->web->Ready(reader->at, needed);
+                return !t.starved;
+            }
+            void CountFetched(Track& t) {
+                auto* reader = WebReader(t);
+                if (!reader) return;
+                if (const auto at = reader->at.load(); at != t.fetch.at) {
+                    if (t.fetch.at) t.fetch = { .at = at, .bytes = at > t.fetch.at ? at - t.fetch.at : 0, .samples = t.fetch.taken };
+                    else t.fetch.at = at;
+                    t.fetch.taken = 0;
+                }
+                ++t.fetch.taken;
+            }
+
             void FeedInput(Track& t) {
                 if (!t.codec) return FeedCaptionVideoWithoutSurface(t);
                 if (t.streamed) return FeedStreamInput(t);
                 for (int i = 0; i < 4 && !t.inputDone; ++i) {
+                    if (!HasArrived(t)) return;
                     bool encrypted = t.webm || EncryptedSample(t.extractor) || (t.drmProtected && !t.samplesMarked);
                     if (encrypted && (!SessionFor(t) || !t.drmProtected)) return ProtectionError();
                     ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
@@ -3546,6 +3626,8 @@ namespace kiln::android {
                     std::uint8_t* buffer = AMediaCodec_getInputBuffer(t.codec, size_t(idx), &capacity);
                     ssize_t size = buffer ? AMediaExtractor_readSampleData(t.extractor, buffer, capacity) : -1;
                     if (size < 0) {
+                        // An extractor takes a file that breaks off for one that ended.
+                        if (WebReader(t) && m_Source->web->LastError() != media::stream::HttpCachedSource::Error::None) return FailWeb();
                         AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
                         t.inputDone = true;
                         return;
@@ -3571,6 +3653,8 @@ namespace kiln::android {
                         queued = AMEDIA_OK;
                     } else queued = AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, size_t(size), pts, 0);
                     if (queued == AMEDIA_OK) t.fed = true;
+                    t.fedUs = std::int64_t(pts);
+                    CountFetched(t);
                     AMediaExtractor_advance(t.extractor);
                 }
             }
@@ -3850,7 +3934,7 @@ namespace kiln::android {
                 if (m_Audio) DrainAudio();
                 if (m_Video) DrainVideo();
                 bool videoReady = !m_Video || !m_Video->codec || m_FirstFrameRendered || m_Video->outputDone;
-                if (m_State.state == media::PlaybackState::Buffering && videoReady && m_AudioReady && StreamsReadyToPlay()) {
+                if (m_State.state == media::PlaybackState::Buffering && videoReady && m_AudioReady && StreamsReadyToPlay() && !Starved()) {
                     m_State.state = media::PlaybackState::Ready;
                     m_Rebuffering = false;
                     m_ClockRealUs = NowUs();
@@ -3867,6 +3951,12 @@ namespace kiln::android {
                         SetPlaying(m_PlayingWanted);
                     }
                 }
+                // A web file: what arrived was played.
+                if (m_State.state == media::PlaybackState::Ready && Starved()) {
+                    m_State.state = media::PlaybackState::Buffering;
+                    m_Rebuffering = true;
+                    SetPlaying(m_PlayingWanted);
+                }
                 bool videoDone = !m_Video || !m_Video->codec || m_Video->outputDone;
                 if (m_StreamMp4Captions && m_VideoStream && !m_VideoStream->IsEnded()) videoDone = false;
                 const bool audioDone = AudioDone();
@@ -3876,7 +3966,7 @@ namespace kiln::android {
                 const bool clippedEnd = clipEndUs >= 0 && ClockUs() >= clipEndUs;
                 if (m_State.state == media::PlaybackState::Ready && ((videoDone && audioDone && ClockUs() >= m_DurationUs - 1000) || clippedEnd)) {
                     if (m_Repeat) {
-                        Seek(m_WindowStartUs + m_StartClipUs);
+                        Seek(m_WindowStartUs + m_StartClipUs, true, true);
                         if (onLooped) onLooped(m_LoadId);
                     } else {
                         m_ClockBaseUs = std::max<std::int64_t>(endUs, 0);
@@ -3927,7 +4017,12 @@ namespace kiln::android {
                     std::int64_t cached = -1;
                     if (m_Network) {
                         Track* t = m_Audio ? m_Audio.get() : m_Video.get();
-                        if (t) cached = AMediaExtractor_getCachedDuration(t->extractor);
+                        // The time of what is there after what was read, if every second is as long as the others.
+                        const auto length = m_Source && m_Source->web ? m_Source->web->Length() : std::nullopt;
+                        if (auto* reader = t ? WebReader(*t) : nullptr; reader && length && *length && m_DurationUs > 0) {
+                            const auto at = reader->at.load(), ahead = m_Source->web->AvailableFrom(at);
+                            cached = at + ahead >= *length ? m_DurationUs : std::max<std::int64_t>(t->fedUs - us, 0) + std::int64_t(double(ahead) / double(*length) * double(m_DurationUs));
+                        }
                     }
                     if (!m_Network) s.bufferedPositionMs = m_DurationUs >= 0 ? m_DurationUs / 1000 : s.positionMs;
                     else s.bufferedPositionMs = cached >= 0 ? s.positionMs + cached / 1000 : s.positionMs;
@@ -3955,6 +4050,7 @@ namespace kiln::android {
             bool m_Quit = false, m_Stopped = false;
             bool m_Opening = false;   // an item connects and loads; no decoder has the output
             media::EngineLoad m_Load;
+            std::weak_ptr<media::stream::HttpCachedSource> m_Web; // m_Mutex; cancelled by a replacement load
             std::shared_ptr<net::HttpCall> m_DrmHttp; // m_Mutex protects cancellation on a replacement load
             bool m_UriChanged = false;
             bool m_PlayWhenReady = false;
