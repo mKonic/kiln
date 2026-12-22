@@ -543,6 +543,9 @@ KILN_FONT_SYNTHESIS_ALL	kiln_font_synthesis 3 = 3
 KILN_FONT_SYNTHESIS_NONE	kiln_font_synthesis 0 = 0
 KILN_FONT_SYNTHESIS_STYLE	kiln_font_synthesis 2 = 2
 KILN_FONT_SYNTHESIS_WEIGHT	kiln_font_synthesis 1 = 1
+KILN_FOREGROUND_SERVICE_TYPE_DATA_SYNC	kiln_foreground_service_type 0 = 1
+KILN_FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING	kiln_foreground_service_type 2 = 8192
+KILN_FOREGROUND_SERVICE_TYPE_SHORT_SERVICE	kiln_foreground_service_type 1 = 2048
 KILN_FORMAT_D	define (x) (KILN_LITERAL_(kiln_format_arg){ KILN_FORMAT_F64, NULL, 0, (double)(x) })
 KILN_FORMAT_F64	kiln_format_arg_kind 2 = 2
 KILN_FORMAT_I	define (x) (KILN_LITERAL_(kiln_format_arg){ KILN_FORMAT_INT, NULL, (int64_t)(x), 0 })
@@ -12955,6 +12958,7 @@ kiln_font_weight.size	0 size_t
 kiln_font_weight.weight	1 int32_t
 kiln_font_weight_init	void (kiln_font_weight *)
 kiln_font_weight_init_sized	void (kiln_font_weight *, size_t)
+kiln_foreground_service_type	enum
 kiln_format_arg	struct
 kiln_format_arg.d	3 double
 kiln_format_arg.i	2 int64_t
@@ -13238,6 +13242,7 @@ kiln_http_field.size	0 size_t
 kiln_http_field.value	2 const char *
 kiln_http_field_init	void (kiln_http_field *)
 kiln_http_field_init_sized	void (kiln_http_field *, size_t)
+kiln_http_forget_partial	void (const char *)
 kiln_http_form_body	const char *(const kiln_http_field *, size_t)
 kiln_http_piece	opaque
 kiln_http_piece_bytes	size_t (const kiln_http_piece *, uint8_t *, size_t)
@@ -13255,6 +13260,7 @@ kiln_http_request.headers	3 const kiln_http_field *
 kiln_http_request.headers_count	4 size_t
 kiln_http_request.method	2 const char *
 kiln_http_request.read_timeout_ms	9 int32_t
+kiln_http_request.resume	13 _Bool
 kiln_http_request.size	0 size_t
 kiln_http_request.url	1 const char *
 kiln_http_request_init	void (kiln_http_request *)
@@ -18604,6 +18610,7 @@ kiln_player_next_index	int32_t (kiln_player *)
 kiln_player_open	kiln_player *(void)
 kiln_player_pause	void (kiln_player *)
 kiln_player_play	void (kiln_player *)
+kiln_player_play_or_pause	void (kiln_player *)
 kiln_player_playlist_details	kiln_media_details *(kiln_player *)
 kiln_player_prepare	void (kiln_player *)
 kiln_player_previous_index	int32_t (kiln_player *)
@@ -18643,6 +18650,7 @@ kiln_player_set_uri	void (kiln_player *, const char *)
 kiln_player_set_video_window	void (kiln_player *, void *)
 kiln_player_set_volume	void (kiln_player *, float)
 kiln_player_set_wake_mode	void (kiln_player *, kiln_wake_mode)
+kiln_player_shows_play_button	_Bool (kiln_player *)
 kiln_player_state	struct
 kiln_player_state.buffered_percentage	12 int32_t
 kiln_player_state.buffered_position_ms	10 int64_t
@@ -20019,6 +20027,8 @@ kiln_test_options.size	0 size_t
 kiln_test_options.window	1 kiln_dp_size
 kiln_test_options_init	void (kiln_test_options *)
 kiln_test_options_init_sized	void (kiln_test_options *, size_t)
+kiln_test_permission	void (kiln_test *, const char *, _Bool)
+kiln_test_picks	void (kiln_test *, const char *const *, size_t)
 kiln_test_set_clock_stopped	void (kiln_test *, _Bool)
 kiln_test_set_content	void (kiln_test *, kiln_fn)
 kiln_test_set_on_failure	void (kiln_test *, kiln_fn_text)
@@ -21144,7 +21154,9 @@ kiln_work_run_input	kiln_work_values *(const kiln_work_run *)
 kiln_work_run_is_repeated	_Bool (const kiln_work_run *)
 kiln_work_run_is_stopped	_Bool (const kiln_work_run *)
 kiln_work_run_name	const char *(const kiln_work_run *)
+kiln_work_run_on_stop	void (kiln_work_run *, kiln_fn)
 kiln_work_run_period_count	int32_t (const kiln_work_run *)
+kiln_work_run_set_foreground	_Bool (const kiln_work_run *, const kiln_notification *, kiln_foreground_service_type)
 kiln_work_run_set_progress	void (const kiln_work_run *, const kiln_extra *, size_t)
 kiln_work_run_tags	size_t (const kiln_work_run *, const char **, size_t)
 kiln_work_run_worker	const char *(const kiln_work_run *)

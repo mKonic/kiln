@@ -259,15 +259,15 @@ pub trait SheetStateMethods: Copy {
     fn require_offset(self) -> f32;
     fn has_expanded_state(self) -> bool;
     fn has_partially_expanded_state(self) -> bool;
-    fn expand(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn partial_expand(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn show(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn hide(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn snap_to(self, target: impl Into<sys::kiln_m3_sheet_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn expand(self, done: impl FnOnce() + 'static);
+    fn partial_expand(self, done: impl FnOnce() + 'static);
+    fn show(self, done: impl FnOnce() + 'static);
+    fn hide(self, done: impl FnOnce() + 'static);
+    fn snap_to(self, target: impl Into<sys::kiln_m3_sheet_value>, done: impl FnOnce() + 'static);
     fn skip_partially_expanded(self) -> bool;
     fn skip_hidden_state(self) -> bool;
     fn confirm(self, v: impl Into<sys::kiln_m3_sheet_value>) -> bool;
-    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
     fn positional_threshold_px(self) -> f32;
     fn velocity_threshold_px(self) -> f32;
     fn enabled_values(self) -> sys::kiln_m3_sheet_values;
@@ -281,15 +281,15 @@ impl SheetStateMethods for *mut sys::kiln_m3_sheet_state {
     fn require_offset(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_require_offset(self) } }
     fn has_expanded_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_has_expanded_state(self) } }
     fn has_partially_expanded_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_has_partially_expanded_state(self) } }
-    fn expand(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_expand(self, done.into_callback()) } }
-    fn partial_expand(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_partial_expand(self, done.into_callback()) } }
-    fn show(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_show(self, done.into_callback()) } }
-    fn hide(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_hide(self, done.into_callback()) } }
-    fn snap_to(self, target: impl Into<sys::kiln_m3_sheet_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_snap_to(self, target.into(), done.into_callback()) } }
+    fn expand(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_sheet_state_expand(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn partial_expand(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_sheet_state_partial_expand(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn show(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_sheet_state_show(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn hide(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_sheet_state_hide(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn snap_to(self, target: impl Into<sys::kiln_m3_sheet_value>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_sheet_state_snap_to(self, target.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn skip_partially_expanded(self) -> bool { unsafe { sys::kiln_m3_sheet_state_skip_partially_expanded(self) } }
     fn skip_hidden_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_skip_hidden_state(self) } }
     fn confirm(self, v: impl Into<sys::kiln_m3_sheet_value>) -> bool { unsafe { sys::kiln_m3_sheet_state_confirm(self, v.into()) } }
-    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_sheet_state_animate_to(self, target.into(), spec.hold(&mut keep), done.into_callback()) } }
+    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_sheet_state_animate_to(self, target.into(), spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn positional_threshold_px(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_positional_threshold_px(self) } }
     fn velocity_threshold_px(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_velocity_threshold_px(self) } }
     fn enabled_values(self) -> sys::kiln_m3_sheet_values { let mut out: sys::kiln_m3_sheet_values = init(sys::kiln_m3_sheet_values_init); unsafe { sys::kiln_m3_sheet_state_enabled_values(self, &mut out) }; out }
@@ -309,13 +309,13 @@ impl SnackbarDataMethods for *mut sys::kiln_m3_snackbar_data {
 /// What a `*mut sys::kiln_m3_snackbar_host_state` can do.
 pub trait SnackbarHostStateMethods: Copy {
     fn data(self) -> *mut sys::kiln_m3_snackbar_data;
-    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
-    fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
+    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
+    fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
 }
 impl SnackbarHostStateMethods for *mut sys::kiln_m3_snackbar_host_state {
     fn data(self) -> *mut sys::kiln_m3_snackbar_data { unsafe { sys::kiln_m3_snackbar_host_state_data(self) } }
-    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration.into()), done.into_callback()) } }
-    fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_visuals(self, keep.put(visuals), done.into_callback()) } }
+    fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration.into()), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
+    fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_visuals(self, keep.put(visuals), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
 }
 /// What a `*mut sys::kiln_m3_button_group_menu_state` can do.
 pub trait ButtonGroupMenuStateMethods: Copy {
@@ -357,8 +357,8 @@ pub trait CarouselStateMethods: Copy {
     fn is_scrolling(self) -> bool;
     fn scroll_to_item(self, item: i32);
     fn dispatch_raw_delta(self, delta: impl Num) -> f32;
-    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
-    fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
+    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
+    fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
     fn pager(self) -> *mut sys::kiln_pager_state;
 }
 impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
@@ -366,8 +366,8 @@ impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
     fn is_scrolling(self) -> bool { unsafe { sys::kiln_m3_carousel_state_is_scrolling(self) } }
     fn scroll_to_item(self, item: i32) { unsafe { sys::kiln_m3_carousel_state_scroll_to_item(self, item) } }
     fn dispatch_raw_delta(self, delta: impl Num) -> f32 { unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(self, delta.num()) } }
-    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority.into(), done.into_callback()) } }
-    fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec.hold(&mut keep), done.into_callback()) } }
+    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn pager(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager(self) } }
 }
 /// What a `*mut sys::kiln_m3_carousel_item` can do.
@@ -529,7 +529,7 @@ pub trait TooltipStateMethods: Copy {
     fn transition(self) -> *mut sys::kiln_transition_state;
     fn is_visible(self) -> bool;
     fn is_persistent(self) -> bool;
-    fn show(self, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
+    fn show(self, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
     fn dismiss(self);
     fn on_dispose(self);
 }
@@ -537,7 +537,7 @@ impl TooltipStateMethods for *mut sys::kiln_m3_tooltip_state {
     fn transition(self) -> *mut sys::kiln_transition_state { unsafe { sys::kiln_m3_tooltip_state_transition(self) } }
     fn is_visible(self) -> bool { unsafe { sys::kiln_m3_tooltip_state_is_visible(self) } }
     fn is_persistent(self) -> bool { unsafe { sys::kiln_m3_tooltip_state_is_persistent(self) } }
-    fn show(self, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_tooltip_state_show(self, priority.into(), done.into_callback()) } }
+    fn show(self, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_tooltip_state_show(self, priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn dismiss(self) { unsafe { sys::kiln_m3_tooltip_state_dismiss(self) } }
     fn on_dispose(self) { unsafe { sys::kiln_m3_tooltip_state_on_dispose(self) } }
 }
@@ -566,10 +566,10 @@ pub trait DrawerStateMethods: Copy {
     fn target_value(self) -> sys::kiln_m3_drawer_value;
     fn is_animation_running(self) -> bool;
     fn current_offset(self) -> f32;
-    fn open(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn close(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
-    fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn open(self, done: impl FnOnce() + 'static);
+    fn close(self, done: impl FnOnce() + 'static);
+    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
+    fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl FnOnce() + 'static);
     fn confirm(self, v: impl Into<sys::kiln_m3_drawer_value>) -> bool;
 }
 impl DrawerStateMethods for *mut sys::kiln_m3_drawer_state {
@@ -579,34 +579,34 @@ impl DrawerStateMethods for *mut sys::kiln_m3_drawer_state {
     fn target_value(self) -> sys::kiln_m3_drawer_value { unsafe { sys::kiln_m3_drawer_state_target_value(self) } }
     fn is_animation_running(self) -> bool { unsafe { sys::kiln_m3_drawer_state_is_animation_running(self) } }
     fn current_offset(self) -> f32 { unsafe { sys::kiln_m3_drawer_state_current_offset(self) } }
-    fn open(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_open(self, done.into_callback()) } }
-    fn close(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_close(self, done.into_callback()) } }
-    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_drawer_state_animate_to(self, target.into(), spec.hold(&mut keep), done.into_callback()) } }
-    fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_snap_to(self, target.into(), done.into_callback()) } }
+    fn open(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_drawer_state_open(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn close(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_drawer_state_close(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_drawer_state_animate_to(self, target.into(), spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_drawer_state_snap_to(self, target.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn confirm(self, v: impl Into<sys::kiln_m3_drawer_value>) -> bool { unsafe { sys::kiln_m3_drawer_state_confirm(self, v.into()) } }
 }
 /// What a `*mut sys::kiln_m3_pull_to_refresh_state` can do.
 pub trait PullToRefreshStateMethods: Copy {
     fn distance_fraction(self) -> f32;
     fn is_animating(self) -> bool;
-    fn show(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn hide(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn snap_to(self, target_value: impl Num, done: impl IntoCallback<sys::kiln_fn>);
+    fn show(self, done: impl FnOnce() + 'static);
+    fn hide(self, done: impl FnOnce() + 'static);
+    fn snap_to(self, target_value: impl Num, done: impl FnOnce() + 'static);
 }
 impl PullToRefreshStateMethods for *mut sys::kiln_m3_pull_to_refresh_state {
     fn distance_fraction(self) -> f32 { unsafe { sys::kiln_m3_pull_to_refresh_state_distance_fraction(self) } }
     fn is_animating(self) -> bool { unsafe { sys::kiln_m3_pull_to_refresh_state_is_animating(self) } }
-    fn show(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_pull_to_refresh_state_show(self, done.into_callback()) } }
-    fn hide(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_pull_to_refresh_state_hide(self, done.into_callback()) } }
-    fn snap_to(self, target_value: impl Num, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_pull_to_refresh_state_snap_to(self, target_value.num(), done.into_callback()) } }
+    fn show(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_pull_to_refresh_state_show(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn hide(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_pull_to_refresh_state_hide(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn snap_to(self, target_value: impl Num, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_pull_to_refresh_state_snap_to(self, target_value.num(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
 }
 /// What a `*mut sys::kiln_m3_scroll_field_state` can do.
 pub trait ScrollFieldStateMethods: Copy {
     fn item_count(self) -> i32;
     fn selected_option(self) -> i32;
     fn set_selected_option(self, option: i32);
-    fn scroll_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>);
-    fn animate_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>);
+    fn scroll_to_option(self, option: i32, done: impl FnOnce() + 'static);
+    fn animate_to_option(self, option: i32, done: impl FnOnce() + 'static);
     fn target_option(self) -> i32;
     fn is_scrolling(self) -> bool;
     fn pager(self) -> *mut sys::kiln_pager_state;
@@ -615,8 +615,8 @@ impl ScrollFieldStateMethods for *mut sys::kiln_m3_scroll_field_state {
     fn item_count(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_item_count(self) } }
     fn selected_option(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_selected_option(self) } }
     fn set_selected_option(self, option: i32) { unsafe { sys::kiln_m3_scroll_field_state_set_selected_option(self, option) } }
-    fn scroll_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_scroll_field_state_scroll_to_option(self, option, done.into_callback()) } }
-    fn animate_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_scroll_field_state_animate_to_option(self, option, done.into_callback()) } }
+    fn scroll_to_option(self, option: i32, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_scroll_field_state_scroll_to_option(self, option, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn animate_to_option(self, option: i32, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_scroll_field_state_animate_to_option(self, option, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn target_option(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_target_option(self) } }
     fn is_scrolling(self) -> bool { unsafe { sys::kiln_m3_scroll_field_state_is_scrolling(self) } }
     fn pager(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_scroll_field_state_pager(self) } }
@@ -644,8 +644,8 @@ pub trait SearchBarStateMethods: Copy {
     fn is_animating(self) -> bool;
     fn target_value(self) -> sys::kiln_m3_search_bar_value;
     fn current_value(self) -> sys::kiln_m3_search_bar_value;
-    fn animate_to_expanded(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn animate_to_collapsed(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to_expanded(self, done: impl FnOnce() + 'static);
+    fn animate_to_collapsed(self, done: impl FnOnce() + 'static);
     fn snap_to(self, fraction: impl Num);
     fn content_progress(self) -> f32;
     fn raw_progress(self) -> f32;
@@ -657,8 +657,8 @@ impl SearchBarStateMethods for *mut sys::kiln_m3_search_bar_state {
     fn is_animating(self) -> bool { unsafe { sys::kiln_m3_search_bar_state_is_animating(self) } }
     fn target_value(self) -> sys::kiln_m3_search_bar_value { unsafe { sys::kiln_m3_search_bar_state_target_value(self) } }
     fn current_value(self) -> sys::kiln_m3_search_bar_value { unsafe { sys::kiln_m3_search_bar_state_current_value(self) } }
-    fn animate_to_expanded(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_search_bar_state_animate_to_expanded(self, done.into_callback()) } }
-    fn animate_to_collapsed(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_search_bar_state_animate_to_collapsed(self, done.into_callback()) } }
+    fn animate_to_expanded(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_search_bar_state_animate_to_expanded(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn animate_to_collapsed(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_search_bar_state_animate_to_collapsed(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn snap_to(self, fraction: impl Num) { unsafe { sys::kiln_m3_search_bar_state_snap_to(self, fraction.num()) } }
     fn content_progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_content_progress(self) } }
     fn raw_progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_raw_progress(self) } }
@@ -692,8 +692,8 @@ pub trait SliderStateMethods: Copy {
     fn is_dragging(self) -> bool;
     fn dispatch_raw_delta_with(self, delta: impl Num, on_change: impl IntoCallback<sys::kiln_fn_float>);
     fn dispatch_raw_delta(self, delta: impl Num);
-    fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>);
-    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
+    fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl FnOnce() + 'static);
+    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
     fn configure(self, orientation: impl Into<sys::kiln_orientation>, rtl: bool, reverse_vertical: bool);
     fn update_dimensions(self, width: i32, height: i32, thumb_width: i32, thumb_height: i32);
     fn on_press(self, position: impl crate::Coords<sys::kiln_offset>);
@@ -716,8 +716,8 @@ impl SliderStateMethods for *mut sys::kiln_m3_slider_state {
     fn is_dragging(self) -> bool { unsafe { sys::kiln_m3_slider_state_is_dragging(self) } }
     fn dispatch_raw_delta_with(self, delta: impl Num, on_change: impl IntoCallback<sys::kiln_fn_float>) { unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(self, delta.num(), on_change.into_callback()) } }
     fn dispatch_raw_delta(self, delta: impl Num) { unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(self, delta.num(), Default::default()) } }
-    fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag(self, block.into_callback(), done.into_callback()) } }
-    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag_priority(self, block.into_callback(), priority.into(), done.into_callback()) } }
+    fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_slider_state_drag(self, block.into_callback(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_slider_state_drag_priority(self, block.into_callback(), priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn configure(self, orientation: impl Into<sys::kiln_orientation>, rtl: bool, reverse_vertical: bool) { unsafe { sys::kiln_m3_slider_state_configure(self, orientation.into(), rtl, reverse_vertical) } }
     fn update_dimensions(self, width: i32, height: i32, thumb_width: i32, thumb_height: i32) { unsafe { sys::kiln_m3_slider_state_update_dimensions(self, width, height, thumb_width, thumb_height) } }
     fn on_press(self, position: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_m3_slider_state_on_press(self, position.coords()) } }
@@ -796,9 +796,9 @@ pub trait SwipeToDismissStateMethods: Copy {
     fn settled_value(self) -> sys::kiln_m3_swipe_to_dismiss_value;
     fn progress(self) -> f32;
     fn direction(self) -> sys::kiln_m3_swipe_to_dismiss_value;
-    fn snap_to(self, target: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl IntoCallback<sys::kiln_fn>);
-    fn reset(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn dismiss(self, direction: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to(self, target: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl FnOnce() + 'static);
+    fn reset(self, done: impl FnOnce() + 'static);
+    fn dismiss(self, direction: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl FnOnce() + 'static);
     fn threshold(self) -> sys::kiln_fn_float_to_float;
 }
 impl SwipeToDismissStateMethods for *mut sys::kiln_m3_swipe_to_dismiss_state {
@@ -808,9 +808,9 @@ impl SwipeToDismissStateMethods for *mut sys::kiln_m3_swipe_to_dismiss_state {
     fn settled_value(self) -> sys::kiln_m3_swipe_to_dismiss_value { unsafe { sys::kiln_m3_swipe_to_dismiss_state_settled_value(self) } }
     fn progress(self) -> f32 { unsafe { sys::kiln_m3_swipe_to_dismiss_state_progress(self) } }
     fn direction(self) -> sys::kiln_m3_swipe_to_dismiss_value { unsafe { sys::kiln_m3_swipe_to_dismiss_state_direction(self) } }
-    fn snap_to(self, target: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_swipe_to_dismiss_state_snap_to(self, target.into(), done.into_callback()) } }
-    fn reset(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_swipe_to_dismiss_state_reset(self, done.into_callback()) } }
-    fn dismiss(self, direction: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_swipe_to_dismiss_state_dismiss(self, direction.into(), done.into_callback()) } }
+    fn snap_to(self, target: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_swipe_to_dismiss_state_snap_to(self, target.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn reset(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_swipe_to_dismiss_state_reset(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn dismiss(self, direction: impl Into<sys::kiln_m3_swipe_to_dismiss_value>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_swipe_to_dismiss_state_dismiss(self, direction.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn threshold(self) -> sys::kiln_fn_float_to_float { unsafe { sys::kiln_m3_swipe_to_dismiss_state_threshold(self) } }
 }
 /// What a `*mut sys::kiln_m3_tab_indicator` can do.
@@ -858,19 +858,19 @@ pub trait WideRailStateMethods: Copy {
     fn is_animating(self) -> bool;
     fn target_value(self) -> sys::kiln_m3_wide_rail_value;
     fn current_value(self) -> sys::kiln_m3_wide_rail_value;
-    fn expand(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn collapse(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn toggle(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn snap_to(self, value: impl Into<sys::kiln_m3_wide_rail_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn expand(self, done: impl FnOnce() + 'static);
+    fn collapse(self, done: impl FnOnce() + 'static);
+    fn toggle(self, done: impl FnOnce() + 'static);
+    fn snap_to(self, value: impl Into<sys::kiln_m3_wide_rail_value>, done: impl FnOnce() + 'static);
 }
 impl WideRailStateMethods for *mut sys::kiln_m3_wide_rail_state {
     fn is_animating(self) -> bool { unsafe { sys::kiln_m3_wide_rail_state_is_animating(self) } }
     fn target_value(self) -> sys::kiln_m3_wide_rail_value { unsafe { sys::kiln_m3_wide_rail_state_target_value(self) } }
     fn current_value(self) -> sys::kiln_m3_wide_rail_value { unsafe { sys::kiln_m3_wide_rail_state_current_value(self) } }
-    fn expand(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_rail_state_expand(self, done.into_callback()) } }
-    fn collapse(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_rail_state_collapse(self, done.into_callback()) } }
-    fn toggle(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_rail_state_toggle(self, done.into_callback()) } }
-    fn snap_to(self, value: impl Into<sys::kiln_m3_wide_rail_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_rail_state_snap_to(self, value.into(), done.into_callback()) } }
+    fn expand(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_wide_rail_state_expand(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn collapse(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_wide_rail_state_collapse(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn toggle(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_wide_rail_state_toggle(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn snap_to(self, value: impl Into<sys::kiln_m3_wide_rail_value>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_wide_rail_state_snap_to(self, value.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
 }
 /// What a `*mut sys::kiln_m3_carousel_item_measures` can do.
 pub trait CarouselItemMeasuresMethods: Copy {

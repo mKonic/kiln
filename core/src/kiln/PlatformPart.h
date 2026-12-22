@@ -22,6 +22,7 @@ extern "C" {
     [[gnu::weak]] void kiln_part_image_memory();
     [[gnu::weak]] void kiln_part_locales();
     [[gnu::weak]] void kiln_part_location();
+    [[gnu::weak]] void kiln_part_long_work();
     [[gnu::weak]] void kiln_part_media();
     [[gnu::weak]] void kiln_part_media_session();
     [[gnu::weak]] void kiln_part_network_type();

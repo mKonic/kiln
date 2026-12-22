@@ -45,6 +45,8 @@ final class KilnHttp {
 
     /** Body bytes received so far; false when the call was cancelled. */
     static native boolean progress(long call, long received, long total);
+    /** With streamResponse: the answer, before its body. */
+    static native void responded(long call, int status, String[] headers);
     static native boolean deliverBody(long call, int status, long total, byte[] bytes, int count);
     private static native void networkChanged(boolean connected, boolean validated, boolean metered, int transport);
 
@@ -93,6 +95,7 @@ final class KilnHttp {
                 if (e.getKey() == null) continue;   // the status line
                 for (String value : e.getValue()) { fields.add(e.getKey()); fields.add(value); }
             }
+            if (streamResponse) responded(call, status, fields.toArray(new String[0]));
             long total = connection.getContentLengthLong();
             byte[] bytes = null;
             InputStream in = streamResponse && (status < 200 || status >= 300) ? null

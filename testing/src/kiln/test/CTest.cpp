@@ -5,11 +5,14 @@
 #include "kiln/test/ComposeUiTest.h"
 #include "kiln/test/InputInjection.h"
 #include "kiln/test/SilentPlayers.h"
+#include "kiln/ui/AppDirectories.h"
 
 #include <kiln/kiln_test.h>
 
 #include <algorithm>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 
 namespace {
@@ -34,7 +37,9 @@ namespace {
                 r.url = request.url;
                 r.headers.Set("Content-Length", std::to_string(a.body.size()));
                 if (call.bodySink && r.Ok()) call.bodySink(a.status, std::int64_t(a.body.size()), std::span(reinterpret_cast<const std::uint8_t*>(a.body.data()), a.body.size()));
-                else r.body = a.body;
+                else if (request.responseFile.empty()) r.body = a.body;
+                else if (std::ofstream out(request.responseFile, std::ios::binary); !out.write(a.body.data(), std::streamsize(a.body.size())))
+                    throw net::HttpError(net::HttpError::Kind::Io, "cannot write " + request.responseFile);
                 return r;
             }
             throw net::HttpError(net::HttpError::Kind::UnknownHost, "the test has no answer for " + request.url);
@@ -62,6 +67,21 @@ struct kiln_test {
     std::shared_ptr<Answers> answers;
     test::SilentPlayers sounds;
     std::string lent;
+#if !defined(__ANDROID__)
+    // Not the app's own files on this computer.
+    struct Folder {
+        std::string path = (std::filesystem::temp_directory_path() / "kiln-test-XXXXXX").string();
+        Folder() {
+            if (!::mkdtemp(path.data())) throw std::runtime_error("cannot make a folder for the test in " + path);
+            ui::SetAppDirectories(path + "/files", path + "/cache", path + "/no_backup");
+        }
+        ~Folder() {
+            ui::SetAppDirectories("", "", "");
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } folder;
+#endif
 
     kiln_test_node* Node(SemanticsMatcher what, bool unmerged, int index = -1) { return &nodes.emplace_back(kiln_test_node{ this, std::move(what), unmerged, index }); }
 
@@ -152,6 +172,14 @@ KILN_API void kiln_test_answer(kiln_test* t, const char* address, int32_t status
     t->answers->Add(Text(address), status, std::string(static_cast<const char*>(body), body ? size : 0));
 }
 
+KILN_API void kiln_test_permission(kiln_test* t, const char* permission, bool granted) {
+    t->Try([&] { t->ui->AnswerPermission(Text(permission), granted); });
+}
+KILN_API void kiln_test_picks(kiln_test* t, const char* const* uris, size_t count) {
+    std::vector<std::string> all;
+    for (size_t i = 0; i < count; ++i) all.push_back(Text(uris[i]));
+    t->ui->AnswerPickers(std::move(all));
+}
 KILN_API void kiln_test_sound(kiln_test* t, const char* address, int64_t durationMs) { t->sounds.Add(Text(address), durationMs); }
 
 KILN_API void kiln_test_set_clock_stopped(kiln_test* t, bool stopped) { t->ui->MainClock().autoAdvance = !stopped; }

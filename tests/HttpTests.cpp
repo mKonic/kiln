@@ -42,6 +42,9 @@ namespace {
         }
         std::string Url(const std::string& path) const { return "http://127.0.0.1:" + std::to_string(m_Port) + path; }
         std::atomic<int> slowAborted{ 0 };
+        std::atomic<int> edition{ 0 }, asked{ 0 };
+        std::atomic<std::size_t> lastFrom{ 0 };
+        std::atomic<bool> whole{ false };
 
     private:
         void Run() {
@@ -99,6 +102,19 @@ namespace {
             else if (path == "/big") {
                 const std::string big(300000, 'x');
                 Send(fd, Reply(200, "OK", big));
+            }
+            else if (path == "/file") {
+                // 300000 bytes, of which one answer brings a third; the file is another one when `edition` changes.
+                ++asked;
+                const std::string all(300000, char('a' + edition % 26)), tag = "\"" + std::to_string(edition) + "\"";
+                std::size_t from = 0;
+                if (const auto at = head.find("Range: bytes="); at != std::string::npos && head.find("If-Range: " + tag) != std::string::npos)
+                    from = std::stoul(head.substr(at + 13));
+                lastFrom = from;
+                if (from >= all.size()) { Send(fd, Reply(416, "Range Not Satisfiable", "", "Content-Range: bytes */300000\r\n")); return; }
+                Send(fd, "HTTP/1.1 " + std::string(from ? "206 Partial Content" : "200 OK") + "\r\nContent-Length: " + std::to_string(all.size() - from) +
+                    "\r\n" + (from ? "Content-Range: bytes " + std::to_string(from) + "-299999/300000\r\n" : std::string()) + "ETag: " + tag + "\r\nConnection: close\r\n\r\n" +
+                    all.substr(from, whole ? std::string::npos : 100000));
             }
             else if (path == "/slow") {
                 // Headers, then nothing until the client goes away.
@@ -233,6 +249,58 @@ TEST(HttpDownloadWritesAFileAndReportsProgress) {
     // A failed download leaves no file.
     Outcome failed = Do({ .url = "http://127.0.0.1:1/", .responseFile = file });
     CHECK(failed.error && ::access(file.c_str(), F_OK) != 0);
+}
+
+TEST(HttpDownloadGoesOnWhereItBroke) {
+    Server server;
+    const std::string file = "/tmp/kiln-http-resume-" + std::to_string(::getpid());
+    auto size = [](const std::string& f) { std::int64_t n = -1; if (FILE* p = std::fopen(f.c_str(), "rb")) { std::fseek(p, 0, SEEK_END); n = std::ftell(p); std::fclose(p); } return n; };
+    auto only = [&](char c) { bool all = true; if (FILE* p = std::fopen(file.c_str(), "rb")) { for (int b; (b = std::fgetc(p)) != EOF;) all &= b == c; std::fclose(p); } return all; };
+    std::int64_t received = 0, total = 0;
+    const auto ask = [&] {
+        received = total = 0;
+        Outcome o = Do({ .url = server.Url("/file"), .responseFile = file, .resumeDownload = true, .onProgress = [&](std::int64_t r, std::int64_t t) { received = r; total = t; } });
+        rt::Dispatcher::Main().RunPending();
+        return o;
+    };
+    // It breaks twice, each time a third further, and the file is there when it is whole.
+    CHECK(ask().error == std::optional(HttpError::Kind::Io));
+    CHECK(size(file + ".part") == 100000 && size(file) == -1);
+    CHECK(ask().error.has_value() && server.lastFrom == 100000 && size(file + ".part") == 200000);
+    Outcome done = ask();
+    CHECK(done.response && done.response->Ok() && server.lastFrom == 200000);
+    CHECK(size(file) == 300000 && size(file + ".part") == -1 && size(file + ".part.tag") == -1 && only('a'));
+    CHECK(received == 300000 && total == 300000);
+    // Another file by then: all of it, and nothing of the old one.
+    std::remove(file.c_str());
+    ask();
+    server.edition = 1;
+    ask();
+    CHECK(server.lastFrom == 0 && size(file + ".part") == 100000);
+    server.whole = true;
+    CHECK(ask().response.has_value() && size(file) == 300000 && only('b'));
+    // All of it was there, but it was not known.
+    std::remove(file.c_str());
+    server.whole = false;
+    ask(); ask();
+    if (FILE* p = std::fopen((file + ".part").c_str(), "ab")) { std::string rest(100000, 'b'); std::fwrite(rest.data(), 1, rest.size(), p); std::fclose(p); }
+    done = ask();
+    CHECK(done.response && done.response->status == 200 && size(file) == 300000);
+    // Longer than the server's: begun again.
+    std::remove(file.c_str());
+    ask();
+    if (FILE* p = std::fopen((file + ".part").c_str(), "ab")) { std::string rest(300000, 'z'); std::fwrite(rest.data(), 1, rest.size(), p); std::fclose(p); }
+    server.whole = true;
+    server.asked = 0;
+    CHECK(ask().response.has_value() && server.asked == 2 && size(file) == 300000 && only('b'));
+    std::remove(file.c_str());
+    // What is not wanted any more, and what cannot be had, leave nothing.
+    server.whole = false;
+    ask();
+    ForgetPartialDownload(file);
+    CHECK(size(file + ".part") == -1 && size(file + ".part.tag") == -1);
+    Outcome missing = Do({ .url = server.Url("/missing"), .responseFile = file, .resumeDownload = true });
+    CHECK(missing.response && missing.response->status == 404 && size(file) == -1 && size(file + ".part") == -1);
 }
 
 TEST(HttpCancellingTheTaskAbortsTheTransfer) {

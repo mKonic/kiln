@@ -21,6 +21,7 @@
 #include "kiln/test/MonospaceText.h"
 #include "kiln/test/TestFailurePolicy.h"
 #include "kiln/ui/LayoutNode.h"
+#include "kiln/ui/Locals.h"
 #include "kiln/ui/Semantics.h"
 #include "kiln/ui/TestMode.h"
 #include <kiln/Function.h>
@@ -318,6 +319,10 @@ namespace kiln::test {
         ComposeUiTest& operator=(const ComposeUiTest&) = delete;
 
         void SetContent(kiln::Function<void()> content);
+        // The app lacks this permission until it asks for it; this is what the user answers. It holds all others.
+        void AnswerPermission(const std::string& permission, bool granted);
+        // What the user picks from now on: files, pictures, a folder, or where something is saved. Nothing: they go back.
+        void AnswerPickers(std::vector<std::string> uris) { m_Picks = std::move(uris); }
         ui::Owner& Owner() { return m_Owner; }
         float Density() const { return m_Options.density; }
         MainTestClock& MainClock() { return m_Clock; }
@@ -423,6 +428,19 @@ namespace kiln::test {
         ComposeUiTestOptions m_Options;
         MonospaceText m_DefaultText;
         ui::Owner m_Owner;
+        struct Permission { bool answer, held = false; };
+        // The window the content is in: as big as the options say, so layouts choose their form by it.
+        struct Window final : ui::WindowInfo {
+            const ComposeUiTest* test;
+            explicit Window(const ComposeUiTest* t) : test(t) {}
+            bool IsWindowFocused() const override { return true; }
+            ui::IntSize ContainerSize() const override { return test->m_Options.windowSize; }
+            ui::DpSize ContainerDpSize() const override { return test->m_Owner.ObservedDensity().ToDpSize(ui::ToSize(ContainerSize())); }
+        } m_Window{ this };
+        std::map<std::string, Permission> m_Permissions;
+        std::vector<std::string> m_Picks;
+        bool Holds(const std::string& permission) const;
+        ui::ActivityResult AnswerTo(const ui::Intent& intent);
         // The content's ViewModels, as the test activity's store has them.
         struct Models final : lifecycle::ViewModelStoreOwner {
             lifecycle::ViewModelStore store;

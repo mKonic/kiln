@@ -160,19 +160,23 @@ final class KilnHttpEngine implements UrlRequest.Callback {
         }
         if (mError != null) return mError;
         if (mInfo == null) return error("Io", "no response");
-        List<String> fields = new ArrayList<>();
-        for (Map.Entry<String, String> e : mInfo.getHeaders().getAsList()) {
-            // The body is already decoded.
-            if (decoded(mInfo) && ("Content-Encoding".equalsIgnoreCase(e.getKey()) || "Content-Length".equalsIgnoreCase(e.getKey()))) continue;
-            fields.add(e.getKey());
-            fields.add(e.getValue());
-        }
         String message = mInfo.getHttpStatusText();
-        return new Object[] { null, mInfo.getHttpStatusCode(), message == null ? "" : message, fields.toArray(new String[0]),
+        return new Object[] { null, mInfo.getHttpStatusCode(), message == null ? "" : message, fields(mInfo),
                               mOut instanceof ByteArrayOutputStream ? ((ByteArrayOutputStream) mOut).toByteArray() : new byte[0], mInfo.getUrl() };
     }
 
     private static Object[] error(String kind, String message) { return new Object[] { kind, message }; }
+
+    private static String[] fields(UrlResponseInfo info) {
+        List<String> fields = new ArrayList<>();
+        for (Map.Entry<String, String> e : info.getHeaders().getAsList()) {
+            // The body is already decoded.
+            if (decoded(info) && ("Content-Encoding".equalsIgnoreCase(e.getKey()) || "Content-Length".equalsIgnoreCase(e.getKey()))) continue;
+            fields.add(e.getKey());
+            fields.add(e.getValue());
+        }
+        return fields.toArray(new String[0]);
+    }
 
     private static boolean decoded(UrlResponseInfo info) {
         List<String> encoding = info.getHeaders().getAsMap().get("Content-Encoding");
@@ -188,6 +192,7 @@ final class KilnHttpEngine implements UrlRequest.Callback {
     @Override public void onResponseStarted(UrlRequest request, UrlResponseInfo info) throws IOException {
         mInfo = info;
         int status = info.getHttpStatusCode();
+        if (mStream) KilnHttp.responded(mCall, status, fields(info));
         if (mStream && (status < 200 || status >= 300)) {
             mEnded = true;
             request.cancel();

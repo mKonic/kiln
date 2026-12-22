@@ -15,6 +15,7 @@
 #include "kiln/runtime/State.h"
 #include "kiln/security/SecureStore.h"
 #include "kiln/security/KeyStore.h"
+#include "kiln/ui/Notifications.h"
 #include "kiln/work/Alarm.h"
 #include "kiln/work/Work.h"
 
@@ -197,13 +198,19 @@ namespace kiln::foundation::platform {
         int PeriodCount() const { return m_Context.periodCount; }
         // On the main thread.
         void SetProgress(const std::vector<Extra>& progress) const;
+        // It may take longer than ten minutes, and shows this while it does; again to change what it shows. False
+        // when the system does not allow it: it then goes on as before. On the main thread.
+        bool SetForeground(const ui::Notification& notification, work::ForegroundServiceType type = work::ForegroundServiceType::DataSync) const;
         // The system took it back, or it was cancelled: stop, and Finish.
         bool IsStopped() const { return m_Stopped; }
+        // Called when that happens, before Finish. On the main thread.
+        void OnStop(kiln::Function<void()> stop) { m_OnStop = std::move(stop); }
         void Finish(work::Result::Kind result, const std::vector<Extra>& output = {});
         KILN_INTERNAL explicit WorkRun(work::WorkContext c) : m_Context(std::move(c)) {}
         KILN_INTERNAL work::WorkContext m_Context;
         KILN_INTERNAL std::atomic<bool> m_Stopped{ false };
         KILN_INTERNAL rt::Channel<work::Result> m_Result{ 1 };
+        KILN_INTERNAL kiln::Function<void()> m_OnStop;
     };
     // As the app starts, also when it starts in the background. `run` starts on the main thread.
     void RegisterWork(const std::string& name, kiln::Function<void(WorkRun& run)> run);

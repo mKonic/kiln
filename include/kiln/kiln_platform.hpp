@@ -170,6 +170,7 @@ namespace kpp {
         HttpRequest& read_timeout_ms(int32_t v) { m_C.read_timeout_ms = v; return *this; }
         HttpRequest& follow_redirects(bool v) { m_C.follow_redirects = v; return *this; }
         HttpRequest& body_bytes(std::vector<uint8_t> v) { m_C.body_bytes_count = v.size(); m_C.body_bytes = this->keep().list(std::move(v)); return *this; }
+        HttpRequest& resume(bool v) { m_C.resume = v; return *this; }
     };
     class PaletteTarget : public Builder<kiln_palette_target, kiln_palette_target_init> {
     public:
@@ -1655,7 +1656,9 @@ namespace kpp {
         bool is_repeated() const;
         int32_t period_count() const;
         void set_progress(BuiltList<kiln_extra> progress) const;
+        bool set_foreground(Built<kiln_notification> notification, kiln_foreground_service_type type = KILN_FOREGROUND_SERVICE_TYPE_DATA_SYNC) const;
         bool is_stopped() const;
+        void on_stop(Callback<kiln_fn> stop) const;
         void finish(kiln_result_kind result, BuiltList<kiln_extra> output = {}) const;
     private:
         kiln_work_run* m_H;
@@ -2035,7 +2038,9 @@ namespace kpp {
     inline bool WorkRun::is_repeated() const { return kiln_work_run_is_repeated(m_H); }
     inline int32_t WorkRun::period_count() const { return kiln_work_run_period_count(m_H); }
     inline void WorkRun::set_progress(BuiltList<kiln_extra> progress) const { kiln_work_run_set_progress(m_H, progress.data(), progress.size()); }
+    inline bool WorkRun::set_foreground(Built<kiln_notification> notification, kiln_foreground_service_type type) const { return kiln_work_run_set_foreground(m_H, notification.get(), type); }
     inline bool WorkRun::is_stopped() const { return kiln_work_run_is_stopped(m_H); }
+    inline void WorkRun::on_stop(Callback<kiln_fn> stop) const { kiln_work_run_on_stop(m_H, stop.release()); }
     inline void WorkRun::finish(kiln_result_kind result, BuiltList<kiln_extra> output) const { kiln_work_run_finish(m_H, result, output.data(), output.size()); }
     inline std::vector<std::string> WorkValues::names() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_work_values_names(m_H, items, capacity); }); }
     inline std::optional<std::string> WorkValues::text(Words name) const { return kpp::detail::Opt(kiln_work_values_text(m_H, name.c_str())); }
@@ -2215,6 +2220,7 @@ namespace kpp {
     inline int64_t http_start(Built<kiln_http_request> request, Callback<kiln_fn_http_response> on_done, Callback<kiln_fn_progress> progress = {}) { return kiln_http_start(request.get(), on_done.release(), progress.release()); }
     inline int64_t http_stream(Built<kiln_http_request> request, Callback<kiln_fn_http_piece> on_piece, Callback<kiln_fn_http_response> on_done) { return kiln_http_stream(request.get(), on_piece.release(), on_done.release()); }
     inline void http_stop(int64_t request) { kiln_http_stop(request); }
+    inline void http_forget_partial(Words file) { kiln_http_forget_partial(file.c_str()); }
     inline std::string http_url_encode(Words value) { return std::string(kpp::detail::Nz(kiln_http_url_encode(value.c_str()))); }
     inline std::string http_form_body(BuiltList<kiln_http_field> fields) { return std::string(kpp::detail::Nz(kiln_http_form_body(fields.data(), fields.size()))); }
     inline ImageColors image_colors_of(const kiln_image_bitmap* image, Built<kiln_image_colors_options> options = {}) { return ImageColors(kiln_image_colors_of(image, options.get())); }

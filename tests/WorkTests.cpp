@@ -4,6 +4,7 @@
 // policies, chains, updates, queries, the system stopping a job, and the works' database.
 #include "Check.h"
 
+#include "kiln/ui/Notifications.h"
 #include "kiln/work/Work.h"
 #include <kiln/kiln_platform.h>
 
@@ -670,6 +671,67 @@ TEST(WorkRunsInProcessWithoutAPlatform) {
     d.SetVirtualTime(wasVirtual);
 }
 
+// SystemForegroundDispatcher and Processor: a run in the foreground outlasts its job.
+TEST(WorkInTheForegroundOutlastsItsJob) {
+    FakeScheduler system;
+    std::map<std::string, std::string> shown;
+    bool allowed = true;
+    SetForegroundHost({
+        .show = [&](const WorkSpec& s, const ui::Notification& n, ForegroundServiceType) { if (allowed) shown[s.id] = n.title; return allowed; },
+        .ended = [&](const std::string& id) { shown.erase(id); },
+    });
+    std::optional<WorkContext> run;
+    int ran = 0;
+    rt::Channel<Result> answer{ 1 };
+    RegisterWorker("long", [&](WorkContext c) -> rt::Task<Result> {
+        ++ran;
+        run = c;
+        c.SetForeground({ .id = 7, .title = "0 %" });
+        co_return *co_await answer.Next();
+    });
+    const auto finish = [&](Result r) { answer.TrySend(std::move(r)); rt::Dispatcher::Main().RunPending(); };
+    const WorkRequest request{ .worker = "long", .constraints = { .requiredNetwork = NetworkType::Unmetered } };
+    std::string id = Enqueue(request);
+    system.Start(id);
+    CHECK(ran == 1 && shown[id] == "0 %");
+    CHECK(run->SetForeground({ .id = 7, .title = "50 %" }) && shown[id] == "50 %");
+    // The job's ten minutes are over: the run goes on, and the system keeps the job in case the process dies.
+    CHECK(StopJob(JobId(id), kStopReasonTimeout));
+    CHECK(Info(id).state == State::Running && shown.contains(id));
+    // The system runs that job: it is the same run still.
+    system.finished.clear();
+    system.Start(id);
+    CHECK(ran == 1 && system.finished.empty() && Info(id).state == State::Running);
+    CHECK(StopJob(JobId(id), kStopReasonTimeout));
+    finish(Result::Success());
+    CHECK(Info(id).state == State::Succeeded && shown.empty() && !run->SetForeground({ .id = 7 }));
+
+    // What it needs is gone: it waits for that, and runs again.
+    id = Enqueue(request);
+    system.Start(id);
+    CHECK(StopJob(JobId(id), kStopReasonConstraintConnectivity));
+    CHECK(Info(id).state == State::Enqueued && shown.empty());
+    system.now += kMaxBackoffMillis;
+    system.Start(id);
+    CHECK(ran == 3 && shown.contains(id));
+    system.jobs.clear();
+    StopForeground(id, kStopReasonForegroundServiceTimeout);
+    CHECK(Info(id).state == State::Enqueued && Info(id).stopReason == kStopReasonForegroundServiceTimeout && shown.empty() && system.Scheduled(id));
+    // Cancelled.
+    system.now += kMaxBackoffMillis;
+    system.Start(id);
+    CHECK(shown.contains(id));
+    CancelWorkById(id);
+    CHECK(shown.empty() && Info(id).state == State::Cancelled);
+
+    // Not allowed: an ordinary run, which ends with its job.
+    allowed = false;
+    id = Enqueue(request);
+    system.Start(id);
+    CHECK(!run->SetForeground({ .id = 7 }) && StopJob(JobId(id), kStopReasonTimeout) && Info(id).state == State::Enqueued);
+    SetForegroundHost({});
+}
+
 TEST(WorkFromTheCApi) {
     FakeScheduler sched;
     struct Seen { std::string name, input; int attempt = -1; kiln_work_run* run = nullptr; } seen;
@@ -701,15 +763,19 @@ TEST(WorkFromTheCApi) {
     CHECK(Info(id).state == State::Enqueued && sched.Job(id).runAttemptCount == 1);
     sched.now += kDefaultBackoffDelayMillis;
     sched.Start(id);
+    int stopped = 0;
+    kiln_work_run_on_stop(seen.run, { [](void* user) { ++*static_cast<int*>(user); }, &stopped, nullptr });
     kiln_work_run_finish(seen.run, KILN_RESULT_KIND_SUCCESS, nullptr, 0);
     rt::Dispatcher::Main().RunPending();
-    CHECK(!kiln_work_is_scheduled("cwork") && seen.attempt == 1);
+    CHECK(!kiln_work_is_scheduled("cwork") && seen.attempt == 1 && stopped == 0);   // it finished by itself
     // A run stopped before its answer: the late answer is dropped.
     kiln_work_start(&w, "cwork", KILN_EXISTING_WORK_POLICY_KEEP);
     const std::string again = IdOf("cwork");
     sched.Start(again);
+    int stops = 0;
+    kiln_work_run_on_stop(seen.run, { [](void* user) { ++*static_cast<int*>(user); }, &stops, nullptr });
     CHECK(StopJob(JobId(again)));
-    CHECK(kiln_work_run_is_stopped(seen.run));
+    CHECK(kiln_work_run_is_stopped(seen.run) && stops == 1);
     kiln_work_run_finish(seen.run, KILN_RESULT_KIND_SUCCESS, nullptr, 0);
     rt::Dispatcher::Main().RunPending();
     CHECK(kiln_work_is_scheduled("cwork") && Info(again).state == State::Enqueued);

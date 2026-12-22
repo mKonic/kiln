@@ -3255,6 +3255,7 @@ namespace kpp {
         FlowRow& max_items_in_each_line(int32_t v) { m_options.max_items_in_each_line = v; return *this; }
         FlowRow& max_lines(int32_t v) { m_options.max_lines = v; return *this; }
         FlowRow& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+        FlowRow& gap(float dp) { return horizontal(kpp::Arrange::gap(dp)).vertical(kpp::Arrange::gap(dp)); }
     private:
         kiln_arrangement m_horizontal = kpp::Arrange::Start;
         kiln_arrangement m_vertical = kpp::Arrange::Start;
@@ -3272,6 +3273,7 @@ namespace kpp {
         FlowColumn& max_items_in_each_line(int32_t v) { m_options.max_items_in_each_line = v; return *this; }
         FlowColumn& max_lines(int32_t v) { m_options.max_lines = v; return *this; }
         FlowColumn& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+        FlowColumn& gap(float dp) { return horizontal(kpp::Arrange::gap(dp)).vertical(kpp::Arrange::gap(dp)); }
     private:
         kiln_arrangement m_vertical = kpp::Arrange::Start;
         kiln_arrangement m_horizontal = kpp::Arrange::Start;

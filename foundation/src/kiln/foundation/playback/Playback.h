@@ -245,6 +245,14 @@ namespace kiln::foundation::playback {
     public:
         void Play() { m_P.Play(); }
         void Pause() { m_P.Pause(); }
+        // What one button for both does: it pauses what plays, and else plays, from the start when it had
+        // reached the end, and reading what was not prepared.
+        void PlayOrPause() { m_P.PlayOrPause(); }
+        // Whether that button says "play" now. Content that asks runs again when it changes.
+        bool ShowsPlayButton() {
+            const PlayerState s = Status();
+            return !s.playWhenReady || s.state == media::PlaybackState::Idle || s.state == media::PlaybackState::Ended;
+        }
         // Reads what plays without starting it.
         void Prepare() { m_P.Prepare(); }
         // Stops and lets go of what it read; the playlist stays.

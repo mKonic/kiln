@@ -538,7 +538,16 @@ kiln::work::BeginWith({ download1, download2 }).Then(unzip).Enqueue();
   and the worker finds the changed URIs in `WorkContext::triggeredContentUris`.
 * A worker runs on the main dispatcher, whether or not an activity is open. When the system
   stops it early, because a constraint stopped holding or its time ran out, the worker's task
-  is cancelled, `WorkInfo::stopReason` says why, and the work runs again later.
+  is cancelled, `WorkInfo::stopReason` says why, and the work runs again later. In C and Rust the
+  run calls what `on_stop` was given, which ends what goes on, such as a download.
+* A run has about ten minutes. A longer one (a big download) shows a notification and runs on in a
+  foreground service, as with WorkManager's `setForeground`: call `WorkContext::SetForeground`
+  with the notification, and again when it changes. Declare
+  `android.permission.FOREGROUND_SERVICE` and `android.permission.FOREGROUND_SERVICE_DATA_SYNC`
+  in `permissions`, and `android.permission.WAKE_LOCK` to keep the processor awake. It returns
+  false when the system does not allow it, for example when the run starts while the app is in
+  the background (Android 12); the run then has its ten minutes. Android 15 allows such services
+  six hours a day. When a constraint stops holding, the run stops and starts again later.
 * Network constraints need `android.permission.ACCESS_NETWORK_STATE`. Jobs survive a reboot
   when the app holds `android.permission.RECEIVE_BOOT_COMPLETED`. A force stop cancels them,
   as does a reboot without that permission; kiln keeps each job and schedules it again when
@@ -548,8 +557,16 @@ kiln::work::BeginWith({ download1, download2 }).Then(unzip).Enqueue();
 
 From C, `kiln_work_register` and `kiln_work_start` do the same; a C worker answers
 through `kiln_work_run_finish`. Register C workers in a function marked
-`__attribute__((constructor))`. A Rust cdylib registers them in its `JNI_OnLoad`, before it
-calls `kiln_jni_onload`.
+`__attribute__((constructor))`, and Rust ones in `kiln::on_load!`:
+
+```rust
+use kiln::*;
+
+kiln::on_load!(|| work_register("sync", |run| {
+    println!("attempt {}", run.attempt());
+    run.finish(ResultKind::Success);
+}));
+```
 
 ## Alarms
 
@@ -1117,6 +1134,9 @@ void Episodes(kiln::media::Player& player) {
   `SetShuffleModeEnabled` shuffles the order. The state has the current index, the item count,
   and whether there is a next or previous item. `PlayerListener::onMediaItemTransition` says
   why the item changed.
+* **Your own play button.** `PlayOrPause` does what the one in the notification does: it also
+  prepares what is not prepared, and starts again what has ended. `ShouldShowPlayButton(state)`
+  says which icon it has.
 * **Speed.** `SetPlaybackSpeed(1.5f)` plays faster, keeping the pitch. The sound is
   time-stretched with media3's Sonic, as ExoPlayer does.
 * **Tracks.** `PlayerState::tracks` lists the item's audio, video and text tracks, and which

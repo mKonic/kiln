@@ -34,6 +34,8 @@
 #include <string_view>
 #include <vector>
 
+namespace kiln::ui { struct Notification; }
+
 namespace kiln::work {
 
     // The network a job needs (NetworkType).
@@ -163,6 +165,13 @@ namespace kiln::work {
     inline constexpr int kStopReasonSystemProcessing = 14;
     inline constexpr int kStopReasonEstimatedAppLaunchTimeChanged = 15;
 
+    // ServiceInfo.FOREGROUND_SERVICE_TYPE_*: what a long work's service is for.
+    enum class ForegroundServiceType {
+        DataSync = 1,               // downloads, uploads, backups (android.permission.FOREGROUND_SERVICE_DATA_SYNC)
+        ShortService = 2048,        // what may not be put off, for about three minutes (Android 14)
+        MediaProcessing = 8192,     // converting media (Android 15, FOREGROUND_SERVICE_MEDIA_PROCESSING)
+    };
+
     struct WorkContext {
         std::string id;
         std::string name;        // the unique work's name (empty: not unique)
@@ -179,6 +188,11 @@ namespace kiln::work {
         std::vector<std::string> triggeredContentAuthorities;
         // Progress observers see in WorkInfo::progress while this run lasts (setProgressAsync).
         void SetProgress(const Data& progress) const;
+        // CoroutineWorker.setForeground: the run may take longer than the ten minutes a job has, and
+        // shows this while it does. Call it again to change what is shown (how far it is). False
+        // when the system does not allow it: the app is in the background (Android 12), or a
+        // permission is missing. The run then goes on as an ordinary one. On the main thread.
+        bool SetForeground(const ui::Notification& notification, ForegroundServiceType type = ForegroundServiceType::DataSync) const;
     };
 
     struct Result {
@@ -374,6 +388,17 @@ namespace kiln::work {
     // empty host restores it. Setting a host forgets the works the previous one kept.
     void SetWorkHost(WorkHost host);
 
+    // The platform's service for long work (Android: a foreground service). The default shows the
+    // notification; an empty host restores it.
+    struct ForegroundHost {
+        kiln::Function<bool(const WorkSpec&, const ui::Notification&, ForegroundServiceType)> show;
+        kiln::Function<void(const std::string& workId)> ended;
+    };
+    void SetForegroundHost(ForegroundHost host);
+    // The host: the service may not go on, or what the work needs is gone (a stop reason). The
+    // work waits for its constraints and runs again.
+    void StopForeground(const std::string& workId, int stopReason);
+
     // What the system says about a job it starts (JobParameters).
     struct JobStart {
         std::vector<std::string> triggeredContentUris;
@@ -385,5 +410,11 @@ namespace kiln::work {
     // The host: the system stops a job early (a stop reason). Cancels its worker; returns
     // whether the system should run it again.
     bool StopJob(int jobId, int stopReason = kStopReasonUnknown);
+
+    namespace detail {
+        // The spec of a run in progress, which then counts as long work: `ended` is called when it
+        // ends, however. Null when it has ended.
+        const WorkSpec* RunInForeground(const std::string& workId, kiln::Function<void()> ended);
+    }
 
 }

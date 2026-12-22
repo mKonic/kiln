@@ -193,6 +193,11 @@ typedef enum kiln_fallback_kind {
     KILN_FALLBACK_KIND_DEVICE_CREDENTIAL = 0,
     KILN_FALLBACK_KIND_CUSTOM_OPTION = 1,
 } kiln_fallback_kind;
+typedef enum kiln_foreground_service_type {
+    KILN_FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1,
+    KILN_FOREGROUND_SERVICE_TYPE_SHORT_SERVICE = 2048,
+    KILN_FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING = 8192,
+} kiln_foreground_service_type;
 typedef enum kiln_group_alert_behavior {
     KILN_GROUP_ALERT_BEHAVIOR_ALL = 0,
     KILN_GROUP_ALERT_BEHAVIOR_SUMMARY = 1,
@@ -685,6 +690,7 @@ struct kiln_http_request {
     bool follow_redirects;
     const uint8_t* body_bytes;   /* NULL: the default */
     size_t body_bytes_count;
+    bool resume;
 };
 KILN_API void kiln_http_request_init_sized(kiln_http_request* s, size_t size);
 KILN_INLINE void kiln_http_request_init(kiln_http_request* s) { kiln_http_request_init_sized(s, sizeof(*s)); }
@@ -1509,6 +1515,7 @@ KILN_API void kiln_current_network(kiln_network_state* out);
 KILN_API int64_t kiln_http_start(const kiln_http_request* request, kiln_fn_http_response on_done, kiln_fn_progress progress);
 KILN_API int64_t kiln_http_stream(const kiln_http_request* request, kiln_fn_http_piece on_piece, kiln_fn_http_response on_done);
 KILN_API void kiln_http_stop(int64_t request);
+KILN_API void kiln_http_forget_partial(const char* file);
 KILN_API const char* kiln_http_url_encode(const char* value);
 KILN_API const char* kiln_http_form_body(const kiln_http_field* fields, size_t fields_count);
 /* Pictures.h */
@@ -1735,7 +1742,9 @@ KILN_API int32_t kiln_work_run_generation(const kiln_work_run* self);
 KILN_API bool kiln_work_run_is_repeated(const kiln_work_run* self);
 KILN_API int32_t kiln_work_run_period_count(const kiln_work_run* self);
 KILN_API void kiln_work_run_set_progress(const kiln_work_run* self, const kiln_extra* progress, size_t progress_count);
+KILN_API bool kiln_work_run_set_foreground(const kiln_work_run* self, const kiln_notification* notification, kiln_foreground_service_type type);
 KILN_API bool kiln_work_run_is_stopped(const kiln_work_run* self);
+KILN_API void kiln_work_run_on_stop(kiln_work_run* self, kiln_fn stop);
 KILN_API void kiln_work_run_finish(kiln_work_run* self, kiln_result_kind result, const kiln_extra* output, size_t output_count);
 /* kiln_work_inputs */
 KILN_API int32_t kiln_work_inputs_count(const kiln_work_inputs* self);

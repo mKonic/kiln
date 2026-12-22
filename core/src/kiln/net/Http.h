@@ -66,6 +66,11 @@ namespace kiln::net {
         std::string bodyFile;
         // Writes the response body to this file instead of HttpResponse::body (downloads).
         std::string responseFile;
+        // Keeps what arrived when the download breaks or is cancelled, in responseFile + ".part":
+        // the same request goes on from there, if the server still has the same file (its ETag or
+        // Last-Modified says so), and else begins again. responseFile is there once it is whole.
+        // For GET. ForgetPartialDownload drops what is kept.
+        bool resumeDownload = false;
         // Milliseconds; 0 waits without limit. The read timeout is between two reads, not for
         // the whole transfer.
         int connectTimeoutMs = 10000;
@@ -129,6 +134,8 @@ namespace kiln::net {
         // only for this call. Length is -1 when absent or decoded from gzip.
         // Return false to stop reading. Invoked on the HTTP engine's thread.
         kiln::Function<bool(int status, std::int64_t length, std::span<const std::uint8_t>)> bodySink;
+        // With bodySink: the answer's status and fields, before its body. On the engine's thread.
+        kiln::Function<void(int status, const Headers& headers)> responseSink;
 
     private:
         std::atomic<bool> m_Cancelled{ false };
@@ -186,6 +193,9 @@ namespace kiln::net {
         r.onProgress = std::move(onProgress);
         return { std::move(r) };
     }
+
+    // Drops what HttpRequest::resumeDownload kept of a download to this file.
+    void ForgetPartialDownload(const std::string& file);
 
     // The default network (ConnectivityManager's default network callback). An Android app needs
     // android.permission.ACCESS_NETWORK_STATE for it; without the permission, and on the

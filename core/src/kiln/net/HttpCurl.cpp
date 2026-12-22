@@ -50,6 +50,13 @@ namespace kiln::net {
             const std::size_t n = size * count;
             std::string_view line(data, n);
             while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) line.remove_suffix(1);
+            if (line.empty() && t->call->responseSink) {
+                long status = 0;
+                curl_easy_getinfo(t->handle, CURLINFO_RESPONSE_CODE, &status);
+                try {
+                    if (status >= 200) t->call->responseSink(int(status), t->response.headers);
+                } catch (const std::exception&) { return 0; }
+            }
             if (line.starts_with("HTTP/")) {
                 t->response.headers = {};
                 // "HTTP/1.1 404 Not Found"

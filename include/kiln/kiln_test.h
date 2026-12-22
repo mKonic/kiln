@@ -35,7 +35,8 @@ typedef struct kiln_test_options {
 KILN_API void kiln_test_options_init_sized(kiln_test_options* o, size_t size);
 KILN_INLINE void kiln_test_options_init(kiln_test_options* o) { kiln_test_options_init_sized(o, sizeof(*o)); }
 
-/* One test at a time, and all of it on one thread. options NULL: the defaults. */
+/* One test at a time, and all of it on one thread. options NULL: the defaults. On the desktop the app's folders
+ * (kiln_files_dir ...) are empty ones, gone when it closes. */
 KILN_API kiln_test* kiln_test_open(const kiln_test_options* options);
 KILN_API void kiln_test_close(kiln_test* t);
 /* Once for each test. */
@@ -52,6 +53,12 @@ KILN_API void kiln_test_answer(kiln_test* t, const char* address, int32_t status
 /* What the app's players play at this address (or all that start so, with * at the end): silence as long as this, by the
  * clock of the test. What has no sound here fails as without a connection. */
 KILN_API void kiln_test_sound(kiln_test* t, const char* address, int64_t duration_ms);
+
+/* The app lacks this permission until it asks for it; this is what the user answers. It holds all others. */
+KILN_API void kiln_test_permission(kiln_test* t, const char* permission, bool granted);
+/* What the user picks from now on, as addresses (file:///...): files, pictures, a folder, or where something is saved.
+ * Until then, and with none, they go back without. */
+KILN_API void kiln_test_picks(kiln_test* t, const char* const* uris, size_t count);
 
 /* --- Time --- */
 /* Animations run to their end by themselves, unless the clock is stopped; then only kiln_test_advance moves it. */

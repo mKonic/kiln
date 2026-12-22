@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kiln/ui/Configuration.h"
 #include "kiln/ui/Geometry.h"
 #include "kiln/ui/Insets.h"
 #include "kiln/text/Locale.h"
@@ -10,6 +11,9 @@
 namespace kiln::test {
     // A composition-local test environment, without changing the hosting device or affecting
     // sibling content. Then() applies the second override inside the first.
+    // What a configuration says of a screen of this size: its sides, orientation and layout.
+    void SetScreenSize(ui::Configuration& c, ui::DpSize size);
+
     class DeviceConfigurationOverride {
     public:
         using Content = kiln::Function<void()>;

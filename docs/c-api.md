@@ -288,7 +288,7 @@ static void content(void* user) {
 #include <kiln/kilnpp.hpp>
 
 void content() {
-    kpp::flow_row().horizontal(kpp::Arrange::gap(8)).vertical(kpp::Arrange::gap(8)).content([] {
+    kpp::flow_row().gap(8).content([] {
         for (int i = 0; i < 5; i++) kpp::spacer().size(60, 24);
     });
     kpp::spacer().size(100)
@@ -301,7 +301,7 @@ void content() {
 use kiln::*;
 
 fn content() {
-    flow_row().horizontal(Arrange::Gap(8.0)).vertical(Arrange::Gap(8.0)).content(|| {
+    flow_row().gap(8).content(|| {
         for _ in 0..5 { spacer().size(60, 24); }
     });
     let from = sys::kiln_offset { x: 0.0, y: 0.0 };

@@ -31,6 +31,9 @@ namespace kiln::foundation::platform {
         int connectTimeoutMillis = 10000, readTimeoutMillis = 10000;       // 0: no limit
         bool followRedirects = true;
         std::vector<std::uint8_t> bodyBytes;  // binary body instead of text, including zero bytes
+        // For a file: what arrived before it broke or was stopped is kept beside it, and the same request goes on
+        // from there. The file is there once it is whole.
+        bool resume = false;
     };
     class HttpResponse {
     public:
@@ -80,6 +83,9 @@ namespace kiln::foundation::platform {
     // 300 on has it as usual.
     std::int64_t StreamHttp(const HttpRequest& request, kiln::Function<void(const HttpPiece& piece)> onPiece, kiln::Function<void(const HttpResponse& answer)> done);
     void StopHttp(std::int64_t request);
+
+    // Drops what a request with `resume` kept for this file.
+    void ForgetPartialHttp(const std::string& file);
 
     // As a value after the ? of a link: "a b" is "a+b".
     std::string UrlEncode(const std::string& value);

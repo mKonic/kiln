@@ -1,10 +1,12 @@
 /* kiln_test.h from C: tests as an app has them, on a screen of its own. */
+#include <kiln/kiln_adaptive.h>
 #include <kiln/kiln_m3.h>
 #include <kiln/kiln_platform.h>
 #include <kiln/kiln_player.h>
 #include <kiln/kiln_test.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static char failure[4096];
@@ -175,11 +177,122 @@ KILN_TEST(CTest_playsByTheTestsClock) {
     KILN_CHECK(strncmp(kiln_test_node_content(now), "0 5", 3) == 0);   /* twice as fast */
     KILN_CHECK(kiln_test_advance(t, 5000));     /* the first ends, the other goes on */
     KILN_CHECK(kiln_test_node_content(now)[0] == '1');
-    kiln_player_pause(playing);
+    /* A play button: pauses, goes on, and starts again what has ended. */
+    KILN_CHECK(!kiln_player_shows_play_button(playing));
+    kiln_player_play_or_pause(playing);
+    KILN_CHECK(kiln_player_shows_play_button(playing));
+    kiln_player_play_or_pause(playing);
+    KILN_CHECK(kiln_test_advance(t, 60000) && kiln_player_shows_play_button(playing));
+    kiln_player_play_or_pause(playing);
+    KILN_CHECK(kiln_test_advance(t, 5000) && !kiln_player_shows_play_button(playing));
+    KILN_CHECK(strncmp(kiln_test_node_content(now), "1 ", 2) == 0 && atoi(kiln_test_node_content(now) + 2) < 15);
+    kiln_player_play_or_pause(playing);
     KILN_CHECK(kiln_test_advance(t, 60000));
     KILN_CHECK(strstr(kiln_test_node_content(now), "stopped"));
     kiln_player_set_uri(playing, "https://elsewhere.example/a.mp3");
     KILN_CHECK(kiln_test_advance(t, 100));
     KILN_CHECK(strstr(kiln_test_node_content(now), "failed"));
     kiln_test_close(t);
+}
+
+static bool is_set(void* user) { return *(int32_t*)user != 0; }
+static void saved(void* user, kiln_http_response* answer) { *(int32_t*)user = kiln_http_response_is_ok(answer) ? 1 : -1; }
+
+KILN_TEST(CTest_downloadsIntoItsOwnFolder) {
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_answer(t, "https://example.com/a", 200, "sound", 5);
+    char file[512], seen[8] = "";
+    snprintf(file, sizeof file, "%s/a.mp3", kiln_files_dir());
+    KILN_CHECK(strstr(file, "kiln-test-"));
+    for (int resume = 0; resume < 2; ++resume) {
+        int32_t done = 0;
+        kiln_http_request r;
+        kiln_http_request_init(&r);
+        r.url = "https://example.com/a";
+        r.file = file;
+        r.resume = resume;
+        kiln_http_start(&r, (kiln_fn_http_response){ .call = saved, .user = &done }, (kiln_fn_progress){ 0 });
+        KILN_CHECK(kiln_test_wait_until(t, (kiln_fn_to_bool){ .call = is_set, .user = &done }, 5000));
+        KILN_CHECK(done == 1);
+        FILE* f = fopen(file, "rb");
+        KILN_CHECK(f && fread(seen, 1, sizeof seen - 1, f) == 5 && strcmp(seen, "sound") == 0);
+        if (f) fclose(f);
+        remove(file);
+    }
+    kiln_test_close(t);
+}
+
+static int asked;   /* 1: granted; 2: refused */
+static void permitted(void* user, kiln_grants* grants) { (void)user; asked = kiln_grants_has_all(grants) ? 1 : 2; }
+static void ask(void* launcher) {
+    const char* camera = "android.permission.CAMERA";
+    kiln_permission_launcher_ask(launcher, &camera, 1);
+}
+static void asking_screen(void* user) {
+    (void)user;
+    kiln_permission_launcher* launcher = kiln_remember_permission_launcher(KILN_HERE, (kiln_fn_grants){ .call = permitted });
+    kiln_m3_text(KILN_HERE, "Ask", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = ask, .user = launcher }), NULL);
+}
+
+KILN_TEST(CTest_asksForPermissions) {
+    for (int answer = 0; answer < 3; ++answer) {
+        kiln_test* t = kiln_test_open(NULL);
+        if (answer) kiln_test_permission(t, "android.permission.CAMERA", answer == 1);
+        KILN_CHECK(kiln_permission_is_granted("android.permission.CAMERA") == !answer);
+        KILN_CHECK(kiln_permission_is_granted("android.permission.RECORD_AUDIO"));
+        asked = 0;
+        kiln_test_set_content(t, (kiln_fn){ .call = asking_screen });
+        KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Ask")));
+        kiln_test_tree(t);
+        KILN_CHECK(asked == (answer == 2 ? 2 : 1));   /* held already, as on the desktop: an answer comes too */
+        KILN_CHECK(kiln_permission_is_granted("android.permission.CAMERA") == (answer != 2));
+        kiln_test_close(t);
+    }
+}
+
+static char picked[200];
+static void took(void* user, kiln_picked* p) {
+    (void)user;
+    snprintf(picked, sizeof picked, "%d %s", kiln_picked_count(p), kiln_picked_count(p) ? kiln_picked_at(p, 0) : "");
+}
+static void pick(void* picker) { const char* any = "*/*"; kiln_picker_open_document(picker, &any, 1, false); }
+static void picking_screen(void* user) {
+    (void)user;
+    kiln_picker* picker = kiln_remember_picker(KILN_HERE, (kiln_fn_picked){ .call = took });
+    kiln_m3_text(KILN_HERE, "Open", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = pick, .user = picker }), NULL);
+}
+
+KILN_TEST(CTest_picksFiles) {
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_set_content(t, (kiln_fn){ .call = picking_screen });
+    KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Open")));
+    kiln_test_tree(t);
+    KILN_CHECK(strcmp(picked, "0 ") == 0);
+    const char* file = "file:///list.opml";
+    kiln_test_picks(t, &file, 1);
+    KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Open")));
+    kiln_test_tree(t);
+    KILN_CHECK(strcmp(picked, "1 file:///list.opml") == 0);
+    kiln_test_close(t);
+}
+
+static int columns;
+static void sizes_screen(void* user) {
+    (void)user;
+    kiln_adaptive_panes* panes = kiln_adaptive_remember_list_panes(KILN_HERE, NULL);
+    columns = kiln_adaptive_panes_columns(panes);
+    kiln_m3_text(KILN_HERE, "side", NULL, NULL);
+}
+
+KILN_TEST(CTest_layoutsKnowTheWindow) {
+    for (int wide = 0; wide < 2; ++wide) {
+        kiln_test_options o;
+        kiln_test_options_init(&o);
+        o.window.width = wide ? 1000 : 400;
+        o.window.height = 800;
+        kiln_test* t = kiln_test_open(&o);
+        kiln_test_set_content(t, (kiln_fn){ .call = sizes_screen });
+        KILN_CHECK(columns == 1 + wide);
+        kiln_test_close(t);
+    }
 }

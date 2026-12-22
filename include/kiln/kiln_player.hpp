@@ -507,6 +507,8 @@ namespace kpp {
         explicit operator bool() const { return m_H != nullptr; }
         void play() const;
         void pause() const;
+        void play_or_pause() const;
+        bool shows_play_button() const;
         void prepare() const;
         void stop() const;
         kiln_player_state status() const;
@@ -683,6 +685,8 @@ namespace kpp {
     inline void OfflineLicenses::close() const { kiln_offline_licenses_close(m_H); }
     inline void Player::play() const { kiln_player_play(m_H); }
     inline void Player::pause() const { kiln_player_pause(m_H); }
+    inline void Player::play_or_pause() const { kiln_player_play_or_pause(m_H); }
+    inline bool Player::shows_play_button() const { return kiln_player_shows_play_button(m_H); }
     inline void Player::prepare() const { kiln_player_prepare(m_H); }
     inline void Player::stop() const { kiln_player_stop(m_H); }
     inline kiln_player_state Player::status() const { kiln_player_state o; kiln_player_state_init(&o); kiln_player_status(m_H, &o); return o; }

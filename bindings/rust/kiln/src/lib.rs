@@ -1027,8 +1027,27 @@ pub fn vibration_start_waveform(timings_ms: &[i64], amplitudes: &[i32], repeat: 
     unsafe { sys::kiln_vibration_start_waveform(timings_ms.as_ptr(), if amplitudes.is_empty() { std::ptr::null() } else { amplitudes.as_ptr() }, timings_ms.len(), repeat) }
 }
 
+/// Runs a function as the app's library loads, before anything else of it: register workers and alarms there, so
+/// that a process Android starts only for one of them has it. It belongs in the app's `lib.rs`.
+///
+/// ```no_run
+/// kiln::on_load!(|| kiln::work_register("sync", |run| run.finish(kiln::ResultKind::Success)));
+/// ```
+#[macro_export]
+macro_rules! on_load {
+    ($run:expr) => {
+        const _: () = {
+            extern "C" fn load() { ($run)() }
+            #[used]
+            #[cfg_attr(target_vendor = "apple", unsafe(link_section = "__DATA,__mod_init_func"))]
+            #[cfg_attr(not(target_vendor = "apple"), unsafe(link_section = ".init_array"))]
+            static LOAD: extern "C" fn() = load;
+        };
+    };
+}
+
 /// Registers an alarm's handler: `f(name, payload, trigger_at_ms)`, run when the alarm goes off.
-/// Register it as the library loads (as workers), so a process started for the alarm has it.
+/// Register it as the library loads ([`on_load!`]), so a process started for the alarm has it.
 pub fn alarm_register_handler(name: &str, mut f: impl FnMut(&str, &str, i64) + 'static) {
     let n = CStrBuf::new(name);
     let cb = move |name: *const std::ffi::c_char, payload: *const std::ffi::c_char, at: i64| f(&from_c(name), &from_c(payload), at);

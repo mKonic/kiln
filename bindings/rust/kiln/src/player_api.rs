@@ -427,6 +427,8 @@ impl From<sys::kiln_wake_mode> for WakeMode { fn from(v: sys::kiln_wake_mode) ->
 pub trait PlayerMethods: Copy {
     fn play(self);
     fn pause(self);
+    fn play_or_pause(self);
+    fn shows_play_button(self) -> bool;
     fn prepare(self);
     fn stop(self);
     fn status(self) -> sys::kiln_player_state;
@@ -501,6 +503,8 @@ pub trait PlayerMethods: Copy {
 impl PlayerMethods for *mut sys::kiln_player {
     fn play(self) { unsafe { sys::kiln_player_play(self) } }
     fn pause(self) { unsafe { sys::kiln_player_pause(self) } }
+    fn play_or_pause(self) { unsafe { sys::kiln_player_play_or_pause(self) } }
+    fn shows_play_button(self) -> bool { unsafe { sys::kiln_player_shows_play_button(self) } }
     fn prepare(self) { unsafe { sys::kiln_player_prepare(self) } }
     fn stop(self) { unsafe { sys::kiln_player_stop(self) } }
     fn status(self) -> sys::kiln_player_state { let mut out: sys::kiln_player_state = init(sys::kiln_player_state_init); unsafe { sys::kiln_player_status(self, &mut out) }; out }

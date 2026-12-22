@@ -590,21 +590,21 @@ impl CameraDrawnFrameMethods for *mut sys::kiln_camera_drawn_frame {
 pub trait CameraMethods: Copy {
     fn status(self) -> sys::kiln_camera_state;
     fn id(self) -> String;
-    fn set_zoom_ratio_with(self, ratio: impl Num, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn set_zoom_ratio_with(self, ratio: impl Num, on_done: impl FnOnce(&str) + 'static);
     fn set_zoom_ratio(self, ratio: impl Num);
-    fn set_linear_zoom_with(self, zoom: impl Num, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn set_linear_zoom_with(self, zoom: impl Num, on_done: impl FnOnce(&str) + 'static);
     fn set_linear_zoom(self, zoom: impl Num);
-    fn set_torch_enabled_with(self, enabled: bool, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn set_torch_enabled_with(self, enabled: bool, on_done: impl FnOnce(&str) + 'static);
     fn set_torch_enabled(self, enabled: bool);
-    fn set_torch_strength_level_with(self, level: i32, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn set_torch_strength_level_with(self, level: i32, on_done: impl FnOnce(&str) + 'static);
     fn set_torch_strength_level(self, level: i32);
-    fn set_low_light_boost_enabled_with(self, enabled: bool, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn set_low_light_boost_enabled_with(self, enabled: bool, on_done: impl FnOnce(&str) + 'static);
     fn set_low_light_boost_enabled(self, enabled: bool);
-    fn set_exposure_compensation_with(self, index: i32, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn set_exposure_compensation_with(self, index: i32, on_done: impl FnOnce(&str) + 'static);
     fn set_exposure_compensation(self, index: i32);
-    fn start_focus_with(self, points: impl IntoIterator<Item = crate::FocusPoint>, options: impl Into<crate::FocusOptions>, on_done: impl IntoCallback<sys::kiln_fn_bool_text>);
+    fn start_focus_with(self, points: impl IntoIterator<Item = crate::FocusPoint>, options: impl Into<crate::FocusOptions>, on_done: impl FnOnce(bool, crate::TextArg<'_>) + 'static);
     fn start_focus(self, points: impl IntoIterator<Item = crate::FocusPoint>);
-    fn cancel_focus_with(self, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn cancel_focus_with(self, on_done: impl FnOnce(&str) + 'static);
     fn cancel_focus(self);
     fn can_focus(self, points: impl IntoIterator<Item = crate::FocusPoint>) -> bool;
     fn set_flash_mode(self, mode: impl Into<sys::kiln_flash_mode>);
@@ -636,21 +636,21 @@ pub trait CameraMethods: Copy {
 impl CameraMethods for *mut sys::kiln_camera {
     fn status(self) -> sys::kiln_camera_state { let mut out: sys::kiln_camera_state = init(sys::kiln_camera_state_init); unsafe { sys::kiln_camera_status(self, &mut out) }; out }
     fn id(self) -> String { crate::from_c(unsafe { sys::kiln_camera_id(self) }) }
-    fn set_zoom_ratio_with(self, ratio: impl Num, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_set_zoom_ratio(self, ratio.num(), on_done.into_callback()) } }
+    fn set_zoom_ratio_with(self, ratio: impl Num, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_set_zoom_ratio(self, ratio.num(), { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn set_zoom_ratio(self, ratio: impl Num) { unsafe { sys::kiln_camera_set_zoom_ratio(self, ratio.num(), Default::default()) } }
-    fn set_linear_zoom_with(self, zoom: impl Num, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_set_linear_zoom(self, zoom.num(), on_done.into_callback()) } }
+    fn set_linear_zoom_with(self, zoom: impl Num, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_set_linear_zoom(self, zoom.num(), { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn set_linear_zoom(self, zoom: impl Num) { unsafe { sys::kiln_camera_set_linear_zoom(self, zoom.num(), Default::default()) } }
-    fn set_torch_enabled_with(self, enabled: bool, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_set_torch_enabled(self, enabled, on_done.into_callback()) } }
+    fn set_torch_enabled_with(self, enabled: bool, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_set_torch_enabled(self, enabled, { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn set_torch_enabled(self, enabled: bool) { unsafe { sys::kiln_camera_set_torch_enabled(self, enabled, Default::default()) } }
-    fn set_torch_strength_level_with(self, level: i32, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_set_torch_strength_level(self, level, on_done.into_callback()) } }
+    fn set_torch_strength_level_with(self, level: i32, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_set_torch_strength_level(self, level, { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn set_torch_strength_level(self, level: i32) { unsafe { sys::kiln_camera_set_torch_strength_level(self, level, Default::default()) } }
-    fn set_low_light_boost_enabled_with(self, enabled: bool, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_set_low_light_boost_enabled(self, enabled, on_done.into_callback()) } }
+    fn set_low_light_boost_enabled_with(self, enabled: bool, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_set_low_light_boost_enabled(self, enabled, { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn set_low_light_boost_enabled(self, enabled: bool) { unsafe { sys::kiln_camera_set_low_light_boost_enabled(self, enabled, Default::default()) } }
-    fn set_exposure_compensation_with(self, index: i32, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_set_exposure_compensation(self, index, on_done.into_callback()) } }
+    fn set_exposure_compensation_with(self, index: i32, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_set_exposure_compensation(self, index, { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn set_exposure_compensation(self, index: i32) { unsafe { sys::kiln_camera_set_exposure_compensation(self, index, Default::default()) } }
-    fn start_focus_with(self, points: impl IntoIterator<Item = crate::FocusPoint>, options: impl Into<crate::FocusOptions>, on_done: impl IntoCallback<sys::kiln_fn_bool_text>) { let mut keep = Keep::default(); let points = keep.all(points); unsafe { sys::kiln_camera_start_focus(self, points.0, points.1, keep.built(options), on_done.into_callback()) } }
+    fn start_focus_with(self, points: impl IntoIterator<Item = crate::FocusPoint>, options: impl Into<crate::FocusOptions>, on_done: impl FnOnce(bool, crate::TextArg<'_>) + 'static) { let mut keep = Keep::default(); let points = keep.all(points); unsafe { sys::kiln_camera_start_focus(self, points.0, points.1, keep.built(options), { let mut f = Some(on_done); move |a0: bool, a1: crate::TextArg<'_>| if let Some(f) = f.take() { f(a0, a1); } }.into_callback()) } }
     fn start_focus(self, points: impl IntoIterator<Item = crate::FocusPoint>) { let mut keep = Keep::default(); let points = keep.all(points); unsafe { sys::kiln_camera_start_focus(self, points.0, points.1, null(), Default::default()) } }
-    fn cancel_focus_with(self, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_camera_cancel_focus(self, on_done.into_callback()) } }
+    fn cancel_focus_with(self, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_camera_cancel_focus(self, { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn cancel_focus(self) { unsafe { sys::kiln_camera_cancel_focus(self, Default::default()) } }
     fn can_focus(self, points: impl IntoIterator<Item = crate::FocusPoint>) -> bool { let mut keep = Keep::default(); let points = keep.all(points); unsafe { sys::kiln_camera_can_focus(self, points.0, points.1) } }
     fn set_flash_mode(self, mode: impl Into<sys::kiln_flash_mode>) { unsafe { sys::kiln_camera_set_flash_mode(self, mode.into()) } }
@@ -733,11 +733,11 @@ impl CameraEffectStreamMethods for *mut sys::kiln_camera_effect_stream {
 }
 /// What a `*mut sys::kiln_camera_overlay` can do.
 pub trait CameraOverlayMethods: Copy {
-    fn draw_frame_with(self, timestamp_ns: i64, on_done: impl IntoCallback<sys::kiln_fn_draw_result>);
+    fn draw_frame_with(self, timestamp_ns: i64, on_done: impl FnOnce(sys::kiln_overlay_effect_draw_result) + 'static);
     fn draw_frame(self, timestamp_ns: i64);
 }
 impl CameraOverlayMethods for *mut sys::kiln_camera_overlay {
-    fn draw_frame_with(self, timestamp_ns: i64, on_done: impl IntoCallback<sys::kiln_fn_draw_result>) { unsafe { sys::kiln_camera_overlay_draw_frame(self, timestamp_ns, on_done.into_callback()) } }
+    fn draw_frame_with(self, timestamp_ns: i64, on_done: impl FnOnce(sys::kiln_overlay_effect_draw_result) + 'static) { unsafe { sys::kiln_camera_overlay_draw_frame(self, timestamp_ns, { let mut f = Some(on_done); move |a0: sys::kiln_overlay_effect_draw_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn draw_frame(self, timestamp_ns: i64) { unsafe { sys::kiln_camera_overlay_draw_frame(self, timestamp_ns, Default::default()) } }
 }
 /// What a `*mut sys::kiln_camera_mix` can do.

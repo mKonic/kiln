@@ -36,6 +36,14 @@ namespace kiln::android {
             env->DeleteLocalRef(s);
             return out;
         }
+        net::Headers HeadersOf(JNIEnv* env, jobjectArray names) {
+            net::Headers headers;
+            for (jsize i = 0; i + 1 < env->GetArrayLength(names); i += 2) {
+                std::string name = Take(env, env->GetObjectArrayElement(names, i));
+                headers.Add(std::move(name), Take(env, env->GetObjectArrayElement(names, i + 1)));
+            }
+            return headers;
+        }
         net::HttpError::Kind KindNamed(const std::string& name) {
             using K = net::HttpError::Kind;
             if (name == "InvalidUrl") return K::InvalidUrl;
@@ -118,11 +126,7 @@ namespace kiln::android {
                 jobject status = env->GetObjectArrayElement(result, 1);
                 response.status = env->CallIntMethod(status, m_IntValue);
                 response.statusText = Take(env, env->GetObjectArrayElement(result, 2));
-                auto* names = static_cast<jobjectArray>(env->GetObjectArrayElement(result, 3));
-                for (jsize i = 0; i + 1 < env->GetArrayLength(names); i += 2) {
-                    std::string name = Take(env, env->GetObjectArrayElement(names, i));
-                    response.headers.Add(std::move(name), Take(env, env->GetObjectArrayElement(names, i + 1)));
-                }
+                response.headers = HeadersOf(env, static_cast<jobjectArray>(env->GetObjectArrayElement(result, 3)));
                 auto* bytes = static_cast<jbyteArray>(env->GetObjectArrayElement(result, 4));
                 response.body.resize(std::size_t(env->GetArrayLength(bytes)));
                 env->GetByteArrayRegion(bytes, 0, jsize(response.body.size()), reinterpret_cast<jbyte*>(response.body.data()));
@@ -140,6 +144,10 @@ namespace kiln::android {
         jboolean Progress(JNIEnv*, jclass, jlong call, jlong received, jlong total) {
             auto* c = reinterpret_cast<net::HttpCall*>(static_cast<std::intptr_t>(call));
             return c->Progress(received, total) ? JNI_TRUE : JNI_FALSE;
+        }
+        void Responded(JNIEnv* env, jclass, jlong call, jint status, jobjectArray headers) {
+            auto* c = reinterpret_cast<net::HttpCall*>(static_cast<std::intptr_t>(call));
+            if (c->responseSink) c->responseSink(status, HeadersOf(env, headers));
         }
         jboolean DeliverBody(JNIEnv* env, jclass, jlong call, jint status, jlong total, jbyteArray bytes, jint count) {
             auto* c = reinterpret_cast<net::HttpCall*>(static_cast<std::intptr_t>(call));
@@ -172,10 +180,11 @@ namespace kiln::android {
         jclass c = found.get();
         static const JNINativeMethod methods[] = {
             { "progress", "(JJJ)Z", reinterpret_cast<void*>(&Progress) },
+            { "responded", "(JI[Ljava/lang/String;)V", reinterpret_cast<void*>(&Responded) },
             { "deliverBody", "(JIJ[BI)Z", reinterpret_cast<void*>(&DeliverBody) },
             { "networkChanged", "(ZZZI)V", reinterpret_cast<void*>(&NetworkChanged) },
         };
-        env->RegisterNatives(c, methods, 3);
+        env->RegisterNatives(c, methods, 4);
         net::SetHttpEngine(std::make_shared<AndroidHttpEngine>(env, c));
         Start(env, "dev/kiln/KilnHttp");   // watches the network
     }

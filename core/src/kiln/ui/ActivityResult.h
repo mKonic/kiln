@@ -47,6 +47,8 @@ namespace kiln::ui {
         // False when no activity handles the intent.
         kiln::Function<bool(const std::string& key, const Intent& intent)> launch;
         kiln::Function<bool(const std::string& permission)> checkSelfPermission;
+        // Without a host, as on the desktop, nothing can ask: what the app holds is the answer.
+        bool Holds(const std::string& permission) const;
     };
 
     // ContextCompat.checkSelfPermission: whether the app holds the permission now (the host

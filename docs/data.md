@@ -398,6 +398,10 @@ rt::Task<> FetchCover(std::string file, rt::State<float>& progress) {
 * `bodyFile` sends a file as the body, and `responseFile` (or `net::Download`) writes the
   response to a file as it arrives, for anything large. `onProgress` reports the bytes
   received on the task's thread.
+* `resumeDownload` keeps what arrived when a download breaks or is cancelled. The same request
+  then goes on from there, if the server still has the same file; otherwise it begins again.
+  The file appears once it is whole. `net::ForgetPartialDownload(file)` drops what is kept. In C
+  the field is `resume`, in Rust `.resume(true)`.
 * `connectTimeoutMs` and `readTimeoutMs` default to 10 seconds; 0 waits without limit.
 * Redirects are followed as OkHttp follows them, unless `followRedirects` is false. A 301, 302
   or 303 turns a POST into a GET without its body, while a 307 or 308 keeps both. A redirect

@@ -1005,6 +1005,11 @@ namespace kiln::media {
         if (itemChanges) s.Transition(MediaItemTransitionReason::Seek);
         s.Publish();
     }
+    void Player::PressPlay() {
+        if (State().state == PlaybackState::Idle) Prepare();
+        else if (State().state == PlaybackState::Ended) SeekToDefaultPosition();
+        Play();
+    }
     void Player::SeekToDefaultPosition() { SeekTo(m_Shared->current, kTimeUnset); }
     void Player::SeekToDefaultPosition(int index) { SeekTo(index, kTimeUnset); }
     // seekToOffset: clamped to the item.

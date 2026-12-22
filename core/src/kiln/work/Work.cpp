@@ -37,7 +37,10 @@ namespace kiln::work {
         struct Running {
             std::string id;
             int overrideGeneration = 0;   // the spec's when the run started
+            bool jobStopped = false;      // the system stopped its job, and has it to run again
             rt::Job job;
+            kiln::Function<void()> foregroundEnded;   // set: a long work, which the job's end does not stop
+            ~Running() { if (foregroundEnded) foregroundEnded(); }
         };
         std::map<int, std::unique_ptr<Running>>& Runs() {
             static std::map<int, std::unique_ptr<Running>> r;
@@ -490,6 +493,9 @@ namespace kiln::work {
             auto it = Runs().find(jobId);
             if (it == Runs().end() || it->second->id != id) return;   // stopped or replaced meanwhile
             const int startGeneration = it->second->overrideGeneration;
+            // The system may have it to run again, from when it stopped the job of a long work.
+            const bool rescheduled = std::exchange(it->second->jobStopped, false);
+            if (auto ended = std::move(it->second->foregroundEnded)) { it->second->foregroundEnded = {}; ended(); }
             // The job's task has ended: drop it after this resume returns.
             rt::Dispatcher::Main().Post([run = std::shared_ptr<Running>(std::move(it->second))] {});
             Runs().erase(it);
@@ -516,6 +522,7 @@ namespace kiln::work {
             }
             // Otherwise the work was replaced (deleted) while it ran.
             Save();
+            if (rescheduled) Host().cancel(jobId);
             Host().finished(jobId, false);
             // The next run, unblocked work, and work waiting for its slot.
             SchedulePending();
@@ -1000,6 +1007,14 @@ namespace kiln::work {
     void StartJob(const std::string& id, const JobStart& start) {
         const int jobId = JobId(id);
         WorkSpec* s = Find(id);
+        if (s && s->state == State::Running) {
+            // A long work whose job the system stopped and runs again: the same run goes on, in this job.
+            const auto it = Runs().find(jobId);
+            if (it != Runs().end() && it->second->foregroundEnded) {
+                it->second->jobStopped = false;
+                return;
+            }
+        }
         if (!s || s->state != State::Enqueued) {
             // Cancelled, finished, blocked or forgotten since the job was scheduled.
             Host().finished(jobId, false);
@@ -1061,6 +1076,14 @@ namespace kiln::work {
     bool StopJob(int jobId, int stopReason) {
         auto it = Runs().find(jobId);
         if (it == Runs().end()) return false;
+        // Processor.stopWork: the job's time is over, but not the service's. The system keeps the job,
+        // so that the work runs again if this process dies.
+        const bool lost = (stopReason >= kStopReasonConstraintBatteryNotLow && stopReason <= kStopReasonConstraintStorageNotLow) ||
+            stopReason == kStopReasonCancelledByApp || stopReason == kStopReasonUser || stopReason == kStopReasonBackgroundRestriction;
+        if (it->second->foregroundEnded && !lost) {
+            it->second->jobStopped = true;
+            return true;
+        }
         const std::string id = it->second->id;
         const int startGeneration = it->second->overrideGeneration;
         StopRun(jobId);
@@ -1079,6 +1102,33 @@ namespace kiln::work {
         }
         Save();
         return true;
+    }
+
+    void StopForeground(const std::string& id, int stopReason) {
+        const int jobId = JobId(id);
+        const auto it = Runs().find(jobId);
+        if (it == Runs().end() || it->second->id != id) return;
+        const int startGeneration = it->second->overrideGeneration;
+        StopRun(jobId);
+        if (WorkSpec* s = Find(id); s && !IsFinished(s->state)) {
+            if (s->request.backoffForSystemInterruptions) {
+                Reschedule(*s, stopReason, startGeneration);
+            } else {
+                s->state = State::Enqueued;
+                s->stopReason = stopReason;
+                s->scheduleRequested = false;
+            }
+        }
+        Save();
+        Host().finished(jobId, false);
+        SchedulePending();
+    }
+
+    const WorkSpec* detail::RunInForeground(const std::string& id, kiln::Function<void()> ended) {
+        const auto it = Runs().find(JobId(id));
+        const WorkSpec* s = it == Runs().end() || it->second->id != id ? nullptr : Find(id);
+        if (s && !it->second->foregroundEnded) it->second->foregroundEnded = std::move(ended);
+        return s;
     }
 
 }

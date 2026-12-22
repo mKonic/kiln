@@ -200,9 +200,6 @@ namespace kiln::media {
                 default: return 0;
             }
         }
-        bool ShouldShowPlayButton(const PlayerState& p) {
-            return !p.playWhenReady || p.state == PlaybackState::Idle || p.state == PlaybackState::Ended;
-        }
         // RatingCompat style of a rating (getRatingCompatStyle).
         int RatingStyle(const std::optional<Rating>& r) {
             if (!r) return 0;
@@ -283,7 +280,7 @@ namespace kiln::media {
         using C = PlayerCommand;
         switch (c) {
             case C::PlayPause:
-                OnCommand(ShouldShowPlayButton(m_Player.State()) ? MediaSessionCommand::Play : MediaSessionCommand::Pause, 0, 0);
+                OnCommand(Player::ShouldShowPlayButton(m_Player.State()) ? MediaSessionCommand::Play : MediaSessionCommand::Pause, 0, 0);
                 return;
             case C::SeekToPrevious:
             case C::SeekToPreviousMediaItem: OnCommand(MediaSessionCommand::SkipToPrevious, 0, 0); return;
@@ -379,7 +376,7 @@ namespace kiln::media {
         if (s.customBack) buttons.push_back(layout[next++]);
         else if (s.canSkipToPrevious)
             buttons.push_back({ .icon = CommandButton::Previous, .displayName = "Previous", .playerCommand = PlayerCommand::SeekToPreviousMediaItem });
-        const bool showPause = !ShouldShowPlayButton(p);
+        const bool showPause = !Player::ShouldShowPlayButton(p);
         buttons.push_back({ .icon = showPause ? CommandButton::Pause : CommandButton::Play, .displayName = showPause ? "Pause" : "Play",
                             .playerCommand = PlayerCommand::PlayPause });
         if (s.customForward) buttons.push_back(layout[next++]);
@@ -409,7 +406,7 @@ namespace kiln::media {
         }
 
         s.actions = 128;   // SET_RATING, always
-        const bool showPlay = !p.error.empty() || ShouldShowPlayButton(p);
+        const bool showPlay = !p.error.empty() || Player::ShouldShowPlayButton(p);
         for (int c = 1; c < 64; ++c)
             if (p.availableCommands.Contains(PlayerCommand(c))) s.actions |= PlaybackStateActions(PlayerCommand(c), showPlay);
         if (m_Options.onSkipToPrevious) s.actions |= 16;
@@ -475,10 +472,7 @@ namespace kiln::media {
     void MediaSession::OnCommand(MediaSessionCommand c, std::int64_t positionMs, float speed) {
         switch (c) {
             case MediaSessionCommand::Play:
-                // Util.handlePlayButtonAction: prepared when idle, from the start when ended.
-                if (m_Player.State().state == PlaybackState::Idle) m_Player.Prepare();
-                else if (m_Player.State().state == PlaybackState::Ended) m_Player.SeekToDefaultPosition();
-                m_Player.Play();
+                m_Player.PressPlay();
                 break;
             case MediaSessionCommand::Pause: m_Player.Pause(); break;
             case MediaSessionCommand::Stop: m_Player.Stop(); break;

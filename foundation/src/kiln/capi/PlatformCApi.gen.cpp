@@ -1362,6 +1362,7 @@ kiln::foundation::platform::HttpRequest ToCpp(const kiln_http_request* in) {
     v.readTimeoutMillis = c.read_timeout_ms;
     v.followRedirects = c.follow_redirects;
     if (c.body_bytes) { v.bodyBytes.clear(); for (size_t i = 0; i < c.body_bytes_count; ++i) v.bodyBytes.insert(v.bodyBytes.end(), c.body_bytes[i]); }
+    v.resume = c.resume;
     return v;
 }
 void FromCpp(const kiln::foundation::platform::HttpRequest& v, kiln_http_request* out, bool defaults) {
@@ -1379,6 +1380,7 @@ void FromCpp(const kiln::foundation::platform::HttpRequest& v, kiln_http_request
     c.read_timeout_ms = int32_t(v.readTimeoutMillis);
     c.follow_redirects = bool(v.followRedirects);
     if (!defaults && !v.bodyBytes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<uint8_t>>(); for (const auto& x : v.bodyBytes) {  l->push_back(uint8_t(x)); } c.body_bytes = l->data(); c.body_bytes_count = l->size(); }
+    c.resume = bool(v.resume);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_http_request to write into needs kiln_http_request_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -4522,6 +4524,12 @@ KILN_API void kiln_http_stop(int64_t request) {
         kiln::foundation::platform::StopHttp(a0);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_http_forget_partial(const char* file) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(file);
+        kiln::foundation::platform::ForgetPartialHttp(a0);
+    } KILN_CAPI_CATCH()
+}
 KILN_API const char* kiln_http_url_encode(const char* value) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToString(value);
@@ -6252,6 +6260,16 @@ KILN_API void kiln_work_run_set_progress(const kiln_work_run* self, const kiln_e
         self->ptr->SetProgress(std::move(a0));
     } KILN_CAPI_CATCH()
 }
+KILN_API bool kiln_work_run_set_foreground(const kiln_work_run* self, const kiln_notification* notification, kiln_foreground_service_type type) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = ToCpp(notification);
+        auto&& a1 = kiln::work::ForegroundServiceType(type);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->SetForeground(a0, a1))>> r;
+        r.emplace(self->ptr->SetForeground(a0, a1));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API bool kiln_work_run_is_stopped(const kiln_work_run* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -6259,6 +6277,13 @@ KILN_API bool kiln_work_run_is_stopped(const kiln_work_run* self) {
         r.emplace(self->ptr->IsStopped());
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_work_run_on_stop(kiln_work_run* self, kiln_fn stop) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::Fn(stop);
+        self->ptr->OnStop(a0);
+    } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_work_run_finish(kiln_work_run* self, kiln_result_kind result, const kiln_extra* output, size_t output_count) {
     KILN_CAPI_TRY {

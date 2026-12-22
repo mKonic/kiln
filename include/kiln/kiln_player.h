@@ -746,6 +746,8 @@ KILN_API kiln_offline_licenses* kiln_offline_licenses_open(const kiln_license* l
 /* kiln_player */
 KILN_API void kiln_player_play(kiln_player* self);
 KILN_API void kiln_player_pause(kiln_player* self);
+KILN_API void kiln_player_play_or_pause(kiln_player* self);
+KILN_API bool kiln_player_shows_play_button(kiln_player* self);
 KILN_API void kiln_player_prepare(kiln_player* self);
 KILN_API void kiln_player_stop(kiln_player* self);
 KILN_API void kiln_player_status(kiln_player* self, kiln_player_state* out);

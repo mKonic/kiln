@@ -518,6 +518,21 @@ final class KilnNotifications {
         return PendingIntent.getActivity(KilnApp.context(), ++sRequestCode, i, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /** One that is made but not shown, for a service. */
+    static final class Built {
+        int id;
+        String tag;
+        Notification notification;
+    }
+    static Built built(byte[] bytes) {
+        ByteBuffer b = wrap(bytes);
+        Built r = new Built();
+        r.id = b.getInt();
+        r.tag = str(b);
+        r.notification = build(wrap(bytes));
+        return r;
+    }
+
     static boolean notify(byte[] bytes) {
         NotificationManager nm = manager();
         if (nm == null || !nm.areNotificationsEnabled()) return false;

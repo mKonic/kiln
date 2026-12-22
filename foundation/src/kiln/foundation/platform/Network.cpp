@@ -64,6 +64,7 @@ namespace kiln::foundation::platform {
             else r.body.assign(t.bodyBytes.begin(), t.bodyBytes.end());
             r.bodyFile = t.bodyFile;
             if (!piece) r.responseFile = t.file;
+            r.resumeDownload = t.resume;
             r.connectTimeoutMs = t.connectTimeoutMillis;
             r.readTimeoutMs = t.readTimeoutMillis;
             r.followRedirects = t.followRedirects;
@@ -90,6 +91,7 @@ namespace kiln::foundation::platform {
     }
 
     std::string UrlEncode(const std::string& value) { return net::UrlEncode(value); }
+    void ForgetPartialHttp(const std::string& file) { net::ForgetPartialDownload(file); }
     std::string FormBody(const std::vector<HttpField>& fields) {
         std::vector<std::pair<std::string, std::string>> all;
         for (const auto& f : fields) all.emplace_back(f.name, f.value);

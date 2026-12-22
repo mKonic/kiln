@@ -229,7 +229,7 @@ core/media/OverlayEffect.h
     OverlayEffect: ClearOnDraw QueueDepth
 
 core/media/Player.h
-    Player: AddMediaItem*2 GetPlaybackParameters GetRepeatMode HasNextMediaItem HasPreviousMediaItem IsCommandAvailable IsCurrentMediaItemDynamic IsCurrentMediaItemLive IsCurrentMediaItemSeekable MoveMediaItem RemoveMediaItem ReplaceMediaItem SetMediaItem*2 SetPlayWhenReady SetPlaybackSpeed SetRepeat ShuffleModeEnabled
+    Player: AddMediaItem*2 GetPlaybackParameters GetRepeatMode HasNextMediaItem HasPreviousMediaItem IsCommandAvailable IsCurrentMediaItemDynamic IsCurrentMediaItemLive IsCurrentMediaItemSeekable MoveMediaItem PressPlay RemoveMediaItem ReplaceMediaItem SetMediaItem*2 SetPlayWhenReady SetPlaybackSpeed SetRepeat ShouldShowPlayButton ShuffleModeEnabled
     PlayerState: playlistVersion
     PositionInfo: mediaId
 
@@ -240,7 +240,7 @@ core/media/TrackSelection.h
     Tracks::Group: IsSupported
 
 core/net/Http.h
-    HttpCall: Cancelled Progress SetAbort progressSink
+    HttpCall: Cancelled Progress SetAbort progressSink responseSink
 
 core/runtime/Channel.h
     Channel: Close Closed Conflated TryReceive

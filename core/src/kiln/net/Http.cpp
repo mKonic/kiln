@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <limits>
+#include <set>
 
 namespace kiln::net {
 
@@ -247,6 +250,133 @@ namespace kiln::net {
             };
         }
 
+        namespace {
+            std::string PartOf(const std::string& file) { return file + ".part"; }
+            std::string TagOf(const std::string& file) { return file + ".part.tag"; }
+
+            // A download that goes on where it broke. The file is written here, whatever the engine.
+            class PartialDownload {
+            public:
+                // Waits for one of the same file: a download that was cancelled may still be writing.
+                PartialDownload(std::string file, const HttpCall& call) : m_File(std::move(file)) {
+                    std::unique_lock lock(Mutex());
+                    while (Going().contains(m_File)) {
+                        if (call.Cancelled()) throw HttpError(HttpError::Kind::Cancelled, "cancelled");
+                        Ended().wait_for(lock, std::chrono::milliseconds(100));
+                    }
+                    Going().insert(m_File);
+                }
+                ~PartialDownload() {
+                    Close();
+                    { std::lock_guard lock(Mutex()); Going().erase(m_File); }
+                    Ended().notify_all();
+                }
+                PartialDownload(const PartialDownload&) = delete;
+                PartialDownload& operator=(const PartialDownload&) = delete;
+
+                // Asks for what is missing, when there is something and a way to tell it is the same file's.
+                void Ask(HttpRequest& request) {
+                    Close();
+                    request.responseFile.clear();
+                    // Bytes that are decoded on the way cannot be counted.
+                    request.headers.Set("Accept-Encoding", "identity");
+                    request.headers.Remove("Range");
+                    request.headers.Remove("If-Range");
+                    m_Have = m_Base = 0;
+                    m_WriteFailed = false;
+                    std::string tag;
+                    if (FILE* f = std::fopen(TagOf(m_File).c_str(), "rb")) {
+                        char b[1024];
+                        tag.assign(b, std::fread(b, 1, sizeof b, f));
+                        std::fclose(f);
+                    }
+                    if (FILE* f = tag.empty() ? nullptr : std::fopen(PartOf(m_File).c_str(), "rb")) {
+                        fseeko(f, 0, SEEK_END);
+                        m_Have = std::int64_t(ftello(f));
+                        std::fclose(f);
+                    }
+                    if (m_Have <= 0) return;
+                    request.headers.Set("Range", "bytes=" + std::to_string(m_Have) + "-");
+                    request.headers.Set("If-Range", tag);
+                }
+                void Watch(HttpCall& call) {
+                    call.responseSink = [this](int status, const Headers& headers) { Answered(status, headers); };
+                    call.bodySink = [this](int status, std::int64_t, std::span<const std::uint8_t> bytes) {
+                        if (!m_Out) Answered(status, {});       // an engine that does not tell
+                        if (!m_Out) return false;
+                        if (std::fwrite(bytes.data(), 1, bytes.size(), m_Out) == bytes.size()) return true;
+                        m_WriteFailed = true;
+                        return false;
+                    };
+                }
+                static void Unwatch(HttpCall& call) { call.responseSink = {}; call.bodySink = {}; }
+                // What was there before this answer.
+                std::int64_t Base() const { return m_Base; }
+                // False: what is there does not fit the server's file; ask once more, for all of it.
+                bool Take(HttpResponse& response) {
+                    const bool closed = Close();
+                    if (m_WriteFailed || !closed) throw HttpError(HttpError::Kind::Io, "cannot write " + PartOf(m_File));
+                    if (response.status == 416 && m_Have > 0) {
+                        // Nothing is missing, when it is as long as the server's.
+                        const std::string range = response.headers.Get("Content-Range").value_or("");
+                        if (range != "bytes */" + std::to_string(m_Have)) { ForgetPartialDownload(m_File); return false; }
+                        response.status = 200;
+                        response.statusText = "OK";
+                        response.body.clear();
+                    } else if (response.Ok()) {
+                        if (m_Misfit) { ForgetPartialDownload(m_File); return false; }
+                    } else {
+                        return true;
+                    }
+                    if (std::rename(PartOf(m_File).c_str(), m_File.c_str()) != 0) throw HttpError(HttpError::Kind::Io, "cannot write " + m_File);
+                    std::remove(TagOf(m_File).c_str());
+                    return true;
+                }
+                void Failed() {
+                    const bool closed = Close();
+                    if (m_WriteFailed || !closed) throw HttpError(HttpError::Kind::Io, "cannot write " + PartOf(m_File));
+                }
+
+            private:
+                static std::mutex& Mutex() { static std::mutex m; return m; }
+                static std::condition_variable& Ended() { static std::condition_variable c; return c; }
+                static std::set<std::string>& Going() { static std::set<std::string> all; return all; }
+
+                void Answered(int status, const Headers& headers) {
+                    if (status < 200 || status > 299) return;
+                    Close();
+                    m_Misfit = false;
+                    if (status == 206) {
+                        const std::string range = headers.Get("Content-Range").value_or("");
+                        if (m_Have <= 0 || (!range.empty() && !range.starts_with("bytes " + std::to_string(m_Have) + "-"))) { m_Misfit = true; return; }
+                        m_Base = m_Have;
+                        m_Out = std::fopen(PartOf(m_File).c_str(), "ab");
+                    } else {
+                        m_Base = 0;
+                        // Before the file is, so that the two never belong to different answers.
+                        std::remove(PartOf(m_File).c_str());
+                        std::remove(TagOf(m_File).c_str());
+                        // If-Range takes no weak ETag (RFC 9110).
+                        std::string tag = headers.Get("ETag").value_or("");
+                        if (tag.empty() || tag.starts_with("W/")) tag = headers.Get("Last-Modified").value_or("");
+                        if (FILE* f = tag.empty() ? nullptr : std::fopen(TagOf(m_File).c_str(), "wb")) {
+                            std::fwrite(tag.data(), 1, tag.size(), f);
+                            std::fclose(f);
+                        }
+                        m_Out = std::fopen(PartOf(m_File).c_str(), "wb");
+                    }
+                    m_WriteFailed = !m_Out;
+                }
+                bool Close() { return !m_Out || std::fclose(std::exchange(m_Out, nullptr)) == 0; }
+
+                std::string m_File;
+                std::int64_t m_Have = 0;
+                std::atomic<std::int64_t> m_Base{ 0 };
+                FILE* m_Out = nullptr;
+                bool m_WriteFailed = false, m_Misfit = false;
+            };
+        }
+
         void StartFetch(HttpRequest request, std::shared_ptr<FetchState> state, std::shared_ptr<rt::JobState> job, std::coroutine_handle<> h) {
             rt::Dispatcher* home = job && job->dispatcher ? job->dispatcher : &rt::Dispatcher::Main();
             std::weak_ptr<rt::JobState> weak = job;
@@ -278,8 +408,38 @@ namespace kiln::net {
                     HttpRequest current = request;
                     current.onProgress = nullptr;
                     int prior = 0;
+                    std::optional<PartialDownload> partial;
+                    struct Unwatch {
+                        HttpCall& call;
+                        ~Unwatch() { PartialDownload::Unwatch(call); }
+                    };
+                    std::optional<Unwatch> unwatch;
+                    if (request.resumeDownload && !request.responseFile.empty() && request.method == "GET") {
+                        partial.emplace(request.responseFile, *state->call);
+                        unwatch.emplace(*state->call);
+                        partial->Ask(current);
+                        partial->Watch(*state->call);
+                        if (state->call->progressSink)
+                            state->call->progressSink = [told = std::move(state->call->progressSink), &partial](std::int64_t received, std::int64_t total) {
+                                told(received + partial->Base(), total < 0 ? total : total + partial->Base());
+                            };
+                    }
+                    bool again = false;
                     for (int followUps = 0;;) {
-                        HttpResponse response = engine->Execute(current, *state->call);
+                        HttpResponse response;
+                        try {
+                            response = engine->Execute(current, *state->call);
+                        } catch (const HttpError&) {
+                            if (partial) partial->Failed();     // the file's failure explains it better
+                            throw;
+                        }
+                        if (partial && !partial->Take(response)) {
+                            if (std::exchange(again, true)) throw HttpError(HttpError::Kind::Io, "the server answers with another part than was asked for");
+                            current = request;
+                            current.onProgress = nullptr;
+                            partial->Ask(current);
+                            continue;
+                        }
                         std::optional<HttpRequest> next = FollowUp(current, response, prior);
                         if (!next) {
                             state->response.emplace(std::move(response));
@@ -292,7 +452,7 @@ namespace kiln::net {
                     }
                 } catch (...) {
                     state->error = std::current_exception();
-                    if (!request.responseFile.empty()) std::remove(request.responseFile.c_str());
+                    if (!request.responseFile.empty() && !request.resumeDownload) std::remove(request.responseFile.c_str());
                 }
                 state->call->SetAbort(nullptr);
                 state->call->progressSink = nullptr;   // it holds the state: the engine is done with it
@@ -307,6 +467,11 @@ namespace kiln::net {
                 });
             });
         }
+    }
+
+    void ForgetPartialDownload(const std::string& file) {
+        std::remove(detail::PartOf(file).c_str());
+        std::remove(detail::TagOf(file).c_str());
     }
 
     rt::MutableStateFlow<NetworkState>& Connectivity() {

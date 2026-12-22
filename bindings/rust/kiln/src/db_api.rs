@@ -81,24 +81,24 @@ impl FileBytesMethods for *mut sys::kiln_db_file_bytes {
 }
 /// What a `*mut sys::kiln_db_database` can do.
 pub trait DatabaseMethods: Copy {
-    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl FnOnce(&str) + 'static);
     fn get_read<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static);
-    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl FnOnce(&str) + 'static);
     fn get_write<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static);
     fn read_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String>;
     fn write_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String>;
-    fn clear_all_tables_with(self, on_done: impl IntoCallback<sys::kiln_fn_text>);
+    fn clear_all_tables_with(self, on_done: impl FnOnce(&str) + 'static);
     fn clear_all_tables(self);
     fn close(self);
 }
 impl DatabaseMethods for *mut sys::kiln_db_database {
-    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_db_database_read(self, work.into_callback(), on_done.into_callback()) } }
+    fn get_read_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_db_database_read(self, work.into_callback(), { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn get_read<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) { unsafe { sys::kiln_db_database_read(self, work.into_callback(), Default::default()) } }
-    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_db_database_write(self, work.into_callback(), on_done.into_callback()) } }
+    fn get_write_with<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_db_database_write(self, work.into_callback(), { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn get_write<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) { unsafe { sys::kiln_db_database_write(self, work.into_callback(), Default::default()) } }
     fn read_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_db_database_read_blocking(self, work.into_callback()) }) }
     fn write_blocking<R: crate::elements::Shown>(self, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_db_database_write_blocking(self, work.into_callback()) }) }
-    fn clear_all_tables_with(self, on_done: impl IntoCallback<sys::kiln_fn_text>) { unsafe { sys::kiln_db_database_clear_all_tables(self, on_done.into_callback()) } }
+    fn clear_all_tables_with(self, on_done: impl FnOnce(&str) + 'static) { unsafe { sys::kiln_db_database_clear_all_tables(self, { let mut f = Some(on_done); move |a0: &str| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn clear_all_tables(self) { unsafe { sys::kiln_db_database_clear_all_tables(self, Default::default()) } }
     fn close(self) { unsafe { sys::kiln_db_database_close(self) } }
 }

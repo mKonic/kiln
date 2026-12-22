@@ -261,6 +261,12 @@ An app that plays something is given silence of a length you choose, by the test
 `t.sound("https://example.com/*", 60_000)` in Rust, `kiln_test_sound` in C, and in C++ a
 `kiln::test::SilentPlayers` made before the player. `advance` then plays an hour at once.
 
+Permissions are held, as on the desktop, unless you say what the user answers when the app asks:
+`t.permission("android.permission.CAMERA", false)`, `kiln_test_permission`, and in C++
+`ui.AnswerPermission(...)`. What the user picks when the app asks for a file, a picture or a place to
+save is yours too: `t.picks(&["file:///tmp/list.txt"])`, `kiln_test_picks`, `ui.AnswerPickers(...)`;
+without it they go back. The app's folders are empty ones that are gone after the test.
+
 What follows is the C++ one, which kiln++ apps use too. The other two have the parts of it that an
 app's tests need most.
 

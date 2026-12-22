@@ -12,9 +12,10 @@ use crate::env::{self, Android};
 use crate::{java, ui};
 
 /// The components kiln declares for a part of it, each with the class that part's native code uses.
-const COMPONENTS: [(&str, &str); 6] = [
+const COMPONENTS: [(&str, &str); 7] = [
     ("KilnWidgetTrampoline", "KilnWidgetReceiver"),
     ("KilnJobService", "KilnWork"),
+    ("KilnLongWork", "KilnLongWork"),
     ("KilnMediaService", "KilnMedia"),
     ("KilnAlarmReceiver", "KilnAlarms"),
     ("KilnAlarmRescheduler", "KilnAlarms"),
@@ -176,7 +177,7 @@ mod tests {
         let xml = components(crate::template::COMPONENTS, &[library.clone()]).unwrap();
         std::fs::remove_file(library).unwrap();
         for (component, there) in [("KilnAlarmReceiver", true), ("KilnAlarmRescheduler", true), ("KilnJobService", true), ("KilnFileProvider", true),
-            ("KilnMediaService", false), ("KilnNotificationReceiver", false), ("KilnWidgetTrampoline", false)] {
+            ("KilnMediaService", false), ("KilnLongWork", false), ("KilnNotificationReceiver", false), ("KilnWidgetTrampoline", false)] {
             assert_eq!(xml.contains(component), there, "{component}");
         }
         for tag in ["activity", "service", "receiver", "provider"] {

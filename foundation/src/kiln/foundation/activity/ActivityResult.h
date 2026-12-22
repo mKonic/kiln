@@ -92,7 +92,7 @@ namespace kiln::foundation {
                                                                             const std::vector<std::string>& input) const override {
                 if (input.empty()) return std::map<std::string, bool>{};
                 for (const auto& p : input)
-                    if (!host.checkSelfPermission || !host.checkSelfPermission(p)) return std::nullopt;
+                    if (!host.Holds(p)) return std::nullopt;
                 std::map<std::string, bool> all;
                 for (const auto& p : input) all[p] = true;
                 return all;
@@ -119,7 +119,7 @@ namespace kiln::foundation {
                 return g && std::any_of(g->begin(), g->end(), [](std::int32_t r) { return r == intents::kPermissionGranted; });
             }
             std::optional<bool> GetSynchronousResult(const ui::ActivityResultHost& host, const std::string& input) const override {
-                if (host.checkSelfPermission && host.checkSelfPermission(input)) return true;
+                if (host.Holds(input)) return true;
                 return std::nullopt;
             }
         };

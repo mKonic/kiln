@@ -201,6 +201,7 @@ namespace kiln::foundation::platform {
         }
     }
     void WorkRun::SetProgress(const std::vector<Extra>& progress) const { m_Context.SetProgress(ToData(progress)); }
+    bool WorkRun::SetForeground(const ui::Notification& notification, work::ForegroundServiceType type) const { return m_Context.SetForeground(notification, type); }
     void WorkRun::Finish(work::Result::Kind kind, const std::vector<Extra>& output) {
         rt::Dispatcher::Ui().PostFromAnyThread([this, r = work::Result{ kind, ToData(output) }] {
             const auto it = Runs().find(this);
@@ -212,12 +213,20 @@ namespace kiln::foundation::platform {
     }
     void RegisterWork(const std::string& name, kiln::Function<void(WorkRun&)> run) {
         work::RegisterWorker(name, [run = std::move(run)](work::WorkContext c) -> rt::Task<work::Result> {
-            struct Stop { std::shared_ptr<WorkRun> r; ~Stop() { r->m_Stopped = true; } };
+            struct Stop {
+                std::shared_ptr<WorkRun> r;
+                bool finished = false;
+                ~Stop() {
+                    r->m_Stopped = true;
+                    if (auto stop = std::exchange(r->m_OnStop, {}); stop && !finished) stop();
+                }
+            };
             return [](kiln::Function<void(WorkRun&)> run, std::shared_ptr<WorkRun> r) -> rt::Task<work::Result> {
                 Stop stop{ r };
                 Runs()[r.get()] = r;
                 run(*r);
                 auto result = co_await r->m_Result.Next();
+                stop.finished = true;
                 co_return result ? *result : work::Result::Failure();
             }(run, std::make_shared<WorkRun>(std::move(c)));
         });

@@ -104,7 +104,7 @@ Android's side, which kiln's own code (or a test) puts in place and calls. An ap
     core/ui/Volition.h: ToJson ElementsOf Element
     core/ui/Window.h: DialogHost PopupHost
     core/work/Alarm.h: SetAlarmHost AlarmHost AlarmRegistration Fire Encode
-    core/work/Work.h: SetWorkHost WorkHost WorkerRegistration JobId Encode StartJob StopJob JobStart
+    core/work/Work.h: SetWorkHost WorkHost WorkerRegistration JobId Encode StartJob StopJob JobStart SetForegroundHost StopForeground ForegroundHost
     foundation/foundation/text/TextFieldState.h: SetUndoClock
     material3/material3/ripple/RippleHost.h: RippleHostView RippleHostKey
     navigation/navigation/NavHost.h: DialogHost

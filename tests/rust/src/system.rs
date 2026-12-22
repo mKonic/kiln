@@ -2,7 +2,7 @@
 use kiln::db::{self, Database};
 use kiln::nav::{self, *};
 use kiln::*;
-use sys::{kiln_result_kind::*, kiln_work_state::*};
+use sys::kiln_result_kind::*;
 use std::sync::{Arc, Mutex};
 
 #[track_caller]

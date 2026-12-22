@@ -238,7 +238,7 @@ LIBRARIES = [
                 'Decapitalize': 'text_decapitalize', 'FormatI64': 'text_format_i64', 'FormatF64': 'text_format_f64', 'FormatDate': 'date_format', 'FormatDateAs': 'date_format_pattern',
                 'ParseDate': 'date_parse', 'ShortDatePattern': 'date_short_pattern', 'FirstDayOfWeek': 'date_first_day_of_week', 'WeekdayNames': 'date_weekday_names', 'Today': 'date_today',
                 'MillisOf': 'date_ms', 'DayOfWeek': 'date_day_of_week', 'DaysInMonth': 'date_days_in_month', 'IsLeapYear': 'date_is_leap_year',
-                'StartHttp': 'http_start', 'StreamHttp': 'http_stream', 'StopHttp': 'http_stop', 'FormBody': 'http_form_body', 'UrlEncode': 'http_url_encode', 'fn_i64_i64': 'fn_progress',
+                'StartHttp': 'http_start', 'StreamHttp': 'http_stream', 'StopHttp': 'http_stop', 'ForgetPartialHttp': 'http_forget_partial', 'FormBody': 'http_form_body', 'UrlEncode': 'http_url_encode', 'fn_i64_i64': 'fn_progress',
                 'ColorsOf': 'image_colors_of', 'ToHsl': 'color_to_hsl', 'FromHsl': 'color_from_hsl', 'Luminance': 'color_luminance', 'Contrast': 'color_contrast', 'MinimumAlpha': 'color_min_alpha',
                 'Over': 'color_over', 'AddSvgToPath': 'path_add_svg', 'ReversePath': 'path_reverse', 'IsPathClockwise': 'path_is_clockwise', 'StepsOf': 'path_steps_of',
                 'IsWindowFocused': 'window_is_focused', 'KeysHeld': 'current_held_keys', 'IsInMultiWindowMode': 'window_is_in_multi_window_mode', 'fn_rect_text_toolbar_menu': 'fn_show_text_toolbar',
@@ -2182,6 +2182,30 @@ class Generator:
         decls = [re.sub(r'impl IntoCallback<sys::(\w+)>', closure, d) for d in decls]
         return generics, decls
 
+    def called_once(self, text):
+        """What is told of an end is called once: `done` and `on_done` may be FnOnce, and so give away what they hold.
+        Not where they belong to a place on screen, which asks again."""
+        def line(m):
+            text = m.group(0)
+            if 'crate::here()' in text:
+                return text
+            types = {}
+            def param(p):
+                name, of, given, ret = p.groups()
+                if of and self.closures.get(of, ('', '()'))[1] != '()':
+                    return p.group(0)
+                args = self.closures.get(of, ('', '()'))[0] if of else given
+                types[name] = args
+                return f"{name}: impl FnOnce({args}){ret or ''} + 'static"
+            text = re.sub(r"\b((?:on_)?done): impl (?:IntoCallback<sys::(\w+)>|FnMut\(([^()]*)\)( -> \w+) \+ 'static)", param, text)
+            for name, args in types.items():
+                args = args.split(', ') if args else []
+                names = ', '.join(f'a{i}' for i in range(len(args)))
+                typed = ', '.join(f'a{i}: {t}' for i, t in enumerate(args))
+                text = re.sub(rf'\b{name}\.into_callback\(\)', f'{{ let mut f = Some({name}); move |{typed}| if let Some(f) = f.take() {{ f({names}); }} }}.into_callback()', text)
+            return text
+        return re.sub(r'^.*\bfn .*\b(?:on_)?done: impl .*$', line, text, flags=re.M)
+
     def rust_value(self, rty, cbs):
         """(C type) -> how Rust gives such a value: its type, and the C value made of it ({x}), which {keep} may hold."""
         structs = self.struct_fields()
@@ -2317,6 +2341,8 @@ class Generator:
                     fields.append(f'{rn}: {rty(t)} = {fill(e, rn, "keep")}')
                     taken.add(n)
                 call.append(f's.{rn}')
+            if ('kiln_arrangement', 'horizontal') in params and ('kiln_arrangement', 'vertical') in params:
+                methods.append('    /// Space between the elements, and between their lines, dp.\n    pub fn gap(self, dp: impl Num) -> Self { let g = dp.num(); self.horizontal(crate::Arrange::Gap(g)).vertical(crate::Arrange::Gap(g)) }')
             gs, args = self.as_closures(args)
             text = [f'element! {{ {"bare " if LIB.all_elements else ""}{type_name} {rname}{shown(gs)}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
                     f'    |s| sys::{name}(s.key, {", ".join(call)}) }}']
@@ -2431,6 +2457,8 @@ class Generator:
                         setup.append(f'{slot} = {e.replace("{x}", ident(n))};')
                         taken.add(n)
                     call.append(slot)
+            if ('kiln_arrangement', 'horizontal') in params and ('kiln_arrangement', 'vertical') in params:
+                methods.append(f'        {cls}& gap(float dp) {{ return horizontal(kpp::Arrange::gap(dp)).vertical(kpp::Arrange::gap(dp)); }}')
             if LIB.name == 'kiln_m3':       # defined in kilnpp_m3.hpp
                 methods += [f'        {cls}& {m}({t});' for m, t, of in CPP_M3_EXTRAS if cls in of]
             decl = ', '.join(args + ['const kpp::Key& key'])
@@ -2984,7 +3012,7 @@ def generate(library, db):
     outputs = {
         f'include/kiln/{LIB.name}.h': g.header(),
         f'include/kiln/{LIB.hpp}.hpp': g.cpp_header(),
-        f'bindings/rust/kiln/src/{LIB.rust}.rs': g.rust_module(),
+        f'bindings/rust/kiln/src/{LIB.rust}.rs': g.called_once(g.rust_module()),
         f'{LIB.glue}.gen.cpp': g.glue(headers),
         f'{LIB.glue}.skipped.txt': '\n'.join(skipped) + '\n',
     }

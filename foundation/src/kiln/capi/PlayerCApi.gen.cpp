@@ -1665,6 +1665,20 @@ KILN_API void kiln_player_pause(kiln_player* self) {
         self->ptr->Pause();
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_player_play_or_pause(kiln_player* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->PlayOrPause();
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_player_shows_play_button(kiln_player* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ShowsPlayButton())>> r;
+        r.emplace(self->ptr->ShowsPlayButton());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API void kiln_player_prepare(kiln_player* self) {
     KILN_CAPI_TRY {
         if (!self) return;

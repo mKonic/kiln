@@ -360,6 +360,7 @@ built! { HttpRequest kiln_http_request kiln_http_request_init
     pub fn read_timeout_ms(mut self, v: i32) -> Self { self.0.read_timeout_ms = v; self }
     pub fn follow_redirects(mut self, v: bool) -> Self { self.0.follow_redirects = v; self }
     pub fn body_bytes(mut self, v: &[u8]) -> Self { self.0.body_bytes = self.1.list(v); self.0.body_bytes_count = v.len(); self }
+    pub fn resume(mut self, v: bool) -> Self { self.0.resume = v; self }
 }
 built! { ImageColorsOptions kiln_image_colors_options kiln_image_colors_options_init
     pub fn max_colors(mut self, v: i32) -> Self { self.0.max_colors = v; self }
@@ -845,6 +846,11 @@ impl From<FallbackKind> for sys::kiln_fallback_kind { fn from(v: FallbackKind) -
 impl PartialEq<FallbackKind> for sys::kiln_fallback_kind { fn eq(&self, other: &FallbackKind) -> bool { *self == sys::kiln_fallback_kind::from(*other) } }
 impl From<sys::kiln_fallback_kind> for FallbackKind { fn from(v: sys::kiln_fallback_kind) -> Self { match v { sys::kiln_fallback_kind::KILN_FALLBACK_KIND_CUSTOM_OPTION => FallbackKind::CustomOption, _ => FallbackKind::DeviceCredential } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForegroundServiceType { DataSync, ShortService, MediaProcessing }
+impl From<ForegroundServiceType> for sys::kiln_foreground_service_type { fn from(v: ForegroundServiceType) -> Self { match v { ForegroundServiceType::DataSync => Self::KILN_FOREGROUND_SERVICE_TYPE_DATA_SYNC, ForegroundServiceType::ShortService => Self::KILN_FOREGROUND_SERVICE_TYPE_SHORT_SERVICE, ForegroundServiceType::MediaProcessing => Self::KILN_FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING } } }
+impl PartialEq<ForegroundServiceType> for sys::kiln_foreground_service_type { fn eq(&self, other: &ForegroundServiceType) -> bool { *self == sys::kiln_foreground_service_type::from(*other) } }
+impl From<sys::kiln_foreground_service_type> for ForegroundServiceType { fn from(v: sys::kiln_foreground_service_type) -> Self { match v { sys::kiln_foreground_service_type::KILN_FOREGROUND_SERVICE_TYPE_SHORT_SERVICE => ForegroundServiceType::ShortService, sys::kiln_foreground_service_type::KILN_FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING => ForegroundServiceType::MediaProcessing, _ => ForegroundServiceType::DataSync } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupAlertBehavior { All, Summary, Children }
 impl From<GroupAlertBehavior> for sys::kiln_group_alert_behavior { fn from(v: GroupAlertBehavior) -> Self { match v { GroupAlertBehavior::All => Self::KILN_GROUP_ALERT_BEHAVIOR_ALL, GroupAlertBehavior::Summary => Self::KILN_GROUP_ALERT_BEHAVIOR_SUMMARY, GroupAlertBehavior::Children => Self::KILN_GROUP_ALERT_BEHAVIOR_CHILDREN } } }
 impl PartialEq<GroupAlertBehavior> for sys::kiln_group_alert_behavior { fn eq(&self, other: &GroupAlertBehavior) -> bool { *self == sys::kiln_group_alert_behavior::from(*other) } }
@@ -1199,7 +1205,10 @@ pub trait WorkRunMethods: Copy {
     fn is_repeated(self) -> bool;
     fn period_count(self) -> i32;
     fn set_progress(self, progress: impl IntoIterator<Item = crate::Extra>);
+    fn set_foreground_with(self, notification: impl Into<crate::Notification>, type_: impl Into<sys::kiln_foreground_service_type>) -> bool;
+    fn set_foreground(self, notification: impl Into<crate::Notification>) -> bool;
     fn is_stopped(self) -> bool;
+    fn on_stop(self, stop: impl IntoCallback<sys::kiln_fn>);
     fn finish_with(self, result: impl Into<sys::kiln_result_kind>, output: impl IntoIterator<Item = crate::Extra>);
     fn finish(self, result: impl Into<sys::kiln_result_kind>);
 }
@@ -1216,7 +1225,10 @@ impl WorkRunMethods for *mut sys::kiln_work_run {
     fn is_repeated(self) -> bool { unsafe { sys::kiln_work_run_is_repeated(self) } }
     fn period_count(self) -> i32 { unsafe { sys::kiln_work_run_period_count(self) } }
     fn set_progress(self, progress: impl IntoIterator<Item = crate::Extra>) { let mut keep = Keep::default(); let progress = keep.all(progress); unsafe { sys::kiln_work_run_set_progress(self, progress.0, progress.1) } }
+    fn set_foreground_with(self, notification: impl Into<crate::Notification>, type_: impl Into<sys::kiln_foreground_service_type>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_work_run_set_foreground(self, keep.built(notification), type_.into()) } }
+    fn set_foreground(self, notification: impl Into<crate::Notification>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_work_run_set_foreground(self, keep.built(notification), sys::kiln_foreground_service_type::KILN_FOREGROUND_SERVICE_TYPE_DATA_SYNC) } }
     fn is_stopped(self) -> bool { unsafe { sys::kiln_work_run_is_stopped(self) } }
+    fn on_stop(self, stop: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_work_run_on_stop(self, stop.into_callback()) } }
     fn finish_with(self, result: impl Into<sys::kiln_result_kind>, output: impl IntoIterator<Item = crate::Extra>) { let mut keep = Keep::default(); let output = keep.all(output); unsafe { sys::kiln_work_run_finish(self, result.into(), output.0, output.1) } }
     fn finish(self, result: impl Into<sys::kiln_result_kind>) { unsafe { sys::kiln_work_run_finish(self, result.into(), null(), 0) } }
 }
@@ -1405,27 +1417,27 @@ impl SignInPageMethods for *mut sys::kiln_sign_in_page {
 }
 /// What a `*mut sys::kiln_credential_manager` can do.
 pub trait CredentialManagerMethods: Copy {
-    fn request_with(self, wanted: impl Into<crate::CredentialsWanted>, done: impl IntoCallback<sys::kiln_fn_credential_answer>);
+    fn request_with(self, wanted: impl Into<crate::CredentialsWanted>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static);
     fn request(self, wanted: impl Into<crate::CredentialsWanted>);
-    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl IntoCallback<sys::kiln_fn_credential_answer>);
+    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static);
     fn save_password(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display);
-    fn create_passkey_with(self, json: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl IntoCallback<sys::kiln_fn_credential_answer>);
+    fn create_passkey_with(self, json: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static);
     fn create_passkey(self, json: impl std::fmt::Display);
-    fn save_other_with(self, credential: impl Into<crate::OtherCredential>, how: impl Into<crate::CredentialSaving>, done: impl IntoCallback<sys::kiln_fn_credential_answer>);
+    fn save_other_with(self, credential: impl Into<crate::OtherCredential>, how: impl Into<crate::CredentialSaving>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static);
     fn save_other(self, credential: impl Into<crate::OtherCredential>);
-    fn clear_with(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn clear_with(self, done: impl FnOnce() + 'static);
     fn clear(self);
 }
 impl CredentialManagerMethods for *mut sys::kiln_credential_manager {
-    fn request_with(self, wanted: impl Into<crate::CredentialsWanted>, done: impl IntoCallback<sys::kiln_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_request(self, keep.built(wanted), done.into_callback()) } }
+    fn request_with(self, wanted: impl Into<crate::CredentialsWanted>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_request(self, keep.built(wanted), { let mut f = Some(done); move |a0: *mut sys::kiln_credential_answer| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn request(self, wanted: impl Into<crate::CredentialsWanted>) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_request(self, keep.built(wanted), Default::default()) } }
-    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl IntoCallback<sys::kiln_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), keep.built(how), done.into_callback()) } }
+    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), keep.built(how), { let mut f = Some(done); move |a0: *mut sys::kiln_credential_answer| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn save_password(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), null(), Default::default()) } }
-    fn create_passkey_with(self, json: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl IntoCallback<sys::kiln_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_create_passkey(self, keep.str(json.to_string()), keep.built(how), done.into_callback()) } }
+    fn create_passkey_with(self, json: impl std::fmt::Display, how: impl Into<crate::CredentialSaving>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_create_passkey(self, keep.str(json.to_string()), keep.built(how), { let mut f = Some(done); move |a0: *mut sys::kiln_credential_answer| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn create_passkey(self, json: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_create_passkey(self, keep.str(json.to_string()), null(), Default::default()) } }
-    fn save_other_with(self, credential: impl Into<crate::OtherCredential>, how: impl Into<crate::CredentialSaving>, done: impl IntoCallback<sys::kiln_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_save_other(self, keep.built(credential), keep.built(how), done.into_callback()) } }
+    fn save_other_with(self, credential: impl Into<crate::OtherCredential>, how: impl Into<crate::CredentialSaving>, done: impl FnOnce(*mut sys::kiln_credential_answer) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_save_other(self, keep.built(credential), keep.built(how), { let mut f = Some(done); move |a0: *mut sys::kiln_credential_answer| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn save_other(self, credential: impl Into<crate::OtherCredential>) { let mut keep = Keep::default(); unsafe { sys::kiln_credential_manager_save_other(self, keep.built(credential), null(), Default::default()) } }
-    fn clear_with(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_credential_manager_clear(self, done.into_callback()) } }
+    fn clear_with(self, done: impl FnOnce() + 'static) { unsafe { sys::kiln_credential_manager_clear(self, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn clear(self) { unsafe { sys::kiln_credential_manager_clear(self, Default::default()) } }
 }
 /// What a `*mut sys::kiln_language` can do.
@@ -2141,10 +2153,11 @@ pub fn date_day_of_week(ms: i64) -> i32 { unsafe { sys::kiln_date_day_of_week(ms
 pub fn date_days_in_month(year: i32, month: i32) -> i32 { unsafe { sys::kiln_date_days_in_month(year, month) } }
 pub fn date_is_leap_year(year: i32) -> bool { unsafe { sys::kiln_date_is_leap_year(year) } }
 pub fn current_network() -> sys::kiln_network_state { let mut out: sys::kiln_network_state = init(sys::kiln_network_state_init); unsafe { sys::kiln_current_network(&mut out) }; out }
-pub fn http_start_with<R: crate::elements::Shown>(request: impl Into<crate::HttpRequest>, on_done: impl FnMut(*mut sys::kiln_http_response) -> R + 'static, progress: impl IntoCallback<sys::kiln_fn_progress>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_http_start(keep.built(request), on_done.into_callback(), progress.into_callback()) } }
-pub fn http_start<R: crate::elements::Shown>(request: impl Into<crate::HttpRequest>, on_done: impl FnMut(*mut sys::kiln_http_response) -> R + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_http_start(keep.built(request), on_done.into_callback(), Default::default()) } }
-pub fn http_stream<R: crate::elements::Shown, R1: crate::elements::Shown>(request: impl Into<crate::HttpRequest>, on_piece: impl FnMut(*mut sys::kiln_http_piece) -> R + 'static, on_done: impl FnMut(*mut sys::kiln_http_response) -> R1 + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_http_stream(keep.built(request), on_piece.into_callback(), on_done.into_callback()) } }
+pub fn http_start_with<R: crate::elements::Shown>(request: impl Into<crate::HttpRequest>, on_done: impl FnOnce(*mut sys::kiln_http_response) -> R + 'static, progress: impl IntoCallback<sys::kiln_fn_progress>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_http_start(keep.built(request), { let mut f = Some(on_done); move |a0: *mut sys::kiln_http_response| if let Some(f) = f.take() { f(a0); } }.into_callback(), progress.into_callback()) } }
+pub fn http_start<R: crate::elements::Shown>(request: impl Into<crate::HttpRequest>, on_done: impl FnOnce(*mut sys::kiln_http_response) -> R + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_http_start(keep.built(request), { let mut f = Some(on_done); move |a0: *mut sys::kiln_http_response| if let Some(f) = f.take() { f(a0); } }.into_callback(), Default::default()) } }
+pub fn http_stream<R: crate::elements::Shown, R1: crate::elements::Shown>(request: impl Into<crate::HttpRequest>, on_piece: impl FnMut(*mut sys::kiln_http_piece) -> R + 'static, on_done: impl FnOnce(*mut sys::kiln_http_response) -> R1 + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_http_stream(keep.built(request), on_piece.into_callback(), { let mut f = Some(on_done); move |a0: *mut sys::kiln_http_response| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
 pub fn http_stop(request: i64) { unsafe { sys::kiln_http_stop(request) } }
+pub fn http_forget_partial(file: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_http_forget_partial(keep.str(file.to_string())) } }
 pub fn http_url_encode(value: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_http_url_encode(keep.str(value.to_string())) }) }
 pub fn http_form_body(fields: impl IntoIterator<Item = crate::HttpField>) -> String { let mut keep = Keep::default(); let fields = keep.all(fields); crate::from_c(unsafe { sys::kiln_http_form_body(fields.0, fields.1) }) }
 pub fn image_colors_of_with(image: impl crate::Handle<sys::kiln_image_bitmap>, options: impl Into<crate::ImageColorsOptions>) -> *mut sys::kiln_image_colors { let mut keep = Keep::default(); unsafe { sys::kiln_image_colors_of(image.hold(&mut keep), keep.built(options)) } }
@@ -2292,7 +2305,7 @@ pub fn authenticator_can_authenticate(authenticators: i32) -> i32 { unsafe { sys
 #[track_caller] pub fn remember_authenticator(events: impl Into<crate::AuthenticationEvents>) -> *mut sys::kiln_authenticator { let mut keep = Keep::default(); unsafe { sys::kiln_remember_authenticator(crate::here(), keep.built(events)) } }
 pub fn location_is_enabled() -> bool { unsafe { sys::kiln_location_is_enabled() } }
 pub fn position_last() -> Option<*mut sys::kiln_position> { Some(unsafe { sys::kiln_position_last() }).filter(|p| !p.is_null()) }
-pub fn position_request<R: crate::elements::Shown>(on_done: impl FnMut(bool, *mut sys::kiln_position) -> R + 'static) { unsafe { sys::kiln_position_request(on_done.into_callback()) } }
+pub fn position_request<R: crate::elements::Shown>(on_done: impl FnOnce(bool, *mut sys::kiln_position) -> R + 'static) { unsafe { sys::kiln_position_request({ let mut f = Some(on_done); move |a0: bool, a1: *mut sys::kiln_position| if let Some(f) = f.take() { f(a0, a1); } }.into_callback()) } }
 #[track_caller] pub fn on_position_with<R: crate::elements::Shown>(callback: impl FnMut(*mut sys::kiln_position) -> R + 'static, provider: impl std::fmt::Display, interval_ms: i64, min_distance_meters: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_on_position(crate::here(), callback.into_callback(), keep.str(provider.to_string()), interval_ms, min_distance_meters.num()) } }
 #[track_caller] pub fn on_position<R: crate::elements::Shown>(callback: impl FnMut(*mut sys::kiln_position) -> R + 'static) { unsafe { sys::kiln_on_position(crate::here(), callback.into_callback(), null(), 5000, 0.0) } }
 pub fn vibration_is_supported() -> bool { unsafe { sys::kiln_vibration_is_supported() } }

@@ -2115,14 +2115,14 @@ impl PolygonShapeTransformMethods for *mut sys::kiln_polygon_shape_transform {
 pub trait DraggableStateMethods: Copy {
     fn dispatch_raw_delta(self, delta: impl Num);
     fn is_dragging(self) -> bool;
-    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>);
+    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
     fn drag<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static);
     fn set_on_delta<R: crate::elements::Shown>(self, f: impl FnMut(f32) -> R + 'static);
 }
 impl DraggableStateMethods for *mut sys::kiln_draggable_state {
     fn dispatch_raw_delta(self, delta: impl Num) { unsafe { sys::kiln_draggable_state_dispatch_raw_delta(self, delta.num()) } }
     fn is_dragging(self) -> bool { unsafe { sys::kiln_draggable_state_is_dragging(self) } }
-    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), priority.into(), done.into_callback()) } }
+    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn drag<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT, Default::default()) } }
     fn set_on_delta<R: crate::elements::Shown>(self, f: impl FnMut(f32) -> R + 'static) { unsafe { sys::kiln_draggable_state_set_on_delta(self, f.into_callback()) } }
 }
@@ -2192,13 +2192,13 @@ pub trait AnchoredDragStateMethods: Copy {
     fn closest_to(self, position: impl Num) -> i32;
     fn move_by(self, delta: impl Num) -> f32;
     fn set_anchors(self, anchors: impl IntoIterator<Item = crate::DragAnchor>);
-    fn snap_to_with(self, target: i32, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to_with(self, target: i32, done: impl FnOnce() + 'static);
     fn snap_to(self, target: i32);
-    fn animate_to_with(self, target: i32, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to_with(self, target: i32, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
     fn animate_to(self, target: i32);
-    fn fling_to_with(self, target: i32, velocity: impl Num, snap: impl crate::Handle<sys::kiln_anim_spec>, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl IntoCallback<sys::kiln_fn_float>);
+    fn fling_to_with(self, target: i32, velocity: impl Num, snap: impl crate::Handle<sys::kiln_anim_spec>, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl FnOnce(f32) + 'static);
     fn fling_to(self, target: i32, velocity: impl Num);
-    fn settle_with(self, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
+    fn settle_with(self, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
     fn settle(self);
 }
 impl AnchoredDragStateMethods for *mut sys::kiln_anchored_drag_state {
@@ -2216,13 +2216,13 @@ impl AnchoredDragStateMethods for *mut sys::kiln_anchored_drag_state {
     fn closest_to(self, position: impl Num) -> i32 { unsafe { sys::kiln_anchored_drag_state_closest_to(self, position.num(), -1) } }
     fn move_by(self, delta: impl Num) -> f32 { unsafe { sys::kiln_anchored_drag_state_move_by(self, delta.num()) } }
     fn set_anchors(self, anchors: impl IntoIterator<Item = crate::DragAnchor>) { let mut keep = Keep::default(); let anchors = keep.all(anchors); unsafe { sys::kiln_anchored_drag_state_set_anchors(self, anchors.0, anchors.1) } }
-    fn snap_to_with(self, target: i32, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_anchored_drag_state_snap_to(self, target, done.into_callback()) } }
+    fn snap_to_with(self, target: i32, done: impl FnOnce() + 'static) { unsafe { sys::kiln_anchored_drag_state_snap_to(self, target, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn snap_to(self, target: i32) { unsafe { sys::kiln_anchored_drag_state_snap_to(self, target, Default::default()) } }
-    fn animate_to_with(self, target: i32, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_anchored_drag_state_animate_to(self, target, spec.hold(&mut keep), done.into_callback()) } }
+    fn animate_to_with(self, target: i32, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_anchored_drag_state_animate_to(self, target, spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn animate_to(self, target: i32) { unsafe { sys::kiln_anchored_drag_state_animate_to(self, target, null(), Default::default()) } }
-    fn fling_to_with(self, target: i32, velocity: impl Num, snap: impl crate::Handle<sys::kiln_anim_spec>, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl IntoCallback<sys::kiln_fn_float>) { let mut keep = Keep::default(); unsafe { sys::kiln_anchored_drag_state_fling_to(self, target, velocity.num(), snap.hold(&mut keep), decay.hold(&mut keep), done.into_callback()) } }
+    fn fling_to_with(self, target: i32, velocity: impl Num, snap: impl crate::Handle<sys::kiln_anim_spec>, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl FnOnce(f32) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_anchored_drag_state_fling_to(self, target, velocity.num(), snap.hold(&mut keep), decay.hold(&mut keep), { let mut f = Some(done); move |a0: f32| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn fling_to(self, target: i32, velocity: impl Num) { unsafe { sys::kiln_anchored_drag_state_fling_to(self, target, velocity.num(), null(), null_mut(), Default::default()) } }
-    fn settle_with(self, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_anchored_drag_state_settle(self, spec.hold(&mut keep), done.into_callback()) } }
+    fn settle_with(self, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_anchored_drag_state_settle(self, spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn settle(self) { unsafe { sys::kiln_anchored_drag_state_settle(self, null(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_loaded_image` can do.
@@ -2259,9 +2259,9 @@ pub trait NestedScrollerMethods: Copy {
     fn pre_scroll(self, available: impl crate::Coords<sys::kiln_offset>) -> sys::kiln_offset;
     fn post_scroll_with(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>, source: impl Into<sys::kiln_nested_scroll_source>) -> sys::kiln_offset;
     fn post_scroll(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>) -> sys::kiln_offset;
-    fn pre_fling_with(self, available: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn_offset>);
+    fn pre_fling_with(self, available: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce(sys::kiln_offset) + 'static);
     fn pre_fling(self, available: impl crate::Coords<sys::kiln_offset>);
-    fn post_fling_with(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn_offset>);
+    fn post_fling_with(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce(sys::kiln_offset) + 'static);
     fn post_fling(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>);
 }
 impl NestedScrollerMethods for *mut sys::kiln_nested_scroller {
@@ -2269,9 +2269,9 @@ impl NestedScrollerMethods for *mut sys::kiln_nested_scroller {
     fn pre_scroll(self, available: impl crate::Coords<sys::kiln_offset>) -> sys::kiln_offset { unsafe { sys::kiln_nested_scroller_pre_scroll(self, available.coords(), sys::kiln_nested_scroll_source::KILN_NESTED_SCROLL_SOURCE_USER_INPUT) } }
     fn post_scroll_with(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>, source: impl Into<sys::kiln_nested_scroll_source>) -> sys::kiln_offset { unsafe { sys::kiln_nested_scroller_post_scroll(self, consumed.coords(), available.coords(), source.into()) } }
     fn post_scroll(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>) -> sys::kiln_offset { unsafe { sys::kiln_nested_scroller_post_scroll(self, consumed.coords(), available.coords(), sys::kiln_nested_scroll_source::KILN_NESTED_SCROLL_SOURCE_USER_INPUT) } }
-    fn pre_fling_with(self, available: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn_offset>) { unsafe { sys::kiln_nested_scroller_pre_fling(self, available.coords(), done.into_callback()) } }
+    fn pre_fling_with(self, available: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce(sys::kiln_offset) + 'static) { unsafe { sys::kiln_nested_scroller_pre_fling(self, available.coords(), { let mut f = Some(done); move |a0: sys::kiln_offset| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn pre_fling(self, available: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_nested_scroller_pre_fling(self, available.coords(), Default::default()) } }
-    fn post_fling_with(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn_offset>) { unsafe { sys::kiln_nested_scroller_post_fling(self, consumed.coords(), available.coords(), done.into_callback()) } }
+    fn post_fling_with(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce(sys::kiln_offset) + 'static) { unsafe { sys::kiln_nested_scroller_post_fling(self, consumed.coords(), available.coords(), { let mut f = Some(done); move |a0: sys::kiln_offset| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn post_fling(self, consumed: impl crate::Coords<sys::kiln_offset>, available: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_nested_scroller_post_fling(self, consumed.coords(), available.coords(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_received_content` can do.
@@ -2300,22 +2300,22 @@ pub trait SeekableStatesMethods: Copy {
     fn current_state(self) -> i64;
     fn target_state(self) -> i64;
     fn fraction(self) -> f32;
-    fn snap_to_with(self, target: i64, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to_with(self, target: i64, done: impl FnOnce() + 'static);
     fn snap_to(self, target: i64);
-    fn seek_to_with(self, fraction: impl Num, target: i64, done: impl IntoCallback<sys::kiln_fn>);
+    fn seek_to_with(self, fraction: impl Num, target: i64, done: impl FnOnce() + 'static);
     fn seek_to(self, fraction: impl Num, target: i64);
-    fn animate_to_with(self, target: i64, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to_with(self, target: i64, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
     fn animate_to(self, target: i64);
 }
 impl SeekableStatesMethods for *mut sys::kiln_seekable_states {
     fn current_state(self) -> i64 { unsafe { sys::kiln_seekable_states_current_state(self) } }
     fn target_state(self) -> i64 { unsafe { sys::kiln_seekable_states_target_state(self) } }
     fn fraction(self) -> f32 { unsafe { sys::kiln_seekable_states_fraction(self) } }
-    fn snap_to_with(self, target: i64, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_seekable_states_snap_to(self, target, done.into_callback()) } }
+    fn snap_to_with(self, target: i64, done: impl FnOnce() + 'static) { unsafe { sys::kiln_seekable_states_snap_to(self, target, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn snap_to(self, target: i64) { unsafe { sys::kiln_seekable_states_snap_to(self, target, Default::default()) } }
-    fn seek_to_with(self, fraction: impl Num, target: i64, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_seekable_states_seek_to(self, fraction.num(), target, done.into_callback()) } }
+    fn seek_to_with(self, fraction: impl Num, target: i64, done: impl FnOnce() + 'static) { unsafe { sys::kiln_seekable_states_seek_to(self, fraction.num(), target, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn seek_to(self, fraction: impl Num, target: i64) { unsafe { sys::kiln_seekable_states_seek_to(self, fraction.num(), target, Default::default()) } }
-    fn animate_to_with(self, target: i64, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_seekable_states_animate_to(self, target, spec.hold(&mut keep), done.into_callback()) } }
+    fn animate_to_with(self, target: i64, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_seekable_states_animate_to(self, target, spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn animate_to(self, target: i64) { unsafe { sys::kiln_seekable_states_animate_to(self, target, null(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_deferred_states` can do.
@@ -2927,11 +2927,11 @@ impl TurnMethods for *mut sys::kiln_turn {
 }
 /// What a `*mut sys::kiln_scroll_animator` can do.
 pub trait ScrollAnimatorMethods: Copy {
-    fn scroll_by_with(self, state: impl crate::Handle<sys::kiln_scrollable_state>, pixels: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_float>);
+    fn scroll_by_with(self, state: impl crate::Handle<sys::kiln_scrollable_state>, pixels: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(f32) + 'static);
     fn scroll_by(self, state: impl crate::Handle<sys::kiln_scrollable_state>, pixels: impl Num);
 }
 impl ScrollAnimatorMethods for *mut sys::kiln_scroll_animator {
-    fn scroll_by_with(self, state: impl crate::Handle<sys::kiln_scrollable_state>, pixels: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_float>) { let mut keep = Keep::default(); unsafe { sys::kiln_scroll_animator_scroll_by(self, state.hold(&mut keep), pixels.num(), spec.hold(&mut keep), done.into_callback()) } }
+    fn scroll_by_with(self, state: impl crate::Handle<sys::kiln_scrollable_state>, pixels: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(f32) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_scroll_animator_scroll_by(self, state.hold(&mut keep), pixels.num(), spec.hold(&mut keep), { let mut f = Some(done); move |a0: f32| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn scroll_by(self, state: impl crate::Handle<sys::kiln_scrollable_state>, pixels: impl Num) { let mut keep = Keep::default(); unsafe { sys::kiln_scroll_animator_scroll_by(self, state.hold(&mut keep), pixels.num(), null(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_attached_devices` can do.
@@ -2962,11 +2962,11 @@ pub trait FloatAnimatableMethods: Copy {
     fn snap_to(self, value: impl Num);
     fn stop(self);
     fn set_bounds(self, lower: Option<f32>, upper: Option<f32>);
-    fn animate_to_with(self, target: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>);
+    fn animate_to_with(self, target: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static);
     fn animate_to(self, target: impl Num);
-    fn fling_with(self, target: impl Num, initial_velocity: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>);
+    fn fling_with(self, target: impl Num, initial_velocity: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static);
     fn fling(self, target: impl Num, initial_velocity: impl Num);
-    fn animate_decay_with(self, initial_velocity: impl Num, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>);
+    fn animate_decay_with(self, initial_velocity: impl Num, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static);
     fn animate_decay(self, initial_velocity: impl Num);
 }
 impl FloatAnimatableMethods for *mut sys::kiln_float_animatable {
@@ -2977,11 +2977,11 @@ impl FloatAnimatableMethods for *mut sys::kiln_float_animatable {
     fn snap_to(self, value: impl Num) { unsafe { sys::kiln_float_animatable_snap_to(self, value.num()) } }
     fn stop(self) { unsafe { sys::kiln_float_animatable_stop(self) } }
     fn set_bounds(self, lower: Option<f32>, upper: Option<f32>) { unsafe { sys::kiln_float_animatable_set_bounds(self, lower.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value }), upper.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value })) } }
-    fn animate_to_with(self, target: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>) { let mut keep = Keep::default(); unsafe { sys::kiln_float_animatable_animate_to(self, target.num(), spec.hold(&mut keep), done.into_callback()) } }
+    fn animate_to_with(self, target: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_float_animatable_animate_to(self, target.num(), spec.hold(&mut keep), { let mut f = Some(done); move |a0: sys::kiln_animation_end| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn animate_to(self, target: impl Num) { unsafe { sys::kiln_float_animatable_animate_to(self, target.num(), null(), Default::default()) } }
-    fn fling_with(self, target: impl Num, initial_velocity: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>) { let mut keep = Keep::default(); unsafe { sys::kiln_float_animatable_fling(self, target.num(), initial_velocity.num(), spec.hold(&mut keep), done.into_callback()) } }
+    fn fling_with(self, target: impl Num, initial_velocity: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_float_animatable_fling(self, target.num(), initial_velocity.num(), spec.hold(&mut keep), { let mut f = Some(done); move |a0: sys::kiln_animation_end| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn fling(self, target: impl Num, initial_velocity: impl Num) { unsafe { sys::kiln_float_animatable_fling(self, target.num(), initial_velocity.num(), null(), Default::default()) } }
-    fn animate_decay_with(self, initial_velocity: impl Num, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>) { let mut keep = Keep::default(); unsafe { sys::kiln_float_animatable_animate_decay(self, initial_velocity.num(), decay.hold(&mut keep), done.into_callback()) } }
+    fn animate_decay_with(self, initial_velocity: impl Num, decay: impl crate::Handle<sys::kiln_decay_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_float_animatable_animate_decay(self, initial_velocity.num(), decay.hold(&mut keep), { let mut f = Some(done); move |a0: sys::kiln_animation_end| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn animate_decay(self, initial_velocity: impl Num) { unsafe { sys::kiln_float_animatable_animate_decay(self, initial_velocity.num(), null_mut(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_offset_animatable` can do.
@@ -2993,9 +2993,9 @@ pub trait OffsetAnimatableMethods: Copy {
     fn snap_to(self, value: impl crate::Coords<sys::kiln_offset>);
     fn stop(self);
     fn set_bounds(self, lower: sys::kiln_offset, upper: sys::kiln_offset);
-    fn animate_to_with(self, target: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>);
+    fn animate_to_with(self, target: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static);
     fn animate_to(self, target: impl crate::Coords<sys::kiln_offset>);
-    fn fling_with(self, target: impl crate::Coords<sys::kiln_offset>, initial_velocity: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>);
+    fn fling_with(self, target: impl crate::Coords<sys::kiln_offset>, initial_velocity: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static);
     fn fling(self, target: impl crate::Coords<sys::kiln_offset>, initial_velocity: impl crate::Coords<sys::kiln_offset>);
 }
 impl OffsetAnimatableMethods for *mut sys::kiln_offset_animatable {
@@ -3006,9 +3006,9 @@ impl OffsetAnimatableMethods for *mut sys::kiln_offset_animatable {
     fn snap_to(self, value: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_offset_animatable_snap_to(self, value.coords()) } }
     fn stop(self) { unsafe { sys::kiln_offset_animatable_stop(self) } }
     fn set_bounds(self, lower: sys::kiln_offset, upper: sys::kiln_offset) { let mut keep = Keep::default(); unsafe { sys::kiln_offset_animatable_set_bounds(self, keep.put(lower), keep.put(upper)) } }
-    fn animate_to_with(self, target: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>) { let mut keep = Keep::default(); unsafe { sys::kiln_offset_animatable_animate_to(self, target.coords(), spec.hold(&mut keep), done.into_callback()) } }
+    fn animate_to_with(self, target: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_offset_animatable_animate_to(self, target.coords(), spec.hold(&mut keep), { let mut f = Some(done); move |a0: sys::kiln_animation_end| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn animate_to(self, target: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_offset_animatable_animate_to(self, target.coords(), null(), Default::default()) } }
-    fn fling_with(self, target: impl crate::Coords<sys::kiln_offset>, initial_velocity: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>) { let mut keep = Keep::default(); unsafe { sys::kiln_offset_animatable_fling(self, target.coords(), initial_velocity.coords(), spec.hold(&mut keep), done.into_callback()) } }
+    fn fling_with(self, target: impl crate::Coords<sys::kiln_offset>, initial_velocity: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_offset_animatable_fling(self, target.coords(), initial_velocity.coords(), spec.hold(&mut keep), { let mut f = Some(done); move |a0: sys::kiln_animation_end| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn fling(self, target: impl crate::Coords<sys::kiln_offset>, initial_velocity: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_offset_animatable_fling(self, target.coords(), initial_velocity.coords(), null(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_color_animatable` can do.
@@ -3018,7 +3018,7 @@ pub trait ColorAnimatableMethods: Copy {
     fn is_running(self) -> bool;
     fn snap_to(self, value: sys::kiln_color);
     fn stop(self);
-    fn animate_to_with(self, target: sys::kiln_color, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>);
+    fn animate_to_with(self, target: sys::kiln_color, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static);
     fn animate_to(self, target: sys::kiln_color);
 }
 impl ColorAnimatableMethods for *mut sys::kiln_color_animatable {
@@ -3027,7 +3027,7 @@ impl ColorAnimatableMethods for *mut sys::kiln_color_animatable {
     fn is_running(self) -> bool { unsafe { sys::kiln_color_animatable_is_running(self) } }
     fn snap_to(self, value: sys::kiln_color) { unsafe { sys::kiln_color_animatable_snap_to(self, value) } }
     fn stop(self) { unsafe { sys::kiln_color_animatable_stop(self) } }
-    fn animate_to_with(self, target: sys::kiln_color, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn_animation_end>) { let mut keep = Keep::default(); unsafe { sys::kiln_color_animatable_animate_to(self, target, spec.hold(&mut keep), done.into_callback()) } }
+    fn animate_to_with(self, target: sys::kiln_color, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce(sys::kiln_animation_end) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_color_animatable_animate_to(self, target, spec.hold(&mut keep), { let mut f = Some(done); move |a0: sys::kiln_animation_end| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn animate_to(self, target: sys::kiln_color) { unsafe { sys::kiln_color_animatable_animate_to(self, target, null(), Default::default()) } }
 }
 /// What a `*mut sys::kiln_animated_float` can do.
@@ -3442,10 +3442,10 @@ impl SoundEffectOnInteraction {
 }
 #[track_caller] pub fn remember_draggable_state<R: crate::elements::Shown>(on_delta: impl FnMut(f32) -> R + 'static) -> *mut sys::kiln_draggable_state { unsafe { sys::kiln_remember_draggable_state(crate::here(), on_delta.into_callback()) } }
 #[track_caller] pub fn remember_draggable_2d_state<R: crate::elements::Shown>(on_delta: impl FnMut(sys::kiln_offset) -> R + 'static) -> *mut sys::kiln_draggable_2d_state { unsafe { sys::kiln_remember_draggable_2d_state(crate::here(), on_delta.into_callback()) } }
-pub fn transformable_state_animate_zoom_by(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_zoom_by(state, zoom_factor.num(), spec.hold(&mut keep), centroid.coords(), done.into_callback()) } }
-pub fn transformable_state_animate_rotate_by(state: *mut sys::kiln_transformable_state, degrees: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_rotate_by(state, degrees.num(), spec.hold(&mut keep), centroid.coords(), done.into_callback()) } }
-pub fn transformable_state_animate_pan_by(state: *mut sys::kiln_transformable_state, offset: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_pan_by(state, offset.coords(), spec.hold(&mut keep), centroid.coords(), done.into_callback()) } }
-pub fn transformable_state_animate_by(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num, pan_offset: impl crate::Coords<sys::kiln_offset>, rotation_degrees: impl Num, zoom_spec: impl crate::Handle<sys::kiln_anim_spec>, pan_spec: impl crate::Handle<sys::kiln_anim_spec>, rotation_spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_by(state, zoom_factor.num(), pan_offset.coords(), rotation_degrees.num(), zoom_spec.hold(&mut keep), pan_spec.hold(&mut keep), rotation_spec.hold(&mut keep), centroid.coords(), done.into_callback()) } }
+pub fn transformable_state_animate_zoom_by(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_zoom_by(state, zoom_factor.num(), spec.hold(&mut keep), centroid.coords(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+pub fn transformable_state_animate_rotate_by(state: *mut sys::kiln_transformable_state, degrees: impl Num, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_rotate_by(state, degrees.num(), spec.hold(&mut keep), centroid.coords(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+pub fn transformable_state_animate_pan_by(state: *mut sys::kiln_transformable_state, offset: impl crate::Coords<sys::kiln_offset>, spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_pan_by(state, offset.coords(), spec.hold(&mut keep), centroid.coords(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+pub fn transformable_state_animate_by(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num, pan_offset: impl crate::Coords<sys::kiln_offset>, rotation_degrees: impl Num, zoom_spec: impl crate::Handle<sys::kiln_anim_spec>, pan_spec: impl crate::Handle<sys::kiln_anim_spec>, rotation_spec: impl crate::Handle<sys::kiln_anim_spec>, centroid: impl crate::Coords<sys::kiln_offset>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_transformable_state_animate_by(state, zoom_factor.num(), pan_offset.coords(), rotation_degrees.num(), zoom_spec.hold(&mut keep), pan_spec.hold(&mut keep), rotation_spec.hold(&mut keep), centroid.coords(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
 pub fn transformable_state_zoom_by_with(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num, centroid: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_transformable_state_zoom_by(state, zoom_factor.num(), centroid.coords()) } }
 pub fn transformable_state_zoom_by(state: *mut sys::kiln_transformable_state, zoom_factor: impl Num) { unsafe { sys::kiln_transformable_state_zoom_by(state, zoom_factor.num(), sys::kiln_offset { x: f32::NAN, y: f32::NAN }) } }
 pub fn transformable_state_rotate_by_with(state: *mut sys::kiln_transformable_state, degrees: impl Num, centroid: impl crate::Coords<sys::kiln_offset>) { unsafe { sys::kiln_transformable_state_rotate_by(state, degrees.num(), centroid.coords()) } }
@@ -3496,7 +3496,7 @@ element! { AsyncImageOf async_image_of(scope: *mut sys::kiln_loaded_image_scope)
     |s| sys::kiln_async_image_of(s.key, s.scope, s.modifier.raw()) }
 #[track_caller] pub fn remember_loaded_painter_with(load: impl Into<crate::ImageLoad>, options: impl Into<crate::LoadedImageOptions>) -> *mut sys::kiln_painter { let mut keep = Keep::default(); unsafe { sys::kiln_remember_loaded_painter(crate::here(), keep.built(load), keep.built(options)) } }
 #[track_caller] pub fn remember_loaded_painter(load: impl Into<crate::ImageLoad>) -> *mut sys::kiln_painter { let mut keep = Keep::default(); unsafe { sys::kiln_remember_loaded_painter(crate::here(), keep.built(load), null()) } }
-pub fn image_load_start_with(load: impl Into<crate::ImageLoad>, on_done: impl IntoCallback<sys::kiln_fn_loaded_image>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_image_load_start(keep.built(load), on_done.into_callback()) } }
+pub fn image_load_start_with(load: impl Into<crate::ImageLoad>, on_done: impl FnOnce(*mut sys::kiln_loaded_image) + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_image_load_start(keep.built(load), { let mut f = Some(on_done); move |a0: *mut sys::kiln_loaded_image| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
 pub fn image_load_start(load: impl Into<crate::ImageLoad>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_image_load_start(keep.built(load), Default::default()) } }
 pub fn image_load_stop(load: i64) { unsafe { sys::kiln_image_load_stop(load) } }
 pub fn image_store_find(load: impl Into<crate::ImageLoad>) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_image_store_find(keep.built(load)) }) }
@@ -3948,6 +3948,8 @@ impl FlowRow {
     pub fn max_items_in_each_line(mut self, v: i32) -> Self { self.options.max_items_in_each_line = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+    /// Space between the elements, and between their lines, dp.
+    pub fn gap(self, dp: impl Num) -> Self { let g = dp.num(); self.horizontal(crate::Arrange::Gap(g)).vertical(crate::Arrange::Gap(g)) }
 }
 element! { FlowColumn flow_column() |keep| { vertical: sys::kiln_arrangement = crate::Arrange::Start.c(), horizontal: sys::kiln_arrangement = crate::Arrange::Start.c(), item_alignment: f32 = -1.0, options: sys::kiln_flow_options = init(sys::kiln_flow_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_flow_column(s.key, s.modifier.raw(), s.vertical, s.horizontal, s.item_alignment, &s.options, s.content) }
@@ -3958,6 +3960,8 @@ impl FlowColumn {
     pub fn max_items_in_each_line(mut self, v: i32) -> Self { self.options.max_items_in_each_line = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+    /// Space between the elements, and between their lines, dp.
+    pub fn gap(self, dp: impl Num) -> Self { let g = dp.num(); self.horizontal(crate::Arrange::Gap(g)).vertical(crate::Arrange::Gap(g)) }
 }
 pub fn grid_track_size_fixed(size: impl Num) -> sys::kiln_grid_track_size { let mut out: sys::kiln_grid_track_size = init(sys::kiln_grid_track_size_init); unsafe { sys::kiln_grid_track_size_fixed(size.num(), &mut out) }; out }
 pub fn grid_track_size_percentage(fraction: impl Num) -> sys::kiln_grid_track_size { let mut out: sys::kiln_grid_track_size = init(sys::kiln_grid_track_size_init); unsafe { sys::kiln_grid_track_size_percentage(fraction.num(), &mut out) }; out }

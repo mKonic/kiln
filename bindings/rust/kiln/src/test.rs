@@ -131,6 +131,18 @@ impl Test {
         let address = CString::new(address).expect("an address without a NUL");
         unsafe { sys::kiln_test_sound(self.t, address.as_ptr(), duration_ms) }
     }
+    /// The app lacks this permission until it asks for it; this is what the user answers. It holds all others.
+    pub fn permission(&self, permission: &str, granted: bool) {
+        let permission = CString::new(permission).expect("a permission without a NUL");
+        unsafe { sys::kiln_test_permission(self.t, permission.as_ptr(), granted) }
+    }
+    /// What the user picks from now on, as addresses (`file:///...`): files, pictures, a folder, or where something is
+    /// saved. Until then, and with none, they go back without.
+    pub fn picks(&self, uris: &[&str]) {
+        let uris: Vec<_> = uris.iter().map(|u| CString::new(*u).expect("an address without a NUL")).collect();
+        let uris: Vec<_> = uris.iter().map(|u| u.as_ptr()).collect();
+        unsafe { sys::kiln_test_picks(self.t, uris.as_ptr(), uris.len()) }
+    }
     /// Stops the clock that animations run by; then only [`advance`](Self::advance) moves it.
     pub fn stop_clock(&self) { unsafe { sys::kiln_test_set_clock_stopped(self.t, true) } }
     pub fn start_clock(&self) { unsafe { sys::kiln_test_set_clock_stopped(self.t, false) } }

@@ -47,6 +47,15 @@ namespace kiln::test {
         }
     }
 
+    void SetScreenSize(ui::Configuration& c, ui::DpSize size) {
+        using C = ui::Configuration;
+        c.screenWidthDp = ui::RoundJava(size.width.value);
+        c.screenHeightDp = ui::RoundJava(size.height.value);
+        c.smallestScreenWidthDp = std::min(c.screenWidthDp, c.screenHeightDp);
+        c.orientation = c.screenWidthDp > c.screenHeightDp ? C::kOrientationLandscape : C::kOrientationPortrait;
+        c.screenLayout = (c.screenLayout & ~0x3f) | ScreenLayoutSize(c.screenWidthDp, c.screenHeightDp);
+    }
+
     DeviceConfigurationOverride DeviceConfigurationOverride::Then(DeviceConfigurationOverride other) const {
         return DeviceConfigurationOverride([first = *this, other = std::move(other)](Content content) {
             first.Override([other, content = std::move(content)] { other.Override(content); });
@@ -196,14 +205,7 @@ namespace kiln::test {
             const auto density = c.Read(ui::LocalDensity);
             auto& info = c.RememberNew<TestWindowInfo>(rt::Keys(original, density.density, size.width.value, size.height.value), {}, original, size, density);
             c.Provide(ui::LocalWindowInfo, static_cast<const ui::WindowInfo*>(&info), [size, content = std::move(content)] {
-                ChangeConfiguration([size](ui::Configuration& c) {
-                    using C = ui::Configuration;
-                    c.screenWidthDp = ui::RoundJava(size.width.value);
-                    c.screenHeightDp = ui::RoundJava(size.height.value);
-                    c.smallestScreenWidthDp = std::min(c.screenWidthDp, c.screenHeightDp);
-                    c.orientation = c.screenWidthDp > c.screenHeightDp ? C::kOrientationLandscape : C::kOrientationPortrait;
-                    c.screenLayout = (c.screenLayout & ~0x3f) | ScreenLayoutSize(c.screenWidthDp, c.screenHeightDp);
-                }).Override(content);
+                ChangeConfiguration([size](ui::Configuration& c) { SetScreenSize(c, size); }).Override(content);
             });
         }));
     }

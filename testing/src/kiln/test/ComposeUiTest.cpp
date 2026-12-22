@@ -1,4 +1,6 @@
 #include "kiln/test/ComposeUiTest.h"
+#include "kiln/test/DeviceConfigurationOverride.h"
+#include "kiln/foundation/activity/ActivityResult.h"
 
 #include "kiln/foundation/Compose.h"
 #include "kiln/runtime/Composition.h"
@@ -261,6 +263,14 @@ namespace kiln::test {
         if (!options.effectContext.Get<ui::TestMode>()) options.effectContext.Set(ui::TestMode::Default);
         rt::EffectContext::Scope context(std::make_shared<rt::EffectContext>(std::move(options.effectContext)));
         m_Composition = std::make_unique<rt::Composition>(m_Owner.Root(), d);
+        // The user of whatever the content starts: AnswerPermission and AnswerPickers say what they do.
+        ui::ActivityResultHost user;
+        user.checkSelfPermission = [this](const std::string& p) { return Holds(p); };
+        user.launch = [this](const std::string& key, const ui::Intent& intent) {
+            rt::Dispatcher::Main().Post([this, key, result = AnswerTo(intent)] { m_Owner.ActivityResults().DispatchActivityResult(key, result); });
+            return true;
+        };
+        m_Owner.ActivityResults().SetHost(std::move(user));
     }
 
     ComposeUiTest::~ComposeUiTest() {
@@ -273,6 +283,37 @@ namespace kiln::test {
         m_Composition.reset();
         rt::Dispatcher::Main().RunPending();
         rt::Dispatcher::Main().SetVirtualTime(m_WasVirtual);
+        if (!m_Permissions.empty()) ui::SetPermissionCheck({});
+    }
+
+    bool ComposeUiTest::Holds(const std::string& permission) const {
+        const auto it = m_Permissions.find(permission);
+        return it == m_Permissions.end() || it->second.held;
+    }
+    void ComposeUiTest::AnswerPermission(const std::string& permission, bool granted) {
+        CheckUiThread();
+        if (m_Permissions.empty()) ui::SetPermissionCheck([this](const std::string& p) { return Holds(p); });
+        m_Permissions[permission] = { granted };
+    }
+    ui::ActivityResult ComposeUiTest::AnswerTo(const ui::Intent& intent) {
+        namespace in = foundation::intents;
+        ui::ActivityResult result;
+        if (intent.action == in::kActionRequestPermissions) {
+            const auto* asked = intent.extras.Get(in::kExtraPermissions);
+            const auto* names = asked ? std::get_if<std::vector<std::string>>(asked) : nullptr;
+            std::vector<std::int32_t> answers;
+            for (const auto& p : names ? *names : std::vector<std::string>{}) {
+                if (auto it = m_Permissions.find(p); it != m_Permissions.end()) it->second.held = it->second.answer;
+                answers.push_back(Holds(p) ? in::kPermissionGranted : -1);
+            }
+            result = { ui::kResultOk, intent };
+            result.data->extras.Put(in::kExtraPermissionGrantResults, answers);
+        } else if (!m_Picks.empty()) {
+            result = { ui::kResultOk, ui::Intent{} };
+            result.data->data = m_Picks.front();
+            result.data->clipUris = m_Picks;
+        }
+        return result;
     }
 
     void ComposeUiTest::SetContent(kiln::Function<void()> content) {
@@ -282,14 +323,19 @@ namespace kiln::test {
             ui::Configuration config;
             config.densityDpi = ui::RoundJava(density.density * 160);
             config.fontScale = density.fontScale;
+            SetScreenSize(config, density.ToDpSize(ui::ToSize(m_Options.windowSize)));
             m_Composition->Provide(ui::LocalOwner, &m_Owner, [this, density, config, content] {
             m_Composition->Provide(ui::LocalConfiguration, config, [this, density, content] {
+            m_Composition->Provide(ui::LocalWindowInfo, static_cast<const ui::WindowInfo*>(&m_Window), [this, density, content] {
+            m_Composition->Provide(ui::LocalActivityResultRegistry, &m_Owner.ActivityResults(), [this, density, content] {
                 // The test activity hosts the content WRAP_CONTENT: it measures with loose
                 // constraints (up to the window) and sits at the top start.
                 m_Composition->Provide(ui::LocalDensity, density, [this, content] {
                     m_Composition->Provide(lifecycle::LocalViewModelStoreOwner, lifecycle::ViewModelStoreOwnerPtr(m_Models),
                                            [content] { foundation::Box({}, ui::Alignment::TopStart(), false, content); });
                 });
+            });
+            });
             });
             });
         });

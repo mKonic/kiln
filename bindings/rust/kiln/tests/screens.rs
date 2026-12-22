@@ -92,3 +92,9 @@ fn a_slider_and_a_date_picker() {
         t.tag("values").assert_content("45 None");
     });
 }
+
+static LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+kiln::on_load!(|| LOADED.store(true, std::sync::atomic::Ordering::Relaxed));
+
+#[test]
+fn runs_what_is_for_loading() { assert!(LOADED.load(std::sync::atomic::Ordering::Relaxed)); }

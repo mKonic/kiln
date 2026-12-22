@@ -259,6 +259,13 @@ namespace kiln::media {
         void Stop();
         void Play();
         void Pause();
+        // Util.handlePlayButtonAction, shouldShowPlayButton and handlePlayPauseButtonAction: a play button
+        // prepares what is idle and starts again what has ended.
+        void PressPlay();
+        static bool ShouldShowPlayButton(const PlayerState& s) {
+            return !s.playWhenReady || s.state == PlaybackState::Idle || s.state == PlaybackState::Ended;
+        }
+        void PlayOrPause() { ShouldShowPlayButton(State()) ? PressPlay() : Pause(); }
 
         // --- seeking (BasePlayer's) ----------------------------------------------------------
         void SeekTo(std::int64_t positionMs);
