@@ -71,6 +71,10 @@ crate::__kiln_callback!(sys::kiln_fn_size_to_rect, (a0: sys::kiln_size) -> sys::
 crate::__kiln_callback!(sys::kiln_fn_snap_position, (a0: i32, a1: i32, a2: i32, a3: i32, a4: i32, a5: i32) -> i32);
 crate::__kiln_callback!(sys::kiln_fn_spawn_particle, (a0: &sys::kiln_particle_moment, a1: &mut sys::kiln_particle) -> ());
 crate::__kiln_callback!(sys::kiln_fn_state_spec, (a0: i64, a1: i64) -> kept *const sys::kiln_anim_spec);
+crate::__kiln_callback!(sys::kiln_fn_text_change, (a0: crate::TextArg<'_>, a1: crate::TextArg<'_>) -> kept *const std::ffi::c_char);
+crate::__kiln_callback!(sys::kiln_fn_text_edit, (a0: *mut sys::kiln_text_edit) -> ());
+crate::__kiln_callback!(sys::kiln_fn_text_menu_filter, (a0: sys::kiln_text_menu_item_kind, a1: crate::TextArg<'_>) -> bool);
+crate::__kiln_callback!(sys::kiln_fn_text_menu_scope, (a0: *mut sys::kiln_text_menu_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_texture_atlas_scope, (a0: *mut sys::kiln_texture_atlas_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_to_bool, () -> bool);
 crate::__kiln_callback!(sys::kiln_fn_to_color, () -> sys::kiln_color);
@@ -112,6 +116,7 @@ pub type InputTransformation = sys::kiln_input_transformation;
 pub type LightAnchorState = sys::kiln_light_anchor_state;
 pub type MeshGradientScope = sys::kiln_mesh_gradient_scope;
 pub type OffsetAnimatable = sys::kiln_offset_animatable;
+pub type OutputTransformation = sys::kiln_output_transformation;
 pub type OverscrollEffect = sys::kiln_overscroll_effect;
 pub type OverscrollFactory = sys::kiln_overscroll_factory;
 pub type Painter = sys::kiln_painter;
@@ -123,11 +128,14 @@ pub type PopupPositionProvider = sys::kiln_popup_position_provider;
 pub type SavedTexts = sys::kiln_saved_texts;
 pub type Scrollable2dState = sys::kiln_scrollable_2d_state;
 pub type SeekableStates = sys::kiln_seekable_states;
+pub type SelectionState = sys::kiln_selection_state;
 pub type SharedArea = sys::kiln_shared_area;
 pub type SnapLayoutInfoProvider = sys::kiln_snap_layout_info_provider;
 pub type TextAutoSize = sys::kiln_text_auto_size;
 pub type TextAutoSizeLayoutScope = sys::kiln_text_auto_size_layout_scope;
+pub type TextEdit = sys::kiln_text_edit;
 pub type TextMeasurer = sys::kiln_text_measurer;
+pub type TextMenuScope = sys::kiln_text_menu_scope;
 pub type TextureAtlas = sys::kiln_texture_atlas;
 pub type TextureAtlasScope = sys::kiln_texture_atlas_scope;
 pub type TransformScope = sys::kiln_transform_scope;
@@ -158,7 +166,7 @@ built! { BackdropBlurScope kiln_backdrop_blur_scope kiln_backdrop_blur_scope_ini
 built! { BasicSecureTextFieldOptions kiln_basic_secure_text_field_options kiln_basic_secure_text_field_options_init
     pub fn enabled(mut self, v: bool) -> Self { self.0.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.0.read_only = v; self }
-    pub fn input_transformation(mut self, v: *mut sys::kiln_input_transformation) -> Self { self.0.input_transformation = v; self }
+    pub fn input_transformation(mut self, v: impl crate::Handle<sys::kiln_input_transformation>) -> Self { self.0.input_transformation = v.hold(&mut self.1); self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.0.text_style = self.1.style(v); self }
     pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.0.keyboard_options = self.1.built(v); self }
     pub fn on_keyboard_action<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_fn) -> R + 'static) -> Self { put(&mut self.0.on_keyboard_action, v.into_callback()); self }
@@ -169,6 +177,22 @@ built! { BasicSecureTextFieldOptions kiln_basic_secure_text_field_options kiln_b
     pub fn text_obfuscation_mode(mut self, v: impl Into<sys::kiln_text_obfuscation_mode>) -> Self { self.0.text_obfuscation_mode = v.into(); self }
     pub fn text_obfuscation_character(mut self, v: u32) -> Self { self.0.text_obfuscation_character = v; self }
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.0.scroll_state = v.0; self }
+}
+built! { BasicTextFieldOptions kiln_basic_text_field_options kiln_basic_text_field_options_init
+    pub fn enabled(mut self, v: bool) -> Self { self.0.enabled = v; self }
+    pub fn read_only(mut self, v: bool) -> Self { self.0.read_only = v; self }
+    pub fn input_transformation(mut self, v: impl crate::Handle<sys::kiln_input_transformation>) -> Self { self.0.input_transformation = v.hold(&mut self.1); self }
+    pub fn text_style(mut self, v: TextStyle) -> Self { self.0.text_style = self.1.style(v); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.0.keyboard_options = self.1.built(v); self }
+    pub fn on_keyboard_action<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_fn) -> R + 'static) -> Self { put(&mut self.0.on_keyboard_action, v.into_callback()); self }
+    pub fn line_limits(mut self, v: impl Into<crate::TextFieldLineLimits>) -> Self { self.0.line_limits = self.1.built(v); self }
+    pub fn on_text_layout<R: crate::elements::Shown>(mut self, v: impl FnMut(*const sys::kiln_text_layout_result) -> R + 'static) -> Self { put(&mut self.0.on_text_layout, v.into_callback()); self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.0.interaction_source = v.hold(&mut self.1); self }
+    pub fn cursor_brush(mut self, v: impl crate::Handle<sys::kiln_brush>) -> Self { self.0.cursor_brush = v.hold(&mut self.1); self }
+    pub fn output_transformation(mut self, v: impl crate::Handle<sys::kiln_output_transformation>) -> Self { self.0.output_transformation = v.hold(&mut self.1); self }
+    pub fn decorator<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_fn) -> R + 'static) -> Self { put(&mut self.0.decorator, v.into_callback()); self }
+    pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.0.scroll_state = v.0; self }
+    pub fn spell_check(mut self, v: bool) -> Self { self.0.spell_check = v; self }
 }
 built! { BasicTextOptions kiln_basic_text_options kiln_basic_text_options_init
     pub fn on_text_layout<R: crate::elements::Shown>(mut self, v: impl FnMut(*const sys::kiln_text_layout_result) -> R + 'static) -> Self { put(&mut self.0.on_text_layout, v.into_callback()); self }
@@ -214,7 +238,7 @@ built! { ClickableOptions kiln_clickable_options kiln_clickable_options_init
     pub fn role(mut self, v: sys::kiln_role) -> Self { self.0.role = self.1.put(v); self }
     pub fn on_click_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_click_label = self.1.str(v.to_string()); self }
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.0.interaction_source = v.hold(&mut self.1); self }
-    pub fn indication(mut self, v: *mut sys::kiln_indication) -> Self { self.0.indication = v; self }
+    pub fn indication(mut self, v: impl crate::Handle<sys::kiln_indication>) -> Self { self.0.indication = v.hold(&mut self.1); self }
     pub fn use_local_indication(mut self, v: bool) -> Self { self.0.use_local_indication = v; self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_long_click_label = self.1.str(v.to_string()); self }
@@ -351,6 +375,28 @@ built! { FlowOptions kiln_flow_options kiln_flow_options_init
     pub fn max_items_in_each_line(mut self, v: i32) -> Self { self.0.max_items_in_each_line = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.0.max_lines = v; self }
 }
+built! { Font kiln_font kiln_font_init
+    pub fn source(mut self, v: impl Into<sys::kiln_font_source>) -> Self { self.0.source = v.into(); self }
+    pub fn loading_strategy(mut self, v: impl Into<sys::kiln_font_loading_strategy>) -> Self { self.0.loading_strategy = v.into(); self }
+    pub fn path(mut self, v: impl std::fmt::Display) -> Self { self.0.path = self.1.str(v.to_string()); self }
+    pub fn provider(mut self, v: impl Into<crate::FontProvider>) -> Self { self.0.provider = self.1.built(v); self }
+    pub fn weight(mut self, v: impl Into<crate::FontWeight>) -> Self { self.0.weight = self.1.built(v); self }
+    pub fn style(mut self, v: impl Into<sys::kiln_font_style>) -> Self { self.0.style = v.into(); self }
+    pub fn variation_settings(mut self, v: impl std::fmt::Display) -> Self { self.0.variation_settings = self.1.str(v.to_string()); self }
+}
+built! { FontFamily kiln_font_family kiln_font_family_init
+    pub fn kind(mut self, v: impl Into<sys::kiln_font_family_kind>) -> Self { self.0.kind = v.into(); self }
+    pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
+    pub fn fonts(mut self, v: impl IntoIterator<Item = crate::Font>) -> Self { let v = self.1.all(v); self.0.fonts = v.0; self.0.fonts_count = v.1; self }
+}
+built! { FontProvider kiln_font_provider kiln_font_provider_init
+    pub fn authority(mut self, v: impl std::fmt::Display) -> Self { self.0.authority = self.1.str(v.to_string()); self }
+    pub fn package(mut self, v: impl std::fmt::Display) -> Self { self.0.package = self.1.str(v.to_string()); self }
+    pub fn certificates(mut self, v: &[&str]) -> Self { self.0.certificates = self.1.strs(v); self.0.certificates_count = v.len(); self }
+}
+built! { FontWeight kiln_font_weight kiln_font_weight_init
+    pub fn weight(mut self, v: i32) -> Self { self.0.weight = v; self }
+}
 built! { FrameRateCategory kiln_frame_rate_category kiln_frame_rate_category_init
     pub fn value(mut self, v: impl Num) -> Self { self.0.value = v.num(); self }
 }
@@ -451,6 +497,16 @@ built! { Light kiln_light kiln_light_init
 built! { LightPosition kiln_light_position kiln_light_position_init
     pub fn kind(mut self, v: impl Into<sys::kiln_light_position_kind>) -> Self { self.0.kind = v.into(); self }
     pub fn offset(mut self, v: impl crate::Coords<sys::kiln_dp_offset>) -> Self { self.0.offset = v.coords(); self }
+}
+built! { LineBreak kiln_line_break kiln_line_break_init
+    pub fn strategy(mut self, v: u8) -> Self { self.0.strategy = v; self }
+    pub fn strictness(mut self, v: u8) -> Self { self.0.strictness = v; self }
+    pub fn word_break(mut self, v: u8) -> Self { self.0.word_break = v; self }
+}
+built! { LineHeightStyle kiln_line_height_style kiln_line_height_style_init
+    pub fn alignment(mut self, v: impl Num) -> Self { self.0.alignment = v.num(); self }
+    pub fn trim(mut self, v: impl Into<sys::kiln_line_height_style_trim>) -> Self { self.0.trim = v.into(); self }
+    pub fn mode(mut self, v: impl Into<sys::kiln_line_height_style_mode>) -> Self { self.0.mode = v.into(); self }
 }
 built! { MagnifierParams kiln_magnifier_params kiln_magnifier_params_init
     pub fn source_center(mut self, v: impl FnMut(&sys::kiln_density) -> sys::kiln_offset + 'static) -> Self { put(&mut self.0.source_center, v.into_callback()); self }
@@ -712,10 +768,47 @@ built! { TextDrawStyle kiln_text_draw_style kiln_text_draw_style_init
     pub fn width(mut self, v: impl Num) -> Self { self.0.width = v.num(); self }
     pub fn miter(mut self, v: impl Num) -> Self { self.0.miter = v.num(); self }
 }
+built! { TextFieldLineLimits kiln_text_field_line_limits kiln_text_field_line_limits_init
+    pub fn single_line(mut self, v: bool) -> Self { self.0.single_line = v; self }
+    pub fn min_height_in_lines(mut self, v: i32) -> Self { self.0.min_height_in_lines = v; self }
+    pub fn max_height_in_lines(mut self, v: i32) -> Self { self.0.max_height_in_lines = v; self }
+}
+built! { TextGeometricTransform kiln_text_geometric_transform kiln_text_geometric_transform_init
+    pub fn scale_x(mut self, v: impl Num) -> Self { self.0.scale_x = v.num(); self }
+    pub fn skew_x(mut self, v: impl Num) -> Self { self.0.skew_x = v.num(); self }
+}
+built! { TextIndent kiln_text_indent kiln_text_indent_init
+    pub fn first_line(mut self, v: impl Num) -> Self { self.0.first_line = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn rest_line(mut self, v: impl Num) -> Self { self.0.rest_line = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+}
+built! { TextSelectionColors kiln_text_selection_colors kiln_text_selection_colors_init
+    pub fn handle_color(mut self, v: sys::kiln_color) -> Self { self.0.handle_color = v; self }
+    pub fn background_color(mut self, v: sys::kiln_color) -> Self { self.0.background_color = v; self }
+}
 built! { TextShadow kiln_text_shadow kiln_text_shadow_init
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.0.color = v; self }
     pub fn offset(mut self, v: impl crate::Coords<sys::kiln_offset>) -> Self { self.0.offset = v.coords(); self }
     pub fn blur_radius(mut self, v: impl Num) -> Self { self.0.blur_radius = v.num(); self }
+}
+built! { TextStyleDetails kiln_text_style_details kiln_text_style_details_init
+    pub fn brush(mut self, v: impl crate::Handle<sys::kiln_brush>) -> Self { self.0.brush = v.hold(&mut self.1); self }
+    pub fn brush_alpha(mut self, v: impl Num) -> Self { self.0.brush_alpha = v.num(); self }
+    pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.0.font_family = self.1.built(v); self }
+    pub fn font_synthesis(mut self, v: sys::kiln_font_synthesis) -> Self { self.0.font_synthesis = self.1.put(v); self }
+    pub fn font_features(mut self, v: impl std::fmt::Display) -> Self { self.0.font_features = self.1.str(v.to_string()); self }
+    pub fn baseline_shift(mut self, v: impl Num) -> Self { self.0.baseline_shift = sys::kiln_opt_float { set: true, value: v.num() }; self }
+    pub fn transform(mut self, v: impl Into<crate::TextGeometricTransform>) -> Self { self.0.transform = self.1.built(v); self }
+    pub fn locales(mut self, v: impl std::fmt::Display) -> Self { self.0.locales = self.1.str(v.to_string()); self }
+    pub fn shadow(mut self, v: impl Into<crate::TextShadow>) -> Self { self.0.shadow = self.1.built(v); self }
+    pub fn draw_style(mut self, v: impl Into<crate::TextDrawStyle>) -> Self { self.0.draw_style = self.1.built(v); self }
+    pub fn direction(mut self, v: impl Into<sys::kiln_text_direction>) -> Self { self.0.direction = v.into(); self }
+    pub fn indent(mut self, v: impl Into<crate::TextIndent>) -> Self { self.0.indent = self.1.built(v); self }
+    pub fn line_height_style(mut self, v: impl Into<crate::LineHeightStyle>) -> Self { self.0.line_height_style = self.1.built(v); self }
+    pub fn line_break(mut self, v: impl Into<crate::LineBreak>) -> Self { self.0.line_break = self.1.built(v); self }
+    pub fn hyphens(mut self, v: impl Into<sys::kiln_hyphens>) -> Self { self.0.hyphens = v.into(); self }
+    pub fn motion(mut self, v: sys::kiln_text_motion) -> Self { self.0.motion = self.1.put(v); self }
+    pub fn include_font_padding(mut self, v: bool) -> Self { self.0.include_font_padding = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn emoji_support(mut self, v: sys::kiln_emoji_support_match) -> Self { self.0.emoji_support = self.1.put(v); self }
 }
 built! { TransformByHand kiln_transform_by_hand kiln_transform_by_hand_init
     pub fn block<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_transform_scope, sys::kiln_int_size) -> R + 'static) -> Self { put(&mut self.0.block, v.into_callback()); self }
@@ -739,214 +832,327 @@ built! { WindowInsetsSides kiln_window_insets_sides kiln_window_insets_sides_ini
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnimatedContentTransitionScopeSlideDirection { Left, Right, Up, Down, Start, End }
 impl From<AnimatedContentTransitionScopeSlideDirection> for sys::kiln_animated_content_transition_scope_slide_direction { fn from(v: AnimatedContentTransitionScopeSlideDirection) -> Self { match v { AnimatedContentTransitionScopeSlideDirection::Left => Self::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_LEFT, AnimatedContentTransitionScopeSlideDirection::Right => Self::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_RIGHT, AnimatedContentTransitionScopeSlideDirection::Up => Self::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_UP, AnimatedContentTransitionScopeSlideDirection::Down => Self::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_DOWN, AnimatedContentTransitionScopeSlideDirection::Start => Self::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_START, AnimatedContentTransitionScopeSlideDirection::End => Self::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_END } } }
+impl PartialEq<AnimatedContentTransitionScopeSlideDirection> for sys::kiln_animated_content_transition_scope_slide_direction { fn eq(&self, other: &AnimatedContentTransitionScopeSlideDirection) -> bool { *self == sys::kiln_animated_content_transition_scope_slide_direction::from(*other) } }
 impl From<sys::kiln_animated_content_transition_scope_slide_direction> for AnimatedContentTransitionScopeSlideDirection { fn from(v: sys::kiln_animated_content_transition_scope_slide_direction) -> Self { match v { sys::kiln_animated_content_transition_scope_slide_direction::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_RIGHT => AnimatedContentTransitionScopeSlideDirection::Right, sys::kiln_animated_content_transition_scope_slide_direction::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_UP => AnimatedContentTransitionScopeSlideDirection::Up, sys::kiln_animated_content_transition_scope_slide_direction::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_DOWN => AnimatedContentTransitionScopeSlideDirection::Down, sys::kiln_animated_content_transition_scope_slide_direction::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_START => AnimatedContentTransitionScopeSlideDirection::Start, sys::kiln_animated_content_transition_scope_slide_direction::KILN_ANIMATED_CONTENT_TRANSITION_SCOPE_SLIDE_DIRECTION_END => AnimatedContentTransitionScopeSlideDirection::End, _ => AnimatedContentTransitionScopeSlideDirection::Left } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnimationEnd { Finished, Interrupted, BoundReached }
 impl From<AnimationEnd> for sys::kiln_animation_end { fn from(v: AnimationEnd) -> Self { match v { AnimationEnd::Finished => Self::KILN_ANIMATION_END_FINISHED, AnimationEnd::Interrupted => Self::KILN_ANIMATION_END_INTERRUPTED, AnimationEnd::BoundReached => Self::KILN_ANIMATION_END_BOUND_REACHED } } }
+impl PartialEq<AnimationEnd> for sys::kiln_animation_end { fn eq(&self, other: &AnimationEnd) -> bool { *self == sys::kiln_animation_end::from(*other) } }
 impl From<sys::kiln_animation_end> for AnimationEnd { fn from(v: sys::kiln_animation_end) -> Self { match v { sys::kiln_animation_end::KILN_ANIMATION_END_INTERRUPTED => AnimationEnd::Interrupted, sys::kiln_animation_end::KILN_ANIMATION_END_BOUND_REACHED => AnimationEnd::BoundReached, _ => AnimationEnd::Finished } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Axis { Horizontal, Vertical, Both }
 impl From<Axis> for sys::kiln_axis { fn from(v: Axis) -> Self { match v { Axis::Horizontal => Self::KILN_AXIS_HORIZONTAL, Axis::Vertical => Self::KILN_AXIS_VERTICAL, Axis::Both => Self::KILN_AXIS_BOTH } } }
+impl PartialEq<Axis> for sys::kiln_axis { fn eq(&self, other: &Axis) -> bool { *self == sys::kiln_axis::from(*other) } }
 impl From<sys::kiln_axis> for Axis { fn from(v: sys::kiln_axis) -> Self { match v { sys::kiln_axis::KILN_AXIS_VERTICAL => Axis::Vertical, sys::kiln_axis::KILN_AXIS_BOTH => Axis::Both, _ => Axis::Horizontal } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendMode { Clear, Src, Dst, SrcOver, DstOver, SrcIn, DstIn, SrcOut, DstOut, SrcAtop, DstAtop, Xor, Plus, Modulate, Screen, Overlay, Darken, Lighten, ColorDodge, ColorBurn, Hardlight, Softlight, Difference, Exclusion, Multiply, Hue, Saturation, Color, Luminosity }
 impl From<BlendMode> for sys::kiln_blend_mode { fn from(v: BlendMode) -> Self { match v { BlendMode::Clear => Self::KILN_BLEND_MODE_CLEAR, BlendMode::Src => Self::KILN_BLEND_MODE_SRC, BlendMode::Dst => Self::KILN_BLEND_MODE_DST, BlendMode::SrcOver => Self::KILN_BLEND_MODE_SRC_OVER, BlendMode::DstOver => Self::KILN_BLEND_MODE_DST_OVER, BlendMode::SrcIn => Self::KILN_BLEND_MODE_SRC_IN, BlendMode::DstIn => Self::KILN_BLEND_MODE_DST_IN, BlendMode::SrcOut => Self::KILN_BLEND_MODE_SRC_OUT, BlendMode::DstOut => Self::KILN_BLEND_MODE_DST_OUT, BlendMode::SrcAtop => Self::KILN_BLEND_MODE_SRC_ATOP, BlendMode::DstAtop => Self::KILN_BLEND_MODE_DST_ATOP, BlendMode::Xor => Self::KILN_BLEND_MODE_XOR, BlendMode::Plus => Self::KILN_BLEND_MODE_PLUS, BlendMode::Modulate => Self::KILN_BLEND_MODE_MODULATE, BlendMode::Screen => Self::KILN_BLEND_MODE_SCREEN, BlendMode::Overlay => Self::KILN_BLEND_MODE_OVERLAY, BlendMode::Darken => Self::KILN_BLEND_MODE_DARKEN, BlendMode::Lighten => Self::KILN_BLEND_MODE_LIGHTEN, BlendMode::ColorDodge => Self::KILN_BLEND_MODE_COLOR_DODGE, BlendMode::ColorBurn => Self::KILN_BLEND_MODE_COLOR_BURN, BlendMode::Hardlight => Self::KILN_BLEND_MODE_HARDLIGHT, BlendMode::Softlight => Self::KILN_BLEND_MODE_SOFTLIGHT, BlendMode::Difference => Self::KILN_BLEND_MODE_DIFFERENCE, BlendMode::Exclusion => Self::KILN_BLEND_MODE_EXCLUSION, BlendMode::Multiply => Self::KILN_BLEND_MODE_MULTIPLY, BlendMode::Hue => Self::KILN_BLEND_MODE_HUE, BlendMode::Saturation => Self::KILN_BLEND_MODE_SATURATION, BlendMode::Color => Self::KILN_BLEND_MODE_COLOR, BlendMode::Luminosity => Self::KILN_BLEND_MODE_LUMINOSITY } } }
+impl PartialEq<BlendMode> for sys::kiln_blend_mode { fn eq(&self, other: &BlendMode) -> bool { *self == sys::kiln_blend_mode::from(*other) } }
 impl From<sys::kiln_blend_mode> for BlendMode { fn from(v: sys::kiln_blend_mode) -> Self { match v { sys::kiln_blend_mode::KILN_BLEND_MODE_SRC => BlendMode::Src, sys::kiln_blend_mode::KILN_BLEND_MODE_DST => BlendMode::Dst, sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_OVER => BlendMode::SrcOver, sys::kiln_blend_mode::KILN_BLEND_MODE_DST_OVER => BlendMode::DstOver, sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_IN => BlendMode::SrcIn, sys::kiln_blend_mode::KILN_BLEND_MODE_DST_IN => BlendMode::DstIn, sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_OUT => BlendMode::SrcOut, sys::kiln_blend_mode::KILN_BLEND_MODE_DST_OUT => BlendMode::DstOut, sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_ATOP => BlendMode::SrcAtop, sys::kiln_blend_mode::KILN_BLEND_MODE_DST_ATOP => BlendMode::DstAtop, sys::kiln_blend_mode::KILN_BLEND_MODE_XOR => BlendMode::Xor, sys::kiln_blend_mode::KILN_BLEND_MODE_PLUS => BlendMode::Plus, sys::kiln_blend_mode::KILN_BLEND_MODE_MODULATE => BlendMode::Modulate, sys::kiln_blend_mode::KILN_BLEND_MODE_SCREEN => BlendMode::Screen, sys::kiln_blend_mode::KILN_BLEND_MODE_OVERLAY => BlendMode::Overlay, sys::kiln_blend_mode::KILN_BLEND_MODE_DARKEN => BlendMode::Darken, sys::kiln_blend_mode::KILN_BLEND_MODE_LIGHTEN => BlendMode::Lighten, sys::kiln_blend_mode::KILN_BLEND_MODE_COLOR_DODGE => BlendMode::ColorDodge, sys::kiln_blend_mode::KILN_BLEND_MODE_COLOR_BURN => BlendMode::ColorBurn, sys::kiln_blend_mode::KILN_BLEND_MODE_HARDLIGHT => BlendMode::Hardlight, sys::kiln_blend_mode::KILN_BLEND_MODE_SOFTLIGHT => BlendMode::Softlight, sys::kiln_blend_mode::KILN_BLEND_MODE_DIFFERENCE => BlendMode::Difference, sys::kiln_blend_mode::KILN_BLEND_MODE_EXCLUSION => BlendMode::Exclusion, sys::kiln_blend_mode::KILN_BLEND_MODE_MULTIPLY => BlendMode::Multiply, sys::kiln_blend_mode::KILN_BLEND_MODE_HUE => BlendMode::Hue, sys::kiln_blend_mode::KILN_BLEND_MODE_SATURATION => BlendMode::Saturation, sys::kiln_blend_mode::KILN_BLEND_MODE_COLOR => BlendMode::Color, sys::kiln_blend_mode::KILN_BLEND_MODE_LUMINOSITY => BlendMode::Luminosity, _ => BlendMode::Clear } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlurRadiusSpecKind { Uniform, Vertical, Horizontal, Linear, Radial, Shader }
 impl From<BlurRadiusSpecKind> for sys::kiln_blur_radius_spec_kind { fn from(v: BlurRadiusSpecKind) -> Self { match v { BlurRadiusSpecKind::Uniform => Self::KILN_BLUR_RADIUS_SPEC_KIND_UNIFORM, BlurRadiusSpecKind::Vertical => Self::KILN_BLUR_RADIUS_SPEC_KIND_VERTICAL, BlurRadiusSpecKind::Horizontal => Self::KILN_BLUR_RADIUS_SPEC_KIND_HORIZONTAL, BlurRadiusSpecKind::Linear => Self::KILN_BLUR_RADIUS_SPEC_KIND_LINEAR, BlurRadiusSpecKind::Radial => Self::KILN_BLUR_RADIUS_SPEC_KIND_RADIAL, BlurRadiusSpecKind::Shader => Self::KILN_BLUR_RADIUS_SPEC_KIND_SHADER } } }
+impl PartialEq<BlurRadiusSpecKind> for sys::kiln_blur_radius_spec_kind { fn eq(&self, other: &BlurRadiusSpecKind) -> bool { *self == sys::kiln_blur_radius_spec_kind::from(*other) } }
 impl From<sys::kiln_blur_radius_spec_kind> for BlurRadiusSpecKind { fn from(v: sys::kiln_blur_radius_spec_kind) -> Self { match v { sys::kiln_blur_radius_spec_kind::KILN_BLUR_RADIUS_SPEC_KIND_VERTICAL => BlurRadiusSpecKind::Vertical, sys::kiln_blur_radius_spec_kind::KILN_BLUR_RADIUS_SPEC_KIND_HORIZONTAL => BlurRadiusSpecKind::Horizontal, sys::kiln_blur_radius_spec_kind::KILN_BLUR_RADIUS_SPEC_KIND_LINEAR => BlurRadiusSpecKind::Linear, sys::kiln_blur_radius_spec_kind::KILN_BLUR_RADIUS_SPEC_KIND_RADIAL => BlurRadiusSpecKind::Radial, sys::kiln_blur_radius_spec_kind::KILN_BLUR_RADIUS_SPEC_KIND_SHADER => BlurRadiusSpecKind::Shader, _ => BlurRadiusSpecKind::Uniform } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Capitalization { None, Characters, Words, Sentences }
 impl From<Capitalization> for sys::kiln_capitalization { fn from(v: Capitalization) -> Self { match v { Capitalization::None => Self::KILN_CAPITALIZATION_NONE, Capitalization::Characters => Self::KILN_CAPITALIZATION_CHARACTERS, Capitalization::Words => Self::KILN_CAPITALIZATION_WORDS, Capitalization::Sentences => Self::KILN_CAPITALIZATION_SENTENCES } } }
+impl PartialEq<Capitalization> for sys::kiln_capitalization { fn eq(&self, other: &Capitalization) -> bool { *self == sys::kiln_capitalization::from(*other) } }
 impl From<sys::kiln_capitalization> for Capitalization { fn from(v: sys::kiln_capitalization) -> Self { match v { sys::kiln_capitalization::KILN_CAPITALIZATION_CHARACTERS => Capitalization::Characters, sys::kiln_capitalization::KILN_CAPITALIZATION_WORDS => Capitalization::Words, sys::kiln_capitalization::KILN_CAPITALIZATION_SENTENCES => Capitalization::Sentences, _ => Capitalization::None } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipOp { Difference, Intersect }
 impl From<ClipOp> for sys::kiln_clip_op { fn from(v: ClipOp) -> Self { match v { ClipOp::Difference => Self::KILN_CLIP_OP_DIFFERENCE, ClipOp::Intersect => Self::KILN_CLIP_OP_INTERSECT } } }
+impl PartialEq<ClipOp> for sys::kiln_clip_op { fn eq(&self, other: &ClipOp) -> bool { *self == sys::kiln_clip_op::from(*other) } }
 impl From<sys::kiln_clip_op> for ClipOp { fn from(v: sys::kiln_clip_op) -> Self { match v { sys::kiln_clip_op::KILN_CLIP_OP_INTERSECT => ClipOp::Intersect, _ => ClipOp::Difference } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorFilterKind { Tint, Matrix }
 impl From<ColorFilterKind> for sys::kiln_color_filter_kind { fn from(v: ColorFilterKind) -> Self { match v { ColorFilterKind::Tint => Self::KILN_COLOR_FILTER_KIND_TINT, ColorFilterKind::Matrix => Self::KILN_COLOR_FILTER_KIND_MATRIX } } }
+impl PartialEq<ColorFilterKind> for sys::kiln_color_filter_kind { fn eq(&self, other: &ColorFilterKind) -> bool { *self == sys::kiln_color_filter_kind::from(*other) } }
 impl From<sys::kiln_color_filter_kind> for ColorFilterKind { fn from(v: sys::kiln_color_filter_kind) -> Self { match v { sys::kiln_color_filter_kind::KILN_COLOR_FILTER_KIND_MATRIX => ColorFilterKind::Matrix, _ => ColorFilterKind::Tint } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompositingStrategy { Auto, Offscreen, ModulateAlpha }
 impl From<CompositingStrategy> for sys::kiln_compositing_strategy { fn from(v: CompositingStrategy) -> Self { match v { CompositingStrategy::Auto => Self::KILN_COMPOSITING_STRATEGY_AUTO, CompositingStrategy::Offscreen => Self::KILN_COMPOSITING_STRATEGY_OFFSCREEN, CompositingStrategy::ModulateAlpha => Self::KILN_COMPOSITING_STRATEGY_MODULATE_ALPHA } } }
+impl PartialEq<CompositingStrategy> for sys::kiln_compositing_strategy { fn eq(&self, other: &CompositingStrategy) -> bool { *self == sys::kiln_compositing_strategy::from(*other) } }
 impl From<sys::kiln_compositing_strategy> for CompositingStrategy { fn from(v: sys::kiln_compositing_strategy) -> Self { match v { sys::kiln_compositing_strategy::KILN_COMPOSITING_STRATEGY_OFFSCREEN => CompositingStrategy::Offscreen, sys::kiln_compositing_strategy::KILN_COMPOSITING_STRATEGY_MODULATE_ALPHA => CompositingStrategy::ModulateAlpha, _ => CompositingStrategy::Auto } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContentScaleKind { Crop, Fit, FillHeight, FillWidth, Inside, None, FillBounds, Fixed }
 impl From<ContentScaleKind> for sys::kiln_content_scale_kind { fn from(v: ContentScaleKind) -> Self { match v { ContentScaleKind::Crop => Self::KILN_CONTENT_SCALE_KIND_CROP, ContentScaleKind::Fit => Self::KILN_CONTENT_SCALE_KIND_FIT, ContentScaleKind::FillHeight => Self::KILN_CONTENT_SCALE_KIND_FILL_HEIGHT, ContentScaleKind::FillWidth => Self::KILN_CONTENT_SCALE_KIND_FILL_WIDTH, ContentScaleKind::Inside => Self::KILN_CONTENT_SCALE_KIND_INSIDE, ContentScaleKind::None => Self::KILN_CONTENT_SCALE_KIND_NONE, ContentScaleKind::FillBounds => Self::KILN_CONTENT_SCALE_KIND_FILL_BOUNDS, ContentScaleKind::Fixed => Self::KILN_CONTENT_SCALE_KIND_FIXED } } }
+impl PartialEq<ContentScaleKind> for sys::kiln_content_scale_kind { fn eq(&self, other: &ContentScaleKind) -> bool { *self == sys::kiln_content_scale_kind::from(*other) } }
 impl From<sys::kiln_content_scale_kind> for ContentScaleKind { fn from(v: sys::kiln_content_scale_kind) -> Self { match v { sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_FIT => ContentScaleKind::Fit, sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_FILL_HEIGHT => ContentScaleKind::FillHeight, sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_FILL_WIDTH => ContentScaleKind::FillWidth, sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_INSIDE => ContentScaleKind::Inside, sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_NONE => ContentScaleKind::None, sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_FILL_BOUNDS => ContentScaleKind::FillBounds, sys::kiln_content_scale_kind::KILN_CONTENT_SCALE_KIND_FIXED => ContentScaleKind::Fixed, _ => ContentScaleKind::Crop } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeferredTransitionBehavior { FollowContainer, Static, SeekToTarget }
 impl From<DeferredTransitionBehavior> for sys::kiln_deferred_transition_behavior { fn from(v: DeferredTransitionBehavior) -> Self { match v { DeferredTransitionBehavior::FollowContainer => Self::KILN_DEFERRED_TRANSITION_BEHAVIOR_FOLLOW_CONTAINER, DeferredTransitionBehavior::Static => Self::KILN_DEFERRED_TRANSITION_BEHAVIOR_STATIC, DeferredTransitionBehavior::SeekToTarget => Self::KILN_DEFERRED_TRANSITION_BEHAVIOR_SEEK_TO_TARGET } } }
+impl PartialEq<DeferredTransitionBehavior> for sys::kiln_deferred_transition_behavior { fn eq(&self, other: &DeferredTransitionBehavior) -> bool { *self == sys::kiln_deferred_transition_behavior::from(*other) } }
 impl From<sys::kiln_deferred_transition_behavior> for DeferredTransitionBehavior { fn from(v: sys::kiln_deferred_transition_behavior) -> Self { match v { sys::kiln_deferred_transition_behavior::KILN_DEFERRED_TRANSITION_BEHAVIOR_STATIC => DeferredTransitionBehavior::Static, sys::kiln_deferred_transition_behavior::KILN_DEFERRED_TRANSITION_BEHAVIOR_SEEK_TO_TARGET => DeferredTransitionBehavior::SeekToTarget, _ => DeferredTransitionBehavior::FollowContainer } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EasingCurve { FastOutSlowIn, LinearOutSlowIn, FastOutLinearIn, Linear, Ease, EaseIn, EaseOut, EaseInOut, EaseInSine, EaseOutSine, EaseInOutSine, EaseInCubic, EaseOutCubic, EaseInOutCubic, EaseInQuint, EaseOutQuint, EaseInOutQuint, EaseInCirc, EaseOutCirc, EaseInOutCirc, EaseInQuad, EaseOutQuad, EaseInOutQuad, EaseInQuart, EaseOutQuart, EaseInOutQuart, EaseInExpo, EaseOutExpo, EaseInOutExpo, EaseInBack, EaseOutBack, EaseInOutBack, EaseInElastic, EaseOutElastic, EaseInOutElastic, EaseInBounce, EaseOutBounce, EaseInOutBounce }
 impl From<EasingCurve> for sys::kiln_easing_curve { fn from(v: EasingCurve) -> Self { match v { EasingCurve::FastOutSlowIn => Self::KILN_EASING_CURVE_FAST_OUT_SLOW_IN, EasingCurve::LinearOutSlowIn => Self::KILN_EASING_CURVE_LINEAR_OUT_SLOW_IN, EasingCurve::FastOutLinearIn => Self::KILN_EASING_CURVE_FAST_OUT_LINEAR_IN, EasingCurve::Linear => Self::KILN_EASING_CURVE_LINEAR, EasingCurve::Ease => Self::KILN_EASING_CURVE_EASE, EasingCurve::EaseIn => Self::KILN_EASING_CURVE_EASE_IN, EasingCurve::EaseOut => Self::KILN_EASING_CURVE_EASE_OUT, EasingCurve::EaseInOut => Self::KILN_EASING_CURVE_EASE_IN_OUT, EasingCurve::EaseInSine => Self::KILN_EASING_CURVE_EASE_IN_SINE, EasingCurve::EaseOutSine => Self::KILN_EASING_CURVE_EASE_OUT_SINE, EasingCurve::EaseInOutSine => Self::KILN_EASING_CURVE_EASE_IN_OUT_SINE, EasingCurve::EaseInCubic => Self::KILN_EASING_CURVE_EASE_IN_CUBIC, EasingCurve::EaseOutCubic => Self::KILN_EASING_CURVE_EASE_OUT_CUBIC, EasingCurve::EaseInOutCubic => Self::KILN_EASING_CURVE_EASE_IN_OUT_CUBIC, EasingCurve::EaseInQuint => Self::KILN_EASING_CURVE_EASE_IN_QUINT, EasingCurve::EaseOutQuint => Self::KILN_EASING_CURVE_EASE_OUT_QUINT, EasingCurve::EaseInOutQuint => Self::KILN_EASING_CURVE_EASE_IN_OUT_QUINT, EasingCurve::EaseInCirc => Self::KILN_EASING_CURVE_EASE_IN_CIRC, EasingCurve::EaseOutCirc => Self::KILN_EASING_CURVE_EASE_OUT_CIRC, EasingCurve::EaseInOutCirc => Self::KILN_EASING_CURVE_EASE_IN_OUT_CIRC, EasingCurve::EaseInQuad => Self::KILN_EASING_CURVE_EASE_IN_QUAD, EasingCurve::EaseOutQuad => Self::KILN_EASING_CURVE_EASE_OUT_QUAD, EasingCurve::EaseInOutQuad => Self::KILN_EASING_CURVE_EASE_IN_OUT_QUAD, EasingCurve::EaseInQuart => Self::KILN_EASING_CURVE_EASE_IN_QUART, EasingCurve::EaseOutQuart => Self::KILN_EASING_CURVE_EASE_OUT_QUART, EasingCurve::EaseInOutQuart => Self::KILN_EASING_CURVE_EASE_IN_OUT_QUART, EasingCurve::EaseInExpo => Self::KILN_EASING_CURVE_EASE_IN_EXPO, EasingCurve::EaseOutExpo => Self::KILN_EASING_CURVE_EASE_OUT_EXPO, EasingCurve::EaseInOutExpo => Self::KILN_EASING_CURVE_EASE_IN_OUT_EXPO, EasingCurve::EaseInBack => Self::KILN_EASING_CURVE_EASE_IN_BACK, EasingCurve::EaseOutBack => Self::KILN_EASING_CURVE_EASE_OUT_BACK, EasingCurve::EaseInOutBack => Self::KILN_EASING_CURVE_EASE_IN_OUT_BACK, EasingCurve::EaseInElastic => Self::KILN_EASING_CURVE_EASE_IN_ELASTIC, EasingCurve::EaseOutElastic => Self::KILN_EASING_CURVE_EASE_OUT_ELASTIC, EasingCurve::EaseInOutElastic => Self::KILN_EASING_CURVE_EASE_IN_OUT_ELASTIC, EasingCurve::EaseInBounce => Self::KILN_EASING_CURVE_EASE_IN_BOUNCE, EasingCurve::EaseOutBounce => Self::KILN_EASING_CURVE_EASE_OUT_BOUNCE, EasingCurve::EaseInOutBounce => Self::KILN_EASING_CURVE_EASE_IN_OUT_BOUNCE } } }
+impl PartialEq<EasingCurve> for sys::kiln_easing_curve { fn eq(&self, other: &EasingCurve) -> bool { *self == sys::kiln_easing_curve::from(*other) } }
 impl From<sys::kiln_easing_curve> for EasingCurve { fn from(v: sys::kiln_easing_curve) -> Self { match v { sys::kiln_easing_curve::KILN_EASING_CURVE_LINEAR_OUT_SLOW_IN => EasingCurve::LinearOutSlowIn, sys::kiln_easing_curve::KILN_EASING_CURVE_FAST_OUT_LINEAR_IN => EasingCurve::FastOutLinearIn, sys::kiln_easing_curve::KILN_EASING_CURVE_LINEAR => EasingCurve::Linear, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE => EasingCurve::Ease, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN => EasingCurve::EaseIn, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT => EasingCurve::EaseOut, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT => EasingCurve::EaseInOut, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_SINE => EasingCurve::EaseInSine, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_SINE => EasingCurve::EaseOutSine, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_SINE => EasingCurve::EaseInOutSine, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_CUBIC => EasingCurve::EaseInCubic, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_CUBIC => EasingCurve::EaseOutCubic, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_CUBIC => EasingCurve::EaseInOutCubic, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_QUINT => EasingCurve::EaseInQuint, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_QUINT => EasingCurve::EaseOutQuint, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_QUINT => EasingCurve::EaseInOutQuint, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_CIRC => EasingCurve::EaseInCirc, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_CIRC => EasingCurve::EaseOutCirc, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_CIRC => EasingCurve::EaseInOutCirc, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_QUAD => EasingCurve::EaseInQuad, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_QUAD => EasingCurve::EaseOutQuad, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_QUAD => EasingCurve::EaseInOutQuad, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_QUART => EasingCurve::EaseInQuart, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_QUART => EasingCurve::EaseOutQuart, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_QUART => EasingCurve::EaseInOutQuart, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_EXPO => EasingCurve::EaseInExpo, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_EXPO => EasingCurve::EaseOutExpo, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_EXPO => EasingCurve::EaseInOutExpo, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_BACK => EasingCurve::EaseInBack, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_BACK => EasingCurve::EaseOutBack, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_BACK => EasingCurve::EaseInOutBack, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_ELASTIC => EasingCurve::EaseInElastic, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_ELASTIC => EasingCurve::EaseOutElastic, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_ELASTIC => EasingCurve::EaseInOutElastic, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_BOUNCE => EasingCurve::EaseInBounce, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_OUT_BOUNCE => EasingCurve::EaseOutBounce, sys::kiln_easing_curve::KILN_EASING_CURVE_EASE_IN_OUT_BOUNCE => EasingCurve::EaseInOutBounce, _ => EasingCurve::FastOutSlowIn } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EmojiSupportMatch { Default, None, All }
+impl From<EmojiSupportMatch> for sys::kiln_emoji_support_match { fn from(v: EmojiSupportMatch) -> Self { match v { EmojiSupportMatch::Default => Self::KILN_EMOJI_SUPPORT_MATCH_DEFAULT, EmojiSupportMatch::None => Self::KILN_EMOJI_SUPPORT_MATCH_NONE, EmojiSupportMatch::All => Self::KILN_EMOJI_SUPPORT_MATCH_ALL } } }
+impl PartialEq<EmojiSupportMatch> for sys::kiln_emoji_support_match { fn eq(&self, other: &EmojiSupportMatch) -> bool { *self == sys::kiln_emoji_support_match::from(*other) } }
+impl From<sys::kiln_emoji_support_match> for EmojiSupportMatch { fn from(v: sys::kiln_emoji_support_match) -> Self { match v { sys::kiln_emoji_support_match::KILN_EMOJI_SUPPORT_MATCH_NONE => EmojiSupportMatch::None, sys::kiln_emoji_support_match::KILN_EMOJI_SUPPORT_MATCH_ALL => EmojiSupportMatch::All, _ => EmojiSupportMatch::Default } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilterQuality { None, Low, Medium, High }
 impl From<FilterQuality> for sys::kiln_filter_quality { fn from(v: FilterQuality) -> Self { match v { FilterQuality::None => Self::KILN_FILTER_QUALITY_NONE, FilterQuality::Low => Self::KILN_FILTER_QUALITY_LOW, FilterQuality::Medium => Self::KILN_FILTER_QUALITY_MEDIUM, FilterQuality::High => Self::KILN_FILTER_QUALITY_HIGH } } }
+impl PartialEq<FilterQuality> for sys::kiln_filter_quality { fn eq(&self, other: &FilterQuality) -> bool { *self == sys::kiln_filter_quality::from(*other) } }
 impl From<sys::kiln_filter_quality> for FilterQuality { fn from(v: sys::kiln_filter_quality) -> Self { match v { sys::kiln_filter_quality::KILN_FILTER_QUALITY_LOW => FilterQuality::Low, sys::kiln_filter_quality::KILN_FILTER_QUALITY_MEDIUM => FilterQuality::Medium, sys::kiln_filter_quality::KILN_FILTER_QUALITY_HIGH => FilterQuality::High, _ => FilterQuality::None } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexAlignContent { Start, End, Center, Stretch, SpaceBetween, SpaceAround }
 impl From<FlexAlignContent> for sys::kiln_flex_align_content { fn from(v: FlexAlignContent) -> Self { match v { FlexAlignContent::Start => Self::KILN_FLEX_ALIGN_CONTENT_START, FlexAlignContent::End => Self::KILN_FLEX_ALIGN_CONTENT_END, FlexAlignContent::Center => Self::KILN_FLEX_ALIGN_CONTENT_CENTER, FlexAlignContent::Stretch => Self::KILN_FLEX_ALIGN_CONTENT_STRETCH, FlexAlignContent::SpaceBetween => Self::KILN_FLEX_ALIGN_CONTENT_SPACE_BETWEEN, FlexAlignContent::SpaceAround => Self::KILN_FLEX_ALIGN_CONTENT_SPACE_AROUND } } }
+impl PartialEq<FlexAlignContent> for sys::kiln_flex_align_content { fn eq(&self, other: &FlexAlignContent) -> bool { *self == sys::kiln_flex_align_content::from(*other) } }
 impl From<sys::kiln_flex_align_content> for FlexAlignContent { fn from(v: sys::kiln_flex_align_content) -> Self { match v { sys::kiln_flex_align_content::KILN_FLEX_ALIGN_CONTENT_END => FlexAlignContent::End, sys::kiln_flex_align_content::KILN_FLEX_ALIGN_CONTENT_CENTER => FlexAlignContent::Center, sys::kiln_flex_align_content::KILN_FLEX_ALIGN_CONTENT_STRETCH => FlexAlignContent::Stretch, sys::kiln_flex_align_content::KILN_FLEX_ALIGN_CONTENT_SPACE_BETWEEN => FlexAlignContent::SpaceBetween, sys::kiln_flex_align_content::KILN_FLEX_ALIGN_CONTENT_SPACE_AROUND => FlexAlignContent::SpaceAround, _ => FlexAlignContent::Start } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexAlignItems { Start, End, Center, Stretch, Baseline }
 impl From<FlexAlignItems> for sys::kiln_flex_align_items { fn from(v: FlexAlignItems) -> Self { match v { FlexAlignItems::Start => Self::KILN_FLEX_ALIGN_ITEMS_START, FlexAlignItems::End => Self::KILN_FLEX_ALIGN_ITEMS_END, FlexAlignItems::Center => Self::KILN_FLEX_ALIGN_ITEMS_CENTER, FlexAlignItems::Stretch => Self::KILN_FLEX_ALIGN_ITEMS_STRETCH, FlexAlignItems::Baseline => Self::KILN_FLEX_ALIGN_ITEMS_BASELINE } } }
+impl PartialEq<FlexAlignItems> for sys::kiln_flex_align_items { fn eq(&self, other: &FlexAlignItems) -> bool { *self == sys::kiln_flex_align_items::from(*other) } }
 impl From<sys::kiln_flex_align_items> for FlexAlignItems { fn from(v: sys::kiln_flex_align_items) -> Self { match v { sys::kiln_flex_align_items::KILN_FLEX_ALIGN_ITEMS_END => FlexAlignItems::End, sys::kiln_flex_align_items::KILN_FLEX_ALIGN_ITEMS_CENTER => FlexAlignItems::Center, sys::kiln_flex_align_items::KILN_FLEX_ALIGN_ITEMS_STRETCH => FlexAlignItems::Stretch, sys::kiln_flex_align_items::KILN_FLEX_ALIGN_ITEMS_BASELINE => FlexAlignItems::Baseline, _ => FlexAlignItems::Start } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexAlignSelf { Auto, Start, End, Center, Stretch, Baseline }
 impl From<FlexAlignSelf> for sys::kiln_flex_align_self { fn from(v: FlexAlignSelf) -> Self { match v { FlexAlignSelf::Auto => Self::KILN_FLEX_ALIGN_SELF_AUTO, FlexAlignSelf::Start => Self::KILN_FLEX_ALIGN_SELF_START, FlexAlignSelf::End => Self::KILN_FLEX_ALIGN_SELF_END, FlexAlignSelf::Center => Self::KILN_FLEX_ALIGN_SELF_CENTER, FlexAlignSelf::Stretch => Self::KILN_FLEX_ALIGN_SELF_STRETCH, FlexAlignSelf::Baseline => Self::KILN_FLEX_ALIGN_SELF_BASELINE } } }
+impl PartialEq<FlexAlignSelf> for sys::kiln_flex_align_self { fn eq(&self, other: &FlexAlignSelf) -> bool { *self == sys::kiln_flex_align_self::from(*other) } }
 impl From<sys::kiln_flex_align_self> for FlexAlignSelf { fn from(v: sys::kiln_flex_align_self) -> Self { match v { sys::kiln_flex_align_self::KILN_FLEX_ALIGN_SELF_START => FlexAlignSelf::Start, sys::kiln_flex_align_self::KILN_FLEX_ALIGN_SELF_END => FlexAlignSelf::End, sys::kiln_flex_align_self::KILN_FLEX_ALIGN_SELF_CENTER => FlexAlignSelf::Center, sys::kiln_flex_align_self::KILN_FLEX_ALIGN_SELF_STRETCH => FlexAlignSelf::Stretch, sys::kiln_flex_align_self::KILN_FLEX_ALIGN_SELF_BASELINE => FlexAlignSelf::Baseline, _ => FlexAlignSelf::Auto } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexBasisKind { Auto, Dp, Percent }
 impl From<FlexBasisKind> for sys::kiln_flex_basis_kind { fn from(v: FlexBasisKind) -> Self { match v { FlexBasisKind::Auto => Self::KILN_FLEX_BASIS_KIND_AUTO, FlexBasisKind::Dp => Self::KILN_FLEX_BASIS_KIND_DP, FlexBasisKind::Percent => Self::KILN_FLEX_BASIS_KIND_PERCENT } } }
+impl PartialEq<FlexBasisKind> for sys::kiln_flex_basis_kind { fn eq(&self, other: &FlexBasisKind) -> bool { *self == sys::kiln_flex_basis_kind::from(*other) } }
 impl From<sys::kiln_flex_basis_kind> for FlexBasisKind { fn from(v: sys::kiln_flex_basis_kind) -> Self { match v { sys::kiln_flex_basis_kind::KILN_FLEX_BASIS_KIND_DP => FlexBasisKind::Dp, sys::kiln_flex_basis_kind::KILN_FLEX_BASIS_KIND_PERCENT => FlexBasisKind::Percent, _ => FlexBasisKind::Auto } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexDirection { Row, Column, RowReverse, ColumnReverse }
 impl From<FlexDirection> for sys::kiln_flex_direction { fn from(v: FlexDirection) -> Self { match v { FlexDirection::Row => Self::KILN_FLEX_DIRECTION_ROW, FlexDirection::Column => Self::KILN_FLEX_DIRECTION_COLUMN, FlexDirection::RowReverse => Self::KILN_FLEX_DIRECTION_ROW_REVERSE, FlexDirection::ColumnReverse => Self::KILN_FLEX_DIRECTION_COLUMN_REVERSE } } }
+impl PartialEq<FlexDirection> for sys::kiln_flex_direction { fn eq(&self, other: &FlexDirection) -> bool { *self == sys::kiln_flex_direction::from(*other) } }
 impl From<sys::kiln_flex_direction> for FlexDirection { fn from(v: sys::kiln_flex_direction) -> Self { match v { sys::kiln_flex_direction::KILN_FLEX_DIRECTION_COLUMN => FlexDirection::Column, sys::kiln_flex_direction::KILN_FLEX_DIRECTION_ROW_REVERSE => FlexDirection::RowReverse, sys::kiln_flex_direction::KILN_FLEX_DIRECTION_COLUMN_REVERSE => FlexDirection::ColumnReverse, _ => FlexDirection::Row } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexJustifyContent { Start, End, Center, SpaceBetween, SpaceAround, SpaceEvenly }
 impl From<FlexJustifyContent> for sys::kiln_flex_justify_content { fn from(v: FlexJustifyContent) -> Self { match v { FlexJustifyContent::Start => Self::KILN_FLEX_JUSTIFY_CONTENT_START, FlexJustifyContent::End => Self::KILN_FLEX_JUSTIFY_CONTENT_END, FlexJustifyContent::Center => Self::KILN_FLEX_JUSTIFY_CONTENT_CENTER, FlexJustifyContent::SpaceBetween => Self::KILN_FLEX_JUSTIFY_CONTENT_SPACE_BETWEEN, FlexJustifyContent::SpaceAround => Self::KILN_FLEX_JUSTIFY_CONTENT_SPACE_AROUND, FlexJustifyContent::SpaceEvenly => Self::KILN_FLEX_JUSTIFY_CONTENT_SPACE_EVENLY } } }
+impl PartialEq<FlexJustifyContent> for sys::kiln_flex_justify_content { fn eq(&self, other: &FlexJustifyContent) -> bool { *self == sys::kiln_flex_justify_content::from(*other) } }
 impl From<sys::kiln_flex_justify_content> for FlexJustifyContent { fn from(v: sys::kiln_flex_justify_content) -> Self { match v { sys::kiln_flex_justify_content::KILN_FLEX_JUSTIFY_CONTENT_END => FlexJustifyContent::End, sys::kiln_flex_justify_content::KILN_FLEX_JUSTIFY_CONTENT_CENTER => FlexJustifyContent::Center, sys::kiln_flex_justify_content::KILN_FLEX_JUSTIFY_CONTENT_SPACE_BETWEEN => FlexJustifyContent::SpaceBetween, sys::kiln_flex_justify_content::KILN_FLEX_JUSTIFY_CONTENT_SPACE_AROUND => FlexJustifyContent::SpaceAround, sys::kiln_flex_justify_content::KILN_FLEX_JUSTIFY_CONTENT_SPACE_EVENLY => FlexJustifyContent::SpaceEvenly, _ => FlexJustifyContent::Start } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlexWrap { NoWrap, Wrap, WrapReverse }
 impl From<FlexWrap> for sys::kiln_flex_wrap { fn from(v: FlexWrap) -> Self { match v { FlexWrap::NoWrap => Self::KILN_FLEX_WRAP_NO_WRAP, FlexWrap::Wrap => Self::KILN_FLEX_WRAP_WRAP, FlexWrap::WrapReverse => Self::KILN_FLEX_WRAP_WRAP_REVERSE } } }
+impl PartialEq<FlexWrap> for sys::kiln_flex_wrap { fn eq(&self, other: &FlexWrap) -> bool { *self == sys::kiln_flex_wrap::from(*other) } }
 impl From<sys::kiln_flex_wrap> for FlexWrap { fn from(v: sys::kiln_flex_wrap) -> Self { match v { sys::kiln_flex_wrap::KILN_FLEX_WRAP_WRAP => FlexWrap::Wrap, sys::kiln_flex_wrap::KILN_FLEX_WRAP_WRAP_REVERSE => FlexWrap::WrapReverse, _ => FlexWrap::NoWrap } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FocusState { Inactive, Active, ActiveParent, Captured }
 impl From<FocusState> for sys::kiln_focus_state { fn from(v: FocusState) -> Self { match v { FocusState::Inactive => Self::KILN_FOCUS_STATE_INACTIVE, FocusState::Active => Self::KILN_FOCUS_STATE_ACTIVE, FocusState::ActiveParent => Self::KILN_FOCUS_STATE_ACTIVE_PARENT, FocusState::Captured => Self::KILN_FOCUS_STATE_CAPTURED } } }
+impl PartialEq<FocusState> for sys::kiln_focus_state { fn eq(&self, other: &FocusState) -> bool { *self == sys::kiln_focus_state::from(*other) } }
 impl From<sys::kiln_focus_state> for FocusState { fn from(v: sys::kiln_focus_state) -> Self { match v { sys::kiln_focus_state::KILN_FOCUS_STATE_ACTIVE => FocusState::Active, sys::kiln_focus_state::KILN_FOCUS_STATE_ACTIVE_PARENT => FocusState::ActiveParent, sys::kiln_focus_state::KILN_FOCUS_STATE_CAPTURED => FocusState::Captured, _ => FocusState::Inactive } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Focusability { SystemDefined, Always, Never }
 impl From<Focusability> for sys::kiln_focusability { fn from(v: Focusability) -> Self { match v { Focusability::SystemDefined => Self::KILN_FOCUSABILITY_SYSTEM_DEFINED, Focusability::Always => Self::KILN_FOCUSABILITY_ALWAYS, Focusability::Never => Self::KILN_FOCUSABILITY_NEVER } } }
+impl PartialEq<Focusability> for sys::kiln_focusability { fn eq(&self, other: &Focusability) -> bool { *self == sys::kiln_focusability::from(*other) } }
 impl From<sys::kiln_focusability> for Focusability { fn from(v: sys::kiln_focusability) -> Self { match v { sys::kiln_focusability::KILN_FOCUSABILITY_ALWAYS => Focusability::Always, sys::kiln_focusability::KILN_FOCUSABILITY_NEVER => Focusability::Never, _ => Focusability::SystemDefined } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFamilyKind { Default, SansSerif, Serif, Monospace, Cursive, SystemName, Fonts }
+impl From<FontFamilyKind> for sys::kiln_font_family_kind { fn from(v: FontFamilyKind) -> Self { match v { FontFamilyKind::Default => Self::KILN_FONT_FAMILY_KIND_DEFAULT, FontFamilyKind::SansSerif => Self::KILN_FONT_FAMILY_KIND_SANS_SERIF, FontFamilyKind::Serif => Self::KILN_FONT_FAMILY_KIND_SERIF, FontFamilyKind::Monospace => Self::KILN_FONT_FAMILY_KIND_MONOSPACE, FontFamilyKind::Cursive => Self::KILN_FONT_FAMILY_KIND_CURSIVE, FontFamilyKind::SystemName => Self::KILN_FONT_FAMILY_KIND_SYSTEM_NAME, FontFamilyKind::Fonts => Self::KILN_FONT_FAMILY_KIND_FONTS } } }
+impl PartialEq<FontFamilyKind> for sys::kiln_font_family_kind { fn eq(&self, other: &FontFamilyKind) -> bool { *self == sys::kiln_font_family_kind::from(*other) } }
+impl From<sys::kiln_font_family_kind> for FontFamilyKind { fn from(v: sys::kiln_font_family_kind) -> Self { match v { sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_SANS_SERIF => FontFamilyKind::SansSerif, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_SERIF => FontFamilyKind::Serif, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_MONOSPACE => FontFamilyKind::Monospace, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_CURSIVE => FontFamilyKind::Cursive, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_SYSTEM_NAME => FontFamilyKind::SystemName, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_FONTS => FontFamilyKind::Fonts, _ => FontFamilyKind::Default } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontLoadingStrategy { Blocking, OptionalLocal, Async }
+impl From<FontLoadingStrategy> for sys::kiln_font_loading_strategy { fn from(v: FontLoadingStrategy) -> Self { match v { FontLoadingStrategy::Blocking => Self::KILN_FONT_LOADING_STRATEGY_BLOCKING, FontLoadingStrategy::OptionalLocal => Self::KILN_FONT_LOADING_STRATEGY_OPTIONAL_LOCAL, FontLoadingStrategy::Async => Self::KILN_FONT_LOADING_STRATEGY_ASYNC } } }
+impl PartialEq<FontLoadingStrategy> for sys::kiln_font_loading_strategy { fn eq(&self, other: &FontLoadingStrategy) -> bool { *self == sys::kiln_font_loading_strategy::from(*other) } }
+impl From<sys::kiln_font_loading_strategy> for FontLoadingStrategy { fn from(v: sys::kiln_font_loading_strategy) -> Self { match v { sys::kiln_font_loading_strategy::KILN_FONT_LOADING_STRATEGY_OPTIONAL_LOCAL => FontLoadingStrategy::OptionalLocal, sys::kiln_font_loading_strategy::KILN_FONT_LOADING_STRATEGY_ASYNC => FontLoadingStrategy::Async, _ => FontLoadingStrategy::Blocking } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontSource { Asset, File, Downloadable, Device }
+impl From<FontSource> for sys::kiln_font_source { fn from(v: FontSource) -> Self { match v { FontSource::Asset => Self::KILN_FONT_SOURCE_ASSET, FontSource::File => Self::KILN_FONT_SOURCE_FILE, FontSource::Downloadable => Self::KILN_FONT_SOURCE_DOWNLOADABLE, FontSource::Device => Self::KILN_FONT_SOURCE_DEVICE } } }
+impl PartialEq<FontSource> for sys::kiln_font_source { fn eq(&self, other: &FontSource) -> bool { *self == sys::kiln_font_source::from(*other) } }
+impl From<sys::kiln_font_source> for FontSource { fn from(v: sys::kiln_font_source) -> Self { match v { sys::kiln_font_source::KILN_FONT_SOURCE_FILE => FontSource::File, sys::kiln_font_source::KILN_FONT_SOURCE_DOWNLOADABLE => FontSource::Downloadable, sys::kiln_font_source::KILN_FONT_SOURCE_DEVICE => FontSource::Device, _ => FontSource::Asset } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontStyle { Normal, Italic }
+impl From<FontStyle> for sys::kiln_font_style { fn from(v: FontStyle) -> Self { match v { FontStyle::Normal => Self::KILN_FONT_STYLE_NORMAL, FontStyle::Italic => Self::KILN_FONT_STYLE_ITALIC } } }
+impl PartialEq<FontStyle> for sys::kiln_font_style { fn eq(&self, other: &FontStyle) -> bool { *self == sys::kiln_font_style::from(*other) } }
+impl From<sys::kiln_font_style> for FontStyle { fn from(v: sys::kiln_font_style) -> Self { match v { sys::kiln_font_style::KILN_FONT_STYLE_ITALIC => FontStyle::Italic, _ => FontStyle::Normal } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontSynthesis { None, Weight, Style, All }
+impl From<FontSynthesis> for sys::kiln_font_synthesis { fn from(v: FontSynthesis) -> Self { match v { FontSynthesis::None => Self::KILN_FONT_SYNTHESIS_NONE, FontSynthesis::Weight => Self::KILN_FONT_SYNTHESIS_WEIGHT, FontSynthesis::Style => Self::KILN_FONT_SYNTHESIS_STYLE, FontSynthesis::All => Self::KILN_FONT_SYNTHESIS_ALL } } }
+impl PartialEq<FontSynthesis> for sys::kiln_font_synthesis { fn eq(&self, other: &FontSynthesis) -> bool { *self == sys::kiln_font_synthesis::from(*other) } }
+impl From<sys::kiln_font_synthesis> for FontSynthesis { fn from(v: sys::kiln_font_synthesis) -> Self { match v { sys::kiln_font_synthesis::KILN_FONT_SYNTHESIS_WEIGHT => FontSynthesis::Weight, sys::kiln_font_synthesis::KILN_FONT_SYNTHESIS_STYLE => FontSynthesis::Style, sys::kiln_font_synthesis::KILN_FONT_SYNTHESIS_ALL => FontSynthesis::All, _ => FontSynthesis::None } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GridTrackSizeType { Fixed, Percentage, Flex, MinContent, MaxContent, Auto, MinMax }
 impl From<GridTrackSizeType> for sys::kiln_grid_track_size_type { fn from(v: GridTrackSizeType) -> Self { match v { GridTrackSizeType::Fixed => Self::KILN_GRID_TRACK_SIZE_TYPE_FIXED, GridTrackSizeType::Percentage => Self::KILN_GRID_TRACK_SIZE_TYPE_PERCENTAGE, GridTrackSizeType::Flex => Self::KILN_GRID_TRACK_SIZE_TYPE_FLEX, GridTrackSizeType::MinContent => Self::KILN_GRID_TRACK_SIZE_TYPE_MIN_CONTENT, GridTrackSizeType::MaxContent => Self::KILN_GRID_TRACK_SIZE_TYPE_MAX_CONTENT, GridTrackSizeType::Auto => Self::KILN_GRID_TRACK_SIZE_TYPE_AUTO, GridTrackSizeType::MinMax => Self::KILN_GRID_TRACK_SIZE_TYPE_MIN_MAX } } }
+impl PartialEq<GridTrackSizeType> for sys::kiln_grid_track_size_type { fn eq(&self, other: &GridTrackSizeType) -> bool { *self == sys::kiln_grid_track_size_type::from(*other) } }
 impl From<sys::kiln_grid_track_size_type> for GridTrackSizeType { fn from(v: sys::kiln_grid_track_size_type) -> Self { match v { sys::kiln_grid_track_size_type::KILN_GRID_TRACK_SIZE_TYPE_PERCENTAGE => GridTrackSizeType::Percentage, sys::kiln_grid_track_size_type::KILN_GRID_TRACK_SIZE_TYPE_FLEX => GridTrackSizeType::Flex, sys::kiln_grid_track_size_type::KILN_GRID_TRACK_SIZE_TYPE_MIN_CONTENT => GridTrackSizeType::MinContent, sys::kiln_grid_track_size_type::KILN_GRID_TRACK_SIZE_TYPE_MAX_CONTENT => GridTrackSizeType::MaxContent, sys::kiln_grid_track_size_type::KILN_GRID_TRACK_SIZE_TYPE_AUTO => GridTrackSizeType::Auto, sys::kiln_grid_track_size_type::KILN_GRID_TRACK_SIZE_TYPE_MIN_MAX => GridTrackSizeType::MinMax, _ => GridTrackSizeType::Fixed } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hyphens { Unspecified, None, Auto }
+impl From<Hyphens> for sys::kiln_hyphens { fn from(v: Hyphens) -> Self { match v { Hyphens::Unspecified => Self::KILN_HYPHENS_UNSPECIFIED, Hyphens::None => Self::KILN_HYPHENS_NONE, Hyphens::Auto => Self::KILN_HYPHENS_AUTO } } }
+impl PartialEq<Hyphens> for sys::kiln_hyphens { fn eq(&self, other: &Hyphens) -> bool { *self == sys::kiln_hyphens::from(*other) } }
+impl From<sys::kiln_hyphens> for Hyphens { fn from(v: sys::kiln_hyphens) -> Self { match v { sys::kiln_hyphens::KILN_HYPHENS_NONE => Hyphens::None, sys::kiln_hyphens::KILN_HYPHENS_AUTO => Hyphens::Auto, _ => Hyphens::Unspecified } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImeAction { Default, None, Go, Search, Send, Previous, Next, Done }
 impl From<ImeAction> for sys::kiln_ime_action { fn from(v: ImeAction) -> Self { match v { ImeAction::Default => Self::KILN_IME_ACTION_DEFAULT, ImeAction::None => Self::KILN_IME_ACTION_NONE, ImeAction::Go => Self::KILN_IME_ACTION_GO, ImeAction::Search => Self::KILN_IME_ACTION_SEARCH, ImeAction::Send => Self::KILN_IME_ACTION_SEND, ImeAction::Previous => Self::KILN_IME_ACTION_PREVIOUS, ImeAction::Next => Self::KILN_IME_ACTION_NEXT, ImeAction::Done => Self::KILN_IME_ACTION_DONE } } }
+impl PartialEq<ImeAction> for sys::kiln_ime_action { fn eq(&self, other: &ImeAction) -> bool { *self == sys::kiln_ime_action::from(*other) } }
 impl From<sys::kiln_ime_action> for ImeAction { fn from(v: sys::kiln_ime_action) -> Self { match v { sys::kiln_ime_action::KILN_IME_ACTION_NONE => ImeAction::None, sys::kiln_ime_action::KILN_IME_ACTION_GO => ImeAction::Go, sys::kiln_ime_action::KILN_IME_ACTION_SEARCH => ImeAction::Search, sys::kiln_ime_action::KILN_IME_ACTION_SEND => ImeAction::Send, sys::kiln_ime_action::KILN_IME_ACTION_PREVIOUS => ImeAction::Previous, sys::kiln_ime_action::KILN_IME_ACTION_NEXT => ImeAction::Next, sys::kiln_ime_action::KILN_IME_ACTION_DONE => ImeAction::Done, _ => ImeAction::Default } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntrinsicSize { Min, Max }
 impl From<IntrinsicSize> for sys::kiln_intrinsic_size { fn from(v: IntrinsicSize) -> Self { match v { IntrinsicSize::Min => Self::KILN_INTRINSIC_SIZE_MIN, IntrinsicSize::Max => Self::KILN_INTRINSIC_SIZE_MAX } } }
+impl PartialEq<IntrinsicSize> for sys::kiln_intrinsic_size { fn eq(&self, other: &IntrinsicSize) -> bool { *self == sys::kiln_intrinsic_size::from(*other) } }
 impl From<sys::kiln_intrinsic_size> for IntrinsicSize { fn from(v: sys::kiln_intrinsic_size) -> Self { match v { sys::kiln_intrinsic_size::KILN_INTRINSIC_SIZE_MAX => IntrinsicSize::Max, _ => IntrinsicSize::Min } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyEventType { Unknown, KeyDown, KeyUp }
 impl From<KeyEventType> for sys::kiln_key_event_type { fn from(v: KeyEventType) -> Self { match v { KeyEventType::Unknown => Self::KILN_KEY_EVENT_TYPE_UNKNOWN, KeyEventType::KeyDown => Self::KILN_KEY_EVENT_TYPE_KEY_DOWN, KeyEventType::KeyUp => Self::KILN_KEY_EVENT_TYPE_KEY_UP } } }
+impl PartialEq<KeyEventType> for sys::kiln_key_event_type { fn eq(&self, other: &KeyEventType) -> bool { *self == sys::kiln_key_event_type::from(*other) } }
 impl From<sys::kiln_key_event_type> for KeyEventType { fn from(v: sys::kiln_key_event_type) -> Self { match v { sys::kiln_key_event_type::KILN_KEY_EVENT_TYPE_KEY_DOWN => KeyEventType::KeyDown, sys::kiln_key_event_type::KILN_KEY_EVENT_TYPE_KEY_UP => KeyEventType::KeyUp, _ => KeyEventType::Unknown } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyboardType { Text, Ascii, Number, Phone, Uri, Email, Password, NumberPassword, Decimal, PasswordVisible, PostalAddress, PersonName, EmailSubject, ShortMessage, LongMessage, Filter, Phonetic, DateTime, Date, Time, NumberSigned, DecimalSigned, DecimalPassword, NumberPasswordSigned, DecimalPasswordSigned }
 impl From<KeyboardType> for sys::kiln_keyboard_type { fn from(v: KeyboardType) -> Self { match v { KeyboardType::Text => Self::KILN_KEYBOARD_TYPE_TEXT, KeyboardType::Ascii => Self::KILN_KEYBOARD_TYPE_ASCII, KeyboardType::Number => Self::KILN_KEYBOARD_TYPE_NUMBER, KeyboardType::Phone => Self::KILN_KEYBOARD_TYPE_PHONE, KeyboardType::Uri => Self::KILN_KEYBOARD_TYPE_URI, KeyboardType::Email => Self::KILN_KEYBOARD_TYPE_EMAIL, KeyboardType::Password => Self::KILN_KEYBOARD_TYPE_PASSWORD, KeyboardType::NumberPassword => Self::KILN_KEYBOARD_TYPE_NUMBER_PASSWORD, KeyboardType::Decimal => Self::KILN_KEYBOARD_TYPE_DECIMAL, KeyboardType::PasswordVisible => Self::KILN_KEYBOARD_TYPE_PASSWORD_VISIBLE, KeyboardType::PostalAddress => Self::KILN_KEYBOARD_TYPE_POSTAL_ADDRESS, KeyboardType::PersonName => Self::KILN_KEYBOARD_TYPE_PERSON_NAME, KeyboardType::EmailSubject => Self::KILN_KEYBOARD_TYPE_EMAIL_SUBJECT, KeyboardType::ShortMessage => Self::KILN_KEYBOARD_TYPE_SHORT_MESSAGE, KeyboardType::LongMessage => Self::KILN_KEYBOARD_TYPE_LONG_MESSAGE, KeyboardType::Filter => Self::KILN_KEYBOARD_TYPE_FILTER, KeyboardType::Phonetic => Self::KILN_KEYBOARD_TYPE_PHONETIC, KeyboardType::DateTime => Self::KILN_KEYBOARD_TYPE_DATE_TIME, KeyboardType::Date => Self::KILN_KEYBOARD_TYPE_DATE, KeyboardType::Time => Self::KILN_KEYBOARD_TYPE_TIME, KeyboardType::NumberSigned => Self::KILN_KEYBOARD_TYPE_NUMBER_SIGNED, KeyboardType::DecimalSigned => Self::KILN_KEYBOARD_TYPE_DECIMAL_SIGNED, KeyboardType::DecimalPassword => Self::KILN_KEYBOARD_TYPE_DECIMAL_PASSWORD, KeyboardType::NumberPasswordSigned => Self::KILN_KEYBOARD_TYPE_NUMBER_PASSWORD_SIGNED, KeyboardType::DecimalPasswordSigned => Self::KILN_KEYBOARD_TYPE_DECIMAL_PASSWORD_SIGNED } } }
+impl PartialEq<KeyboardType> for sys::kiln_keyboard_type { fn eq(&self, other: &KeyboardType) -> bool { *self == sys::kiln_keyboard_type::from(*other) } }
 impl From<sys::kiln_keyboard_type> for KeyboardType { fn from(v: sys::kiln_keyboard_type) -> Self { match v { sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_ASCII => KeyboardType::Ascii, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_NUMBER => KeyboardType::Number, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_PHONE => KeyboardType::Phone, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_URI => KeyboardType::Uri, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_EMAIL => KeyboardType::Email, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_PASSWORD => KeyboardType::Password, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_NUMBER_PASSWORD => KeyboardType::NumberPassword, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_DECIMAL => KeyboardType::Decimal, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_PASSWORD_VISIBLE => KeyboardType::PasswordVisible, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_POSTAL_ADDRESS => KeyboardType::PostalAddress, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_PERSON_NAME => KeyboardType::PersonName, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_EMAIL_SUBJECT => KeyboardType::EmailSubject, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_SHORT_MESSAGE => KeyboardType::ShortMessage, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_LONG_MESSAGE => KeyboardType::LongMessage, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_FILTER => KeyboardType::Filter, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_PHONETIC => KeyboardType::Phonetic, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_DATE_TIME => KeyboardType::DateTime, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_DATE => KeyboardType::Date, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_TIME => KeyboardType::Time, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_NUMBER_SIGNED => KeyboardType::NumberSigned, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_DECIMAL_SIGNED => KeyboardType::DecimalSigned, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_DECIMAL_PASSWORD => KeyboardType::DecimalPassword, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_NUMBER_PASSWORD_SIGNED => KeyboardType::NumberPasswordSigned, sys::kiln_keyboard_type::KILN_KEYBOARD_TYPE_DECIMAL_PASSWORD_SIGNED => KeyboardType::DecimalPasswordSigned, _ => KeyboardType::Text } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyframeArc { Linear, Below, Above }
 impl From<KeyframeArc> for sys::kiln_keyframe_arc { fn from(v: KeyframeArc) -> Self { match v { KeyframeArc::Linear => Self::KILN_KEYFRAME_ARC_LINEAR, KeyframeArc::Below => Self::KILN_KEYFRAME_ARC_BELOW, KeyframeArc::Above => Self::KILN_KEYFRAME_ARC_ABOVE } } }
+impl PartialEq<KeyframeArc> for sys::kiln_keyframe_arc { fn eq(&self, other: &KeyframeArc) -> bool { *self == sys::kiln_keyframe_arc::from(*other) } }
 impl From<sys::kiln_keyframe_arc> for KeyframeArc { fn from(v: sys::kiln_keyframe_arc) -> Self { match v { sys::kiln_keyframe_arc::KILN_KEYFRAME_ARC_BELOW => KeyframeArc::Below, sys::kiln_keyframe_arc::KILN_KEYFRAME_ARC_ABOVE => KeyframeArc::Above, _ => KeyframeArc::Linear } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayoutDirection { Ltr, Rtl }
 impl From<LayoutDirection> for sys::kiln_layout_direction { fn from(v: LayoutDirection) -> Self { match v { LayoutDirection::Ltr => Self::KILN_LAYOUT_DIRECTION_LTR, LayoutDirection::Rtl => Self::KILN_LAYOUT_DIRECTION_RTL } } }
+impl PartialEq<LayoutDirection> for sys::kiln_layout_direction { fn eq(&self, other: &LayoutDirection) -> bool { *self == sys::kiln_layout_direction::from(*other) } }
 impl From<sys::kiln_layout_direction> for LayoutDirection { fn from(v: sys::kiln_layout_direction) -> Self { match v { sys::kiln_layout_direction::KILN_LAYOUT_DIRECTION_RTL => LayoutDirection::Rtl, _ => LayoutDirection::Ltr } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleEvent { OnCreate, OnStart, OnResume, OnPause, OnStop, OnAny }
 impl From<LifecycleEvent> for sys::kiln_lifecycle_event { fn from(v: LifecycleEvent) -> Self { match v { LifecycleEvent::OnCreate => Self::KILN_LIFECYCLE_EVENT_ON_CREATE, LifecycleEvent::OnStart => Self::KILN_LIFECYCLE_EVENT_ON_START, LifecycleEvent::OnResume => Self::KILN_LIFECYCLE_EVENT_ON_RESUME, LifecycleEvent::OnPause => Self::KILN_LIFECYCLE_EVENT_ON_PAUSE, LifecycleEvent::OnStop => Self::KILN_LIFECYCLE_EVENT_ON_STOP, LifecycleEvent::OnAny => Self::KILN_LIFECYCLE_EVENT_ON_ANY } } }
+impl PartialEq<LifecycleEvent> for sys::kiln_lifecycle_event { fn eq(&self, other: &LifecycleEvent) -> bool { *self == sys::kiln_lifecycle_event::from(*other) } }
 impl From<sys::kiln_lifecycle_event> for LifecycleEvent { fn from(v: sys::kiln_lifecycle_event) -> Self { match v { sys::kiln_lifecycle_event::KILN_LIFECYCLE_EVENT_ON_START => LifecycleEvent::OnStart, sys::kiln_lifecycle_event::KILN_LIFECYCLE_EVENT_ON_RESUME => LifecycleEvent::OnResume, sys::kiln_lifecycle_event::KILN_LIFECYCLE_EVENT_ON_PAUSE => LifecycleEvent::OnPause, sys::kiln_lifecycle_event::KILN_LIFECYCLE_EVENT_ON_STOP => LifecycleEvent::OnStop, sys::kiln_lifecycle_event::KILN_LIFECYCLE_EVENT_ON_ANY => LifecycleEvent::OnAny, _ => LifecycleEvent::OnCreate } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleState { Destroyed, Initialized, Created, Started, Resumed }
 impl From<LifecycleState> for sys::kiln_lifecycle_state { fn from(v: LifecycleState) -> Self { match v { LifecycleState::Destroyed => Self::KILN_LIFECYCLE_STATE_DESTROYED, LifecycleState::Initialized => Self::KILN_LIFECYCLE_STATE_INITIALIZED, LifecycleState::Created => Self::KILN_LIFECYCLE_STATE_CREATED, LifecycleState::Started => Self::KILN_LIFECYCLE_STATE_STARTED, LifecycleState::Resumed => Self::KILN_LIFECYCLE_STATE_RESUMED } } }
+impl PartialEq<LifecycleState> for sys::kiln_lifecycle_state { fn eq(&self, other: &LifecycleState) -> bool { *self == sys::kiln_lifecycle_state::from(*other) } }
 impl From<sys::kiln_lifecycle_state> for LifecycleState { fn from(v: sys::kiln_lifecycle_state) -> Self { match v { sys::kiln_lifecycle_state::KILN_LIFECYCLE_STATE_INITIALIZED => LifecycleState::Initialized, sys::kiln_lifecycle_state::KILN_LIFECYCLE_STATE_CREATED => LifecycleState::Created, sys::kiln_lifecycle_state::KILN_LIFECYCLE_STATE_STARTED => LifecycleState::Started, sys::kiln_lifecycle_state::KILN_LIFECYCLE_STATE_RESUMED => LifecycleState::Resumed, _ => LifecycleState::Destroyed } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LightPositionKind { Local, Global, Anchored }
 impl From<LightPositionKind> for sys::kiln_light_position_kind { fn from(v: LightPositionKind) -> Self { match v { LightPositionKind::Local => Self::KILN_LIGHT_POSITION_KIND_LOCAL, LightPositionKind::Global => Self::KILN_LIGHT_POSITION_KIND_GLOBAL, LightPositionKind::Anchored => Self::KILN_LIGHT_POSITION_KIND_ANCHORED } } }
+impl PartialEq<LightPositionKind> for sys::kiln_light_position_kind { fn eq(&self, other: &LightPositionKind) -> bool { *self == sys::kiln_light_position_kind::from(*other) } }
 impl From<sys::kiln_light_position_kind> for LightPositionKind { fn from(v: sys::kiln_light_position_kind) -> Self { match v { sys::kiln_light_position_kind::KILN_LIGHT_POSITION_KIND_GLOBAL => LightPositionKind::Global, sys::kiln_light_position_kind::KILN_LIGHT_POSITION_KIND_ANCHORED => LightPositionKind::Anchored, _ => LightPositionKind::Local } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LightType { Directional, Point, Spot }
 impl From<LightType> for sys::kiln_light_type { fn from(v: LightType) -> Self { match v { LightType::Directional => Self::KILN_LIGHT_TYPE_DIRECTIONAL, LightType::Point => Self::KILN_LIGHT_TYPE_POINT, LightType::Spot => Self::KILN_LIGHT_TYPE_SPOT } } }
+impl PartialEq<LightType> for sys::kiln_light_type { fn eq(&self, other: &LightType) -> bool { *self == sys::kiln_light_type::from(*other) } }
 impl From<sys::kiln_light_type> for LightType { fn from(v: sys::kiln_light_type) -> Self { match v { sys::kiln_light_type::KILN_LIGHT_TYPE_POINT => LightType::Point, sys::kiln_light_type::KILN_LIGHT_TYPE_SPOT => LightType::Spot, _ => LightType::Directional } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineHeightStyleMode { Fixed, Minimum, Tight, PerLine }
+impl From<LineHeightStyleMode> for sys::kiln_line_height_style_mode { fn from(v: LineHeightStyleMode) -> Self { match v { LineHeightStyleMode::Fixed => Self::KILN_LINE_HEIGHT_STYLE_MODE_FIXED, LineHeightStyleMode::Minimum => Self::KILN_LINE_HEIGHT_STYLE_MODE_MINIMUM, LineHeightStyleMode::Tight => Self::KILN_LINE_HEIGHT_STYLE_MODE_TIGHT, LineHeightStyleMode::PerLine => Self::KILN_LINE_HEIGHT_STYLE_MODE_PER_LINE } } }
+impl PartialEq<LineHeightStyleMode> for sys::kiln_line_height_style_mode { fn eq(&self, other: &LineHeightStyleMode) -> bool { *self == sys::kiln_line_height_style_mode::from(*other) } }
+impl From<sys::kiln_line_height_style_mode> for LineHeightStyleMode { fn from(v: sys::kiln_line_height_style_mode) -> Self { match v { sys::kiln_line_height_style_mode::KILN_LINE_HEIGHT_STYLE_MODE_MINIMUM => LineHeightStyleMode::Minimum, sys::kiln_line_height_style_mode::KILN_LINE_HEIGHT_STYLE_MODE_TIGHT => LineHeightStyleMode::Tight, sys::kiln_line_height_style_mode::KILN_LINE_HEIGHT_STYLE_MODE_PER_LINE => LineHeightStyleMode::PerLine, _ => LineHeightStyleMode::Fixed } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineHeightStyleTrim { None, FirstLineTop, LastLineBottom, Both }
+impl From<LineHeightStyleTrim> for sys::kiln_line_height_style_trim { fn from(v: LineHeightStyleTrim) -> Self { match v { LineHeightStyleTrim::None => Self::KILN_LINE_HEIGHT_STYLE_TRIM_NONE, LineHeightStyleTrim::FirstLineTop => Self::KILN_LINE_HEIGHT_STYLE_TRIM_FIRST_LINE_TOP, LineHeightStyleTrim::LastLineBottom => Self::KILN_LINE_HEIGHT_STYLE_TRIM_LAST_LINE_BOTTOM, LineHeightStyleTrim::Both => Self::KILN_LINE_HEIGHT_STYLE_TRIM_BOTH } } }
+impl PartialEq<LineHeightStyleTrim> for sys::kiln_line_height_style_trim { fn eq(&self, other: &LineHeightStyleTrim) -> bool { *self == sys::kiln_line_height_style_trim::from(*other) } }
+impl From<sys::kiln_line_height_style_trim> for LineHeightStyleTrim { fn from(v: sys::kiln_line_height_style_trim) -> Self { match v { sys::kiln_line_height_style_trim::KILN_LINE_HEIGHT_STYLE_TRIM_FIRST_LINE_TOP => LineHeightStyleTrim::FirstLineTop, sys::kiln_line_height_style_trim::KILN_LINE_HEIGHT_STYLE_TRIM_LAST_LINE_BOTTOM => LineHeightStyleTrim::LastLineBottom, sys::kiln_line_height_style_trim::KILN_LINE_HEIGHT_STYLE_TRIM_BOTH => LineHeightStyleTrim::Both, _ => LineHeightStyleTrim::None } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveRegionMode { Polite, Assertive }
 impl From<LiveRegionMode> for sys::kiln_live_region_mode { fn from(v: LiveRegionMode) -> Self { match v { LiveRegionMode::Polite => Self::KILN_LIVE_REGION_MODE_POLITE, LiveRegionMode::Assertive => Self::KILN_LIVE_REGION_MODE_ASSERTIVE } } }
+impl PartialEq<LiveRegionMode> for sys::kiln_live_region_mode { fn eq(&self, other: &LiveRegionMode) -> bool { *self == sys::kiln_live_region_mode::from(*other) } }
 impl From<sys::kiln_live_region_mode> for LiveRegionMode { fn from(v: sys::kiln_live_region_mode) -> Self { match v { sys::kiln_live_region_mode::KILN_LIVE_REGION_MODE_ASSERTIVE => LiveRegionMode::Assertive, _ => LiveRegionMode::Polite } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarqueeAnimationMode { Immediately, WhileFocused }
 impl From<MarqueeAnimationMode> for sys::kiln_marquee_animation_mode { fn from(v: MarqueeAnimationMode) -> Self { match v { MarqueeAnimationMode::Immediately => Self::KILN_MARQUEE_ANIMATION_MODE_IMMEDIATELY, MarqueeAnimationMode::WhileFocused => Self::KILN_MARQUEE_ANIMATION_MODE_WHILE_FOCUSED } } }
+impl PartialEq<MarqueeAnimationMode> for sys::kiln_marquee_animation_mode { fn eq(&self, other: &MarqueeAnimationMode) -> bool { *self == sys::kiln_marquee_animation_mode::from(*other) } }
 impl From<sys::kiln_marquee_animation_mode> for MarqueeAnimationMode { fn from(v: sys::kiln_marquee_animation_mode) -> Self { match v { sys::kiln_marquee_animation_mode::KILN_MARQUEE_ANIMATION_MODE_WHILE_FOCUSED => MarqueeAnimationMode::WhileFocused, _ => MarqueeAnimationMode::Immediately } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NestedScrollSource { UserInput, SideEffect }
 impl From<NestedScrollSource> for sys::kiln_nested_scroll_source { fn from(v: NestedScrollSource) -> Self { match v { NestedScrollSource::UserInput => Self::KILN_NESTED_SCROLL_SOURCE_USER_INPUT, NestedScrollSource::SideEffect => Self::KILN_NESTED_SCROLL_SOURCE_SIDE_EFFECT } } }
+impl PartialEq<NestedScrollSource> for sys::kiln_nested_scroll_source { fn eq(&self, other: &NestedScrollSource) -> bool { *self == sys::kiln_nested_scroll_source::from(*other) } }
 impl From<sys::kiln_nested_scroll_source> for NestedScrollSource { fn from(v: sys::kiln_nested_scroll_source) -> Self { match v { sys::kiln_nested_scroll_source::KILN_NESTED_SCROLL_SOURCE_SIDE_EFFECT => NestedScrollSource::SideEffect, _ => NestedScrollSource::UserInput } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Orientation { Vertical, Horizontal }
 impl From<Orientation> for sys::kiln_orientation { fn from(v: Orientation) -> Self { match v { Orientation::Vertical => Self::KILN_ORIENTATION_VERTICAL, Orientation::Horizontal => Self::KILN_ORIENTATION_HORIZONTAL } } }
+impl PartialEq<Orientation> for sys::kiln_orientation { fn eq(&self, other: &Orientation) -> bool { *self == sys::kiln_orientation::from(*other) } }
 impl From<sys::kiln_orientation> for Orientation { fn from(v: sys::kiln_orientation) -> Self { match v { sys::kiln_orientation::KILN_ORIENTATION_HORIZONTAL => Orientation::Horizontal, _ => Orientation::Vertical } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PathEffectStampStyle { Translate, Rotate, Morph }
 impl From<PathEffectStampStyle> for sys::kiln_path_effect_stamp_style { fn from(v: PathEffectStampStyle) -> Self { match v { PathEffectStampStyle::Translate => Self::KILN_PATH_EFFECT_STAMP_STYLE_TRANSLATE, PathEffectStampStyle::Rotate => Self::KILN_PATH_EFFECT_STAMP_STYLE_ROTATE, PathEffectStampStyle::Morph => Self::KILN_PATH_EFFECT_STAMP_STYLE_MORPH } } }
+impl PartialEq<PathEffectStampStyle> for sys::kiln_path_effect_stamp_style { fn eq(&self, other: &PathEffectStampStyle) -> bool { *self == sys::kiln_path_effect_stamp_style::from(*other) } }
 impl From<sys::kiln_path_effect_stamp_style> for PathEffectStampStyle { fn from(v: sys::kiln_path_effect_stamp_style) -> Self { match v { sys::kiln_path_effect_stamp_style::KILN_PATH_EFFECT_STAMP_STYLE_ROTATE => PathEffectStampStyle::Rotate, sys::kiln_path_effect_stamp_style::KILN_PATH_EFFECT_STAMP_STYLE_MORPH => PathEffectStampStyle::Morph, _ => PathEffectStampStyle::Translate } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointMode { Points, Lines, Polygon }
 impl From<PointMode> for sys::kiln_point_mode { fn from(v: PointMode) -> Self { match v { PointMode::Points => Self::KILN_POINT_MODE_POINTS, PointMode::Lines => Self::KILN_POINT_MODE_LINES, PointMode::Polygon => Self::KILN_POINT_MODE_POLYGON } } }
+impl PartialEq<PointMode> for sys::kiln_point_mode { fn eq(&self, other: &PointMode) -> bool { *self == sys::kiln_point_mode::from(*other) } }
 impl From<sys::kiln_point_mode> for PointMode { fn from(v: sys::kiln_point_mode) -> Self { match v { sys::kiln_point_mode::KILN_POINT_MODE_LINES => PointMode::Lines, sys::kiln_point_mode::KILN_POINT_MODE_POLYGON => PointMode::Polygon, _ => PointMode::Points } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerEventType { Unknown, Press, Release, Move, Enter, Exit, Scroll, PanStart, PanMove, PanEnd, ScaleStart, ScaleChange, ScaleEnd }
 impl From<PointerEventType> for sys::kiln_pointer_event_type { fn from(v: PointerEventType) -> Self { match v { PointerEventType::Unknown => Self::KILN_POINTER_EVENT_TYPE_UNKNOWN, PointerEventType::Press => Self::KILN_POINTER_EVENT_TYPE_PRESS, PointerEventType::Release => Self::KILN_POINTER_EVENT_TYPE_RELEASE, PointerEventType::Move => Self::KILN_POINTER_EVENT_TYPE_MOVE, PointerEventType::Enter => Self::KILN_POINTER_EVENT_TYPE_ENTER, PointerEventType::Exit => Self::KILN_POINTER_EVENT_TYPE_EXIT, PointerEventType::Scroll => Self::KILN_POINTER_EVENT_TYPE_SCROLL, PointerEventType::PanStart => Self::KILN_POINTER_EVENT_TYPE_PAN_START, PointerEventType::PanMove => Self::KILN_POINTER_EVENT_TYPE_PAN_MOVE, PointerEventType::PanEnd => Self::KILN_POINTER_EVENT_TYPE_PAN_END, PointerEventType::ScaleStart => Self::KILN_POINTER_EVENT_TYPE_SCALE_START, PointerEventType::ScaleChange => Self::KILN_POINTER_EVENT_TYPE_SCALE_CHANGE, PointerEventType::ScaleEnd => Self::KILN_POINTER_EVENT_TYPE_SCALE_END } } }
+impl PartialEq<PointerEventType> for sys::kiln_pointer_event_type { fn eq(&self, other: &PointerEventType) -> bool { *self == sys::kiln_pointer_event_type::from(*other) } }
 impl From<sys::kiln_pointer_event_type> for PointerEventType { fn from(v: sys::kiln_pointer_event_type) -> Self { match v { sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_PRESS => PointerEventType::Press, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_RELEASE => PointerEventType::Release, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_MOVE => PointerEventType::Move, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_ENTER => PointerEventType::Enter, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_EXIT => PointerEventType::Exit, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_SCROLL => PointerEventType::Scroll, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_PAN_START => PointerEventType::PanStart, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_PAN_MOVE => PointerEventType::PanMove, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_PAN_END => PointerEventType::PanEnd, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_SCALE_START => PointerEventType::ScaleStart, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_SCALE_CHANGE => PointerEventType::ScaleChange, sys::kiln_pointer_event_type::KILN_POINTER_EVENT_TYPE_SCALE_END => PointerEventType::ScaleEnd, _ => PointerEventType::Unknown } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerIcon { Default, Hand, Crosshair, Text, Handwriting }
 impl From<PointerIcon> for sys::kiln_pointer_icon { fn from(v: PointerIcon) -> Self { match v { PointerIcon::Default => Self::KILN_POINTER_ICON_DEFAULT, PointerIcon::Hand => Self::KILN_POINTER_ICON_HAND, PointerIcon::Crosshair => Self::KILN_POINTER_ICON_CROSSHAIR, PointerIcon::Text => Self::KILN_POINTER_ICON_TEXT, PointerIcon::Handwriting => Self::KILN_POINTER_ICON_HANDWRITING } } }
+impl PartialEq<PointerIcon> for sys::kiln_pointer_icon { fn eq(&self, other: &PointerIcon) -> bool { *self == sys::kiln_pointer_icon::from(*other) } }
 impl From<sys::kiln_pointer_icon> for PointerIcon { fn from(v: sys::kiln_pointer_icon) -> Self { match v { sys::kiln_pointer_icon::KILN_POINTER_ICON_HAND => PointerIcon::Hand, sys::kiln_pointer_icon::KILN_POINTER_ICON_CROSSHAIR => PointerIcon::Crosshair, sys::kiln_pointer_icon::KILN_POINTER_ICON_TEXT => PointerIcon::Text, sys::kiln_pointer_icon::KILN_POINTER_ICON_HANDWRITING => PointerIcon::Handwriting, _ => PointerIcon::Default } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerType { Unknown, Touch, Mouse, Stylus, Eraser }
 impl From<PointerType> for sys::kiln_pointer_type { fn from(v: PointerType) -> Self { match v { PointerType::Unknown => Self::KILN_POINTER_TYPE_UNKNOWN, PointerType::Touch => Self::KILN_POINTER_TYPE_TOUCH, PointerType::Mouse => Self::KILN_POINTER_TYPE_MOUSE, PointerType::Stylus => Self::KILN_POINTER_TYPE_STYLUS, PointerType::Eraser => Self::KILN_POINTER_TYPE_ERASER } } }
+impl PartialEq<PointerType> for sys::kiln_pointer_type { fn eq(&self, other: &PointerType) -> bool { *self == sys::kiln_pointer_type::from(*other) } }
 impl From<sys::kiln_pointer_type> for PointerType { fn from(v: sys::kiln_pointer_type) -> Self { match v { sys::kiln_pointer_type::KILN_POINTER_TYPE_TOUCH => PointerType::Touch, sys::kiln_pointer_type::KILN_POINTER_TYPE_MOUSE => PointerType::Mouse, sys::kiln_pointer_type::KILN_POINTER_TYPE_STYLUS => PointerType::Stylus, sys::kiln_pointer_type::KILN_POINTER_TYPE_ERASER => PointerType::Eraser, _ => PointerType::Unknown } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PolygonCornerRoundingUnit { Dp, Fraction }
 impl From<PolygonCornerRoundingUnit> for sys::kiln_polygon_corner_rounding_unit { fn from(v: PolygonCornerRoundingUnit) -> Self { match v { PolygonCornerRoundingUnit::Dp => Self::KILN_POLYGON_CORNER_ROUNDING_UNIT_DP, PolygonCornerRoundingUnit::Fraction => Self::KILN_POLYGON_CORNER_ROUNDING_UNIT_FRACTION } } }
+impl PartialEq<PolygonCornerRoundingUnit> for sys::kiln_polygon_corner_rounding_unit { fn eq(&self, other: &PolygonCornerRoundingUnit) -> bool { *self == sys::kiln_polygon_corner_rounding_unit::from(*other) } }
 impl From<sys::kiln_polygon_corner_rounding_unit> for PolygonCornerRoundingUnit { fn from(v: sys::kiln_polygon_corner_rounding_unit) -> Self { match v { sys::kiln_polygon_corner_rounding_unit::KILN_POLYGON_CORNER_ROUNDING_UNIT_FRACTION => PolygonCornerRoundingUnit::Fraction, _ => PolygonCornerRoundingUnit::Dp } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderEffectKind { Blur, Offset, Progressive }
 impl From<RenderEffectKind> for sys::kiln_render_effect_kind { fn from(v: RenderEffectKind) -> Self { match v { RenderEffectKind::Blur => Self::KILN_RENDER_EFFECT_KIND_BLUR, RenderEffectKind::Offset => Self::KILN_RENDER_EFFECT_KIND_OFFSET, RenderEffectKind::Progressive => Self::KILN_RENDER_EFFECT_KIND_PROGRESSIVE } } }
+impl PartialEq<RenderEffectKind> for sys::kiln_render_effect_kind { fn eq(&self, other: &RenderEffectKind) -> bool { *self == sys::kiln_render_effect_kind::from(*other) } }
 impl From<sys::kiln_render_effect_kind> for RenderEffectKind { fn from(v: sys::kiln_render_effect_kind) -> Self { match v { sys::kiln_render_effect_kind::KILN_RENDER_EFFECT_KIND_OFFSET => RenderEffectKind::Offset, sys::kiln_render_effect_kind::KILN_RENDER_EFFECT_KIND_PROGRESSIVE => RenderEffectKind::Progressive, _ => RenderEffectKind::Blur } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResizeModeKind { RemeasureToBounds, ScaleToBounds }
 impl From<ResizeModeKind> for sys::kiln_resize_mode_kind { fn from(v: ResizeModeKind) -> Self { match v { ResizeModeKind::RemeasureToBounds => Self::KILN_RESIZE_MODE_KIND_REMEASURE_TO_BOUNDS, ResizeModeKind::ScaleToBounds => Self::KILN_RESIZE_MODE_KIND_SCALE_TO_BOUNDS } } }
+impl PartialEq<ResizeModeKind> for sys::kiln_resize_mode_kind { fn eq(&self, other: &ResizeModeKind) -> bool { *self == sys::kiln_resize_mode_kind::from(*other) } }
 impl From<sys::kiln_resize_mode_kind> for ResizeModeKind { fn from(v: sys::kiln_resize_mode_kind) -> Self { match v { sys::kiln_resize_mode_kind::KILN_RESIZE_MODE_KIND_SCALE_TO_BOUNDS => ResizeModeKind::ScaleToBounds, _ => ResizeModeKind::RemeasureToBounds } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role { None, Button, Checkbox, Switch, RadioButton, Tab, Image, DropdownList, ValuePicker, Carousel }
 impl From<Role> for sys::kiln_role { fn from(v: Role) -> Self { match v { Role::None => Self::KILN_ROLE_NONE, Role::Button => Self::KILN_ROLE_BUTTON, Role::Checkbox => Self::KILN_ROLE_CHECKBOX, Role::Switch => Self::KILN_ROLE_SWITCH, Role::RadioButton => Self::KILN_ROLE_RADIO_BUTTON, Role::Tab => Self::KILN_ROLE_TAB, Role::Image => Self::KILN_ROLE_IMAGE, Role::DropdownList => Self::KILN_ROLE_DROPDOWN_LIST, Role::ValuePicker => Self::KILN_ROLE_VALUE_PICKER, Role::Carousel => Self::KILN_ROLE_CAROUSEL } } }
+impl PartialEq<Role> for sys::kiln_role { fn eq(&self, other: &Role) -> bool { *self == sys::kiln_role::from(*other) } }
 impl From<sys::kiln_role> for Role { fn from(v: sys::kiln_role) -> Self { match v { sys::kiln_role::KILN_ROLE_BUTTON => Role::Button, sys::kiln_role::KILN_ROLE_CHECKBOX => Role::Checkbox, sys::kiln_role::KILN_ROLE_SWITCH => Role::Switch, sys::kiln_role::KILN_ROLE_RADIO_BUTTON => Role::RadioButton, sys::kiln_role::KILN_ROLE_TAB => Role::Tab, sys::kiln_role::KILN_ROLE_IMAGE => Role::Image, sys::kiln_role::KILN_ROLE_DROPDOWN_LIST => Role::DropdownList, sys::kiln_role::KILN_ROLE_VALUE_PICKER => Role::ValuePicker, sys::kiln_role::KILN_ROLE_CAROUSEL => Role::Carousel, _ => Role::None } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecureFlagPolicy { Inherit, SecureOn, SecureOff }
 impl From<SecureFlagPolicy> for sys::kiln_secure_flag_policy { fn from(v: SecureFlagPolicy) -> Self { match v { SecureFlagPolicy::Inherit => Self::KILN_SECURE_FLAG_POLICY_INHERIT, SecureFlagPolicy::SecureOn => Self::KILN_SECURE_FLAG_POLICY_SECURE_ON, SecureFlagPolicy::SecureOff => Self::KILN_SECURE_FLAG_POLICY_SECURE_OFF } } }
+impl PartialEq<SecureFlagPolicy> for sys::kiln_secure_flag_policy { fn eq(&self, other: &SecureFlagPolicy) -> bool { *self == sys::kiln_secure_flag_policy::from(*other) } }
 impl From<sys::kiln_secure_flag_policy> for SecureFlagPolicy { fn from(v: sys::kiln_secure_flag_policy) -> Self { match v { sys::kiln_secure_flag_policy::KILN_SECURE_FLAG_POLICY_SECURE_ON => SecureFlagPolicy::SecureOn, sys::kiln_secure_flag_policy::KILN_SECURE_FLAG_POLICY_SECURE_OFF => SecureFlagPolicy::SecureOff, _ => SecureFlagPolicy::Inherit } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapPositionKind { Start, Center, End }
 impl From<SnapPositionKind> for sys::kiln_snap_position_kind { fn from(v: SnapPositionKind) -> Self { match v { SnapPositionKind::Start => Self::KILN_SNAP_POSITION_KIND_START, SnapPositionKind::Center => Self::KILN_SNAP_POSITION_KIND_CENTER, SnapPositionKind::End => Self::KILN_SNAP_POSITION_KIND_END } } }
+impl PartialEq<SnapPositionKind> for sys::kiln_snap_position_kind { fn eq(&self, other: &SnapPositionKind) -> bool { *self == sys::kiln_snap_position_kind::from(*other) } }
 impl From<sys::kiln_snap_position_kind> for SnapPositionKind { fn from(v: sys::kiln_snap_position_kind) -> Self { match v { sys::kiln_snap_position_kind::KILN_SNAP_POSITION_KIND_CENTER => SnapPositionKind::Center, sys::kiln_snap_position_kind::KILN_SNAP_POSITION_KIND_END => SnapPositionKind::End, _ => SnapPositionKind::Start } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SurfaceGeometrySpecKind { Flat, Convex, Concave }
 impl From<SurfaceGeometrySpecKind> for sys::kiln_surface_geometry_spec_kind { fn from(v: SurfaceGeometrySpecKind) -> Self { match v { SurfaceGeometrySpecKind::Flat => Self::KILN_SURFACE_GEOMETRY_SPEC_KIND_FLAT, SurfaceGeometrySpecKind::Convex => Self::KILN_SURFACE_GEOMETRY_SPEC_KIND_CONVEX, SurfaceGeometrySpecKind::Concave => Self::KILN_SURFACE_GEOMETRY_SPEC_KIND_CONCAVE } } }
+impl PartialEq<SurfaceGeometrySpecKind> for sys::kiln_surface_geometry_spec_kind { fn eq(&self, other: &SurfaceGeometrySpecKind) -> bool { *self == sys::kiln_surface_geometry_spec_kind::from(*other) } }
 impl From<sys::kiln_surface_geometry_spec_kind> for SurfaceGeometrySpecKind { fn from(v: sys::kiln_surface_geometry_spec_kind) -> Self { match v { sys::kiln_surface_geometry_spec_kind::KILN_SURFACE_GEOMETRY_SPEC_KIND_CONVEX => SurfaceGeometrySpecKind::Convex, sys::kiln_surface_geometry_spec_kind::KILN_SURFACE_GEOMETRY_SPEC_KIND_CONCAVE => SurfaceGeometrySpecKind::Concave, _ => SurfaceGeometrySpecKind::Flat } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwipeEdge { Left, Right, None }
 impl From<SwipeEdge> for sys::kiln_swipe_edge { fn from(v: SwipeEdge) -> Self { match v { SwipeEdge::Left => Self::KILN_SWIPE_EDGE_LEFT, SwipeEdge::Right => Self::KILN_SWIPE_EDGE_RIGHT, SwipeEdge::None => Self::KILN_SWIPE_EDGE_NONE } } }
+impl PartialEq<SwipeEdge> for sys::kiln_swipe_edge { fn eq(&self, other: &SwipeEdge) -> bool { *self == sys::kiln_swipe_edge::from(*other) } }
 impl From<sys::kiln_swipe_edge> for SwipeEdge { fn from(v: sys::kiln_swipe_edge) -> Self { match v { sys::kiln_swipe_edge::KILN_SWIPE_EDGE_RIGHT => SwipeEdge::Right, sys::kiln_swipe_edge::KILN_SWIPE_EDGE_NONE => SwipeEdge::None, _ => SwipeEdge::Left } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextDirection { Unspecified, Ltr, Rtl, Content, ContentOrLtr, ContentOrRtl }
+impl From<TextDirection> for sys::kiln_text_direction { fn from(v: TextDirection) -> Self { match v { TextDirection::Unspecified => Self::KILN_TEXT_DIRECTION_UNSPECIFIED, TextDirection::Ltr => Self::KILN_TEXT_DIRECTION_LTR, TextDirection::Rtl => Self::KILN_TEXT_DIRECTION_RTL, TextDirection::Content => Self::KILN_TEXT_DIRECTION_CONTENT, TextDirection::ContentOrLtr => Self::KILN_TEXT_DIRECTION_CONTENT_OR_LTR, TextDirection::ContentOrRtl => Self::KILN_TEXT_DIRECTION_CONTENT_OR_RTL } } }
+impl PartialEq<TextDirection> for sys::kiln_text_direction { fn eq(&self, other: &TextDirection) -> bool { *self == sys::kiln_text_direction::from(*other) } }
+impl From<sys::kiln_text_direction> for TextDirection { fn from(v: sys::kiln_text_direction) -> Self { match v { sys::kiln_text_direction::KILN_TEXT_DIRECTION_LTR => TextDirection::Ltr, sys::kiln_text_direction::KILN_TEXT_DIRECTION_RTL => TextDirection::Rtl, sys::kiln_text_direction::KILN_TEXT_DIRECTION_CONTENT => TextDirection::Content, sys::kiln_text_direction::KILN_TEXT_DIRECTION_CONTENT_OR_LTR => TextDirection::ContentOrLtr, sys::kiln_text_direction::KILN_TEXT_DIRECTION_CONTENT_OR_RTL => TextDirection::ContentOrRtl, _ => TextDirection::Unspecified } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextMenuItemKind { Cut, Copy, Paste, SelectAll, Autofill, LookUp, Suggestion, Custom, Separator }
+impl From<TextMenuItemKind> for sys::kiln_text_menu_item_kind { fn from(v: TextMenuItemKind) -> Self { match v { TextMenuItemKind::Cut => Self::KILN_TEXT_MENU_ITEM_KIND_CUT, TextMenuItemKind::Copy => Self::KILN_TEXT_MENU_ITEM_KIND_COPY, TextMenuItemKind::Paste => Self::KILN_TEXT_MENU_ITEM_KIND_PASTE, TextMenuItemKind::SelectAll => Self::KILN_TEXT_MENU_ITEM_KIND_SELECT_ALL, TextMenuItemKind::Autofill => Self::KILN_TEXT_MENU_ITEM_KIND_AUTOFILL, TextMenuItemKind::LookUp => Self::KILN_TEXT_MENU_ITEM_KIND_LOOK_UP, TextMenuItemKind::Suggestion => Self::KILN_TEXT_MENU_ITEM_KIND_SUGGESTION, TextMenuItemKind::Custom => Self::KILN_TEXT_MENU_ITEM_KIND_CUSTOM, TextMenuItemKind::Separator => Self::KILN_TEXT_MENU_ITEM_KIND_SEPARATOR } } }
+impl PartialEq<TextMenuItemKind> for sys::kiln_text_menu_item_kind { fn eq(&self, other: &TextMenuItemKind) -> bool { *self == sys::kiln_text_menu_item_kind::from(*other) } }
+impl From<sys::kiln_text_menu_item_kind> for TextMenuItemKind { fn from(v: sys::kiln_text_menu_item_kind) -> Self { match v { sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_COPY => TextMenuItemKind::Copy, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_PASTE => TextMenuItemKind::Paste, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_SELECT_ALL => TextMenuItemKind::SelectAll, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_AUTOFILL => TextMenuItemKind::Autofill, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_LOOK_UP => TextMenuItemKind::LookUp, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_SUGGESTION => TextMenuItemKind::Suggestion, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_CUSTOM => TextMenuItemKind::Custom, sys::kiln_text_menu_item_kind::KILN_TEXT_MENU_ITEM_KIND_SEPARATOR => TextMenuItemKind::Separator, _ => TextMenuItemKind::Cut } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextMotion { Static, Animated }
+impl From<TextMotion> for sys::kiln_text_motion { fn from(v: TextMotion) -> Self { match v { TextMotion::Static => Self::KILN_TEXT_MOTION_STATIC, TextMotion::Animated => Self::KILN_TEXT_MOTION_ANIMATED } } }
+impl PartialEq<TextMotion> for sys::kiln_text_motion { fn eq(&self, other: &TextMotion) -> bool { *self == sys::kiln_text_motion::from(*other) } }
+impl From<sys::kiln_text_motion> for TextMotion { fn from(v: sys::kiln_text_motion) -> Self { match v { sys::kiln_text_motion::KILN_TEXT_MOTION_ANIMATED => TextMotion::Animated, _ => TextMotion::Static } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextObfuscationMode { Visible, RevealLastTyped, Hidden, System }
 impl From<TextObfuscationMode> for sys::kiln_text_obfuscation_mode { fn from(v: TextObfuscationMode) -> Self { match v { TextObfuscationMode::Visible => Self::KILN_TEXT_OBFUSCATION_MODE_VISIBLE, TextObfuscationMode::RevealLastTyped => Self::KILN_TEXT_OBFUSCATION_MODE_REVEAL_LAST_TYPED, TextObfuscationMode::Hidden => Self::KILN_TEXT_OBFUSCATION_MODE_HIDDEN, TextObfuscationMode::System => Self::KILN_TEXT_OBFUSCATION_MODE_SYSTEM } } }
+impl PartialEq<TextObfuscationMode> for sys::kiln_text_obfuscation_mode { fn eq(&self, other: &TextObfuscationMode) -> bool { *self == sys::kiln_text_obfuscation_mode::from(*other) } }
 impl From<sys::kiln_text_obfuscation_mode> for TextObfuscationMode { fn from(v: sys::kiln_text_obfuscation_mode) -> Self { match v { sys::kiln_text_obfuscation_mode::KILN_TEXT_OBFUSCATION_MODE_REVEAL_LAST_TYPED => TextObfuscationMode::RevealLastTyped, sys::kiln_text_obfuscation_mode::KILN_TEXT_OBFUSCATION_MODE_HIDDEN => TextObfuscationMode::Hidden, sys::kiln_text_obfuscation_mode::KILN_TEXT_OBFUSCATION_MODE_SYSTEM => TextObfuscationMode::System, _ => TextObfuscationMode::Visible } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TileMode { Clamp, Repeated, Mirror, Decal }
 impl From<TileMode> for sys::kiln_tile_mode { fn from(v: TileMode) -> Self { match v { TileMode::Clamp => Self::KILN_TILE_MODE_CLAMP, TileMode::Repeated => Self::KILN_TILE_MODE_REPEATED, TileMode::Mirror => Self::KILN_TILE_MODE_MIRROR, TileMode::Decal => Self::KILN_TILE_MODE_DECAL } } }
+impl PartialEq<TileMode> for sys::kiln_tile_mode { fn eq(&self, other: &TileMode) -> bool { *self == sys::kiln_tile_mode::from(*other) } }
 impl From<sys::kiln_tile_mode> for TileMode { fn from(v: sys::kiln_tile_mode) -> Self { match v { sys::kiln_tile_mode::KILN_TILE_MODE_REPEATED => TileMode::Repeated, sys::kiln_tile_mode::KILN_TILE_MODE_MIRROR => TileMode::Mirror, sys::kiln_tile_mode::KILN_TILE_MODE_DECAL => TileMode::Decal, _ => TileMode::Clamp } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VertexMode { Triangles, TriangleStrip, TriangleFan }
 impl From<VertexMode> for sys::kiln_vertex_mode { fn from(v: VertexMode) -> Self { match v { VertexMode::Triangles => Self::KILN_VERTEX_MODE_TRIANGLES, VertexMode::TriangleStrip => Self::KILN_VERTEX_MODE_TRIANGLE_STRIP, VertexMode::TriangleFan => Self::KILN_VERTEX_MODE_TRIANGLE_FAN } } }
+impl PartialEq<VertexMode> for sys::kiln_vertex_mode { fn eq(&self, other: &VertexMode) -> bool { *self == sys::kiln_vertex_mode::from(*other) } }
 impl From<sys::kiln_vertex_mode> for VertexMode { fn from(v: sys::kiln_vertex_mode) -> Self { match v { sys::kiln_vertex_mode::KILN_VERTEX_MODE_TRIANGLE_STRIP => VertexMode::TriangleStrip, sys::kiln_vertex_mode::KILN_VERTEX_MODE_TRIANGLE_FAN => VertexMode::TriangleFan, _ => VertexMode::Triangles } } }
 /// The settings of [`Chain`] that are written by the generator: every element and [`Modifier`] has them.
 pub trait MoreSettings: Chain {
@@ -1021,6 +1227,8 @@ pub trait MoreSettings: Chain {
     fn semantics(self, properties: impl Into<crate::SemanticsProperties>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_semantics(m, keep.built(properties)) as *mut _ }) }
     fn anchored_draggable_with(self, state: *mut sys::kiln_anchored_drag_state, orientation: impl Into<sys::kiln_orientation>, enabled: bool, reverse_direction: bool) -> Self { self.__c(|m| unsafe { sys::kiln_mod_anchored_draggable(m, state, orientation.into(), enabled, reverse_direction) as *mut _ }) }
     fn anchored_draggable(self, state: *mut sys::kiln_anchored_drag_state, orientation: impl Into<sys::kiln_orientation>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_anchored_draggable(m, state, orientation.into(), true, false) as *mut _ }) }
+    fn text_menu_items<R: crate::elements::Shown>(self, items: impl FnMut(*mut sys::kiln_text_menu_scope) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_text_menu_items(m, items.into_callback()) as *mut _ }) }
+    fn filter_text_menu(self, filter: impl FnMut(sys::kiln_text_menu_item_kind, crate::TextArg<'_>) -> bool + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_filter_text_menu(m, filter.into_callback()) as *mut _ }) }
     #[track_caller] fn shared_element_with(self, area: *mut sys::kiln_shared_area, shared: impl crate::ToKey, options: impl Into<crate::SharedElementOptions>) -> Self { let key = crate::here(); let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_shared_element(key, m, area, shared.to_key(), keep.built(options)) as *mut _ }) }
     #[track_caller] fn shared_element(self, area: *mut sys::kiln_shared_area, shared: impl crate::ToKey) -> Self { let key = crate::here(); self.__c(|m| unsafe { sys::kiln_mod_shared_element(key, m, area, shared.to_key(), null()) as *mut _ }) }
     #[track_caller] fn shared_bounds_with(self, area: *mut sys::kiln_shared_area, shared: impl crate::ToKey, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>, resize_mode: impl Into<crate::ResizeMode>, options: impl Into<crate::SharedElementOptions>) -> Self { let key = crate::here(); let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_shared_bounds(key, m, area, shared.to_key(), keep.built(enter), keep.built(exit), keep.built(resize_mode), keep.built(options)) as *mut _ }) }
@@ -1115,6 +1323,20 @@ pub trait MoreSettings: Chain {
 }
 impl<T: Chain> MoreSettings for T {}
 
+impl crate::TextFieldState {
+    pub fn edit<R: crate::elements::Shown>(self, edit: impl FnMut(*mut sys::kiln_text_edit) -> R + 'static) { unsafe { sys::kiln_text_field_state_edit(self.0, edit.into_callback()) } }
+    pub fn selection(self) -> sys::kiln_text_range { unsafe { sys::kiln_text_field_state_selection(self.0) } }
+    pub fn select(self, range: impl crate::Coords<sys::kiln_text_range>) { unsafe { sys::kiln_text_field_state_select(self.0, range.coords()) } }
+    pub fn selected_text(self) -> String { crate::from_c(unsafe { sys::kiln_text_field_state_selected_text(self.0) }) }
+    pub fn composition(self) -> Option<sys::kiln_text_range> { unsafe { sys::kiln_text_field_state_composition(self.0).as_ref() }.copied() }
+    pub fn clear(self) { unsafe { sys::kiln_text_field_state_clear(self.0) } }
+    pub fn can_undo(self) -> bool { unsafe { sys::kiln_text_field_state_can_undo(self.0) } }
+    pub fn can_redo(self) -> bool { unsafe { sys::kiln_text_field_state_can_redo(self.0) } }
+    pub fn undo(self) { unsafe { sys::kiln_text_field_state_undo(self.0) } }
+    pub fn redo(self) { unsafe { sys::kiln_text_field_state_redo(self.0) } }
+    pub fn clear_undo_history(self) { unsafe { sys::kiln_text_field_state_clear_undo_history(self.0) } }
+}
+
 /// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.
 impl crate::DrawScope {
     pub fn draw_text_with(self, layout: &crate::TextLayout, color: sys::kiln_color, top_left: impl crate::Coords<sys::kiln_offset>, alpha: impl Num, shadow: impl Into<crate::TextShadow>, text_decoration: sys::kiln_text_decoration, draw_style: impl Into<crate::TextDrawStyle>, blend_mode: impl Into<sys::kiln_blend_mode>) { let mut keep = Keep::default(); unsafe { sys::kiln_draw_text(self.0, layout.raw(), color, top_left.coords(), alpha.num(), keep.built(shadow), keep.put(text_decoration), keep.built(draw_style), blend_mode.into()) } }
@@ -1148,6 +1370,9 @@ impl crate::DrawScope {
 crate::__kiln_kept! { sys::kiln_anim_easing, kiln_anim_easing_keep, kiln_anim_easing_free }
 crate::__kiln_kept! { sys::kiln_brush, kiln_brush_keep, kiln_brush_free }
 crate::__kiln_kept! { sys::kiln_decay_spec, kiln_decay_spec_keep, kiln_decay_spec_free }
+crate::__kiln_kept! { sys::kiln_indication, kiln_indication_keep, kiln_indication_free }
+crate::__kiln_kept! { sys::kiln_input_transformation, kiln_input_transformation_keep, kiln_input_transformation_free }
+crate::__kiln_kept! { sys::kiln_output_transformation, kiln_output_transformation_keep, kiln_output_transformation_free }
 crate::__kiln_kept! { sys::kiln_path_effect, kiln_path_effect_keep, kiln_path_effect_free }
 crate::__kiln_kept! { sys::kiln_popup_position_provider, kiln_popup_position_provider_keep, kiln_popup_position_provider_free }
 /// What a `*mut sys::kiln_transform_scope` can do.
@@ -1409,6 +1634,68 @@ impl SavedTextsMethods for *mut sys::kiln_saved_texts {
     fn set(self, name: impl std::fmt::Display, value: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_saved_texts_set(self, keep.str(name.to_string()), keep.str(value.to_string())) } }
     fn remove(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_saved_texts_remove(self, keep.str(name.to_string())) } }
 }
+/// What a `*mut sys::kiln_text_edit` can do.
+pub trait TextEditMethods: Copy {
+    fn text(self) -> String;
+    fn length(self) -> i32;
+    fn text_in(self, range: impl crate::Coords<sys::kiln_text_range>) -> String;
+    fn replace_range(self, range: impl crate::Coords<sys::kiln_text_range>, text: impl std::fmt::Display);
+    fn insert(self, at: i32, text: impl std::fmt::Display);
+    fn append(self, text: impl std::fmt::Display);
+    fn remove(self, range: impl crate::Coords<sys::kiln_text_range>);
+    fn set_text(self, text: impl std::fmt::Display);
+    fn revert(self);
+    fn selection(self) -> sys::kiln_text_range;
+    fn select(self, range: impl crate::Coords<sys::kiln_text_range>);
+    fn select_all(self);
+    fn place_cursor(self, at: i32);
+    fn place_cursor_at_end(self);
+    fn original_text(self) -> String;
+    fn original_selection(self) -> sys::kiln_text_range;
+    fn change_count(self) -> i32;
+    fn change(self, index: i32) -> sys::kiln_text_range;
+    fn original_change(self, index: i32) -> sys::kiln_text_range;
+    fn add_style(self, style: TextStyle, range: impl crate::Coords<sys::kiln_text_range>);
+    fn add_paragraph_style(self, style: TextStyle, range: impl crate::Coords<sys::kiln_text_range>);
+    fn clear_styles(self, range: impl crate::Coords<sys::kiln_text_range>);
+}
+impl TextEditMethods for *mut sys::kiln_text_edit {
+    fn text(self) -> String { crate::from_c(unsafe { sys::kiln_text_edit_text(self) }) }
+    fn length(self) -> i32 { unsafe { sys::kiln_text_edit_length(self) } }
+    fn text_in(self, range: impl crate::Coords<sys::kiln_text_range>) -> String { crate::from_c(unsafe { sys::kiln_text_edit_text_in(self, range.coords()) }) }
+    fn replace_range(self, range: impl crate::Coords<sys::kiln_text_range>, text: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_text_edit_replace_range(self, range.coords(), keep.str(text.to_string())) } }
+    fn insert(self, at: i32, text: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_text_edit_insert(self, at, keep.str(text.to_string())) } }
+    fn append(self, text: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_text_edit_append(self, keep.str(text.to_string())) } }
+    fn remove(self, range: impl crate::Coords<sys::kiln_text_range>) { unsafe { sys::kiln_text_edit_remove(self, range.coords()) } }
+    fn set_text(self, text: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_text_edit_set_text(self, keep.str(text.to_string())) } }
+    fn revert(self) { unsafe { sys::kiln_text_edit_revert(self) } }
+    fn selection(self) -> sys::kiln_text_range { unsafe { sys::kiln_text_edit_selection(self) } }
+    fn select(self, range: impl crate::Coords<sys::kiln_text_range>) { unsafe { sys::kiln_text_edit_select(self, range.coords()) } }
+    fn select_all(self) { unsafe { sys::kiln_text_edit_select_all(self) } }
+    fn place_cursor(self, at: i32) { unsafe { sys::kiln_text_edit_place_cursor(self, at) } }
+    fn place_cursor_at_end(self) { unsafe { sys::kiln_text_edit_place_cursor_at_end(self) } }
+    fn original_text(self) -> String { crate::from_c(unsafe { sys::kiln_text_edit_original_text(self) }) }
+    fn original_selection(self) -> sys::kiln_text_range { unsafe { sys::kiln_text_edit_original_selection(self) } }
+    fn change_count(self) -> i32 { unsafe { sys::kiln_text_edit_change_count(self) } }
+    fn change(self, index: i32) -> sys::kiln_text_range { unsafe { sys::kiln_text_edit_change(self, index) } }
+    fn original_change(self, index: i32) -> sys::kiln_text_range { unsafe { sys::kiln_text_edit_original_change(self, index) } }
+    fn add_style(self, style: TextStyle, range: impl crate::Coords<sys::kiln_text_range>) { let mut keep = Keep::default(); unsafe { sys::kiln_text_edit_add_style(self, keep.style(style), range.coords()) } }
+    fn add_paragraph_style(self, style: TextStyle, range: impl crate::Coords<sys::kiln_text_range>) { let mut keep = Keep::default(); unsafe { sys::kiln_text_edit_add_paragraph_style(self, keep.style(style), range.coords()) } }
+    fn clear_styles(self, range: impl crate::Coords<sys::kiln_text_range>) { unsafe { sys::kiln_text_edit_clear_styles(self, range.coords()) } }
+}
+/// What a `*mut sys::kiln_text_menu_scope` can do.
+pub trait TextMenuScopeMethods: Copy {
+    fn item_with(self, label: impl std::fmt::Display, on_click: impl IntoCallback<sys::kiln_fn>, icon: i32, keep_open: bool);
+    fn item(self, label: impl std::fmt::Display, on_click: impl IntoCallback<sys::kiln_fn>);
+    fn separator(self);
+    fn selected_text(self) -> Option<String>;
+}
+impl TextMenuScopeMethods for *mut sys::kiln_text_menu_scope {
+    fn item_with(self, label: impl std::fmt::Display, on_click: impl IntoCallback<sys::kiln_fn>, icon: i32, keep_open: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_text_menu_scope_item(self, keep.str(label.to_string()), on_click.into_callback(), icon, keep_open) } }
+    fn item(self, label: impl std::fmt::Display, on_click: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_text_menu_scope_item(self, keep.str(label.to_string()), on_click.into_callback(), 0, false) } }
+    fn separator(self) { unsafe { sys::kiln_text_menu_scope_separator(self) } }
+    fn selected_text(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_text_menu_scope_selected_text(self) }) }
+}
 /// What a `*mut sys::kiln_seekable_states` can do.
 pub trait SeekableStatesMethods: Copy {
     fn current_state(self) -> i64;
@@ -1594,6 +1881,23 @@ impl TransformableStateMethods for *mut sys::kiln_transformable_state {
     fn stop_transformation_with(self, priority: sys::kiln_mutate_priority) { unsafe { sys::kiln_transformable_state_stop_transformation(self, priority) } }
     fn stop_transformation(self) { unsafe { sys::kiln_transformable_state_stop_transformation(self, sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT) } }
     fn set_on_transformation<R: crate::elements::Shown>(self, f: impl FnMut(sys::kiln_offset, f32, sys::kiln_offset, f32) -> R + 'static) { unsafe { sys::kiln_transformable_state_set_on_transformation(self, f.into_callback()) } }
+}
+/// What a `*mut sys::kiln_selection_state` can do.
+pub trait SelectionStateMethods: Copy {
+    fn selected_text(self) -> String;
+    fn selectable_text(self) -> String;
+    fn select_all(self);
+    fn clear(self);
+    fn extend_selection_by_word(self);
+    fn select(self, start: i32, end: i32);
+}
+impl SelectionStateMethods for *mut sys::kiln_selection_state {
+    fn selected_text(self) -> String { crate::from_c(unsafe { sys::kiln_selection_state_selected_text(self) }) }
+    fn selectable_text(self) -> String { crate::from_c(unsafe { sys::kiln_selection_state_selectable_text(self) }) }
+    fn select_all(self) { unsafe { sys::kiln_selection_state_select_all(self) } }
+    fn clear(self) { unsafe { sys::kiln_selection_state_clear(self) } }
+    fn extend_selection_by_word(self) { unsafe { sys::kiln_selection_state_extend_selection_by_word(self) } }
+    fn select(self, start: i32, end: i32) { unsafe { sys::kiln_selection_state_select(self, start, end) } }
 }
 /// What a `*mut sys::kiln_graphics_layer` can do.
 pub trait GraphicsLayerMethods: Copy {
@@ -2037,6 +2341,21 @@ pub fn current_lifecycle_state() -> sys::kiln_lifecycle_state { unsafe { sys::ki
 #[track_caller] pub fn on_lifecycle_event(event: impl Into<sys::kiln_lifecycle_event>, on_event: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_on_lifecycle_event(crate::here(), event.into(), on_event.into_callback()) } }
 #[track_caller] pub fn while_started(input: impl crate::ToKey, start: impl IntoCallback<sys::kiln_fn>, stop: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_while_started(crate::here(), input.to_key(), start.into_callback(), stop.into_callback()) } }
 #[track_caller] pub fn while_resumed(input: impl crate::ToKey, start: impl IntoCallback<sys::kiln_fn>, stop: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_while_resumed(crate::here(), input.to_key(), start.into_callback(), stop.into_callback()) } }
+element! { BlockPlatformTextInput block_platform_text_input() |keep| { content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_block_platform_text_input(s.key, s.content) }
+impl BlockPlatformTextInput {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+pub fn input_by<R: crate::elements::Shown>(transform: impl FnMut(*mut sys::kiln_text_edit) -> R + 'static) -> *mut sys::kiln_input_transformation { unsafe { sys::kiln_input_by(transform.into_callback()) } }
+pub fn input_by_value<R: crate::elements::Answer<*const std::ffi::c_char>>(transform: impl FnMut(crate::TextArg<'_>, crate::TextArg<'_>) -> R + 'static) -> *mut sys::kiln_input_transformation { unsafe { sys::kiln_input_by_value(transform.into_callback()) } }
+pub fn input_all_caps_with(locale: impl std::fmt::Display) -> *mut sys::kiln_input_transformation { let mut keep = Keep::default(); unsafe { sys::kiln_input_all_caps(keep.str(locale.to_string())) } }
+pub fn input_all_caps() -> *mut sys::kiln_input_transformation { unsafe { sys::kiln_input_all_caps(null()) } }
+pub fn input_max_length_with(length: i32, refuse: bool) -> *mut sys::kiln_input_transformation { unsafe { sys::kiln_input_max_length(length, refuse) } }
+pub fn input_max_length(length: i32) -> *mut sys::kiln_input_transformation { unsafe { sys::kiln_input_max_length(length, false) } }
+pub fn input_then(first: impl crate::Handle<sys::kiln_input_transformation>, next: impl crate::Handle<sys::kiln_input_transformation>) -> *mut sys::kiln_input_transformation { let mut keep = Keep::default(); unsafe { sys::kiln_input_then(first.hold(&mut keep), next.hold(&mut keep)) } }
+pub fn input_with_keyboard(transformation: impl crate::Handle<sys::kiln_input_transformation>, keyboard: impl Into<crate::KeyboardOptions>) -> *mut sys::kiln_input_transformation { let mut keep = Keep::default(); unsafe { sys::kiln_input_with_keyboard(transformation.hold(&mut keep), keep.built(keyboard)) } }
+pub fn output_by<R: crate::elements::Shown>(transform: impl FnMut(*mut sys::kiln_text_edit) -> R + 'static) -> *mut sys::kiln_output_transformation { unsafe { sys::kiln_output_by(transform.into_callback()) } }
+pub fn text_style_with(style: TextStyle, details: impl Into<crate::TextStyleDetails>) -> *const sys::kiln_text_style { let mut keep = Keep::default(); unsafe { sys::kiln_text_style_with(keep.style(style), keep.built(details)) } }
 pub fn easing_of(curve: impl Into<sys::kiln_easing_curve>) -> *mut sys::kiln_anim_easing { unsafe { sys::kiln_easing_of(curve.into()) } }
 pub fn easing_cubic_bezier(a: impl Num, b: impl Num, c_: impl Num, d: impl Num) -> *mut sys::kiln_anim_easing { unsafe { sys::kiln_easing_cubic_bezier(a.num(), b.num(), c_.num(), d.num()) } }
 pub fn easing_by(curve: impl FnMut(f32) -> f32 + 'static) -> *mut sys::kiln_anim_easing { unsafe { sys::kiln_easing_by(curve.into_callback()) } }
@@ -2311,7 +2630,7 @@ element! { BasicSecureTextField basic_secure_text_field(state: crate::TextFieldS
 impl BasicSecureTextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
-    pub fn input_transformation(mut self, v: *mut sys::kiln_input_transformation) -> Self { self.options.input_transformation = v; self }
+    pub fn input_transformation(mut self, v: impl crate::Handle<sys::kiln_input_transformation>) -> Self { self.options.input_transformation = v.hold(&mut self.keep); self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
     pub fn on_keyboard_action<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_fn) -> R + 'static) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
@@ -2322,6 +2641,22 @@ impl BasicSecureTextField {
     pub fn text_obfuscation_mode(mut self, v: impl Into<sys::kiln_text_obfuscation_mode>) -> Self { self.options.text_obfuscation_mode = v.into(); self }
     pub fn text_obfuscation_character(mut self, v: u32) -> Self { self.options.text_obfuscation_character = v; self }
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.options.scroll_state = v.0; self }
+}
+#[track_caller] pub fn remember_selection_state() -> *mut sys::kiln_selection_state { unsafe { sys::kiln_remember_selection_state(crate::here()) } }
+element! { SelectionContainer selection_container() |keep| { content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_selection_container(s.key, s.modifier.raw(), s.content) }
+impl SelectionContainer {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { SelectionContainerWithState selection_container_with_state(state: *mut sys::kiln_selection_state) |keep| { state: *mut sys::kiln_selection_state = state, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_selection_container_with_state(s.key, s.state, s.modifier.raw(), s.content) }
+impl SelectionContainerWithState {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { DisableSelection disable_selection() |keep| { content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_disable_selection(s.key, s.content) }
+impl DisableSelection {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 pub fn brush_image_shader_with(image: impl crate::Handle<sys::kiln_image_bitmap>, tile_mode_x: impl Into<sys::kiln_tile_mode>, tile_mode_y: impl Into<sys::kiln_tile_mode>) -> *const sys::kiln_brush { let mut keep = Keep::default(); unsafe { sys::kiln_brush_image_shader(image.hold(&mut keep), tile_mode_x.into(), tile_mode_y.into()) } }
 pub fn brush_image_shader(image: impl crate::Handle<sys::kiln_image_bitmap>) -> *const sys::kiln_brush { let mut keep = Keep::default(); unsafe { sys::kiln_brush_image_shader(image.hold(&mut keep), sys::kiln_tile_mode::KILN_TILE_MODE_CLAMP, sys::kiln_tile_mode::KILN_TILE_MODE_CLAMP) } }
@@ -2338,10 +2673,34 @@ pub fn brush_radial_gradient_with(colors: &[sys::kiln_color], center: sys::kiln_
 pub fn brush_radial_gradient(colors: &[sys::kiln_color], center: sys::kiln_offset, radius: impl Num) -> *const sys::kiln_brush { let mut keep = Keep::default(); unsafe { sys::kiln_brush_radial_gradient(colors.as_ptr(), colors.len(), keep.put(center), radius.num(), sys::kiln_tile_mode::KILN_TILE_MODE_CLAMP, null(), 0) } }
 pub fn brush_sweep_gradient_with(colors: &[sys::kiln_color], center: sys::kiln_offset, stops: &[f32]) -> *const sys::kiln_brush { let mut keep = Keep::default(); unsafe { sys::kiln_brush_sweep_gradient(colors.as_ptr(), colors.len(), keep.put(center), stops.as_ptr(), stops.len()) } }
 pub fn brush_sweep_gradient(colors: &[sys::kiln_color]) -> *const sys::kiln_brush { unsafe { sys::kiln_brush_sweep_gradient(colors.as_ptr(), colors.len(), null(), null(), 0) } }
+pub fn font_google_with(name: impl std::fmt::Display, weight: impl Into<crate::FontWeight>, style: impl Into<sys::kiln_font_style>, best_effort: bool, provider: impl Into<crate::FontProvider>) -> sys::kiln_font { let mut keep = Keep::default(); let mut out: sys::kiln_font = init(sys::kiln_font_init); unsafe { sys::kiln_font_google(keep.str(name.to_string()), keep.built(weight), style.into(), best_effort, keep.built(provider), &mut out) }; out }
+pub fn font_google(name: impl std::fmt::Display) -> sys::kiln_font { let mut keep = Keep::default(); let mut out: sys::kiln_font = init(sys::kiln_font_init); unsafe { sys::kiln_font_google(keep.str(name.to_string()), null(), sys::kiln_font_style::KILN_FONT_STYLE_NORMAL, true, null(), &mut out) }; out }
+pub fn font_device_with(family_name: impl std::fmt::Display, weight: impl Into<crate::FontWeight>, style: impl Into<sys::kiln_font_style>, variation_settings: impl std::fmt::Display) -> sys::kiln_font { let mut keep = Keep::default(); let mut out: sys::kiln_font = init(sys::kiln_font_init); unsafe { sys::kiln_font_device(keep.str(family_name.to_string()), keep.built(weight), style.into(), keep.str(variation_settings.to_string()), &mut out) }; out }
+pub fn font_device(family_name: impl std::fmt::Display) -> sys::kiln_font { let mut keep = Keep::default(); let mut out: sys::kiln_font = init(sys::kiln_font_init); unsafe { sys::kiln_font_device(keep.str(family_name.to_string()), null(), sys::kiln_font_style::KILN_FONT_STYLE_NORMAL, null(), &mut out) }; out }
+pub fn font_family_default() -> sys::kiln_font_family { let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_default(&mut out) }; out }
+pub fn font_family_sans_serif() -> sys::kiln_font_family { let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_sans_serif(&mut out) }; out }
+pub fn font_family_serif() -> sys::kiln_font_family { let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_serif(&mut out) }; out }
+pub fn font_family_monospace() -> sys::kiln_font_family { let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_monospace(&mut out) }; out }
+pub fn font_family_cursive() -> sys::kiln_font_family { let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_cursive(&mut out) }; out }
+pub fn font_family_system(name: impl std::fmt::Display) -> sys::kiln_font_family { let mut keep = Keep::default(); let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_system(keep.str(name.to_string()), &mut out) }; out }
+pub fn font_family_of(fonts: impl IntoIterator<Item = crate::Font>) -> sys::kiln_font_family { let mut keep = Keep::default(); let fonts = keep.all(fonts); let mut out: sys::kiln_font_family = init(sys::kiln_font_family_init); unsafe { sys::kiln_font_family_of(fonts.0, fonts.1, &mut out) }; out }
+pub fn line_break_simple() -> sys::kiln_line_break { let mut out: sys::kiln_line_break = init(sys::kiln_line_break_init); unsafe { sys::kiln_line_break_simple(&mut out) }; out }
+pub fn line_break_heading() -> sys::kiln_line_break { let mut out: sys::kiln_line_break = init(sys::kiln_line_break_init); unsafe { sys::kiln_line_break_heading(&mut out) }; out }
+pub fn line_break_paragraph() -> sys::kiln_line_break { let mut out: sys::kiln_line_break = init(sys::kiln_line_break_init); unsafe { sys::kiln_line_break_paragraph(&mut out) }; out }
+pub fn line_break_unspecified() -> sys::kiln_line_break { let mut out: sys::kiln_line_break = init(sys::kiln_line_break_init); unsafe { sys::kiln_line_break_unspecified(&mut out) }; out }
+pub fn text_field_line_limits_single_line() -> sys::kiln_text_field_line_limits { let mut out: sys::kiln_text_field_line_limits = init(sys::kiln_text_field_line_limits_init); unsafe { sys::kiln_text_field_line_limits_single_line(&mut out) }; out }
+pub fn text_field_line_limits_multi_line(min_lines: i32, max_lines: i32) -> sys::kiln_text_field_line_limits { let mut out: sys::kiln_text_field_line_limits = init(sys::kiln_text_field_line_limits_init); unsafe { sys::kiln_text_field_line_limits_multi_line(min_lines, max_lines, &mut out) }; out }
 #[track_caller] pub fn local_bring_into_view_spec_current() -> *mut sys::kiln_bring_into_view_spec { unsafe { sys::kiln_local_bring_into_view_spec_current(crate::here()) } }
 element! { LocalBringIntoViewSpecProvide local_bring_into_view_spec_provide(value: *mut sys::kiln_bring_into_view_spec) |keep| { value: *mut sys::kiln_bring_into_view_spec = value, content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_local_bring_into_view_spec_provide(s.key, s.value, s.content) }
 impl LocalBringIntoViewSpecProvide {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+#[track_caller] pub fn local_autofill_highlight_color_current() -> sys::kiln_color { unsafe { sys::kiln_local_autofill_highlight_color_current(crate::here()) } }
+element! { LocalAutofillHighlightColorProvide local_autofill_highlight_color_provide() |keep| { value: sys::kiln_color = Default::default(), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_local_autofill_highlight_color_provide(s.key, s.value, s.content) }
+impl LocalAutofillHighlightColorProvide {
+    pub fn value(mut self, v: sys::kiln_color) -> Self { self.value = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller] pub fn local_overscroll_factory_current() -> *mut sys::kiln_overscroll_factory { unsafe { sys::kiln_local_overscroll_factory_current(crate::here()) } }
@@ -2354,6 +2713,13 @@ impl LocalOverscrollFactoryProvide {
 element! { LocalIsInPopupLayoutProvide local_is_in_popup_layout_provide(value: bool) |keep| { value: bool = value, content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_local_is_in_popup_layout_provide(s.key, s.value, s.content) }
 impl LocalIsInPopupLayoutProvide {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+#[track_caller] pub fn local_text_selection_colors_current() -> sys::kiln_text_selection_colors { let mut out: sys::kiln_text_selection_colors = init(sys::kiln_text_selection_colors_init); unsafe { sys::kiln_local_text_selection_colors_current(crate::here(), &mut out) }; out }
+element! { LocalTextSelectionColorsProvide local_text_selection_colors_provide() |keep| { value: *const sys::kiln_text_selection_colors = null(), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_local_text_selection_colors_provide(s.key, s.value, s.content) }
+impl LocalTextSelectionColorsProvide {
+    pub fn value(mut self, v: impl Into<crate::TextSelectionColors>) -> Self { self.value = self.keep.built(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 pub fn unspecified_centroid() -> sys::kiln_offset { unsafe { sys::kiln_unspecified_centroid() } }

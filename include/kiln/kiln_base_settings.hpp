@@ -57,6 +57,8 @@ namespace kpp {
         R drags_out(Callback<kiln_fn_to_drag_source> data, Key key = {}) const { return on(kiln_mod_drags_out(key, m(), data.release())); }
         R semantics(Built<kiln_semantics_properties> properties) const { return on(kiln_mod_semantics(m(), properties.get())); }
         R anchored_draggable(kiln_anchored_drag_state* state, kiln_orientation orientation, bool enabled = true, bool reverse_direction = false) const { return on(kiln_mod_anchored_draggable(m(), state, orientation, enabled, reverse_direction)); }
+        R text_menu_items(Callback<kiln_fn_text_menu_scope> items) const { return on(kiln_mod_text_menu_items(m(), items.release())); }
+        R filter_text_menu(Callback<kiln_fn_text_menu_filter> filter) const { return on(kiln_mod_filter_text_menu(m(), filter.release())); }
         R shared_element(kiln_shared_area* area, kpp::Key shared, Built<kiln_shared_element_options> options = {}, Key key = {}) const { return on(kiln_mod_shared_element(key, m(), area, shared, options.get())); }
         R shared_bounds(kiln_shared_area* area, kpp::Key shared, Built<kiln_enter_transition> enter = {}, Built<kiln_exit_transition> exit = {}, Built<kiln_resize_mode> resize_mode = {}, Built<kiln_shared_element_options> options = {}, Key key = {}) const { return on(kiln_mod_shared_bounds(key, m(), area, shared, enter.get(), exit.get(), resize_mode.get(), options.get())); }
         R skip_to_lookahead_size(kiln_shared_area* area, Callback<kiln_fn_to_bool> enabled = {}) const { return on(kiln_mod_skip_to_lookahead_size(m(), area, enabled.release())); }

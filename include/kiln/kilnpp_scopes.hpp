@@ -183,7 +183,28 @@ namespace kpp {
     // Text with styled parts and links, shown by text(..):
     //   kpp::TextBuilder().text("Read the ").link("https://example.com", "guide")
     //       .styled(kpp::TextStyle().bold(), [](kpp::TextBuilder& b) { b.text(" first"); }).build()
-    using AnnotatedString = Ref<kiln_annotated_string, kiln_annotated_string_retain, kiln_annotated_string_release>;
+    class AnnotatedString : public Ref<kiln_annotated_string, kiln_annotated_string_retain, kiln_annotated_string_release> {
+    public:
+        AnnotatedString() = default;
+        AnnotatedString(Ref r) : Ref(std::move(r)) {}
+        // HTML as Android reads it: b, i, u, headings, lists, links ... link_style: how links look
+        // (a kpp::TextStyle, or one of the theme's). on_link(address): in place of opening it.
+        static AnnotatedString from_html(Str html) { return Ref::adopt(kiln_annotated_string_from_html(html.c_str(), nullptr, {})); }
+        template<typename S> static AnnotatedString from_html(Str html, const S& link_style, Callback<kiln_fn_str> on_link = {}) {
+            if constexpr (std::is_convertible_v<const S&, const kiln_text_style*>) {
+                return Ref::adopt(kiln_annotated_string_from_html(html.c_str(), link_style, on_link.release()));
+            } else {
+                return Ref::adopt(kiln_annotated_string_from_html(html.c_str(), TextStyleRef::adopt(kiln_text_style_new(&link_style.options())), on_link.release()));
+            }
+        }
+        std::string text() const { return kiln_annotated_string_text(*this); }
+        int32_t length() const { return kiln_annotated_string_length(*this); }   // UTF-16 units
+        // Its value there; nullopt: none.
+        std::optional<std::string> annotation(Str tag, int32_t offset) const {
+            const char* v = kiln_annotated_string_annotation(*this, tag.c_str(), offset);
+            return v ? std::optional<std::string>(v) : std::nullopt;
+        }
+    };
     class TextBuilder {
     public:
         TextBuilder() : m_B(kiln_text_builder_new()) {}
@@ -218,6 +239,23 @@ namespace kpp {
         // Room for the element that the text's inline_content(id, ..) shows; `instead` is what is
         // copied and read aloud.
         TextBuilder& inline_content(Str id, Str instead = nullptr) { kiln_text_builder_append_inline_content(m_B, id.c_str(), instead.c_str()); return *this; }
+        // A paragraph of its own: the style's alignment, line height, indent ...
+        template<typename S, typename F> TextBuilder& paragraph(const S& style, F&& part) {
+            if constexpr (std::is_convertible_v<const S&, const kiln_text_style*>) {
+                kiln_text_builder_push_paragraph(m_B, style);
+            } else {
+                kiln_text_builder_push_paragraph(m_B, TextStyleRef::adopt(kiln_text_style_new(&style.options())));
+            }
+            return Rest(part);
+        }
+        // An item of a list, behind a dot; one within another is further in.
+        template<typename F> TextBuilder& bullet(F&& part) { kiln_text_builder_push_bullet(m_B); return Rest(part); }
+        // A note to find again with AnnotatedString::annotation.
+        template<typename F> TextBuilder& annotated(Str tag, Str value, F&& part) {
+            kiln_text_builder_push_annotation(m_B, tag.c_str(), value.c_str());
+            return Rest(part);
+        }
+        TextBuilder& append(const kiln_annotated_string* t) { kiln_text_builder_append_annotated(m_B, t); return *this; }
         AnnotatedString build() const { return AnnotatedString::adopt(kiln_text_builder_build(m_B)); }
     private:
         template<typename F> TextBuilder& Rest(F&& part) { part(*this); kiln_text_builder_pop(m_B); return *this; }

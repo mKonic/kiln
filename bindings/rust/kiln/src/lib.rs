@@ -299,6 +299,18 @@ impl CStrBuf {
     pub(crate) fn new(s: &str) -> Self { CStrBuf(CString::new(s.replace('\0', "")).unwrap()) }
     pub(crate) fn ptr(&self) -> *const std::ffi::c_char { self.0.as_ptr() }
 }
+/// A text kiln gives a closure, good during the call: used as a `&str`.
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct TextArg<'a>(*const std::ffi::c_char, std::marker::PhantomData<&'a str>);
+impl std::ops::Deref for TextArg<'_> {
+    type Target = str;
+    fn deref(&self) -> &str { if self.0.is_null() { "" } else { unsafe { CStr::from_ptr(self.0) }.to_str().unwrap_or("") } }
+}
+impl std::fmt::Display for TextArg<'_> { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str(self) } }
+impl std::fmt::Debug for TextArg<'_> { fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { std::fmt::Debug::fmt(&**self, f) } }
+impl PartialEq<&str> for TextArg<'_> { fn eq(&self, other: &&str) -> bool { **self == **other } }
+
 pub(crate) fn from_c(s: *const std::ffi::c_char) -> String {
     if s.is_null() { String::new() } else { unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned() }
 }

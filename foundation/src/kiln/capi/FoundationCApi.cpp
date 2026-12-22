@@ -7,6 +7,7 @@
 #include "kiln/App.h"
 #include "kiln/Assets.h"
 #include "kiln/foundation/CallbackDrawing.h"
+#include "kiln/text/Html.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/graphics/PathMeasure.h"
 #include "kiln/foundation/Back.h"
@@ -634,7 +635,7 @@ KILN_API kiln_text_style* kiln_text_style_new(const kiln_text_style_options* in)
         default: break;
         }
         s.span.background = ToColor(o.background);
-        return NewTextStyle(std::move(s));
+        return NewTextStyle(o.base ? o.base->style.Merge(s) : std::move(s));
     } CATCH(nullptr)
 }
 KILN_API kiln_text_style* kiln_text_style_merge(const kiln_text_style* base, const kiln_text_style* other) {
@@ -1659,7 +1660,13 @@ KILN_API void kiln_basic_text(kiln_key key, const char* utf8, const kiln_modifie
     } CATCH_VOID
 }
 
-struct kiln_text_builder { text::AnnotatedStringBuilder b; };
+struct kiln_text_builder {
+    text::AnnotatedStringBuilder b;
+    std::vector<int> open;   // what each pop goes back to
+    int bullets = 0;
+    std::vector<bool> isBullet;
+    void Opened(int index, bool bullet = false) { open.push_back(index); isBullet.push_back(bullet); bullets += bullet; }
+};
 namespace {
     text::LinkInteractionListener LinkListener(kiln_fn_str onClick, bool url) {
         auto fn = Fn(onClick);
@@ -1670,15 +1677,40 @@ namespace {
 KILN_API kiln_text_builder* kiln_text_builder_new(void) { TRY { return new kiln_text_builder; } CATCH(nullptr) }
 KILN_API void kiln_text_builder_append(kiln_text_builder* b, const char* t) { TRY { if (b && t) b->b.Append(t); } CATCH_VOID }
 KILN_API void kiln_text_builder_push_style(kiln_text_builder* b, const kiln_text_style* s) {
-    TRY { if (b) b->b.PushStyle(s ? s->style.span : text::SpanStyle{}); } CATCH_VOID
+    TRY { if (b) b->Opened(b->b.PushStyle(s ? s->style.span : text::SpanStyle{})); } CATCH_VOID
 }
 KILN_API void kiln_text_builder_push_link_url(kiln_text_builder* b, const char* url, kiln_fn_str onClick) {
-    TRY { if (b) b->b.PushLink(text::LinkAnnotation::Url(ToString(url), {}, LinkListener(onClick, true))); } CATCH_VOID
+    TRY { if (b) b->Opened(b->b.PushLink(text::LinkAnnotation::Url(ToString(url), {}, LinkListener(onClick, true)))); } CATCH_VOID
 }
 KILN_API void kiln_text_builder_push_link_clickable(kiln_text_builder* b, const char* tag, kiln_fn_str onClick) {
-    TRY { if (b) b->b.PushLink(text::LinkAnnotation::Clickable(ToString(tag), {}, LinkListener(onClick, false))); } CATCH_VOID
+    TRY { if (b) b->Opened(b->b.PushLink(text::LinkAnnotation::Clickable(ToString(tag), {}, LinkListener(onClick, false)))); } CATCH_VOID
 }
-KILN_API void kiln_text_builder_pop(kiln_text_builder* b) { TRY { if (b) b->b.Pop(); } CATCH_VOID }
+KILN_API void kiln_text_builder_push_paragraph(kiln_text_builder* b, const kiln_text_style* s) {
+    TRY { if (b) b->Opened(b->b.PushStyle(s ? s->style.paragraph : text::ParagraphStyle{})); } CATCH_VOID
+}
+KILN_API void kiln_text_builder_push_bullet(kiln_text_builder* b) {
+    TRY {
+        if (!b) return;
+        const auto indent = text::Bullet::DefaultIndentation() * float(b->bullets + 1);
+        b->Opened(b->b.PushStyle(text::ParagraphStyle{ .textIndent = text::TextIndent{ indent, indent } }), true);
+        b->b.PushBullet(text::Bullet::Default());
+    } CATCH_VOID
+}
+KILN_API void kiln_text_builder_push_annotation(kiln_text_builder* b, const char* tag, const char* value) {
+    TRY { if (b) b->Opened(b->b.PushStringAnnotation(ToString(tag), ToString(value))); } CATCH_VOID
+}
+KILN_API void kiln_text_builder_pop(kiln_text_builder* b) {
+    TRY {
+        if (!b || b->open.empty()) return;
+        b->b.Pop(b->open.back());
+        b->bullets -= b->isBullet.back();
+        b->open.pop_back();
+        b->isBullet.pop_back();
+    } CATCH_VOID
+}
+KILN_API void kiln_text_builder_append_annotated(kiln_text_builder* b, const kiln_annotated_string* t) {
+    TRY { if (b && t) b->b.Append(t->text); } CATCH_VOID
+}
 KILN_API void kiln_text_builder_append_inline_content(kiln_text_builder* b, const char* id, const char* alt) {
     TRY { if (b && id) fd::AppendInlineContent(b->b, id, alt ? alt : "\xEF\xBF\xBD"); } CATCH_VOID
 }
@@ -1692,6 +1724,27 @@ KILN_API kiln_annotated_string* kiln_text_builder_build(const kiln_text_builder*
 KILN_API void kiln_text_builder_free(kiln_text_builder* b) { delete b; }
 KILN_API kiln_annotated_string* kiln_annotated_string_retain(kiln_annotated_string* s) { return Retain(s); }
 KILN_API void kiln_annotated_string_release(kiln_annotated_string* s) { Release(s); }
+KILN_API kiln_annotated_string* kiln_annotated_string_from_html(const char* html, const kiln_text_style* linkStyle, kiln_fn_str onLink) {
+    TRY {
+        text::TextLinkStyles styles;
+        if (linkStyle) styles.style = linkStyle->style.span;
+        auto listener = LinkListener(onLink, true);
+        auto* s = new kiln_annotated_string;
+        s->text = text::FromHtml(ToString(html), styles, std::move(listener));
+        return s;
+    } CATCH(nullptr)
+}
+KILN_API const char* kiln_annotated_string_text(const kiln_annotated_string* s) {
+    TRY { return ReturnString(s ? s->text.Text() : std::string()); } CATCH("")
+}
+KILN_API int32_t kiln_annotated_string_length(const kiln_annotated_string* s) { return s ? s->text.Length() : 0; }
+KILN_API const char* kiln_annotated_string_annotation(const kiln_annotated_string* s, const char* tag, int32_t offset) {
+    TRY {
+        if (!s || !tag) return nullptr;
+        const auto found = s->text.GetStringAnnotations(tag, offset, offset + 1);
+        return found.empty() ? nullptr : ReturnString(found.back().item);
+    } CATCH(nullptr)
+}
 KILN_API void kiln_basic_text_annotated(kiln_key key, const kiln_annotated_string* t, const kiln_modifier* m, const kiln_text_style* style,
                                         const kiln_text_options* in) {
     TRY {
@@ -3369,26 +3422,6 @@ KILN_API const char* kiln_text_field_state_text(const kiln_text_field_state* s) 
 KILN_API void kiln_text_field_state_set_text(kiln_text_field_state* s, const char* text) {
     TRY { if (s) s->state->SetTextAndPlaceCursorAtEnd(ToString(text)); } CATCH_VOID
 }
-KILN_API void kiln_text_field_options_init(kiln_text_field_options* o) {
-    if (!o) return;
-    *o = {};
-    o->size = sizeof(*o);
-    o->enabled = true;
-}
-KILN_API void kiln_basic_text_field(kiln_key key, kiln_text_field_state* s, const kiln_modifier* m, const kiln_text_field_options* in) {
-    TRY {
-        if (!s) return;
-        const auto o = ReadOptions(in, kiln_text_field_options_init);
-        fd::BasicTextFieldOptions bo;
-        bo.enabled = o.enabled;
-        bo.readOnly = o.read_only;
-        if (o.single_line) bo.lineLimits = fd::TextFieldLineLimits::SingleLine();
-        if (o.text_style) bo.textStyle = o.text_style->style;
-        if (o.cursor_color != KILN_COLOR_UNSPECIFIED) bo.cursorBrush = gfx::Brush::SolidColor(ToColor(o.cursor_color));
-        fd::BasicTextField(*s->state, ToModifier(m), std::move(bo), ToKey(key));
-    } CATCH_VOID
-}
-
 // --- Scrolling ----------------------------------------------------------------------------------
 
 KILN_API kiln_scroll_state* kiln_remember_scroll_state(kiln_key key, int32_t initial) {

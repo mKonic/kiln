@@ -67,6 +67,7 @@ class Library:
     headers: dict = None    # the headers to take: {name: None for all of one, or the functions and classes}
     statics: tuple = ()     # classes of other modules whose static functions make their values
     handles: tuple = ()     # classes that look like plain structs but are not to be copied
+    opaque: tuple = ()      # shared classes that go from one call to another only, and that apps can keep
     skip: tuple = ()        # functions kiln.h has already, or that apps have no use for
     rename: dict = field(default_factory=dict)      # C++ name (Class::Method) -> C name after the prefix, one for each overload; None: not taken
     defaults: dict = field(default_factory=dict)    # C function -> {parameter: a default, as C++ would write it}
@@ -109,7 +110,7 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackTransition.h': None,
+        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
         'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
         'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
@@ -124,10 +125,13 @@ BASE = Library(
         'Magnifier.h': {'MagnifierMod'}, 'Marquee.h': None, 'Overscroll.h': None, 'Popup.h': None, 'ScreenModifiers.h': None,
         'Semantics.h': {'ProgressSemantics'}, 'Shadow.h': None, 'Snapping.h': None, 'Transformable.h': None,
         'text/BasicSecureTextField.h': None, 'text/TextAutoSize.h': {'TextAutoSize'},
+        'text/BasicTextField.h': {'BasicTextField', 'BasicTextFieldOptions', 'LocalAutofillHighlightColor', 'BlockPlatformTextInput'},
+        'text/Selection.h': {'SelectionState', 'RememberSelectionState', 'SelectionContainer', 'DisableSelection', 'TextSelectionColors', 'LocalTextSelectionColors'},
     },
-    statics=('kiln::gfx::Brush',),
+    opaque=('kiln::foundation::InputTransformation', 'kiln::foundation::OutputTransformation', 'kiln::foundation::Indication'),
+    statics=('kiln::gfx::Brush', 'kiln::text::FontFamily', 'kiln::text::Font', 'kiln::text::LineBreak', 'kiln::foundation::TextFieldLineLimits'),
     handles=('AnimatedContentTransitionScope',),   # its methods need the sizes it shares with the layout
-    skip=('Painter::Equals', 'Painter::Draw', 'TextMeasurer::Measure', 'TextMeasurer::Backend', 'PolygonShapeTransformScope::Reset',
+    skip=('SelectionState::SelectedTexts', 'SelectionState::GetSelectableTexts', 'Painter::Equals', 'Painter::Draw', 'TextMeasurer::Measure', 'TextMeasurer::Backend', 'PolygonShapeTransformScope::Reset',
           'PolygonShapeTransformScope::Transform', 'LightAnchorState::Coordinates', 'LightAnchorState::SetCoordinates', 'LightAnchorState::PeekCoordinates',
           'Scrollable2DState::SetConsume', 'Scrollable2DState::BeginScroll', 'Scrollable2DState::EndScroll', 'Scrollable2DState::IsCurrentScroll',
           'Scrollable2DState::CanStartScroll', 'IlluminationScope::MaxLightsAllowed', 'WindowInsetsPadding', 'SafeDrawingPadding', 'SystemBarsPadding', 'ImePadding',
@@ -166,6 +170,7 @@ BASE = Library(
         'AnimatedVisibilityInColumn': ['animated_visibility_in_column', 'animated_visibility_in_column_with_state'],
         'AnimatedContent': ['animated_content_scoped', 'animated_content'], 'FlexBox': ['flex_box', None], 'Popup': ['popup_at', 'popup', None],
         # The rest.
+        'SelectionContainer': ['selection_container', 'selection_container_with_state'],
         'BasicText': ['basic_annotated_text', 'basic_auto_size_text', None], 'RememberScrollable2DState': 'remember_scrollable_2d_state',
         'RememberAnchoredDrag': 'remember_anchored_drag_state', 'WindowInsets::Fixed': ['of_px', 'fixed'],
         'RememberDraggable2DState': 'remember_draggable_2d_state', 'kUnspecifiedCentroid': 'unspecified_centroid', 'Using': 'with_size_transform',
@@ -181,6 +186,7 @@ BASE = Library(
         'GridConfigurationScope::Row': ['row', 'row_fr', 'row_part', 'row_of'],
         # Callbacks.
         'fn_particle_moment_particle_data': 'fn_spawn_particle', 'fn_particle_moment_particle_data_to_bool': 'fn_update_particle',
+        'fn_string_string_to_string': 'fn_text_change', 'fn_text_menu_item_kind_string_to_bool': 'fn_text_menu_filter',
         'fn_long_long_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
         'fn_animated_content_transition_scope_to_content_transform': 'fn_content_transition',
         'fn_pointer_event_type_pointer_sample_list_to_bool': 'fn_pointer_events', 'fn_offset_offset_float_float': 'fn_transform_gesture',
@@ -216,17 +222,22 @@ class Shared:
     structs = set()         # C structs
     header = ''             # its text
     opaques = set()         # C types that can be kept
+    handles = {}            # C++ class -> C type
     closures = {}           # C callback -> (its Rust arguments, result)
     callbacks = {}          # the name without its prefix -> (C name, C signature)
     optionals = {}          # the same, for nested optionals -> (C name, pointer type)
 
 
+# Elements written by hand in elements.rs and kilnpp_elements.hpp, for their text style's settings.
+BY_HAND = {'kiln_basic_text_field'}
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
 CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
 # Existing _init functions write the full original C struct, and kiln_font is also
 # passed in arrays whose stride must not change. Expose new fields through a
 # separate API rather than growing these v1 layouts during regeneration.
 ABI_V1_OMITTED_FIELDS = {
+    ('kiln::foundation::BasicTextFieldOptions', 'codepointTransformation'): 'the secure text field sets it',
+    ('kiln::foundation::BasicTextFieldOptions', 'isPassword'): 'the secure text field sets it',
     ('kiln::ui::Configuration', 'displayRotation'): 'requires an additive C API (v1 initializer and layout)',
     ('kiln::text::Font', 'variation'): 'requires an additive C API (v1 initializer and array stride); variationSettings remains available',
 }
@@ -582,7 +593,7 @@ class Generator:
         if any(p in SKIP_NAMESPACES for p in q.split('::')):
             raise Unmappable(f'{q} is internal')
         if q not in self.handles:
-            self.handles[q] = HandleClass(q, self.c_name_for(q), self.records.get(q))
+            self.handles[q] = HandleClass(q, Shared.handles.get(q) or self.c_name_for(q), self.records.get(q))
         return self.handles[q]
 
     def handle_mapping(self, q, kind):
@@ -718,6 +729,8 @@ class Generator:
             cpp = f'std::shared_ptr<{"const " if const else ""}{q}>'
             return Mapping(f'{c}*', lambda e, cpp=cpp, q=q: f'({e} ? std::const_pointer_cast<{"const " if const else ""}{q}>(std::static_pointer_cast<const {q}>({e}->p)) : {cpp}{{}})',
                            lambda e, o, c=c: f'kiln::capi::TransientOpaque<{c}>({e})')
+        if q in Shared.handles:     # the base layer's own: the same handle, as the glue of both is one program
+            return self.handle_mapping(q, 'shared_const' if const else 'shared')
         c = 'kiln_' + snake(q.split('::')[-1])
         if c in CORE_NAMES or q.startswith(LIB.space + '::'):
             c = self.c_name_for(q) if q.startswith(LIB.space + '::') else 'kiln_' + '_'.join(snake(p) for p in q.split('::')[1:])
@@ -958,6 +971,8 @@ class Generator:
         if k == 'kiln::ui::Rect':
             return Mapping('kiln_rect', lambda e: f'kiln::ui::Rect{{ {e}.left, {e}.top, {e}.right, {e}.bottom }}',
                            lambda e, o: f'kiln_rect{{ ({e}).left, ({e}).top, ({e}).right, ({e}).bottom }}')
+        if k == 'kiln::foundation::TextRange':
+            return Mapping('kiln_text_range', lambda e: f'kiln::foundation::TextRange{{ {e}.start, {e}.end }}', lambda e, o: f'kiln_text_range{{ ({e}).start, ({e}).end }}')
         if k == 'kiln::text::AnnotatedString':
             return Mapping('const kiln_annotated_string*', lambda e: f'({e} ? {e}->text : kiln::text::AnnotatedString{{}})', None)
         if k == 'kiln::foundation::MutatePriority':
@@ -1023,7 +1038,7 @@ class Generator:
                                from_opt if im.from_cpp else None)
             raise Unmappable(f'optional {k}')
         m = re.match(rf'std::shared_ptr<(const )?({LIB.space}::[\w:]+)>$', k)
-        if m and m.group(2) in self.records and m.group(2) in self.handle_quals:
+        if m and m.group(2) in self.records and m.group(2) in self.handle_quals and m.group(2) not in LIB.opaque:
             return self.handle_mapping(m.group(2), 'shared_const' if m.group(1) else 'shared')
         # A shared value struct: passed as the struct, shared on the C++ side.
         if m and m.group(2) in self.records and m.group(2) not in self.handle_quals:
@@ -1625,7 +1640,7 @@ class Generator:
         out.append('')
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             # A struct that is always there is given as a reference.
-            given = ['crate::DrawScope' if m.c == 'kiln_draw_scope*' else f'&mut sys::{m.struct.c}' if m.struct and m.c == f'{m.struct.c}*' and not m.c.startswith('const')
+            given = ['crate::DrawScope' if m.c == 'kiln_draw_scope*' else "crate::TextArg<'_>" if m.c == 'const char*' else f'&mut sys::{m.struct.c}' if m.struct and m.c == f'{m.struct.c}*' and not m.c.startswith('const')
                      else f'&sys::{m.struct.c}' if m.struct and m.c == f'const {m.struct.c}*' and not re.match('std::(optional|shared_ptr)', canon(strip_ref(t)[0]) if not isinstance(t, str) else t)
                      else rty(m.c) for m, t in cb.args]
             args = ', '.join(f'a{i}: {t}' for i, t in enumerate(given))
@@ -1676,6 +1691,7 @@ class Generator:
             out += ['#[derive(Clone, Copy, Debug, PartialEq, Eq)]', f'pub enum {n} {{ {", ".join(v for v, _ in e.values)} }}',
                     f'impl From<{n}> for sys::{e.c} {{ fn from(v: {n}) -> Self {{ match v {{ '
                     + ', '.join(f'{n}::{v} => Self::{e.c.upper()}_{snake(v).upper()}' for v, _ in e.values) + ' } } }',
+                    f'impl PartialEq<{n}> for sys::{e.c} {{ fn eq(&self, other: &{n}) -> bool {{ *self == sys::{e.c}::from(*other) }} }}',
                     f'impl From<sys::{e.c}> for {n} {{ fn from(v: sys::{e.c}) -> Self {{ match v {{ '
                     + ''.join(f'sys::{e.c}::{e.c.upper()}_{snake(v).upper()} => {n}::{v}, ' for v, _ in e.values[1:]) + f'_ => {n}::{e.values[0][0]} }} }} }}']
 
@@ -1739,6 +1755,9 @@ class Generator:
                     elif ret == 'const char*':
                         body[-1] = f'crate::from_c({body[-1]})'
                         rt = ' -> String'
+                    elif ret == 'const kiln_text_range*':
+                        body[-1] = f'{body[-1][:-2]}.as_ref() }}.copied()'
+                        rt = ' -> Option<sys::kiln_text_range>'
                     elif ret == 'const kiln_alignment_line*':
                         body[-1] = f'crate::AlignmentLine({body[-1]})'
                         rt = ' -> crate::AlignmentLine'
@@ -1757,7 +1776,7 @@ class Generator:
                 text.append(f'{attr}{pub}fn {fname}{shown(gs)}({", ".join(decls)}){rt} {{ {" ".join(body)} }}')
             return text
 
-        settings, methods, rest, drawing = [], {}, [], []
+        settings, methods, rest, drawing, fields = [], {}, [], [], []
         for f in self.header_funcs:
             ret, name, params = parse(f[1])
             if params and params[0][1] == 'self' and f[0] in {h.c for h in self.handles.values()}:
@@ -1766,6 +1785,8 @@ class Generator:
                 methods.setdefault(f[0], []).extend(write(name, n, ret, params[1:], 'method'))
             elif params and params[0][0] == 'kiln_draw_scope*' and LIB.pre and not params[0][1] == 'self':
                 drawing += ['pub ' + m.replace('(self, ', '(self, ').replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name[len(LIB.prefix):]), ret, params[1:], 'method')]
+            elif name.startswith('kiln_text_field_state_'):     # methods of lib.rs's TextFieldState
+                fields += ['pub ' + m.replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name.removeprefix('kiln_text_field_state_')), ret, params[1:], 'method')]
             elif name.startswith('kiln_mod_') and LIB.pre:
                 key = params[0] == ('kiln_key', 'key')
                 settings += write(name, ident(name[9:]), ret, params[:1] + params[2:] if key else params[1:], 'setting')
@@ -1774,6 +1795,8 @@ class Generator:
         if settings:
             out += ['/// The settings of [`Chain`] that are written by the generator: every element and [`Modifier`] has them.',
                     'pub trait MoreSettings: Chain {', *('    ' + m for m in settings), '}', 'impl<T: Chain> MoreSettings for T {}', '']
+        if fields:
+            out += ['impl crate::TextFieldState {', *('    ' + m for m in fields), '}', '']
         if drawing:
             out += ['/// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.', 'impl crate::DrawScope {', *('    ' + m for m in drawing), '}', '']
         out += [f'crate::__kiln_kept! {{ sys::{c}, {c}_keep, {c}_free }}' for c in self.kept()]
@@ -1782,7 +1805,7 @@ class Generator:
                     f'impl {self.rust_name(h)}Methods for *mut sys::{h} {{', *('    ' + m for m in ms), '}']
         for group, decl, cur in rest:
             ret, name, params = parse(decl)
-            if not name.startswith(LIB.prefix):
+            if not name.startswith(LIB.prefix) or name in BY_HAND:
                 continue
             rname = ident(name[len(LIB.prefix):])
             if element and self.is_element(ret, params, cbs):
@@ -1957,7 +1980,7 @@ class Generator:
         def closure(m):
             args, ret = self.closures.get(m.group(1), ('', ''))
             # A reference among them must be good for any life of it: only an Fn bound says so.
-            if not args or not LIB.pre and '&' not in args:
+            if not args or not LIB.pre and '&' not in args and '<' not in args:
                 return m.group(0)
             bound = 'crate::elements::Shown' if ret == '()' else f'crate::elements::Answer<{ret[5:]}>' if ret.startswith('kept ') \
                 else f"Into<{ret.split(', ')[1]}>" if ret.startswith('built ') else None
@@ -1985,7 +2008,7 @@ class Generator:
                 return f'impl IntoCallback<sys::{t}>', '{x}.into_callback()'
             if t == 'float':
                 return 'impl Num', '{x}.num()'
-            if t in ('kiln_offset', 'kiln_size', 'kiln_dp_offset', 'kiln_dp_size', 'kiln_rect', 'kiln_int_offset', 'kiln_int_size'):
+            if t in ('kiln_offset', 'kiln_size', 'kiln_dp_offset', 'kiln_dp_size', 'kiln_rect', 'kiln_int_offset', 'kiln_int_size', 'kiln_text_range'):
                 return f'impl crate::Coords<sys::{t}>', '{x}.coords()'
             if t == 'const char*':
                 return 'impl std::fmt::Display', '{keep}.str({x}.to_string())'
@@ -2046,6 +2069,8 @@ class Generator:
                     methods.append(f'    pub fn {m}{shown(gs)}(mut self, v: {rt}) -> Self {{ put(&mut self.{slot}, {e}); self }}')
                 else:
                     methods.append(f'    pub fn {m}(mut self, v: {rt}) -> Self {{ self.{slot} = {e}; self }}')
+                    if n == 'line_limits':
+                        methods.append(f'    pub fn single_line(self) -> Self {{ self.line_limits(crate::text_field_line_limits_single_line()) }}')
 
             def list_method(n, t, slot, count):
                 item = rty(item_type(t))
@@ -2148,6 +2173,8 @@ class Generator:
                 else:
                     body = f'{slot} = {e.replace("{x}", "v")};'
                 methods.append(f'        {cls}& {m}({vt} v) {{ {body} return *this; }}')
+                if n == 'line_limits':
+                    methods.append(f'        {cls}& single_line() {{ return line_limits(kpp::text_field_line_limits_single_line()); }}')
 
             def arg(vt, n):
                 args.append(f'{vt} {ident(n)}')
@@ -2372,7 +2399,7 @@ class Generator:
             ret, name, params = parse(decl)
             if group in handles and params and params[0][1] == 'self':
                 methods.setdefault(group, []).append((ret, name, params))
-            else:
+            elif name not in BY_HAND and not name.startswith('kiln_text_field_state_'):    # methods of kilnpp.hpp's TextFieldState
                 free.append((ret, name, params))
         self.cpp_settings = []
         for f in [f for f in free if LIB.pre and f[1].startswith('kiln_mod_')]:
@@ -2700,6 +2727,7 @@ def generate(library, db):
         Shared.types = {s.c for s in g.structs.values()} | {e.c for e in g.enums.values()} | {h.c for h in g.handles.values()} \
             | g.opaques.keys() | g.list_structs.keys() | g.opt_structs.keys()
         Shared.opaques = set(g.opaques)
+        Shared.handles = {q: h.c for q, h in g.handles.items()}
         Shared.structs = {s.c for s in g.structs.values()}
         Shared.header = outputs[f'include/kiln/{LIB.name}.h']
         Shared.callbacks = {cb.c[len(LIB.prefix):]: (cb.c, cb.c_signature()) for cb in [*g.callback_types.values(), *g.other_callbacks.values()]}
@@ -2735,6 +2763,15 @@ def missing_languages():
     return out
 
 
+def clashing_definitions():
+    """C handles that two libraries' glue defines differently, which is memory corruption in one program."""
+    seen = {}
+    for f in glob.glob(os.path.join(ROOT, '*/src/**/capi/*'), recursive=True):
+        for name, body in re.findall(r'^struct (kiln_\w+) *((?:: *kiln::capi::Handle<|\{).*)$', open(f, encoding='utf-8').read(), re.M):
+            seen.setdefault(name, set()).add(body)
+    return sorted(name for name, bodies in seen.items() if len(bodies) > 1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default=os.path.join(ROOT, 'build/host'))
@@ -2756,6 +2793,9 @@ def main():
                 path.write_bytes(data)
         print(line)
     if args.check:
+        clashing = clashing_definitions()
+        if clashing:
+            sys.exit('Defined differently in several libraries:\n' + '\n'.join(clashing))
         missing = missing_languages()
         if missing:
             sys.exit('Every feature must be there in C, kiln++ and Rust:\n' + '\n'.join(missing))

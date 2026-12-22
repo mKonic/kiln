@@ -3,6 +3,7 @@
 #include "capi/LanguageScreen.h"
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
+#include "capi/TextScreen.h"
 
 #include "kiln/test/ComposeUiTest.h"
 
@@ -30,6 +31,7 @@ extern "C" {
     void rust_language_screen();
     void rust_motion_screen();
     void rust_drawing_screen();
+    void rust_text_screen();
 }
 
 TEST(RustElementsShowInOrderWithTheirSettings) {
@@ -206,3 +208,5 @@ TEST(RustPlacesByConstraints) {
 TEST(RustTextPicturesStatesAndDrawing) { CheckLanguageScreen([] { rust_language_screen(); }); }
 TEST(RustAnimation) { CheckMotionScreen([] { rust_motion_screen(); }); }
 TEST(RustDrawing) { CheckDrawingScreen([] { rust_drawing_screen(); }); }
+
+TEST(RustEditingAndStylingText) { CheckTextScreen([] { rust_text_screen(); }); }

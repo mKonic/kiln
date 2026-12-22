@@ -349,6 +349,9 @@ namespace kpp {
     // --- Text styles ----------------------------------------------------------------------------
 
     // What can be set on text, and on a TextStyle.
+    // A style's settings, with the style they start from.
+    struct StyleOptions : kiln_text_style_options { TextStyleRef held; };
+
     template<typename D>
     class Styled {
     public:
@@ -365,7 +368,26 @@ namespace kpp {
         D& decoration(kiln_text_decoration v) { o().decoration = v; return d(); }
         // Behind the letters.
         D& text_background(kiln_color c) { o().background = c; return d(); }
+        // The letters filled with a gradient, in place of a colour.
+        D& text_brush(const kiln_brush* b) { return more([&](kiln_text_style_details& m) { m.brush = b; }); }
+        // font_family_serif(), font_family_system("..") or font_family_of(fonts).
+        D& font_family(Built<kiln_font_family> f) { return more([&](kiln_text_style_details& m) { m.font_family = f.get(); }); }
+        D& text_shadow(Built<kiln_text_shadow> s) { return more([&](kiln_text_style_details& m) { m.shadow = s.get(); }); }
+        // The rest of what a style can have: a TextStyleDetails. What it does not set stays as it is.
+        D& details(Built<kiln_text_style_details> v) { return base(kiln_text_style_with(o().base, v.get())); }
+        // Starts from a style of the theme's: what is set here wins.
+        D& base(const kiln_text_style* s) {
+            d().m_Style.held = TextStyleRef::retain(const_cast<kiln_text_style*>(s));
+            o().base = s;
+            return d();
+        }
     private:
+        template<typename F> D& more(F&& set) {
+            kiln_text_style_details m;
+            kiln_text_style_details_init(&m);
+            set(m);
+            return base(kiln_text_style_with(o().base, &m));
+        }
         D& d() { return static_cast<D&>(*this); }
         kiln_text_style_options& o() { return d().m_Style; }
     };
@@ -374,12 +396,12 @@ namespace kpp {
     class TextStyle : public Styled<TextStyle> {
     public:
         TextStyle() { kiln_text_style_options_init(&m_Style); }
-        const kiln_text_style_options& options() const { return m_Style; }
+        const StyleOptions& options() const { return m_Style; }
         // As C has it.
         TextStyleRef build() const { return TextStyleRef::adopt(kiln_text_style_new(&m_Style)); }
     private:
         friend class Styled<TextStyle>;
-        kiln_text_style_options m_Style;
+        StyleOptions m_Style;
     };
     // A text style setting: a TextStyle, or one of the theme's.
     class StyleArg {
@@ -602,7 +624,7 @@ namespace kpp {
             }
             Words m_Text;
             AnnotatedString m_Annotated;
-            kiln_text_style_options m_Style;
+            StyleOptions m_Style;
             const kiln_text_style* m_Ready = nullptr;
             kiln_text_options m_O;
             std::vector<kiln_inline_content> m_Inline;
@@ -612,7 +634,7 @@ namespace kpp {
         public:
             TextField(kiln_text_field_state* state, const Key& key) : Element(key), m_State(state) {
                 kiln_text_style_options_init(&m_Style);
-                kiln_text_field_options_init(&m_O);
+                kiln_basic_text_field_options_init(&m_O);
             }
             ~TextField() {
                 const TextStyleRef own = TextStyleRef::adopt(kiln_text_style_new(&m_Style));
@@ -622,13 +644,36 @@ namespace kpp {
             TextField& style(const TextStyle& s) { m_Style = s.options(); return *this; }
             TextField& enabled(bool on) { m_O.enabled = on; return *this; }
             TextField& read_only(bool on = true) { m_O.read_only = on; return *this; }
-            TextField& single_line(bool on = true) { m_O.single_line = on; return *this; }
-            TextField& cursor_color(kiln_color c) { m_O.cursor_color = c; return *this; }
+            TextField& single_line(bool on = true) {
+                kiln_text_field_line_limits l;
+                kiln_text_field_line_limits_init(&l);
+                if (on) kiln_text_field_line_limits_single_line(&l);
+                return line_limits(l);
+            }
+            // text_field_line_limits_multi_line(min, max): as tall as its text, within these.
+            TextField& line_limits(Built<kiln_text_field_line_limits> v) { m_O.line_limits = m_Keep.put(std::move(v))->get(); return *this; }
+            TextField& cursor_color(kiln_color c) { return cursor_brush(kiln_brush_solid_color(c)); }
+            TextField& cursor_brush(const kiln_brush* b) { m_O.cursor_brush = b; return *this; }
+            // What changes or refuses the user's edits: input_by, input_max_length ...
+            TextField& input_transformation(kiln_input_transformation* t) { m_O.input_transformation = t; return *this; }
+            // What is shown in place of the text: output_by.
+            TextField& output_transformation(kiln_output_transformation* t) { m_O.output_transformation = t; return *this; }
+            TextField& keyboard_options(Built<kiln_keyboard_options> v) { m_O.keyboard_options = m_Keep.put(std::move(v))->get(); return *this; }
+            // The keyboard's action key, or Enter in a single line; given the default action to call.
+            TextField& on_keyboard_action(Callback<kiln_fn_fn> f) { detail::put(m_O.on_keyboard_action, std::move(f)); return *this; }
+            // f(TextLayout), after each layout.
+            TextField& on_text_layout(Callback<kiln_fn_text_layout> f) { detail::put(m_O.on_text_layout, std::move(f)); return *this; }
+            // Draws around the text: given the field's inner part, which it shows once by calling it.
+            TextField& decorator(Callback<kiln_fn_fn> f) { detail::put(m_O.decorator, std::move(f)); return *this; }
+            TextField& interaction_source(kiln_interaction_source* s) { m_O.interaction_source = s; return *this; }
+            TextField& scroll_state(kiln_scroll_state* s) { m_O.scroll_state = s; return *this; }
+            // Misspelled words get a red line; a tap on one offers others.
+            TextField& spell_check(bool on = true) { m_O.spell_check = on; return *this; }
         private:
             template<typename> friend class kpp::Styled;
             kiln_text_field_state* m_State;
-            kiln_text_style_options m_Style;
-            kiln_text_field_options m_O;
+            StyleOptions m_Style;
+            kiln_basic_text_field_options m_O;
         };
 
         class Icon : public Element<Icon> {

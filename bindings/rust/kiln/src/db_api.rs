@@ -39,10 +39,12 @@ built! { Options kiln_db_options kiln_db_options_init
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataType { Integer, Float, Text, Blob, Null }
 impl From<DataType> for sys::kiln_data_type { fn from(v: DataType) -> Self { match v { DataType::Integer => Self::KILN_DATA_TYPE_INTEGER, DataType::Float => Self::KILN_DATA_TYPE_FLOAT, DataType::Text => Self::KILN_DATA_TYPE_TEXT, DataType::Blob => Self::KILN_DATA_TYPE_BLOB, DataType::Null => Self::KILN_DATA_TYPE_NULL } } }
+impl PartialEq<DataType> for sys::kiln_data_type { fn eq(&self, other: &DataType) -> bool { *self == sys::kiln_data_type::from(*other) } }
 impl From<sys::kiln_data_type> for DataType { fn from(v: sys::kiln_data_type) -> Self { match v { sys::kiln_data_type::KILN_DATA_TYPE_FLOAT => DataType::Float, sys::kiln_data_type::KILN_DATA_TYPE_TEXT => DataType::Text, sys::kiln_data_type::KILN_DATA_TYPE_BLOB => DataType::Blob, sys::kiln_data_type::KILN_DATA_TYPE_NULL => DataType::Null, _ => DataType::Integer } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JournalMode { WriteAheadLogging, Truncate }
 impl From<JournalMode> for sys::kiln_journal_mode { fn from(v: JournalMode) -> Self { match v { JournalMode::WriteAheadLogging => Self::KILN_JOURNAL_MODE_WRITE_AHEAD_LOGGING, JournalMode::Truncate => Self::KILN_JOURNAL_MODE_TRUNCATE } } }
+impl PartialEq<JournalMode> for sys::kiln_journal_mode { fn eq(&self, other: &JournalMode) -> bool { *self == sys::kiln_journal_mode::from(*other) } }
 impl From<sys::kiln_journal_mode> for JournalMode { fn from(v: sys::kiln_journal_mode) -> Self { match v { sys::kiln_journal_mode::KILN_JOURNAL_MODE_TRUNCATE => JournalMode::Truncate, _ => JournalMode::WriteAheadLogging } } }
 /// What a `*mut sys::kiln_db_connection` can do.
 pub trait ConnectionMethods: Copy {

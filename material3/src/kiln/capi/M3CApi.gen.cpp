@@ -114,16 +114,16 @@ struct kiln_m3_tooltip_state : kiln::capi::Handle<kiln::material3::TooltipState>
 struct kiln_m3_top_app_bar_scroll_behavior : kiln::capi::Handle<kiln::material3::TopAppBarScrollBehavior> {};
 struct kiln_m3_top_app_bar_state : kiln::capi::Handle<kiln::material3::TopAppBarState> {};
 struct kiln_m3_wide_navigation_rail_state : kiln::capi::Handle<kiln::material3::WideNavigationRailState> {};
+struct kiln_painter : kiln::capi::Handle<kiln::foundation::Painter> {};
+struct kiln_text_auto_size : kiln::capi::Handle<kiln::foundation::TextAutoSize> {};
 struct kiln_decay_spec { std::shared_ptr<const void> p; };
 struct kiln_indication { std::shared_ptr<const void> p; };
 struct kiln_input_transformation { std::shared_ptr<const void> p; };
 struct kiln_mutable_content_transform { std::shared_ptr<const void> p; };
 struct kiln_mutator_mutex { std::shared_ptr<const void> p; };
 struct kiln_output_transformation { std::shared_ptr<const void> p; };
-struct kiln_painter { std::shared_ptr<const void> p; };
 struct kiln_path_effect { std::shared_ptr<const void> p; };
 struct kiln_popup_position_provider { std::shared_ptr<const void> p; };
-struct kiln_text_auto_size { std::shared_ptr<const void> p; };
 
 namespace {
 
@@ -7688,7 +7688,7 @@ kiln::material3::TextOptions ToCpp(const kiln_m3_text_options* in) {
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.color = kiln::capi::ToColor(c.color);
     if (c.color_producer.call) v.colorProducer = ToCpp_kiln_fn_to_color(c.color_producer);
-    if (c.auto_size) v.autoSize = (c.auto_size ? std::const_pointer_cast<const kiln::foundation::TextAutoSize>(std::static_pointer_cast<const kiln::foundation::TextAutoSize>(c.auto_size->p)) : std::shared_ptr<const kiln::foundation::TextAutoSize>{});
+    if (c.auto_size) v.autoSize = (c.auto_size ? c.auto_size->Shared() : nullptr);
     v.fontSize = kiln::capi::ToTextUnit(c.font_size);
     if (c.font_style) v.fontStyle = (c.font_style ? std::optional<kiln::text::FontStyle>(kiln::text::FontStyle((*c.font_style))) : std::nullopt);
     if (c.font_weight) v.fontWeight = (c.font_weight ? std::optional<kiln::text::FontWeight>(ToCpp(c.font_weight)) : std::nullopt);
@@ -7713,7 +7713,9 @@ void FromCpp(const kiln::material3::TextOptions& v, kiln_m3_text_options* out, b
     c.size = sizeof(c);
     c.color = kiln::capi::FromColor(v.color);
     if (!defaults) c.color_producer = Lend_kiln_fn_to_color(v.colorProducer);
-    c.auto_size = kiln::capi::TransientOpaque<kiln_text_auto_size>(v.autoSize);
+    auto* h61 = kiln::capi::NewTransient<kiln_text_auto_size>();
+    h61->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h61->ptr = h61->owner.get();
+    c.auto_size = h61;
     c.font_size = kiln::capi::FromTextUnit(v.fontSize);
     c.font_style = ([&]() -> const kiln_font_style* { if (!(v.fontStyle)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_font_style>(); *p = kiln_font_style((*(v.fontStyle))); return p; }());
     c.font_weight = ([&]() -> const kiln_font_weight* { if (!(v.fontWeight)) return nullptr;  return FromCppTransient((*(v.fontWeight))); }());
@@ -8099,9 +8101,9 @@ void FromCpp(const kiln::material3::WideNavigationRailOptions& v, kiln_m3_wide_n
     if (!out) return;
     kiln_m3_wide_navigation_rail_options c{};
     c.size = sizeof(c);
-    auto* h61 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
-    h61->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h61->ptr = h61->owner.get();
-    c.state = h61;
+    auto* h62 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
+    h62->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h62->ptr = h62->owner.get();
+    c.state = h62;
     c.shape = kiln::capi::TransientShape(v.shape);
     c.colors = ([&]() -> const kiln_m3_wide_navigation_rail_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }());
     c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }());
@@ -8168,9 +8170,9 @@ void FromCpp(const kiln::material3::ModalWideNavigationRailOptions& v, kiln_m3_m
     if (!out) return;
     kiln_m3_modal_wide_navigation_rail_options c{};
     c.size = sizeof(c);
-    auto* h62 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
-    h62->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h62->ptr = h62->owner.get();
-    c.state = h62;
+    auto* h63 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
+    h63->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h63->ptr = h63->owner.get();
+    c.state = h63;
     c.hide_on_collapse = bool(v.hideOnCollapse);
     c.collapsed_shape = kiln::capi::TransientShape(v.collapsedShape);
     c.expanded_shape = kiln::capi::TransientShape(v.expandedShape);
@@ -8618,9 +8620,9 @@ void FromCpp(const kiln::material3::MaterialThemeValues& v, kiln_m3_material_the
     c.color_scheme = FromCppTransient(v.colorScheme);
     c.typography = FromCppTransient(v.typography);
     c.shapes = FromCppTransient(v.shapes);
-    auto* h63 = kiln::capi::NewTransient<kiln_m3_motion_scheme>();
-    h63->owner = std::const_pointer_cast<kiln::material3::MotionScheme>(v.motionScheme); h63->ptr = h63->owner.get();
-    c.motion_scheme = h63;
+    auto* h64 = kiln::capi::NewTransient<kiln_m3_motion_scheme>();
+    h64->owner = std::const_pointer_cast<kiln::material3::MotionScheme>(v.motionScheme); h64->ptr = h64->owner.get();
+    c.motion_scheme = h64;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -8922,10 +8924,6 @@ KILN_API void kiln_m3_color_scheme_init(kiln_m3_color_scheme* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::ColorScheme{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_text_selection_colors_init(kiln_text_selection_colors* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextSelectionColors{}, s, true); } KILN_CAPI_CATCH()
-}
 KILN_API void kiln_m3_text_field_colors_init(kiln_m3_text_field_colors* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::TextFieldColors{}, s, true); } KILN_CAPI_CATCH()
@@ -8937,10 +8935,6 @@ KILN_API void kiln_m3_text_field_label_position_init(kiln_m3_text_field_label_po
 KILN_API void kiln_m3_text_field_label_scope_init(kiln_m3_text_field_label_scope* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::TextFieldLabelScope{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_text_field_line_limits_init(kiln_text_field_line_limits* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TextFieldLineLimits{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_text_field_options_init(kiln_m3_text_field_options* s) {
     if (!s) return;
@@ -9346,22 +9340,6 @@ KILN_API void kiln_m3_scrollable_tab_row_options_init(kiln_m3_scrollable_tab_row
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::ScrollableTabRowOptions{}, s, true); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_font_weight_init(kiln_font_weight* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontWeight{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_provider_init(kiln_font_provider* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontProvider{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_init(kiln_font* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::Font{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_font_family_init(kiln_font_family* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::FontFamily{}, s, true); } KILN_CAPI_CATCH()
-}
 KILN_API void kiln_m3_text_options_init(kiln_m3_text_options* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::TextOptions{}, s, true); } KILN_CAPI_CATCH()
@@ -9459,8 +9437,6 @@ KILN_API kiln_mutable_content_transform* kiln_mutable_content_transform_keep(con
 KILN_API void kiln_mutable_content_transform_free(kiln_mutable_content_transform* it) { delete it; }
 KILN_API kiln_mutator_mutex* kiln_mutator_mutex_keep(const kiln_mutator_mutex* it) { return it ? new kiln_mutator_mutex(*it) : nullptr; }
 KILN_API void kiln_mutator_mutex_free(kiln_mutator_mutex* it) { delete it; }
-KILN_API kiln_output_transformation* kiln_output_transformation_keep(const kiln_output_transformation* it) { return it ? new kiln_output_transformation(*it) : nullptr; }
-KILN_API void kiln_output_transformation_free(kiln_output_transformation* it) { delete it; }
 KILN_API const kiln_shape* kiln_m3_alert_dialog_defaults_shape(kiln_key key) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::AlertDialogDefaults::shape())>> r;
@@ -16560,7 +16536,7 @@ KILN_API void kiln_m3_icon_bitmap(kiln_key key, const kiln_image_bitmap* bitmap,
 }
 KILN_API void kiln_m3_icon_painter(kiln_key key, kiln_painter* painter, const char* content_description, const kiln_modifier* modifier, kiln_color tint) {
     KILN_CAPI_TRY {
-        auto&& a0 = (painter ? std::const_pointer_cast<kiln::foundation::Painter>(std::static_pointer_cast<const kiln::foundation::Painter>(painter->p)) : std::shared_ptr<kiln::foundation::Painter>{});
+        auto&& a0 = (painter ? painter->Shared() : nullptr);
         auto&& a1 = kiln::capi::ToOptString(content_description);
         auto&& a2 = kiln::capi::ToModifier(modifier);
         auto&& a3 = (tint ? std::optional<kiln::ui::Color>(kiln::capi::ToColor(tint)) : std::nullopt);
@@ -16569,7 +16545,7 @@ KILN_API void kiln_m3_icon_painter(kiln_key key, kiln_painter* painter, const ch
 }
 KILN_API void kiln_m3_icon_tint(kiln_key key, kiln_painter* painter, kiln_fn_to_color tint, const char* content_description, const kiln_modifier* modifier) {
     KILN_CAPI_TRY {
-        auto&& a0 = (painter ? std::const_pointer_cast<kiln::foundation::Painter>(std::static_pointer_cast<const kiln::foundation::Painter>(painter->p)) : std::shared_ptr<kiln::foundation::Painter>{});
+        auto&& a0 = (painter ? painter->Shared() : nullptr);
         auto&& a1 = ToCpp_kiln_fn_to_color(tint);
         auto&& a2 = kiln::capi::ToOptString(content_description);
         auto&& a3 = kiln::capi::ToModifier(modifier);

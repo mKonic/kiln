@@ -22,6 +22,7 @@
 #pragma once
 
 #include <kiln/kiln.h>
+#include <kiln/kiln_base.h>
 
 #include <algorithm>
 
@@ -815,6 +816,23 @@ namespace kpp {
         explicit TextFieldState(kiln_text_field_state* s = nullptr) : m_S(s) {}
         std::string text() const { return kiln_text_field_state_text(m_S); }   // observes
         void set_text(const std::string& t) const { kiln_text_field_state_set_text(m_S, t.c_str()); }
+        // edit([](kpp::TextEdit e) { ... }): several changes as one.
+        void edit(Callback<kiln_fn_text_edit> f) const { kiln_text_field_state_edit(m_S, f.release()); }
+        // Offsets count UTF-16 units, as Compose's do.
+        kiln_text_range selection() const { return kiln_text_field_state_selection(m_S); }
+        void select(kiln_text_range r) const { kiln_text_field_state_select(m_S, r); }
+        std::string selected_text() const { return kiln_text_field_state_selected_text(m_S); }
+        // What the keyboard is still composing.
+        std::optional<kiln_text_range> composition() const {
+            const kiln_text_range* r = kiln_text_field_state_composition(m_S);
+            return r ? std::optional(*r) : std::nullopt;
+        }
+        void clear() const { kiln_text_field_state_clear(m_S); }
+        bool can_undo() const { return kiln_text_field_state_can_undo(m_S); }
+        bool can_redo() const { return kiln_text_field_state_can_redo(m_S); }
+        void undo() const { kiln_text_field_state_undo(m_S); }
+        void redo() const { kiln_text_field_state_redo(m_S); }
+        void clear_undo_history() const { kiln_text_field_state_clear_undo_history(m_S); }
         operator kiln_text_field_state*() const { return m_S; }
     private:
         kiln_text_field_state* m_S;

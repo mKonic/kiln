@@ -357,6 +357,66 @@ callback: `kpp::canvas([](kpp::DrawScope d) { d.draw_circle(red, 50, 50, 20); })
 insets and animation specs are `ImageBitmap`, `ImageVector`, `WindowInsets` and `AnimSpec` in both;
 a copy shares what it was made from.
 
+## Editing and styling text
+
+`text_field` shows a `remember_text_field_state`. An input transformation changes or refuses what the
+user types, an output transformation only what is shown. A field for the number of a card:
+
+```rust
+use kiln::*;
+
+fn card_number() {
+    let number = remember_text_field_state("");
+    text_field(number).single_line()
+        .input_transformation(input_then(
+            input_by_value(|_, typed| typed.chars().filter(|c| c.is_ascii_digit()).collect::<String>()),
+            input_max_length(16),
+        ))
+        .output_transformation(output_by(|e| {
+            for at in [12, 8, 4] {
+                if e.length() > at { e.insert(at, " "); }
+            }
+        }));
+    text("Clear").on_click(move || number.clear());
+    text("Undo").on_click(move || number.undo());
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+void card_number() {
+    const auto number = kpp::remember_text_field_state();
+    kpp::text_field(number).single_line()
+        .input_transformation(kpp::input_then(
+            kpp::input_by_value([](const char*, const char* typed) {
+                std::string digits;
+                for (; *typed; ++typed) if (*typed >= '0' && *typed <= '9') digits += *typed;
+                return digits;
+            }),
+            kpp::input_max_length(16)))
+        .output_transformation(kpp::output_by([](kpp::TextEdit e) {
+            for (int at : { 12, 8, 4 }) if (e.length() > at) e.insert(at, " ");
+        }));
+    kpp::text("Clear").on_click([=] { number.clear(); });
+    kpp::text("Undo").on_click([=] { number.undo(); });
+}
+```
+
+| For | Function |
+|---|---|
+| Several changes to a field as one | the state's `edit`, given a `TextEdit` |
+| What is selected in a field | the state's `selection`, `select`, `selected_text` |
+| Text the user can select | `selection_container`, `selection_container_with_state`, `disable_selection` |
+| More entries in the menu over selected text, or fewer | the `text_menu_items` and `filter_text_menu` settings |
+| HTML as text | `AnnotatedString::from_html` |
+| Paragraphs, lists and notes in a text | `paragraph`, `bullet` and `annotated` of `TextBuilder` |
+| Fonts, gradients and shadows | the `font_family`, `text_brush` and `text_shadow` settings |
+| Outlined letters, indents, hyphens, line breaks | the `details` setting, with a `TextStyleDetails` |
+
+Places in a text count UTF-16 units, as they do in Compose. In C, `kiln_text_style_with` makes a style
+from a `kiln_text_style_details`; the `base` of `kiln_text_style_options` takes it.
+
 ## Animation
 
 A transition moves values and content together from one state to the next. Its states are numbers: a

@@ -49,6 +49,27 @@ impl TextBuilder {
         unsafe { sys::kiln_text_builder_append_inline_content(self.0, i.ptr(), a.as_ref().map_or(std::ptr::null(), |a| a.ptr())) };
         self
     }
+    /// A paragraph of its own: the style's alignment, line height, indent ...
+    pub fn paragraph(self, style: TextStyle, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
+        let s = RawTextStyle::new(&style);
+        unsafe { sys::kiln_text_builder_push_paragraph(self.0, s.raw()) };
+        self.pop_after(part)
+    }
+    /// An item of a list, behind a dot; one within another is further in.
+    pub fn bullet(self, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
+        unsafe { sys::kiln_text_builder_push_bullet(self.0) };
+        self.pop_after(part)
+    }
+    /// A note to find again with [`AnnotatedString::annotation`].
+    pub fn annotated(self, tag: &str, value: &str, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
+        let (t, v) = (CStrBuf::new(tag), CStrBuf::new(value));
+        unsafe { sys::kiln_text_builder_push_annotation(self.0, t.ptr(), v.ptr()) };
+        self.pop_after(part)
+    }
+    pub fn append(self, t: &AnnotatedString) -> Self {
+        unsafe { sys::kiln_text_builder_append_annotated(self.0, t.0) };
+        self
+    }
     pub fn build(self) -> AnnotatedString { AnnotatedString(unsafe { sys::kiln_text_builder_build(self.0) }) }
     fn pop_after(self, part: impl FnOnce(TextBuilder) -> TextBuilder) -> Self {
         let b = part(self);
@@ -63,7 +84,7 @@ element! {
         text: *mut sys::kiln_annotated_string = text.hold(&mut keep), style: TextStyle = TextStyle::new(),
         options: sys::kiln_text_options = init(sys::kiln_text_options_init), inline: Vec<sys::kiln_inline_content> = Vec::new() }
     |s| {
-        let style = s.keep.style(s.style);
+        let style = s.keep.style(s.style.clone());
         s.options.inline_content = s.inline.as_ptr();
         s.options.inline_content_count = s.inline.len();
         sys::kiln_basic_text_annotated(s.key, s.text, s.modifier.0, style, &s.options)
@@ -137,6 +158,27 @@ impl TextLayout {
     pub fn offset_for_position(&self, x: f32, y: f32) -> i32 { unsafe { sys::kiln_text_layout_result_offset_for_position(self.0, sys::kiln_offset { x, y }) } }
     pub fn bounding_box(&self, offset: i32) -> sys::kiln_rect { unsafe { sys::kiln_text_layout_result_bounding_box(self.0, offset) } }
     pub fn cursor_rect(&self, offset: i32) -> sys::kiln_rect { unsafe { sys::kiln_text_layout_result_cursor_rect(self.0, offset) } }
+}
+
+impl AnnotatedString {
+    /// HTML as Android reads it: b, i, u, headings, lists, links ... `link_style`: how links look.
+    pub fn from_html(html: &str, link_style: TextStyle) -> Self {
+        let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style));
+        AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), Default::default()) })
+    }
+    /// The same, with `on_link(address)` in place of opening it.
+    pub fn from_html_with<R: Shown>(html: &str, link_style: TextStyle, on_link: impl FnMut(&str) -> R + 'static) -> Self {
+        let (h, s) = (CStrBuf::new(html), RawTextStyle::new(&link_style));
+        AnnotatedString(unsafe { sys::kiln_annotated_string_from_html(h.ptr(), s.raw(), on_link.into_callback()) })
+    }
+    pub fn text(&self) -> String { from_c(unsafe { sys::kiln_annotated_string_text(self.0) }) }
+    /// In UTF-16 units.
+    pub fn length(&self) -> i32 { unsafe { sys::kiln_annotated_string_length(self.0) } }
+    pub fn annotation(&self, tag: &str, offset: i32) -> Option<String> {
+        let t = CStrBuf::new(tag);
+        let v = unsafe { sys::kiln_annotated_string_annotation(self.0, t.ptr(), offset) };
+        if v.is_null() { None } else { Some(from_c(v)) }
+    }
 }
 
 impl RawTextStyle {

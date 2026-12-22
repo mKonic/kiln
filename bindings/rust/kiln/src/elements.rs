@@ -48,7 +48,9 @@ coords! {
     kiln_rect { left: A, top: B, right: C, bottom: D } Num num;
     kiln_int_offset { x: A, y: B } Int int;
     kiln_int_size { width: A, height: B } Int int;
+    kiln_text_range { start: A, end: B } Int int;
 }
+impl Coords<sys::kiln_text_range> for std::ops::Range<i32> { fn coords(self) -> sys::kiln_text_range { sys::kiln_text_range { start: self.start, end: self.end } } }
 
 /// What a content closure may end with: nothing, or its last element.
 pub trait Shown {}
@@ -499,10 +501,22 @@ fn draw_callback(mut on_draw: impl FnMut(DrawScope) + 'static) -> sys::kiln_fn_d
 // --- Text -----------------------------------------------------------------------------------
 
 /// How text looks: what is not set comes from around it.
-#[derive(Clone, Copy)]
-pub struct TextStyle(sys::kiln_text_style_options);
+#[derive(Clone)]
+pub struct TextStyle(sys::kiln_text_style_options, Option<RawTextStyle>);
 impl TextStyle {
-    pub fn new() -> Self { TextStyle(init(sys::kiln_text_style_options_init)) }
+    pub fn new() -> Self { TextStyle(init(sys::kiln_text_style_options_init), None) }
+    /// Starts from a style as C has it, one of the theme's: what is set here wins.
+    pub fn from_raw(style: *const sys::kiln_text_style) -> Self {
+        let mut s = TextStyle::new();
+        s.base(style);
+        s
+    }
+    fn base(&mut self, style: *const sys::kiln_text_style) {
+        if style.is_null() { return; }
+        let own = RawTextStyle(unsafe { sys::kiln_text_style_retain(style as *mut _) });
+        self.0.base = own.0;
+        self.1 = Some(own);
+    }
 }
 impl Default for TextStyle { fn default() -> Self { TextStyle::new() } }
 /// A style as C has it, alive while this is.
@@ -532,6 +546,19 @@ pub trait Styled: Sized {
     /// Behind the letters.
     fn text_background(mut self, c: Color) -> Self { self.__style().0.background = c; self }
     fn decoration(mut self, d: sys::kiln_text_decoration) -> Self { self.__style().0.decoration = d; self }
+    /// The letters filled with a gradient, in place of a colour.
+    fn text_brush(self, b: impl Handle<sys::kiln_brush>) -> Self { self.details(crate::TextStyleDetails::new().brush(b)) }
+    /// `font_family_serif()`, `font_family_system("..")` or `font_family_of(fonts)`.
+    fn font_family(self, f: impl Into<crate::FontFamily>) -> Self { self.details(crate::TextStyleDetails::new().font_family(f)) }
+    fn text_shadow(self, s: impl Into<crate::TextShadow>) -> Self { self.details(crate::TextStyleDetails::new().shadow(s)) }
+    /// The rest of what a style can have; what `d` does not set stays as it is.
+    fn details(mut self, d: impl Into<crate::TextStyleDetails>) -> Self {
+        let mut keep = Keep::default();
+        let s = self.__style();
+        let with = unsafe { sys::kiln_text_style_with(s.0.base, keep.built(d)) };
+        s.base(with);
+        self
+    }
 }
 impl Styled for TextStyle { fn __style(&mut self) -> &mut TextStyle { self } }
 
@@ -540,21 +567,42 @@ element! {
     Text text(text: impl Display) |keep| {
         text: *const std::ffi::c_char = keep.str(text.to_string()), style: TextStyle = TextStyle::new(),
         options: sys::kiln_text_options = init(sys::kiln_text_options_init) }
-    |s| { let style = s.keep.style(s.style); sys::kiln_basic_text(s.key, s.text, s.modifier.0, style, &s.options) }
+    |s| { let style = s.keep.style(s.style.clone()); sys::kiln_basic_text(s.key, s.text, s.modifier.0, style, &s.options) }
 }
 impl Styled for Text { fn __style(&mut self) -> &mut TextStyle { &mut self.style } }
 element! {
     /// A place to write, with nothing drawn around it.
     TextField text_field(state: TextFieldState) |keep| {
-        state: TextFieldState = state, style: TextStyle = TextStyle::new(), options: sys::kiln_text_field_options = init(sys::kiln_text_field_options_init) }
-    |s| { s.options.text_style = s.keep.style(s.style); sys::kiln_basic_text_field(s.key, s.state.0, s.modifier.0, &s.options) }
+        state: TextFieldState = state, style: TextStyle = TextStyle::new(), options: sys::kiln_basic_text_field_options = init(sys::kiln_basic_text_field_options_init) }
+    |s| { s.options.text_style = s.keep.style(s.style.clone()); sys::kiln_basic_text_field(s.key, s.state.0, s.modifier.0, &s.options) }
 }
 impl Styled for TextField { fn __style(&mut self) -> &mut TextStyle { &mut self.style } }
 impl TextField {
     pub fn enabled(mut self, on: bool) -> Self { self.options.enabled = on; self }
     pub fn read_only(mut self) -> Self { self.options.read_only = true; self }
-    pub fn single_line(mut self) -> Self { self.options.single_line = true; self }
-    pub fn cursor_color(mut self, c: Color) -> Self { self.options.cursor_color = c; self }
+    pub fn single_line(self) -> Self { self.line_limits(crate::text_field_line_limits_single_line()) }
+    /// `text_field_line_limits_multi_line_with(min, max)`: as tall as its text, within these.
+    pub fn line_limits(mut self, v: impl Into<crate::TextFieldLineLimits>) -> Self { self.options.line_limits = self.keep.built(v); self }
+    pub fn cursor_color(self, c: Color) -> Self { self.cursor_brush(crate::brush_solid_color(c)) }
+    pub fn cursor_brush(mut self, v: impl Handle<sys::kiln_brush>) -> Self { self.options.cursor_brush = v.hold(&mut self.keep); self }
+    /// What changes or refuses the user's edits: `input_by`, `input_max_length` ...
+    pub fn input_transformation(mut self, v: impl Handle<sys::kiln_input_transformation>) -> Self { self.options.input_transformation = v.hold(&mut self.keep); self }
+    /// What is shown in place of the text: `output_by`.
+    pub fn output_transformation(mut self, v: impl Handle<sys::kiln_output_transformation>) -> Self { self.options.output_transformation = v.hold(&mut self.keep); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
+    /// The keyboard's action key, or Enter in a single line; given the default action to call.
+    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
+    pub fn on_text_layout<R: Shown>(mut self, mut f: impl FnMut(&crate::TextLayout) -> R + 'static) -> Self {
+        let c = move |l: *const sys::kiln_text_layout_result| f(&crate::TextLayout::of(l));
+        put(&mut self.options.on_text_layout, c.into_callback());
+        self
+    }
+    /// Draws around the text: given the field's inner part, which it shows once by calling it.
+    pub fn decorator(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.decorator, v.into_callback()); self }
+    pub fn interaction_source(mut self, v: impl Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
+    pub fn scroll_state(mut self, v: ScrollState) -> Self { self.options.scroll_state = v.0; self }
+    /// Misspelled words get a red line; a tap on one offers others.
+    pub fn spell_check(mut self) -> Self { self.options.spell_check = true; self }
 }
 
 // --- Images and video -----------------------------------------------------------------------

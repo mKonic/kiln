@@ -46,6 +46,7 @@ built! { NavigateOptions kiln_nav_navigate_options kiln_nav_navigate_options_ini
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Type { String, Int, Long, Float, Bool }
 impl From<Type> for sys::kiln_nav_type { fn from(v: Type) -> Self { match v { Type::String => Self::KILN_NAV_TYPE_STRING, Type::Int => Self::KILN_NAV_TYPE_INT, Type::Long => Self::KILN_NAV_TYPE_LONG, Type::Float => Self::KILN_NAV_TYPE_FLOAT, Type::Bool => Self::KILN_NAV_TYPE_BOOL } } }
+impl PartialEq<Type> for sys::kiln_nav_type { fn eq(&self, other: &Type) -> bool { *self == sys::kiln_nav_type::from(*other) } }
 impl From<sys::kiln_nav_type> for Type { fn from(v: sys::kiln_nav_type) -> Self { match v { sys::kiln_nav_type::KILN_NAV_TYPE_INT => Type::Int, sys::kiln_nav_type::KILN_NAV_TYPE_LONG => Type::Long, sys::kiln_nav_type::KILN_NAV_TYPE_FLOAT => Type::Float, sys::kiln_nav_type::KILN_NAV_TYPE_BOOL => Type::Bool, _ => Type::String } } }
 /// What a `*mut sys::kiln_nav_controller` can do.
 pub trait ControllerMethods: Copy {

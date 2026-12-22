@@ -1,0 +1,145 @@
+#include "kiln/foundation/CallbackText.h"
+
+
+#include <stdexcept>
+#include <utility>
+
+namespace kiln::foundation {
+
+    namespace {
+        struct WithKeyboard final : InputTransformation {
+            InputTransformationPtr inner;
+            foundation::KeyboardOptions options;
+            WithKeyboard(InputTransformationPtr i, foundation::KeyboardOptions o) : inner(std::move(i)), options(std::move(o)) {}
+            std::optional<foundation::KeyboardOptions> KeyboardOptions() const override {
+                const auto under = inner ? inner->KeyboardOptions() : std::nullopt;
+                return under ? options.FillUnspecifiedValuesWith(*under) : options;
+            }
+            void ApplySemantics(ui::SemanticsConfiguration& c) const override { if (inner) inner->ApplySemantics(c); }
+            void TransformInput(TextFieldBuffer& b) const override { if (inner) inner->TransformInput(b); }
+        };
+
+        TextMenuItemKind KindOf(const TextContextMenuComponent& c) {
+            const auto key = KeyOf(c);
+            if (!key) return TextMenuItemKind::Separator;
+            namespace K = TextContextMenuKeys;
+            if (*key == K::Cut) return TextMenuItemKind::Cut;
+            if (*key == K::Copy) return TextMenuItemKind::Copy;
+            if (*key == K::Paste) return TextMenuItemKind::Paste;
+            if (*key == K::SelectAll) return TextMenuItemKind::SelectAll;
+            if (*key == K::Autofill) return TextMenuItemKind::Autofill;
+            if (*key == K::LookUp) return TextMenuItemKind::LookUp;
+            if (std::holds_alternative<TextContextMenuTextClassificationItem>(c)) return TextMenuItemKind::Suggestion;
+            return TextMenuItemKind::Custom;
+        }
+        const char kCustomItem = 0;
+    }
+
+    int TextEdit::Checked(int index) const {
+        if (index < 0 || index >= ChangeCount()) throw std::out_of_range("TextEdit: there is no such change");
+        return index;
+    }
+    std::string TextEdit::TextIn(TextRange range) const {
+        const TextRange r = range.CoerceIn(0, Length());
+        return ToUtf8(std::u16string_view(m_B->AsCharSequence()).substr(std::size_t(r.Min()), std::size_t(r.Length())));
+    }
+    void TextEdit::ReplaceRange(TextRange range, const std::string& text) {
+        if (range.Min() < 0 || range.Max() > Length()) throw std::out_of_range("TextEdit: the range is outside the text");
+        m_B->Replace(range.Min(), range.Max(), ToUtf16(text));
+    }
+    void TextEdit::ClearStyles(TextRange range) {
+        const TextRange r{ range.Min(), range.Max() };
+        for (const auto& s : m_B->GetSpanStyles(r)) m_B->RemoveStyle(s);
+        for (const auto& s : m_B->GetParagraphStyles(r)) m_B->RemoveStyle(s);
+    }
+
+    void TextFieldStateEdit(TextFieldState& state, const kiln::Function<void(TextEdit&)>& edit) {
+        state.Edit([&](TextFieldBuffer& b) { TextEdit e(b); edit(e); });
+    }
+    TextRange TextFieldStateSelection(const TextFieldState& state) { return state.Selection(); }
+    void TextFieldStateSelect(TextFieldState& state, TextRange range) {
+        state.Edit([&](TextFieldBuffer& b) { b.SetSelectionCoerced(range.start, range.end); });
+    }
+    std::string TextFieldStateSelectedText(const TextFieldState& state) { return ToUtf8(state.Value().SelectedText()); }
+    std::optional<TextRange> TextFieldStateComposition(const TextFieldState& state) { return state.Composition(); }
+    void TextFieldStateClear(TextFieldState& state) { state.ClearText(); }
+    bool TextFieldStateCanUndo(const TextFieldState& state) { return state.CanUndo(); }
+    bool TextFieldStateCanRedo(const TextFieldState& state) { return state.CanRedo(); }
+    void TextFieldStateUndo(TextFieldState& state) { state.Undo(); }
+    void TextFieldStateRedo(TextFieldState& state) { state.Redo(); }
+    void TextFieldStateClearUndoHistory(TextFieldState& state) { state.ClearUndoHistory(); }
+
+    InputTransformationPtr InputBy(kiln::Function<void(TextEdit&)> transform) {
+        return InputTransformationOf([f = std::move(transform)](TextFieldBuffer& b) { TextEdit e(b); f(e); });
+    }
+    InputTransformationPtr InputByValue(kiln::Function<std::string(const std::string&, const std::string&)> transform) {
+        return ByValue([f = std::move(transform)](std::u16string_view current, std::u16string_view proposed) {
+            return ToUtf16(f(ToUtf8(current), ToUtf8(proposed)));
+        });
+    }
+    InputTransformationPtr InputAllCaps(const std::string& locale) { return AllCaps(locale); }
+    InputTransformationPtr InputMaxLength(int length, bool refuse) { return refuse ? MaxLengthReject(length) : MaxLengthTrim(length); }
+    InputTransformationPtr InputThen(InputTransformationPtr first, InputTransformationPtr next) {
+        if (!first) return next;
+        if (!next) return first;
+        return Then(std::move(first), std::move(next));
+    }
+    InputTransformationPtr InputWithKeyboard(InputTransformationPtr transformation, KeyboardOptions keyboard) {
+        return std::make_shared<const WithKeyboard>(std::move(transformation), std::move(keyboard));
+    }
+    OutputTransformationPtr OutputBy(kiln::Function<void(TextEdit&)> transform) {
+        return OutputTransformationOf([f = std::move(transform)](TextFieldBuffer& b) { TextEdit e(b); f(e); });
+    }
+
+    void TextMenuScope::Item(const std::string& label, kiln::Function<void()> onClick, int icon, bool keepOpen) {
+        m_S->Item({ &kCustomItem, m_Next++ }, label, [f = std::move(onClick), keepOpen](TextContextMenuSession& s) {
+            if (f) f();
+            if (!keepOpen) s.Close();
+        }, icon);
+    }
+    std::optional<std::string> TextMenuScope::SelectedText() const {
+        const auto& s = m_S->textSelection;
+        if (!s) return std::nullopt;
+        return ToUtf8(std::u16string_view(s->text).substr(std::size_t(s->start), std::size_t(s->end - s->start)));
+    }
+    Modifier TextMenuItems(Modifier m, kiln::Function<void(TextMenuScope&)> items) {
+        return AppendTextContextMenuComponents(std::move(m), [f = std::move(items)](TextContextMenuBuilderScope& s) { TextMenuScope t(s); f(t); });
+    }
+    Modifier FilterTextMenu(Modifier m, kiln::Function<bool(TextMenuItemKind, const std::string&)> filter) {
+        return FilterTextContextMenuComponents(std::move(m), [f = std::move(filter)](const TextContextMenuComponent& c) {
+            const auto* item = std::get_if<TextContextMenuItem>(&c);
+            return f(KindOf(c), item ? item->label : std::string());
+        });
+    }
+
+    text::TextStyle TextStyleWith(const text::TextStyle& style, const TextStyleDetails& d) {
+        text::TextStyle s = style;
+        auto& span = s.span;
+        auto& paragraph = s.paragraph;
+        const auto set = [](auto& to, const auto& from) { if (from) to = from; };
+        set(span.brush, d.brush);
+        if (!std::isnan(d.brushAlpha)) span.alpha = d.brushAlpha;
+        set(span.fontFamily, d.fontFamily);
+        set(span.fontSynthesis, d.fontSynthesis);
+        set(span.fontFeatureSettings, d.fontFeatures);
+        if (d.baselineShift) span.baselineShift = text::BaselineShift{ *d.baselineShift };
+        set(span.textGeometricTransform, d.transform);
+        set(span.localeList, d.locales);
+        set(span.shadow, d.shadow);
+        set(span.drawStyle, d.drawStyle);
+        if (d.direction != text::TextDirection::Unspecified) paragraph.textDirection = d.direction;
+        set(paragraph.textIndent, d.indent);
+        set(paragraph.lineHeightStyle, d.lineHeightStyle);
+        if (d.lineBreak.IsSpecified()) paragraph.lineBreak = d.lineBreak;
+        if (d.hyphens != text::Hyphens::Unspecified) paragraph.hyphens = d.hyphens;
+        set(paragraph.textMotion, d.motion);
+        if (d.includeFontPadding || d.emojiSupport) {
+            auto p = paragraph.platformStyle.value_or(text::PlatformParagraphStyle{});
+            if (d.includeFontPadding) p.includeFontPadding = *d.includeFontPadding;
+            if (d.emojiSupport) p.emojiSupportMatch = *d.emojiSupport;
+            paragraph.platformStyle = p;
+        }
+        return s;
+    }
+
+}

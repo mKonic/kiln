@@ -53,14 +53,11 @@ typedef struct kiln_m3_wide_navigation_rail_state kiln_m3_wide_navigation_rail_s
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
 typedef struct kiln_mutable_content_transform kiln_mutable_content_transform;
 typedef struct kiln_mutator_mutex kiln_mutator_mutex;
-typedef struct kiln_output_transformation kiln_output_transformation;
 /* One that is kept for longer: free it when done. */
 KILN_API kiln_mutable_content_transform* kiln_mutable_content_transform_keep(const kiln_mutable_content_transform* it);
 KILN_API void kiln_mutable_content_transform_free(kiln_mutable_content_transform* it);
 KILN_API kiln_mutator_mutex* kiln_mutator_mutex_keep(const kiln_mutator_mutex* it);
 KILN_API void kiln_mutator_mutex_free(kiln_mutator_mutex* it);
-KILN_API kiln_output_transformation* kiln_output_transformation_keep(const kiln_output_transformation* it);
-KILN_API void kiln_output_transformation_free(kiln_output_transformation* it);
 
 /* Structs */
 typedef struct kiln_m3_alert_dialog_options kiln_m3_alert_dialog_options;
@@ -106,11 +103,9 @@ typedef struct kiln_m3_chip_shapes kiln_m3_chip_shapes;
 typedef struct kiln_m3_selectable_chip_colors kiln_m3_selectable_chip_colors;
 typedef struct kiln_m3_selectable_chip_options kiln_m3_selectable_chip_options;
 typedef struct kiln_m3_color_scheme kiln_m3_color_scheme;
-typedef struct kiln_text_selection_colors kiln_text_selection_colors;
 typedef struct kiln_m3_text_field_colors kiln_m3_text_field_colors;
 typedef struct kiln_m3_text_field_label_position kiln_m3_text_field_label_position;
 typedef struct kiln_m3_text_field_label_scope kiln_m3_text_field_label_scope;
-typedef struct kiln_text_field_line_limits kiln_text_field_line_limits;
 typedef struct kiln_m3_text_field_options kiln_m3_text_field_options;
 typedef struct kiln_m3_secure_text_field_options kiln_m3_secure_text_field_options;
 typedef struct kiln_m3_int_range kiln_m3_int_range;
@@ -212,10 +207,6 @@ typedef struct kiln_m3_switch_options kiln_m3_switch_options;
 typedef struct kiln_m3_tab_options kiln_m3_tab_options;
 typedef struct kiln_m3_tab_row_options kiln_m3_tab_row_options;
 typedef struct kiln_m3_scrollable_tab_row_options kiln_m3_scrollable_tab_row_options;
-typedef struct kiln_font_weight kiln_font_weight;
-typedef struct kiln_font_provider kiln_font_provider;
-typedef struct kiln_font kiln_font;
-typedef struct kiln_font_family kiln_font_family;
 typedef struct kiln_m3_text_options kiln_m3_text_options;
 typedef struct kiln_m3_time_picker_colors kiln_m3_time_picker_colors;
 typedef struct kiln_m3_time_picker_shapes kiln_m3_time_picker_shapes;
@@ -241,30 +232,6 @@ typedef struct kiln_m3_snackbar_visuals kiln_m3_snackbar_visuals;
 typedef struct kiln_m3_tab_position kiln_m3_tab_position;
 
 /* Enums */
-typedef enum kiln_font_family_kind {
-    KILN_FONT_FAMILY_KIND_DEFAULT = 0,
-    KILN_FONT_FAMILY_KIND_SANS_SERIF = 1,
-    KILN_FONT_FAMILY_KIND_SERIF = 2,
-    KILN_FONT_FAMILY_KIND_MONOSPACE = 3,
-    KILN_FONT_FAMILY_KIND_CURSIVE = 4,
-    KILN_FONT_FAMILY_KIND_SYSTEM_NAME = 5,
-    KILN_FONT_FAMILY_KIND_FONTS = 6,
-} kiln_font_family_kind;
-typedef enum kiln_font_loading_strategy {
-    KILN_FONT_LOADING_STRATEGY_BLOCKING = 0,
-    KILN_FONT_LOADING_STRATEGY_OPTIONAL_LOCAL = 1,
-    KILN_FONT_LOADING_STRATEGY_ASYNC = 2,
-} kiln_font_loading_strategy;
-typedef enum kiln_font_source {
-    KILN_FONT_SOURCE_ASSET = 0,
-    KILN_FONT_SOURCE_FILE = 1,
-    KILN_FONT_SOURCE_DOWNLOADABLE = 2,
-    KILN_FONT_SOURCE_DEVICE = 3,
-} kiln_font_source;
-typedef enum kiln_font_style {
-    KILN_FONT_STYLE_NORMAL = 0,
-    KILN_FONT_STYLE_ITALIC = 1,
-} kiln_font_style;
 typedef enum kiln_m3_display_mode {
     KILN_M3_DISPLAY_MODE_PICKER = 0,
     KILN_M3_DISPLAY_MODE_INPUT = 1,
@@ -911,12 +878,6 @@ struct kiln_m3_color_scheme {
     kiln_color on_tertiary_fixed_variant;
 };
 KILN_API void kiln_m3_color_scheme_init(kiln_m3_color_scheme* s);
-struct kiln_text_selection_colors {
-    size_t size;
-    kiln_color handle_color;
-    kiln_color background_color;
-};
-KILN_API void kiln_text_selection_colors_init(kiln_text_selection_colors* s);
 struct kiln_m3_text_field_colors {
     size_t size;
     kiln_color focused_text_color;
@@ -977,13 +938,6 @@ struct kiln_m3_text_field_label_scope {
     kiln_fn_to_float progress;
 };
 KILN_API void kiln_m3_text_field_label_scope_init(kiln_m3_text_field_label_scope* s);
-struct kiln_text_field_line_limits {
-    size_t size;
-    bool single_line;
-    int32_t min_height_in_lines;
-    int32_t max_height_in_lines;
-};
-KILN_API void kiln_text_field_line_limits_init(kiln_text_field_line_limits* s);
 struct kiln_m3_text_field_options {
     size_t size;
     bool enabled;
@@ -2159,38 +2113,6 @@ struct kiln_m3_scrollable_tab_row_options {
     float min_tab_width;
 };
 KILN_API void kiln_m3_scrollable_tab_row_options_init(kiln_m3_scrollable_tab_row_options* s);
-struct kiln_font_weight {
-    size_t size;
-    int32_t weight;
-};
-KILN_API void kiln_font_weight_init(kiln_font_weight* s);
-struct kiln_font_provider {
-    size_t size;
-    const char* authority;
-    const char* package;
-    const char* const* certificates;   /* NULL: the default */
-    size_t certificates_count;
-};
-KILN_API void kiln_font_provider_init(kiln_font_provider* s);
-struct kiln_font {
-    size_t size;
-    kiln_font_source source;
-    kiln_font_loading_strategy loading_strategy;
-    const char* path;
-    const kiln_font_provider* provider;
-    const kiln_font_weight* weight;
-    kiln_font_style style;
-    const char* variation_settings;
-};
-KILN_API void kiln_font_init(kiln_font* s);
-struct kiln_font_family {
-    size_t size;
-    kiln_font_family_kind kind;
-    const char* name;
-    const kiln_font* fonts;   /* NULL: the default */
-    size_t fonts_count;
-};
-KILN_API void kiln_font_family_init(kiln_font_family* s);
 struct kiln_m3_text_options {
     size_t size;
     kiln_color color;

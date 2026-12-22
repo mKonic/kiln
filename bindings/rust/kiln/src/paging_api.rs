@@ -23,10 +23,12 @@ built! { Config kiln_paging_config kiln_paging_config_init
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoadType { Refresh, Prepend, Append }
 impl From<LoadType> for sys::kiln_load_type { fn from(v: LoadType) -> Self { match v { LoadType::Refresh => Self::KILN_LOAD_TYPE_REFRESH, LoadType::Prepend => Self::KILN_LOAD_TYPE_PREPEND, LoadType::Append => Self::KILN_LOAD_TYPE_APPEND } } }
+impl PartialEq<LoadType> for sys::kiln_load_type { fn eq(&self, other: &LoadType) -> bool { *self == sys::kiln_load_type::from(*other) } }
 impl From<sys::kiln_load_type> for LoadType { fn from(v: sys::kiln_load_type) -> Self { match v { sys::kiln_load_type::KILN_LOAD_TYPE_PREPEND => LoadType::Prepend, sys::kiln_load_type::KILN_LOAD_TYPE_APPEND => LoadType::Append, _ => LoadType::Refresh } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status { Idle, Loading, Failed, Ended }
 impl From<Status> for sys::kiln_paging_status { fn from(v: Status) -> Self { match v { Status::Idle => Self::KILN_PAGING_STATUS_IDLE, Status::Loading => Self::KILN_PAGING_STATUS_LOADING, Status::Failed => Self::KILN_PAGING_STATUS_FAILED, Status::Ended => Self::KILN_PAGING_STATUS_ENDED } } }
+impl PartialEq<Status> for sys::kiln_paging_status { fn eq(&self, other: &Status) -> bool { *self == sys::kiln_paging_status::from(*other) } }
 impl From<sys::kiln_paging_status> for Status { fn from(v: sys::kiln_paging_status) -> Self { match v { sys::kiln_paging_status::KILN_PAGING_STATUS_LOADING => Status::Loading, sys::kiln_paging_status::KILN_PAGING_STATUS_FAILED => Status::Failed, sys::kiln_paging_status::KILN_PAGING_STATUS_ENDED => Status::Ended, _ => Status::Idle } } }
 /// What a `*mut sys::kiln_paging_load` can do.
 pub trait LoadMethods: Copy {

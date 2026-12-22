@@ -1167,6 +1167,14 @@ namespace kiln::foundation {
 
     // --- SelectionState --------------------------------------------------------------------------
 
+    std::string SelectionState::Joined(const std::vector<text::AnnotatedString>& texts) {
+        std::string out;
+        for (std::size_t i = 0; i < texts.size(); ++i) {
+            if (i) out += '\n';
+            out += texts[i].Text();
+        }
+        return out;
+    }
     void SelectionState::SelectAll() { if (m_Manager) m_Manager->SelectAll(); }
     void SelectionState::Clear() { if (m_Manager) m_Manager->OnRelease(); }
     void SelectionState::ExtendSelectionByWord() { if (m_Manager) m_Manager->ExtendSelectionByWord(); }

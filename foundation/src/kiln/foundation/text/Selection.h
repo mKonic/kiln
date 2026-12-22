@@ -272,6 +272,9 @@ namespace kiln::foundation {
         SelectionState& operator=(const SelectionState&) = delete;
         // The selected text of each selectable with a selection, in order.
         const std::vector<text::AnnotatedString>& SelectedTexts() const { return m_SelectedTexts.Get(); }
+        // The same joined by line breaks, as it is copied; and all that can be selected.
+        std::string SelectedText() const { return Joined(SelectedTexts()); }
+        std::string SelectableText() const { return Joined(GetSelectableTexts()); }
         void SelectAll();
         void Clear();
         void ExtendSelectionByWord();
@@ -280,6 +283,7 @@ namespace kiln::foundation {
         void Select(int start, int end);
 
     private:
+        static std::string Joined(const std::vector<text::AnnotatedString>& texts);
         friend class selection::SelectionManager;
         friend void SelectionContainer(SelectionState&, const Modifier&, kiln::Function<void()>);
         friend SelectionState& RememberSelectionState();

@@ -11,7 +11,6 @@ namespace kpp {
     // Kept for longer than the callback that is running: Kept<kiln_brush> b(brush).
     template<> struct KeptBy<kiln_mutable_content_transform> { static constexpr auto keep = kiln_mutable_content_transform_keep; static constexpr auto free = kiln_mutable_content_transform_free; };
     template<> struct KeptBy<kiln_mutator_mutex> { static constexpr auto keep = kiln_mutator_mutex_keep; static constexpr auto free = kiln_mutator_mutex_free; };
-    template<> struct KeptBy<kiln_output_transformation> { static constexpr auto keep = kiln_output_transformation_keep; static constexpr auto free = kiln_output_transformation_free; };
 }
 namespace kpp::m3 {
 
@@ -52,6 +51,8 @@ namespace kpp::m3 {
     class TopAppBarScrollBehavior;
     class TopAppBarState;
     class WideNavigationRailState;
+    using kpp::Painter;
+    using kpp::TextAutoSize;
 
     class AppBarMenuState {
     public:
@@ -2026,7 +2027,8 @@ namespace kpp::m3 {
         TextField& output_transformation(kiln_output_transformation* v) { m_options.output_transformation = v; return *this; }
         TextField& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_options.keyboard_options = this->m_Keep.put(std::move(v))->get(); return *this; }
         TextField& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { kpp::detail::put(m_options.on_keyboard_action, std::move(v)); return *this; }
-        TextField& line_limits(kiln_text_field_line_limits v) { m_options.line_limits = this->m_Keep.put(v); return *this; }
+        TextField& line_limits(kpp::Built<kiln_text_field_line_limits> v) { m_options.line_limits = this->m_Keep.put(std::move(v))->get(); return *this; }
+        TextField& single_line() { return line_limits(kpp::text_field_line_limits_single_line()); }
         TextField& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { kpp::detail::put(m_options.on_text_layout, std::move(v)); return *this; }
         TextField& scroll_state(kiln_scroll_state* v) { m_options.scroll_state = v; return *this; }
         TextField& spell_check(bool v) { m_options.spell_check = v; return *this; }
@@ -2058,7 +2060,8 @@ namespace kpp::m3 {
         OutlinedTextField& output_transformation(kiln_output_transformation* v) { m_options.output_transformation = v; return *this; }
         OutlinedTextField& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_options.keyboard_options = this->m_Keep.put(std::move(v))->get(); return *this; }
         OutlinedTextField& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { kpp::detail::put(m_options.on_keyboard_action, std::move(v)); return *this; }
-        OutlinedTextField& line_limits(kiln_text_field_line_limits v) { m_options.line_limits = this->m_Keep.put(v); return *this; }
+        OutlinedTextField& line_limits(kpp::Built<kiln_text_field_line_limits> v) { m_options.line_limits = this->m_Keep.put(std::move(v))->get(); return *this; }
+        OutlinedTextField& single_line() { return line_limits(kpp::text_field_line_limits_single_line()); }
         OutlinedTextField& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { kpp::detail::put(m_options.on_text_layout, std::move(v)); return *this; }
         OutlinedTextField& scroll_state(kiln_scroll_state* v) { m_options.scroll_state = v; return *this; }
         OutlinedTextField& spell_check(bool v) { m_options.spell_check = v; return *this; }
@@ -3521,7 +3524,8 @@ namespace kpp::m3 {
         SearchBarDefaultsInputField& colors(kiln_m3_text_field_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SearchBarDefaultsInputField& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         SearchBarDefaultsInputField& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_options.keyboard_options = this->m_Keep.put(std::move(v))->get(); return *this; }
-        SearchBarDefaultsInputField& line_limits(kiln_text_field_line_limits v) { m_options.line_limits = this->m_Keep.put(v); return *this; }
+        SearchBarDefaultsInputField& line_limits(kpp::Built<kiln_text_field_line_limits> v) { m_options.line_limits = this->m_Keep.put(std::move(v))->get(); return *this; }
+        SearchBarDefaultsInputField& single_line() { return line_limits(kpp::text_field_line_limits_single_line()); }
     private:
         kiln_text_field_state* m_text_field_state;
         kiln_m3_search_bar_state* m_search_bar_state;
@@ -3549,7 +3553,8 @@ namespace kpp::m3 {
         SearchBarDefaultsInputFieldState& colors(kiln_m3_text_field_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SearchBarDefaultsInputFieldState& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         SearchBarDefaultsInputFieldState& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_options.keyboard_options = this->m_Keep.put(std::move(v))->get(); return *this; }
-        SearchBarDefaultsInputFieldState& line_limits(kiln_text_field_line_limits v) { m_options.line_limits = this->m_Keep.put(v); return *this; }
+        SearchBarDefaultsInputFieldState& line_limits(kpp::Built<kiln_text_field_line_limits> v) { m_options.line_limits = this->m_Keep.put(std::move(v))->get(); return *this; }
+        SearchBarDefaultsInputFieldState& single_line() { return line_limits(kpp::text_field_line_limits_single_line()); }
     private:
         kiln_text_field_state* m_state;
         kiln_fn_str m_on_search{};
@@ -4317,8 +4322,8 @@ namespace kpp::m3 {
         Text& auto_size(kiln_text_auto_size* v) { m_options.auto_size = v; return *this; }
         Text& font_size(float v) { m_options.font_size = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         Text& font_style(kiln_font_style v) { m_options.font_style = this->m_Keep.put(v); return *this; }
-        Text& font_weight(kiln_font_weight v) { m_options.font_weight = this->m_Keep.put(v); return *this; }
-        Text& font_family(kiln_font_family v) { m_options.font_family = this->m_Keep.put(v); return *this; }
+        Text& font_weight(kpp::Built<kiln_font_weight> v) { m_options.font_weight = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Text& font_family(kpp::Built<kiln_font_family> v) { m_options.font_family = this->m_Keep.put(std::move(v))->get(); return *this; }
         Text& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         Text& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         Text& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
@@ -4344,8 +4349,8 @@ namespace kpp::m3 {
         TextAnnotatedString& auto_size(kiln_text_auto_size* v) { m_options.auto_size = v; return *this; }
         TextAnnotatedString& font_size(float v) { m_options.font_size = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         TextAnnotatedString& font_style(kiln_font_style v) { m_options.font_style = this->m_Keep.put(v); return *this; }
-        TextAnnotatedString& font_weight(kiln_font_weight v) { m_options.font_weight = this->m_Keep.put(v); return *this; }
-        TextAnnotatedString& font_family(kiln_font_family v) { m_options.font_family = this->m_Keep.put(v); return *this; }
+        TextAnnotatedString& font_weight(kpp::Built<kiln_font_weight> v) { m_options.font_weight = this->m_Keep.put(std::move(v))->get(); return *this; }
+        TextAnnotatedString& font_family(kpp::Built<kiln_font_family> v) { m_options.font_family = this->m_Keep.put(std::move(v))->get(); return *this; }
         TextAnnotatedString& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         TextAnnotatedString& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
@@ -4370,8 +4375,8 @@ namespace kpp::m3 {
         TextText& auto_size(kiln_text_auto_size* v) { m_options.auto_size = v; return *this; }
         TextText& font_size(float v) { m_options.font_size = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         TextText& font_style(kiln_font_style v) { m_options.font_style = this->m_Keep.put(v); return *this; }
-        TextText& font_weight(kiln_font_weight v) { m_options.font_weight = this->m_Keep.put(v); return *this; }
-        TextText& font_family(kiln_font_family v) { m_options.font_family = this->m_Keep.put(v); return *this; }
+        TextText& font_weight(kpp::Built<kiln_font_weight> v) { m_options.font_weight = this->m_Keep.put(std::move(v))->get(); return *this; }
+        TextText& font_family(kpp::Built<kiln_font_family> v) { m_options.font_family = this->m_Keep.put(std::move(v))->get(); return *this; }
         TextText& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         TextText& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         TextText& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }

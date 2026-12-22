@@ -440,6 +440,112 @@ namespace kpp {
         BackEvent& swipe_edge(kiln_swipe_edge v) { m_C.swipe_edge = v; return *this; }
         BackEvent& frame_time_millis(int64_t v) { m_C.frame_time_millis = v; return *this; }
     };
+    class PlatformImeOptions : public Builder<kiln_platform_ime_options, kiln_platform_ime_options_init> {
+    public:
+        PlatformImeOptions& private_ime_options(kpp::Words v) { m_C.private_ime_options = this->keep().str(std::move(v)); return *this; }
+    };
+    class KeyboardOptions : public Builder<kiln_keyboard_options, kiln_keyboard_options_init> {
+    public:
+        KeyboardOptions& capitalization(kiln_capitalization v) { m_C.capitalization = this->keep().put(v); return *this; }
+        KeyboardOptions& auto_correct_enabled(bool v) { m_C.auto_correct_enabled = kiln_opt_bool{ true, v }; return *this; }
+        KeyboardOptions& keyboard_type(kiln_keyboard_type v) { m_C.keyboard_type = this->keep().put(v); return *this; }
+        KeyboardOptions& ime_action(kiln_ime_action v) { m_C.ime_action = this->keep().put(v); return *this; }
+        KeyboardOptions& show_keyboard_on_focus(bool v) { m_C.show_keyboard_on_focus = kiln_opt_bool{ true, v }; return *this; }
+        KeyboardOptions& hint_locales(std::vector<std::string> v) { m_C.hint_locales_count = v.size(); m_C.hint_locales = this->keep().strs(std::move(v)); return *this; }
+        KeyboardOptions& platform_ime_options(kpp::Built<kiln_platform_ime_options> v) { m_C.platform_ime_options = this->keep().put(std::move(v))->get(); return *this; }
+    };
+    class TextFieldLineLimits : public Builder<kiln_text_field_line_limits, kiln_text_field_line_limits_init> {
+    public:
+        TextFieldLineLimits& single_line(bool v) { m_C.single_line = v; return *this; }
+        TextFieldLineLimits& min_height_in_lines(int32_t v) { m_C.min_height_in_lines = v; return *this; }
+        TextFieldLineLimits& max_height_in_lines(int32_t v) { m_C.max_height_in_lines = v; return *this; }
+    };
+    class BasicTextFieldOptions : public Builder<kiln_basic_text_field_options, kiln_basic_text_field_options_init> {
+    public:
+        BasicTextFieldOptions& enabled(bool v) { m_C.enabled = v; return *this; }
+        BasicTextFieldOptions& read_only(bool v) { m_C.read_only = v; return *this; }
+        BasicTextFieldOptions& input_transformation(kiln_input_transformation* v) { m_C.input_transformation = v; return *this; }
+        BasicTextFieldOptions& text_style(kpp::StyleArg v) { m_C.text_style = this->keep().style(std::move(v)); return *this; }
+        BasicTextFieldOptions& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_C.keyboard_options = this->keep().put(std::move(v))->get(); return *this; }
+        BasicTextFieldOptions& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { detail::put(m_C.on_keyboard_action, std::move(v)); return *this; }
+        BasicTextFieldOptions& line_limits(kpp::Built<kiln_text_field_line_limits> v) { m_C.line_limits = this->keep().put(std::move(v))->get(); return *this; }
+        BasicTextFieldOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { detail::put(m_C.on_text_layout, std::move(v)); return *this; }
+        BasicTextFieldOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
+        BasicTextFieldOptions& cursor_brush(const kiln_brush* v) { m_C.cursor_brush = v; return *this; }
+        BasicTextFieldOptions& output_transformation(kiln_output_transformation* v) { m_C.output_transformation = v; return *this; }
+        BasicTextFieldOptions& decorator(kpp::Callback<kiln_fn_fn> v) { detail::put(m_C.decorator, std::move(v)); return *this; }
+        BasicTextFieldOptions& scroll_state(kiln_scroll_state* v) { m_C.scroll_state = v; return *this; }
+        BasicTextFieldOptions& spell_check(bool v) { m_C.spell_check = v; return *this; }
+    };
+    class FontProvider : public Builder<kiln_font_provider, kiln_font_provider_init> {
+    public:
+        FontProvider& authority(kpp::Words v) { m_C.authority = this->keep().str(std::move(v)); return *this; }
+        FontProvider& package(kpp::Words v) { m_C.package = this->keep().str(std::move(v)); return *this; }
+        FontProvider& certificates(std::vector<std::string> v) { m_C.certificates_count = v.size(); m_C.certificates = this->keep().strs(std::move(v)); return *this; }
+    };
+    class FontWeight : public Builder<kiln_font_weight, kiln_font_weight_init> {
+    public:
+        FontWeight& weight(int32_t v) { m_C.weight = v; return *this; }
+    };
+    class Font : public Builder<kiln_font, kiln_font_init> {
+    public:
+        Font& source(kiln_font_source v) { m_C.source = v; return *this; }
+        Font& loading_strategy(kiln_font_loading_strategy v) { m_C.loading_strategy = v; return *this; }
+        Font& path(kpp::Words v) { m_C.path = this->keep().str(std::move(v)); return *this; }
+        Font& provider(kpp::Built<kiln_font_provider> v) { m_C.provider = this->keep().put(std::move(v))->get(); return *this; }
+        Font& weight(kpp::Built<kiln_font_weight> v) { m_C.weight = this->keep().put(std::move(v))->get(); return *this; }
+        Font& style(kiln_font_style v) { m_C.style = v; return *this; }
+        Font& variation_settings(kpp::Words v) { m_C.variation_settings = this->keep().str(std::move(v)); return *this; }
+    };
+    class FontFamily : public Builder<kiln_font_family, kiln_font_family_init> {
+    public:
+        FontFamily& kind(kiln_font_family_kind v) { m_C.kind = v; return *this; }
+        FontFamily& name(kpp::Words v) { m_C.name = this->keep().str(std::move(v)); return *this; }
+        FontFamily& fonts(std::vector<Built<kiln_font>> v) { m_C.fonts_count = v.size(); m_C.fonts = this->keep().all(std::move(v)); return *this; }
+    };
+    class TextGeometricTransform : public Builder<kiln_text_geometric_transform, kiln_text_geometric_transform_init> {
+    public:
+        TextGeometricTransform& scale_x(float v) { m_C.scale_x = v; return *this; }
+        TextGeometricTransform& skew_x(float v) { m_C.skew_x = v; return *this; }
+    };
+    class TextIndent : public Builder<kiln_text_indent, kiln_text_indent_init> {
+    public:
+        TextIndent& first_line(float v) { m_C.first_line = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextIndent& rest_line(float v) { m_C.rest_line = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+    };
+    class LineHeightStyle : public Builder<kiln_line_height_style, kiln_line_height_style_init> {
+    public:
+        LineHeightStyle& alignment(float v) { m_C.alignment = v; return *this; }
+        LineHeightStyle& trim(kiln_line_height_style_trim v) { m_C.trim = v; return *this; }
+        LineHeightStyle& mode(kiln_line_height_style_mode v) { m_C.mode = v; return *this; }
+    };
+    class LineBreak : public Builder<kiln_line_break, kiln_line_break_init> {
+    public:
+        LineBreak& strategy(uint8_t v) { m_C.strategy = v; return *this; }
+        LineBreak& strictness(uint8_t v) { m_C.strictness = v; return *this; }
+        LineBreak& word_break(uint8_t v) { m_C.word_break = v; return *this; }
+    };
+    class TextStyleDetails : public Builder<kiln_text_style_details, kiln_text_style_details_init> {
+    public:
+        TextStyleDetails& brush(const kiln_brush* v) { m_C.brush = v; return *this; }
+        TextStyleDetails& brush_alpha(float v) { m_C.brush_alpha = v; return *this; }
+        TextStyleDetails& font_family(kpp::Built<kiln_font_family> v) { m_C.font_family = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& font_synthesis(kiln_font_synthesis v) { m_C.font_synthesis = this->keep().put(v); return *this; }
+        TextStyleDetails& font_features(kpp::Words v) { m_C.font_features = this->keep().str(std::move(v)); return *this; }
+        TextStyleDetails& baseline_shift(float v) { m_C.baseline_shift = kiln_opt_float{ true, v }; return *this; }
+        TextStyleDetails& transform(kpp::Built<kiln_text_geometric_transform> v) { m_C.transform = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& locales(kpp::Words v) { m_C.locales = this->keep().str(std::move(v)); return *this; }
+        TextStyleDetails& shadow(kpp::Built<kiln_text_shadow> v) { m_C.shadow = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& draw_style(kpp::Built<kiln_text_draw_style> v) { m_C.draw_style = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& direction(kiln_text_direction v) { m_C.direction = v; return *this; }
+        TextStyleDetails& indent(kpp::Built<kiln_text_indent> v) { m_C.indent = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& line_height_style(kpp::Built<kiln_line_height_style> v) { m_C.line_height_style = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& line_break(kpp::Built<kiln_line_break> v) { m_C.line_break = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& hyphens(kiln_hyphens v) { m_C.hyphens = v; return *this; }
+        TextStyleDetails& motion(kiln_text_motion v) { m_C.motion = this->keep().put(v); return *this; }
+        TextStyleDetails& include_font_padding(bool v) { m_C.include_font_padding = kiln_opt_bool{ true, v }; return *this; }
+        TextStyleDetails& emoji_support(kiln_emoji_support_match v) { m_C.emoji_support = this->keep().put(v); return *this; }
+    };
     class TransformByHand : public Builder<kiln_transform_by_hand, kiln_transform_by_hand_init> {
     public:
         TransformByHand& block(kpp::Callback<kiln_fn_transform_scope_int_size> v) { detail::put(m_C.block, std::move(v)); return *this; }
@@ -624,20 +730,6 @@ namespace kpp {
         SnapPosition& kind(kiln_snap_position_kind v) { m_C.kind = v; return *this; }
         SnapPosition& custom(kpp::Callback<kiln_fn_snap_position> v) { detail::put(m_C.custom, std::move(v)); return *this; }
     };
-    class PlatformImeOptions : public Builder<kiln_platform_ime_options, kiln_platform_ime_options_init> {
-    public:
-        PlatformImeOptions& private_ime_options(kpp::Words v) { m_C.private_ime_options = this->keep().str(std::move(v)); return *this; }
-    };
-    class KeyboardOptions : public Builder<kiln_keyboard_options, kiln_keyboard_options_init> {
-    public:
-        KeyboardOptions& capitalization(kiln_capitalization v) { m_C.capitalization = this->keep().put(v); return *this; }
-        KeyboardOptions& auto_correct_enabled(bool v) { m_C.auto_correct_enabled = kiln_opt_bool{ true, v }; return *this; }
-        KeyboardOptions& keyboard_type(kiln_keyboard_type v) { m_C.keyboard_type = this->keep().put(v); return *this; }
-        KeyboardOptions& ime_action(kiln_ime_action v) { m_C.ime_action = this->keep().put(v); return *this; }
-        KeyboardOptions& show_keyboard_on_focus(bool v) { m_C.show_keyboard_on_focus = kiln_opt_bool{ true, v }; return *this; }
-        KeyboardOptions& hint_locales(std::vector<std::string> v) { m_C.hint_locales_count = v.size(); m_C.hint_locales = this->keep().strs(std::move(v)); return *this; }
-        KeyboardOptions& platform_ime_options(kpp::Built<kiln_platform_ime_options> v) { m_C.platform_ime_options = this->keep().put(std::move(v))->get(); return *this; }
-    };
     class BasicSecureTextFieldOptions : public Builder<kiln_basic_secure_text_field_options, kiln_basic_secure_text_field_options_init> {
     public:
         BasicSecureTextFieldOptions& enabled(bool v) { m_C.enabled = v; return *this; }
@@ -679,6 +771,11 @@ namespace kpp {
         GridTrackSize& value(float v) { m_C.value = v; return *this; }
         GridTrackSize& max_value(float v) { m_C.max_value = v; return *this; }
     };
+    class TextSelectionColors : public Builder<kiln_text_selection_colors, kiln_text_selection_colors_init> {
+    public:
+        TextSelectionColors& handle_color(kiln_color v) { m_C.handle_color = v; return *this; }
+        TextSelectionColors& background_color(kiln_color v) { m_C.background_color = v; return *this; }
+    };
     class TransformOrigin : public Builder<kiln_transform_origin, kiln_transform_origin_init> {
     public:
         TransformOrigin& pivot_fraction_x(float v) { m_C.pivot_fraction_x = v; return *this; }
@@ -701,6 +798,9 @@ namespace kpp {
     template<> struct KeptBy<kiln_anim_easing> { static constexpr auto keep = kiln_anim_easing_keep; static constexpr auto free = kiln_anim_easing_free; };
     template<> struct KeptBy<kiln_brush> { static constexpr auto keep = kiln_brush_keep; static constexpr auto free = kiln_brush_free; };
     template<> struct KeptBy<kiln_decay_spec> { static constexpr auto keep = kiln_decay_spec_keep; static constexpr auto free = kiln_decay_spec_free; };
+    template<> struct KeptBy<kiln_indication> { static constexpr auto keep = kiln_indication_keep; static constexpr auto free = kiln_indication_free; };
+    template<> struct KeptBy<kiln_input_transformation> { static constexpr auto keep = kiln_input_transformation_keep; static constexpr auto free = kiln_input_transformation_free; };
+    template<> struct KeptBy<kiln_output_transformation> { static constexpr auto keep = kiln_output_transformation_keep; static constexpr auto free = kiln_output_transformation_free; };
     template<> struct KeptBy<kiln_path_effect> { static constexpr auto keep = kiln_path_effect_keep; static constexpr auto free = kiln_path_effect_free; };
     template<> struct KeptBy<kiln_popup_position_provider> { static constexpr auto keep = kiln_popup_position_provider_keep; static constexpr auto free = kiln_popup_position_provider_free; };
     class AnchoredDragState;
@@ -720,9 +820,7 @@ namespace kpp {
     class FocusProperties;
     class GraphicsLayer;
     class GridScope;
-    class Indication;
     class InfiniteTransition;
-    class InputTransformation;
     class LightAnchorState;
     class MeshGradientScope;
     class OffsetAnimatable;
@@ -735,11 +833,14 @@ namespace kpp {
     class SavedTexts;
     class Scrollable2dState;
     class SeekableStates;
+    class SelectionState;
     class SharedArea;
     class SnapLayoutInfoProvider;
     class TextAutoSize;
     class TextAutoSizeLayoutScope;
+    class TextEdit;
     class TextMeasurer;
+    class TextMenuScope;
     class TextureAtlas;
     class TextureAtlasScope;
     class TransformScope;
@@ -993,15 +1094,6 @@ namespace kpp {
     private:
         kiln_grid_scope* m_H;
     };
-    class Indication {
-    public:
-        Indication(kiln_indication* h = nullptr) : m_H(h) {}
-        operator kiln_indication*() const { return m_H; }
-        kiln_indication* get() const { return m_H; }
-        explicit operator bool() const { return m_H != nullptr; }
-    private:
-        kiln_indication* m_H;
-    };
     class InfiniteTransition {
     public:
         InfiniteTransition(kiln_infinite_transition* h = nullptr) : m_H(h) {}
@@ -1012,15 +1104,6 @@ namespace kpp {
         kiln_color tint(kiln_color initial, kiln_color target, const kiln_anim_spec* spec) const;
     private:
         kiln_infinite_transition* m_H;
-    };
-    class InputTransformation {
-    public:
-        InputTransformation(kiln_input_transformation* h = nullptr) : m_H(h) {}
-        operator kiln_input_transformation*() const { return m_H; }
-        kiln_input_transformation* get() const { return m_H; }
-        explicit operator bool() const { return m_H != nullptr; }
-    private:
-        kiln_input_transformation* m_H;
     };
     class LightAnchorState {
     public:
@@ -1173,6 +1256,21 @@ namespace kpp {
     private:
         kiln_seekable_states* m_H;
     };
+    class SelectionState {
+    public:
+        SelectionState(kiln_selection_state* h = nullptr) : m_H(h) {}
+        operator kiln_selection_state*() const { return m_H; }
+        kiln_selection_state* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::string selected_text() const;
+        std::string selectable_text() const;
+        void select_all() const;
+        void clear() const;
+        void extend_selection_by_word() const;
+        void select(int32_t start, int32_t end) const;
+    private:
+        kiln_selection_state* m_H;
+    };
     class SharedArea {
     public:
         SharedArea(kiln_shared_area* h = nullptr) : m_H(h) {}
@@ -1216,6 +1314,37 @@ namespace kpp {
     private:
         kiln_text_auto_size_layout_scope* m_H;
     };
+    class TextEdit {
+    public:
+        TextEdit(kiln_text_edit* h = nullptr) : m_H(h) {}
+        operator kiln_text_edit*() const { return m_H; }
+        kiln_text_edit* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::string text() const;
+        int32_t length() const;
+        std::string text_in(kiln_text_range range) const;
+        void replace_range(kiln_text_range range, Words text) const;
+        void insert(int32_t at, Words text) const;
+        void append(Words text) const;
+        void remove(kiln_text_range range) const;
+        void set_text(Words text) const;
+        void revert() const;
+        kiln_text_range selection() const;
+        void select(kiln_text_range range) const;
+        void select_all() const;
+        void place_cursor(int32_t at) const;
+        void place_cursor_at_end() const;
+        std::string original_text() const;
+        kiln_text_range original_selection() const;
+        int32_t change_count() const;
+        kiln_text_range change(int32_t index) const;
+        kiln_text_range original_change(int32_t index) const;
+        void add_style(StyleArg style, kiln_text_range range) const;
+        void add_paragraph_style(StyleArg style, kiln_text_range range) const;
+        void clear_styles(kiln_text_range range) const;
+    private:
+        kiln_text_edit* m_H;
+    };
     class TextMeasurer {
     public:
         TextMeasurer(kiln_text_measurer* h = nullptr) : m_H(h) {}
@@ -1224,6 +1353,18 @@ namespace kpp {
         explicit operator bool() const { return m_H != nullptr; }
     private:
         kiln_text_measurer* m_H;
+    };
+    class TextMenuScope {
+    public:
+        TextMenuScope(kiln_text_menu_scope* h = nullptr) : m_H(h) {}
+        operator kiln_text_menu_scope*() const { return m_H; }
+        kiln_text_menu_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void item(Words label, Callback<kiln_fn> on_click, int32_t icon = 0, bool keep_open = false) const;
+        void separator() const;
+        std::optional<std::string> selected_text() const;
+    private:
+        kiln_text_menu_scope* m_H;
     };
     class TextureAtlas {
     public:
@@ -1445,6 +1586,12 @@ namespace kpp {
     inline void SeekableStates::snap_to(int64_t target, Callback<kiln_fn> done) const { kiln_seekable_states_snap_to(m_H, target, done.release()); }
     inline void SeekableStates::seek_to(float fraction, int64_t target, Callback<kiln_fn> done) const { kiln_seekable_states_seek_to(m_H, fraction, target, done.release()); }
     inline void SeekableStates::animate_to(int64_t target, const kiln_anim_spec* spec, Callback<kiln_fn> done) const { kiln_seekable_states_animate_to(m_H, target, spec, done.release()); }
+    inline std::string SelectionState::selected_text() const { return std::string(kpp::detail::Nz(kiln_selection_state_selected_text(m_H))); }
+    inline std::string SelectionState::selectable_text() const { return std::string(kpp::detail::Nz(kiln_selection_state_selectable_text(m_H))); }
+    inline void SelectionState::select_all() const { kiln_selection_state_select_all(m_H); }
+    inline void SelectionState::clear() const { kiln_selection_state_clear(m_H); }
+    inline void SelectionState::extend_selection_by_word() const { kiln_selection_state_extend_selection_by_word(m_H); }
+    inline void SelectionState::select(int32_t start, int32_t end) const { kiln_selection_state_select(m_H, start, end); }
     inline bool SharedArea::is_transition_active() const { return kiln_shared_area_is_transition_active(m_H); }
     inline float SnapLayoutInfoProvider::calculate_approach_offset(float velocity, float decay_offset) const { return kiln_snap_layout_info_provider_calculate_approach_offset(m_H, velocity, decay_offset); }
     inline float SnapLayoutInfoProvider::calculate_snap_offset(float velocity) const { return kiln_snap_layout_info_provider_calculate_snap_offset(m_H, velocity); }
@@ -1452,6 +1599,31 @@ namespace kpp {
     inline kpp::TextLayout TextAutoSizeLayoutScope::perform_layout(kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) const { return kpp::TextLayout(kiln_text_auto_size_layout_scope_perform_layout(m_H, constraints, text, font_size)); }
     inline float TextAutoSizeLayoutScope::to_px(kiln_text_unit unit) const { return kiln_text_auto_size_layout_scope_to_px(m_H, unit); }
     inline kiln_text_unit TextAutoSizeLayoutScope::to_sp(float px) const { return kiln_text_auto_size_layout_scope_to_sp(m_H, px); }
+    inline std::string TextEdit::text() const { return std::string(kpp::detail::Nz(kiln_text_edit_text(m_H))); }
+    inline int32_t TextEdit::length() const { return kiln_text_edit_length(m_H); }
+    inline std::string TextEdit::text_in(kiln_text_range range) const { return std::string(kpp::detail::Nz(kiln_text_edit_text_in(m_H, range))); }
+    inline void TextEdit::replace_range(kiln_text_range range, Words text) const { kiln_text_edit_replace_range(m_H, range, text.c_str()); }
+    inline void TextEdit::insert(int32_t at, Words text) const { kiln_text_edit_insert(m_H, at, text.c_str()); }
+    inline void TextEdit::append(Words text) const { kiln_text_edit_append(m_H, text.c_str()); }
+    inline void TextEdit::remove(kiln_text_range range) const { kiln_text_edit_remove(m_H, range); }
+    inline void TextEdit::set_text(Words text) const { kiln_text_edit_set_text(m_H, text.c_str()); }
+    inline void TextEdit::revert() const { kiln_text_edit_revert(m_H); }
+    inline kiln_text_range TextEdit::selection() const { return kiln_text_edit_selection(m_H); }
+    inline void TextEdit::select(kiln_text_range range) const { kiln_text_edit_select(m_H, range); }
+    inline void TextEdit::select_all() const { kiln_text_edit_select_all(m_H); }
+    inline void TextEdit::place_cursor(int32_t at) const { kiln_text_edit_place_cursor(m_H, at); }
+    inline void TextEdit::place_cursor_at_end() const { kiln_text_edit_place_cursor_at_end(m_H); }
+    inline std::string TextEdit::original_text() const { return std::string(kpp::detail::Nz(kiln_text_edit_original_text(m_H))); }
+    inline kiln_text_range TextEdit::original_selection() const { return kiln_text_edit_original_selection(m_H); }
+    inline int32_t TextEdit::change_count() const { return kiln_text_edit_change_count(m_H); }
+    inline kiln_text_range TextEdit::change(int32_t index) const { return kiln_text_edit_change(m_H, index); }
+    inline kiln_text_range TextEdit::original_change(int32_t index) const { return kiln_text_edit_original_change(m_H, index); }
+    inline void TextEdit::add_style(StyleArg style, kiln_text_range range) const { kiln_text_edit_add_style(m_H, style.get(), range); }
+    inline void TextEdit::add_paragraph_style(StyleArg style, kiln_text_range range) const { kiln_text_edit_add_paragraph_style(m_H, style.get(), range); }
+    inline void TextEdit::clear_styles(kiln_text_range range) const { kiln_text_edit_clear_styles(m_H, range); }
+    inline void TextMenuScope::item(Words label, Callback<kiln_fn> on_click, int32_t icon, bool keep_open) const { kiln_text_menu_scope_item(m_H, label.c_str(), on_click.release(), icon, keep_open); }
+    inline void TextMenuScope::separator() const { kiln_text_menu_scope_separator(m_H); }
+    inline std::optional<std::string> TextMenuScope::selected_text() const { return kpp::detail::Opt(kiln_text_menu_scope_selected_text(m_H)); }
     inline kpp::ImageBitmap TextureAtlas::image() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_texture_atlas_image(m_H))); }
     inline int32_t TextureAtlas::sprite_count() const { return kiln_texture_atlas_sprite_count(m_H); }
     inline kiln_int_rect TextureAtlas::get_sprite_bounds(int32_t sprite_index) const { kiln_int_rect o; kiln_int_rect_init(&o); kiln_texture_atlas_get_sprite_bounds(m_H, sprite_index, &o); return o; }
@@ -1712,6 +1884,14 @@ namespace kpp {
         bool m_enabled;
         kiln_fn m_content{};
     };
+    template<int = 0> class BlockPlatformTextInput : public kpp::Element<BlockPlatformTextInput<>> {
+    public:
+        explicit BlockPlatformTextInput(const kpp::Key& key) : kpp::Element<BlockPlatformTextInput<>>(key) { }
+        ~BlockPlatformTextInput() { kiln_block_platform_text_input(this->m_Key, m_content); }
+        BlockPlatformTextInput& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        kiln_fn m_content{};
+    };
     template<int = 0> class TransitionVisibility : public kpp::Element<TransitionVisibility<>> {
     public:
         TransitionVisibility(kiln_transition* transition, kpp::Callback<kiln_fn_long_to_bool> visible, const kpp::Key& key) : kpp::Element<TransitionVisibility<>>(key) { m_transition = transition; m_visible = visible.release(); }
@@ -1913,6 +2093,31 @@ namespace kpp {
         kiln_text_field_state* m_state;
         kiln_basic_secure_text_field_options m_options;
     };
+    template<int = 0> class SelectionContainer : public kpp::Element<SelectionContainer<>> {
+    public:
+        explicit SelectionContainer(const kpp::Key& key) : kpp::Element<SelectionContainer<>>(key) { }
+        ~SelectionContainer() { kiln_selection_container(this->m_Key, this->m_M, m_content); }
+        SelectionContainer& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        kiln_fn m_content{};
+    };
+    template<int = 0> class SelectionContainerWithState : public kpp::Element<SelectionContainerWithState<>> {
+    public:
+        SelectionContainerWithState(kiln_selection_state* state, const kpp::Key& key) : kpp::Element<SelectionContainerWithState<>>(key) { m_state = state; }
+        ~SelectionContainerWithState() { kiln_selection_container_with_state(this->m_Key, m_state, this->m_M, m_content); }
+        SelectionContainerWithState& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        kiln_selection_state* m_state;
+        kiln_fn m_content{};
+    };
+    template<int = 0> class DisableSelection : public kpp::Element<DisableSelection<>> {
+    public:
+        explicit DisableSelection(const kpp::Key& key) : kpp::Element<DisableSelection<>>(key) { }
+        ~DisableSelection() { kiln_disable_selection(this->m_Key, m_content); }
+        DisableSelection& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        kiln_fn m_content{};
+    };
     template<int = 0> class LocalBringIntoViewSpecProvide : public kpp::Element<LocalBringIntoViewSpecProvide<>> {
     public:
         LocalBringIntoViewSpecProvide(kiln_bring_into_view_spec* value, const kpp::Key& key) : kpp::Element<LocalBringIntoViewSpecProvide<>>(key) { m_value = value; }
@@ -1920,6 +2125,16 @@ namespace kpp {
         LocalBringIntoViewSpecProvide& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_bring_into_view_spec* m_value;
+        kiln_fn m_content{};
+    };
+    template<int = 0> class LocalAutofillHighlightColorProvide : public kpp::Element<LocalAutofillHighlightColorProvide<>> {
+    public:
+        explicit LocalAutofillHighlightColorProvide(const kpp::Key& key) : kpp::Element<LocalAutofillHighlightColorProvide<>>(key) { }
+        ~LocalAutofillHighlightColorProvide() { kiln_local_autofill_highlight_color_provide(this->m_Key, m_value, m_content); }
+        LocalAutofillHighlightColorProvide& value(kiln_color v) { m_value = v; return *this; }
+        LocalAutofillHighlightColorProvide& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        kiln_color m_value{};
         kiln_fn m_content{};
     };
     template<int = 0> class LocalOverscrollFactoryProvide : public kpp::Element<LocalOverscrollFactoryProvide<>> {
@@ -1938,6 +2153,16 @@ namespace kpp {
         LocalIsInPopupLayoutProvide& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         bool m_value;
+        kiln_fn m_content{};
+    };
+    template<int = 0> class LocalTextSelectionColorsProvide : public kpp::Element<LocalTextSelectionColorsProvide<>> {
+    public:
+        explicit LocalTextSelectionColorsProvide(const kpp::Key& key) : kpp::Element<LocalTextSelectionColorsProvide<>>(key) { }
+        ~LocalTextSelectionColorsProvide() { kiln_local_text_selection_colors_provide(this->m_Key, m_value, m_content); }
+        LocalTextSelectionColorsProvide& value(kpp::Built<kiln_text_selection_colors> v) { m_value = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LocalTextSelectionColorsProvide& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        const kiln_text_selection_colors* m_value{};
         kiln_fn m_content{};
     };
 
@@ -1959,6 +2184,7 @@ namespace kpp {
     template<int = 0> elements::BasicAutoSizeText<> basic_auto_size_text(kpp::Words text, kpp::Key key = {}) { return elements::BasicAutoSizeText<>(std::move(text), key); }
     template<int = 0> elements::Dialog<> dialog(kpp::Key key = {}) { return elements::Dialog<>(key); }
     template<int = 0> elements::SoundEffectOnInteraction<> sound_effect_on_interaction(bool enabled, kpp::Key key = {}) { return elements::SoundEffectOnInteraction<>(enabled, key); }
+    template<int = 0> elements::BlockPlatformTextInput<> block_platform_text_input(kpp::Key key = {}) { return elements::BlockPlatformTextInput<>(key); }
     template<int = 0> elements::TransitionVisibility<> transition_visibility(kiln_transition* transition, kpp::Callback<kiln_fn_long_to_bool> visible, kpp::Key key = {}) { return elements::TransitionVisibility<>(transition, std::move(visible), key); }
     template<int = 0> elements::TransitionContent<> transition_content(kiln_transition* transition, kpp::Key key = {}) { return elements::TransitionContent<>(transition, key); }
     template<int = 0> elements::TransitionCrossfade<> transition_crossfade(kiln_transition* transition, kpp::Key key = {}) { return elements::TransitionCrossfade<>(transition, key); }
@@ -1972,9 +2198,14 @@ namespace kpp {
     template<int = 0> elements::PopupAt<> popup_at(kiln_popup_position_provider* popup_position_provider, kpp::Key key = {}) { return elements::PopupAt<>(popup_position_provider, key); }
     template<int = 0> elements::Popup<> popup(kpp::Key key = {}) { return elements::Popup<>(key); }
     template<int = 0> elements::BasicSecureTextField<> basic_secure_text_field(kiln_text_field_state* state, kpp::Key key = {}) { return elements::BasicSecureTextField<>(state, key); }
+    template<int = 0> elements::SelectionContainer<> selection_container(kpp::Key key = {}) { return elements::SelectionContainer<>(key); }
+    template<int = 0> elements::SelectionContainerWithState<> selection_container_with_state(kiln_selection_state* state, kpp::Key key = {}) { return elements::SelectionContainerWithState<>(state, key); }
+    template<int = 0> elements::DisableSelection<> disable_selection(kpp::Key key = {}) { return elements::DisableSelection<>(key); }
     template<int = 0> elements::LocalBringIntoViewSpecProvide<> local_bring_into_view_spec_provide(kiln_bring_into_view_spec* value, kpp::Key key = {}) { return elements::LocalBringIntoViewSpecProvide<>(value, key); }
+    template<int = 0> elements::LocalAutofillHighlightColorProvide<> local_autofill_highlight_color_provide(kpp::Key key = {}) { return elements::LocalAutofillHighlightColorProvide<>(key); }
     template<int = 0> elements::LocalOverscrollFactoryProvide<> local_overscroll_factory_provide(kiln_overscroll_factory* value, kpp::Key key = {}) { return elements::LocalOverscrollFactoryProvide<>(value, key); }
     template<int = 0> elements::LocalIsInPopupLayoutProvide<> local_is_in_popup_layout_provide(bool value, kpp::Key key = {}) { return elements::LocalIsInPopupLayoutProvide<>(value, key); }
+    template<int = 0> elements::LocalTextSelectionColorsProvide<> local_text_selection_colors_provide(kpp::Key key = {}) { return elements::LocalTextSelectionColorsProvide<>(key); }
 
     inline kiln_blur_radius_spec blur_radius_spec_uniform(float radius) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_uniform(radius, &o); return o; }
     inline kiln_blur_radius_spec blur_radius_spec_vertical(float start_radius, float end_radius) { kiln_blur_radius_spec o; kiln_blur_radius_spec_init(&o); kiln_blur_radius_spec_vertical(start_radius, end_radius, &o); return o; }
@@ -2097,6 +2328,14 @@ namespace kpp {
     inline void on_lifecycle_event(kiln_lifecycle_event event, Callback<kiln_fn> on_event, kpp::Key key = {}) { kiln_on_lifecycle_event(key, event, on_event.release()); }
     inline void while_started(kpp::Key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_started(key, input, start.release(), stop.release()); }
     inline void while_resumed(kpp::Key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_resumed(key, input, start.release(), stop.release()); }
+    inline kiln_input_transformation* input_by(Callback<kiln_fn_text_edit> transform) { return kiln_input_by(transform.release()); }
+    inline kiln_input_transformation* input_by_value(Callback<kiln_fn_text_change> transform) { return kiln_input_by_value(transform.release()); }
+    inline kiln_input_transformation* input_all_caps(Words locale = nullptr) { return kiln_input_all_caps(locale.c_str()); }
+    inline kiln_input_transformation* input_max_length(int32_t length, bool refuse = false) { return kiln_input_max_length(length, refuse); }
+    inline kiln_input_transformation* input_then(kiln_input_transformation* first, kiln_input_transformation* next) { return kiln_input_then(first, next); }
+    inline kiln_input_transformation* input_with_keyboard(kiln_input_transformation* transformation, Built<kiln_keyboard_options> keyboard) { return kiln_input_with_keyboard(transformation, keyboard.get()); }
+    inline kiln_output_transformation* output_by(Callback<kiln_fn_text_edit> transform) { return kiln_output_by(transform.release()); }
+    inline const kiln_text_style* text_style_with(StyleArg style, Built<kiln_text_style_details> details) { return kiln_text_style_with(style.get(), details.get()); }
     inline kiln_anim_easing* easing_of(kiln_easing_curve curve) { return kiln_easing_of(curve); }
     inline kiln_anim_easing* easing_cubic_bezier(float a, float b, float c_, float d) { return kiln_easing_cubic_bezier(a, b, c_, d); }
     inline kiln_anim_easing* easing_by(Callback<kiln_fn_float_to_float> curve) { return kiln_easing_by(curve.release()); }
@@ -2226,6 +2465,7 @@ namespace kpp {
     inline void zoom_by(kiln_transformable_state* state, float zoom_factor, kiln_offset centroid = kiln_offset{ NAN, NAN }) { kiln_zoom_by(state, zoom_factor, centroid); }
     inline void rotate_by(kiln_transformable_state* state, float degrees, kiln_offset centroid = kiln_offset{ NAN, NAN }) { kiln_rotate_by(state, degrees, centroid); }
     inline void pan_by(kiln_transformable_state* state, kiln_offset offset, kiln_offset centroid = kiln_offset{ NAN, NAN }) { kiln_pan_by(state, offset, centroid); }
+    inline SelectionState remember_selection_state(kpp::Key key = {}) { return SelectionState(kiln_remember_selection_state(key)); }
     inline const kiln_brush* brush_image_shader(const kiln_image_bitmap* image, kiln_tile_mode tile_mode_x = KILN_TILE_MODE_CLAMP, kiln_tile_mode tile_mode_y = KILN_TILE_MODE_CLAMP) { return kiln_brush_image_shader(image, tile_mode_x, tile_mode_y); }
     inline const kiln_brush* brush_composite_shader(const kiln_brush* dst, const kiln_brush* src, kiln_blend_mode blend_mode) { return kiln_brush_composite_shader(dst, src, blend_mode); }
     inline const kiln_brush* brush_shader_brush(Callback<kiln_fn_size_to_brush> create_shader) { return kiln_brush_shader_brush(create_shader.release()); }
@@ -2235,9 +2475,26 @@ namespace kpp {
     inline const kiln_brush* brush_vertical_gradient(std::vector<kiln_color> colors, float start_y, float end_y, kiln_tile_mode tile = KILN_TILE_MODE_CLAMP) { return kiln_brush_vertical_gradient(colors.data(), colors.size(), start_y, end_y, tile); }
     inline const kiln_brush* brush_radial_gradient(std::vector<kiln_color> colors, const kiln_offset* center, float radius, kiln_tile_mode tile = KILN_TILE_MODE_CLAMP, std::vector<float> stops = {}) { return kiln_brush_radial_gradient(colors.data(), colors.size(), center, radius, tile, stops.data(), stops.size()); }
     inline const kiln_brush* brush_sweep_gradient(std::vector<kiln_color> colors, const kiln_offset* center = {}, std::vector<float> stops = {}) { return kiln_brush_sweep_gradient(colors.data(), colors.size(), center, stops.data(), stops.size()); }
+    inline kiln_font font_google(Words name, Built<kiln_font_weight> weight = {}, kiln_font_style style = KILN_FONT_STYLE_NORMAL, bool best_effort = true, Built<kiln_font_provider> provider = {}) { kiln_font o; kiln_font_init(&o); kiln_font_google(name.c_str(), weight.get(), style, best_effort, provider.get(), &o); return o; }
+    inline kiln_font font_device(Words family_name, Built<kiln_font_weight> weight = {}, kiln_font_style style = KILN_FONT_STYLE_NORMAL, Words variation_settings = nullptr) { kiln_font o; kiln_font_init(&o); kiln_font_device(family_name.c_str(), weight.get(), style, variation_settings.c_str(), &o); return o; }
+    inline kiln_font_family font_family_default() { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_default(&o); return o; }
+    inline kiln_font_family font_family_sans_serif() { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_sans_serif(&o); return o; }
+    inline kiln_font_family font_family_serif() { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_serif(&o); return o; }
+    inline kiln_font_family font_family_monospace() { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_monospace(&o); return o; }
+    inline kiln_font_family font_family_cursive() { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_cursive(&o); return o; }
+    inline kiln_font_family font_family_system(Words name) { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_system(name.c_str(), &o); return o; }
+    inline kiln_font_family font_family_of(BuiltList<kiln_font> fonts) { kiln_font_family o; kiln_font_family_init(&o); kiln_font_family_of(fonts.data(), fonts.size(), &o); return o; }
+    inline kiln_line_break line_break_simple() { kiln_line_break o; kiln_line_break_init(&o); kiln_line_break_simple(&o); return o; }
+    inline kiln_line_break line_break_heading() { kiln_line_break o; kiln_line_break_init(&o); kiln_line_break_heading(&o); return o; }
+    inline kiln_line_break line_break_paragraph() { kiln_line_break o; kiln_line_break_init(&o); kiln_line_break_paragraph(&o); return o; }
+    inline kiln_line_break line_break_unspecified() { kiln_line_break o; kiln_line_break_init(&o); kiln_line_break_unspecified(&o); return o; }
+    inline kiln_text_field_line_limits text_field_line_limits_single_line() { kiln_text_field_line_limits o; kiln_text_field_line_limits_init(&o); kiln_text_field_line_limits_single_line(&o); return o; }
+    inline kiln_text_field_line_limits text_field_line_limits_multi_line(int32_t min_lines, int32_t max_lines) { kiln_text_field_line_limits o; kiln_text_field_line_limits_init(&o); kiln_text_field_line_limits_multi_line(min_lines, max_lines, &o); return o; }
     inline BringIntoViewSpec local_bring_into_view_spec_current(kpp::Key key = {}) { return BringIntoViewSpec(kiln_local_bring_into_view_spec_current(key)); }
+    inline kiln_color local_autofill_highlight_color_current(kpp::Key key = {}) { return kiln_local_autofill_highlight_color_current(key); }
     inline OverscrollFactory local_overscroll_factory_current(kpp::Key key = {}) { return OverscrollFactory(kiln_local_overscroll_factory_current(key)); }
     inline bool local_is_in_popup_layout_current(kpp::Key key = {}) { return kiln_local_is_in_popup_layout_current(key); }
+    inline kiln_text_selection_colors local_text_selection_colors_current(kpp::Key key = {}) { kiln_text_selection_colors o; kiln_text_selection_colors_init(&o); kiln_local_text_selection_colors_current(key, &o); return o; }
     inline kiln_offset unspecified_centroid() { return kiln_unspecified_centroid(); }
 
 }

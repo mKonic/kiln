@@ -144,6 +144,8 @@ typedef struct kiln_dp_offset { float x, y; } kiln_dp_offset;
 typedef struct kiln_int_size { int32_t width, height; } kiln_int_size;
 typedef struct kiln_int_offset { int32_t x, y; } kiln_int_offset;
 typedef struct kiln_rect { float left, top, right, bottom; } kiln_rect;
+/* Of a text, in UTF-16 units; a selection dragged backwards has its start after its end. */
+typedef struct kiln_text_range { int32_t start, end; } kiln_text_range;
 typedef struct kiln_offset { float x, y; } kiln_offset;   /* px */
 typedef struct kiln_size { float width, height; } kiln_size;   /* px */
 /* A corner's size: dp + px + percent of the shape's smaller side. */
@@ -324,6 +326,9 @@ typedef struct kiln_text_style_options {
     kiln_text_align text_align;
     kiln_text_decoration decoration;
     kiln_color background;
+    /* What is not set above comes from here: a style of the theme's, or one made of a
+     * kiln_text_style_details (kiln_base.h: fonts, gradients, shadows ...). The new style keeps nothing of it but its values. */
+    const kiln_text_style* base;
 } kiln_text_style_options;
 KILN_API void kiln_text_style_options_init(kiln_text_style_options* options);
 KILN_API kiln_text_style* kiln_text_style_new(const kiln_text_style_options* options);
@@ -1117,7 +1122,15 @@ KILN_API void kiln_text_builder_push_style(kiln_text_builder* b, const kiln_text
 KILN_API void kiln_text_builder_push_link_url(kiln_text_builder* b, const char* url, kiln_fn_str on_click);
 /* A clickable range: on_click gets the tag. */
 KILN_API void kiln_text_builder_push_link_clickable(kiln_text_builder* b, const char* tag, kiln_fn_str on_click);
+/* A paragraph of its own: the style's alignment, line height, indent ... */
+KILN_API void kiln_text_builder_push_paragraph(kiln_text_builder* b, const kiln_text_style* style);
+/* An item of a list, indented behind a dot. Within another item: further in. */
+KILN_API void kiln_text_builder_push_bullet(kiln_text_builder* b);
+/* A note for the app to find again: kiln_annotated_string_annotation. */
+KILN_API void kiln_text_builder_push_annotation(kiln_text_builder* b, const char* tag, const char* value);
+/* Closes the last one opened. */
 KILN_API void kiln_text_builder_pop(kiln_text_builder* b);
+KILN_API void kiln_text_builder_append_annotated(kiln_text_builder* b, const kiln_annotated_string* text);
 /* appendInlineContent: alternate_text (NULL: U+FFFD) stands for the inline content with this id
  * (kiln_text_options.inline_content). */
 KILN_API void kiln_text_builder_append_inline_content(kiln_text_builder* b, const char* id, const char* alternate_text);
@@ -1125,6 +1138,14 @@ KILN_API kiln_annotated_string* kiln_text_builder_build(const kiln_text_builder*
 KILN_API void kiln_text_builder_free(kiln_text_builder* b);
 KILN_API kiln_annotated_string* kiln_annotated_string_retain(kiln_annotated_string* s);
 KILN_API void kiln_annotated_string_release(kiln_annotated_string* s);
+/* HTML as Android reads it: b, i, u, s, big, small, sup, sub, tt, font, span and p styles, h1..h6, a,
+ * br, ul, li, annotation. link_style NULL: links look like the text around them. on_link: in place of
+ * opening the address. */
+KILN_API kiln_annotated_string* kiln_annotated_string_from_html(const char* html, const kiln_text_style* link_style, kiln_fn_str on_link);
+KILN_API const char* kiln_annotated_string_text(const kiln_annotated_string* s);
+KILN_API int32_t kiln_annotated_string_length(const kiln_annotated_string* s);   /* UTF-16 units */
+/* The value of the annotation with this tag at a place in the text; NULL: there is none. */
+KILN_API const char* kiln_annotated_string_annotation(const kiln_annotated_string* s, const char* tag, int32_t offset);
 KILN_API void kiln_basic_text_annotated(kiln_key key, const kiln_annotated_string* text, const kiln_modifier* modifier,
                                         const kiln_text_style* style, const kiln_text_options* options);
 
@@ -1996,22 +2017,12 @@ KILN_API bool kiln_camera_set_video_mirror_mode(kiln_camera* camera, int32_t mod
 KILN_API int32_t kiln_camera_get_video_mirror_mode(kiln_camera* camera);
 KILN_API void kiln_camera_preview_of(kiln_key key, const kiln_modifier* modifier, kiln_camera* camera, bool tap_to_focus, bool pinch_to_zoom);
 
-/* BasicTextField over a remembered text field state. */
+/* The text of a field, remembered at the call. */
 typedef struct kiln_text_field_state kiln_text_field_state;
 KILN_API kiln_text_field_state* kiln_remember_text_field_state(kiln_key key, const char* initial);
 KILN_API const char* kiln_text_field_state_text(const kiln_text_field_state* state);   /* observes */
 KILN_API void kiln_text_field_state_set_text(kiln_text_field_state* state, const char* text);
-typedef struct kiln_text_field_options {
-    size_t size;
-    bool enabled;                 /* true */
-    bool read_only;               /* false */
-    bool single_line;             /* false */
-    const kiln_text_style* text_style;   /* NULL: default */
-    kiln_color cursor_color;      /* unspecified: black */
-} kiln_text_field_options;
-KILN_API void kiln_text_field_options_init(kiln_text_field_options* options);
-KILN_API void kiln_basic_text_field(kiln_key key, kiln_text_field_state* state, const kiln_modifier* modifier,
-                                    const kiln_text_field_options* options);
+/* The field itself is in kiln_base.h, with the rest on editing text. */
 
 /* ---------------------------------------------------------------------------------------------
  * Scrolling, lazy lists, pagers
