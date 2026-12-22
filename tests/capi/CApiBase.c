@@ -56,7 +56,7 @@ static bool on_drop(void* user, const kiln_drop_event* e) {
 static void content(void* user) {
     (void)user;
     static const char* const flow_tags[] = { "flow-a", "flow-b", "flow-c" };
-    const kiln_arrangement start = { KILN_ARRANGE_START, 0, 0 };
+    const kiln_arrangement start = { .kind = KILN_ARRANGE_START };
     kiln_fn boxes = { three_boxes, (void*)flow_tags, NULL };
     kiln_flow_row(KILN_HERE, kiln_mod_width(NULL, 100), start, start, -1, boxes, NULL);   /* two fit */
 

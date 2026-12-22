@@ -112,7 +112,7 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackImages.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackState.h': None, 'CallbackStyle.h': None, 'CallbackSurfaces.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
+        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackImages.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackScrolling.h': None, 'EdgeEffect.h': None, 'CallbackState.h': None, 'CallbackStyle.h': None, 'CallbackSurfaces.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
         'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
         'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
@@ -124,7 +124,7 @@ BASE = Library(
                       'OnVisibilityChanged', 'Width', 'Height', 'RequiredWidth', 'RequiredHeight', 'GraphicsLayer', 'Background', 'ShadowMod',
                       'WrapContent', 'OffsetMod', 'ClipToBounds'},
         'Lazy.h': {'AnimateItem', 'FillParentMaxSize', 'FillParentMaxWidth', 'FillParentMaxHeight'},
-        'Magnifier.h': {'MagnifierMod'}, 'Marquee.h': None, 'Overscroll.h': None, 'Popup.h': None, 'ScreenModifiers.h': None,
+        'Magnifier.h': {'MagnifierMod'}, 'LookaheadAnimationVisualDebug.h': None, 'Marquee.h': None, 'Overscroll.h': None, 'Popup.h': None, 'ScreenModifiers.h': None,
         'Semantics.h': {'ProgressSemantics'}, 'Shadow.h': None, 'Snapping.h': None, 'Transformable.h': None,
         'Draw.h': {'DrawToImageBitmap'}, 'text/handwriting/StylusHandwriting.h': {'HandwritingDetector', 'HandwritingHandler'},
         'text/BasicSecureTextField.h': None, 'text/TextAutoSize.h': {'TextAutoSize'},
@@ -192,6 +192,7 @@ BASE = Library(
         'BlurRadiusSpec::RadialGradient': ['radial', 'radial_stops'],
         'MakeSnapLayoutInfoProvider': ['snap_layout_info_provider_of', 'snap_layout_info_provider_of_grid'],
         'RememberSnapFlingBehavior': ['remember_snap_fling_behavior', 'remember_snap_fling_behavior_of_grid'],
+        'RequestScrollToItem': ['lazy_list_state_request_scroll_to_item', 'lazy_grid_state_request_scroll_to_item', 'lazy_staggered_grid_state_request_scroll_to_item'],
         # Methods.
         'FlexBoxConfigScope::AlignItems': ['align_items', 'align_items_to', 'align_items_by'], 'FlexBoxConfigScope::Gap': ['gap', 'gaps'],
         'FlexConfigScope::AlignSelf': ['align_self', 'align_self_to', 'align_self_by'], 'FlexConfigScope::Basis': ['basis', 'basis_dp', 'basis_part'],
@@ -1858,7 +1859,7 @@ class Generator:
                     elif ret == 'const char*':
                         body[-1] = f'crate::from_c({body[-1]})'
                         rt = ' -> String'
-                    elif ret in ('const kiln_text_range*', 'const kiln_offset*'):
+                    elif ret in ('const kiln_text_range*', 'const kiln_offset*', 'const kiln_rect*'):
                         body[-1] = f'{body[-1][:-2]}.as_ref() }}.copied()'
                         rt = f' -> Option<sys::{ret[6:-1]}>'
                     elif ret in OPTS:
@@ -1871,6 +1872,9 @@ class Generator:
                     elif ret in RUST_RETURNED:
                         body[-1] = f'{RUST_RETURNED[ret]}({body[-1]})'
                         rt = f' -> {RUST_RETURNED[ret]}'
+                    elif ret == 'const kiln_layout_coordinates*':
+                        body[-1] = f'crate::LayoutCoordinates::given({body[-1]})'
+                        rt = ' -> Option<crate::LayoutCoordinates>'
                     elif ret == 'const kiln_image_bitmap*':
                         body[-1] = f'crate::ImageBitmap::keep({body[-1]})'
                         rt = ' -> Option<crate::ImageBitmap>'
@@ -2117,7 +2121,7 @@ class Generator:
                    'kiln_tts*': 'crate::TextToSpeech', 'kiln_speech_recognizer*': 'crate::SpeechRecognizer', 'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
                    'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', **RUST_GIVEN,
-                   'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path'}
+                   'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path', 'const kiln_layout_coordinates*': '&crate::LayoutCoordinates'}
         constants = {e.c for e in self.enums.values()}
 
         def value(t):

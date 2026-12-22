@@ -1091,6 +1091,11 @@ namespace kpp {
     PagerState remember_pager_state(int32_t initialPage, F&& pageCount, Key key = {}) {
         return PagerState(kiln_remember_pager_state(key, initialPage, fn<kiln_fn_count>(std::forward<F>(pageCount))));
     }
+    // The same, starting so much of a page further: -0.5 to 0.5.
+    template<typename F>
+    PagerState remember_pager_state_at(int32_t initialPage, float offsetFraction, F&& pageCount, Key key = {}) {
+        return PagerState(kiln_remember_pager_state_at(key, initialPage, offsetFraction, fn<kiln_fn_count>(std::forward<F>(pageCount))));
+    }
     // --- Animation ------------------------------------------------------------------------------
 
     inline float animate_float(float target, const kiln_anim_spec* spec = nullptr, Key key = {}) { return kiln_animate_float(key, target, spec); }

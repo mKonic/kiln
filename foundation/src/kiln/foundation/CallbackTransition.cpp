@@ -207,6 +207,37 @@ namespace kiln::foundation {
     KILN_TRANSITION_VALUE(IntOffset, ui::IntOffset, AnimateIntOffset)
     KILN_TRANSITION_VALUE(IntSize, ui::IntSize, AnimateIntSize)
 #undef KILN_TRANSITION_VALUE
+    float TransitionValue::Number(kiln::Function<float(std::int64_t)> value, StateSpec spec) {
+        return m_A->Animate(Moving(std::move(spec)), [value = std::move(value)](const std::uint64_t& s) { return anim::Vec{ value(std::int64_t(s)) }; })[0];
+    }
+    ui::Offset TransitionValue::Position(kiln::Function<ui::Offset(std::int64_t)> value, StateSpec spec) {
+        const anim::Vec& v = m_A->Animate(Moving(std::move(spec)), [value = std::move(value)](const std::uint64_t& s) {
+            const ui::Offset o = value(std::int64_t(s));
+            return anim::Vec{ o.x, o.y };
+        });
+        return { v[0], v[1] };
+    }
+    ui::IntSize TransitionValue::Dimensions(kiln::Function<ui::IntSize(std::int64_t)> value, StateSpec spec) {
+        const anim::Vec& v = m_A->Animate(Moving(std::move(spec)), [value = std::move(value)](const std::uint64_t& s) {
+            const ui::IntSize o = value(std::int64_t(s));
+            return anim::Vec{ float(o.width), float(o.height) };
+        });
+        return { std::max(0, int(std::lround(v[0]))), std::max(0, int(std::lround(v[1]))) };
+    }
+    ui::Rect TransitionValue::Bounds(kiln::Function<ui::Rect(std::int64_t)> value, StateSpec spec) {
+        const anim::Vec& v = m_A->Animate(Moving(std::move(spec)), [value = std::move(value)](const std::uint64_t& s) {
+            const ui::Rect r = value(std::int64_t(s));
+            return anim::Vec{ r.left, r.top, r.right, r.bottom };
+        });
+        return { v[0], v[1], v[2], v[3] };
+    }
+    TransitionValue& RememberTransitionValue(StateTransition& t, rt::Key key) {
+        auto& a = CreateDeferredAnimation(t.Get(), 4, key);
+        auto& r = rt::Composition::Current()->RememberNew<TransitionValue>({}, key, a);
+        r.Set(a);
+        return r;
+    }
+
     AnimatedNumber& RememberTransitionNumber(StateTransition& t, kiln::Function<float(std::int64_t)> value, StateSpec spec, rt::Key key) {
         const auto s = AnimateFloatState<std::uint64_t>(t.Get(), Of(std::move(value)), Moving(std::move(spec)), key);
         auto& r = Kept<AnimatedNumber>(key);
@@ -269,16 +300,22 @@ namespace kiln::foundation {
             c.shouldKeepEnabledForOngoingAnimation = o.keepEnabledForOngoingAnimation;
             if (o.targetBoundsAfterRemoval)
                 c.alternativeTargetBoundsAfterRemoval = [f = std::move(o.targetBoundsAfterRemoval)](const SharedContentState&, const ui::Rect& r, ui::Size size) { return std::optional(f(r, size)); };
-            return s.RememberSharedContentState(shared, std::move(c));
+            auto& state = s.RememberSharedContentState(shared, std::move(c));
+            if (o.content) o.content->Set(state.shared_from_this());
+            return state;
         }
         OverlayClipPtr Clip(SharedTransitionScope& s, SharedElementOptions& o) { return o.clipInOverlay ? s.MakeOverlayClip(std::move(o.clipInOverlay)) : nullptr; }
-        PlaceholderSize Place(const SharedElementOptions& o) { return o.placeholderFollowsAnimation ? PlaceholderSize::AnimatedSize() : PlaceholderSize::ContentSize(); }
+        PlaceholderSize Place(SharedElementOptions& o) {
+            if (o.placeholderSize) return { std::move(o.placeholderSize) };
+            return o.placeholderFollowsAnimation ? PlaceholderSize::AnimatedSize() : PlaceholderSize::ContentSize();
+        }
         const AnimatedVisibilityScope& Around() {
             const auto* v = rt::Composition::Current()->Read(LocalAnimatedVisibilityScope);
             if (!v) throw std::logic_error("a shared element needs an AnimatedVisibility or AnimatedContent around it, or the visible option");
             return *v;
         }
     }
+    SharedContent& RememberSharedContent(rt::Key key) { return rt::Composition::Current()->RememberNew<SharedContent>({}, key); }
     Modifier SharedElement(Modifier m, SharedArea& area, rt::Key shared, SharedElementOptions o) {
         auto& s = area.Get();
         auto& state = StateOf(s, shared, o);

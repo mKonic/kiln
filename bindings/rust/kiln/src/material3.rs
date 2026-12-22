@@ -523,11 +523,11 @@ impl FloatingToolbarScrollBehaviorMethods for *mut sys::kiln_m3_floating_toolbar
 }
 /// What a `*mut sys::kiln_m3_tooltip_scope` can do.
 pub trait TooltipScopeMethods: Copy {
-    fn obtain_anchor_bounds(self) -> *const sys::kiln_layout_coordinates;
+    fn obtain_anchor_bounds(self) -> Option<crate::LayoutCoordinates>;
     fn obtain_position_provider(self) -> *mut sys::kiln_popup_position_provider;
 }
 impl TooltipScopeMethods for *mut sys::kiln_m3_tooltip_scope {
-    fn obtain_anchor_bounds(self) -> *const sys::kiln_layout_coordinates { unsafe { sys::kiln_m3_tooltip_scope_obtain_anchor_bounds(self) } }
+    fn obtain_anchor_bounds(self) -> Option<crate::LayoutCoordinates> { crate::LayoutCoordinates::given(unsafe { sys::kiln_m3_tooltip_scope_obtain_anchor_bounds(self) }) }
     fn obtain_position_provider(self) -> *mut sys::kiln_popup_position_provider { unsafe { sys::kiln_m3_tooltip_scope_obtain_position_provider(self) } }
 }
 /// What a `*mut sys::kiln_m3_tooltip_state` can do.

@@ -235,6 +235,21 @@ namespace kiln::foundation {
     AnimatedNumber& RememberTransitionNumber(StateTransition& transition, kiln::Function<float(std::int64_t)> value, StateSpec spec = {}, rt::Key key = {});
     AnimatedTint& RememberTransitionTint(StateTransition& transition, kiln::Function<ui::Color(std::int64_t)> value, StateSpec spec = {}, rt::Key key = {});
 
+    // A value on the transition's clock that is asked for while measuring, placing or drawing: what it is in
+    // each state may depend on what is only known there. One of them moves one kind of value.
+    class TransitionValue : public LongLived {
+    public:
+        KILN_INTERNAL explicit TransitionValue(DeferredAnimation<std::uint64_t>& a) : m_A(&a) {}
+        float Number(kiln::Function<float(std::int64_t)> value, StateSpec spec = {});
+        ui::Offset Position(kiln::Function<ui::Offset(std::int64_t)> value, StateSpec spec = {});
+        ui::IntSize Dimensions(kiln::Function<ui::IntSize(std::int64_t)> value, StateSpec spec = {});
+        ui::Rect Bounds(kiln::Function<ui::Rect(std::int64_t)> value, StateSpec spec = {});
+        KILN_INTERNAL void Set(DeferredAnimation<std::uint64_t>& a) { m_A = &a; }
+    private:
+        DeferredAnimation<std::uint64_t>* m_A;
+    };
+    TransitionValue& RememberTransitionValue(StateTransition& transition, rt::Key key = {});
+
     // Content on a transition: shown in some states (AnimatedVisibility), one for each state
     // (AnimatedContent), or faded from one to the next (Crossfade). States with one contentKey are one content.
     void TransitionVisibility(StateTransition& transition, kiln::Function<bool(std::int64_t)> visible, const Modifier& modifier, kiln::Function<void()> content,
@@ -274,6 +289,18 @@ namespace kiln::foundation {
     };
     void SharedTransitionArea(const Modifier& modifier, kiln::Function<void(SharedArea&)> content, rt::Key key = {});
 
+    // One of the elements that share a name, to ask and tell something of: pass it with its options.
+    class SharedContent : public LongLived {
+    public:
+        // The other one is there, and this one moves between them. Content that asks runs again when that changes.
+        bool IsMatchFound() const { return m_S && m_S->IsMatchFound(); }
+        // The speed it was let go with, px a second, for the way to the other one.
+        void StartWithVelocity(ui::Offset velocity) { if (m_S) m_S->PrepareTransitionWithInitialVelocity(velocity); }
+        KILN_INTERNAL void Set(std::shared_ptr<SharedContentState> s) { m_S = std::move(s); }
+    private:
+        std::shared_ptr<SharedContentState> m_S;
+    };
+    SharedContent& RememberSharedContent(rt::Key key = {});
     struct SharedElementOptions {
         kiln::Function<anim::SpecPtr(ui::Rect, ui::Rect)> boundsTransform;   // how it moves from the first to the second
         bool placeholderFollowsAnimation = false;   // its place in the layout takes the animated size
@@ -287,6 +314,9 @@ namespace kiln::foundation {
         kiln::Function<ui::Rect(ui::Rect, ui::Size)> targetBoundsAfterRemoval;
         // Shown or not, when that is not up to an AnimatedVisibility or an AnimatedContent around it.
         std::optional<bool> visible;
+        std::shared_ptr<SharedContent> content;
+        // Its place in the layout while it moves, from the size it has and the one it is drawn at.
+        kiln::Function<ui::IntSize(ui::IntSize size, ui::IntSize animated)> placeholderSize;
     };
     // The element named `shared` in each content: the same element, moving from one place to the other.
     // Inside AnimatedVisibility, AnimatedContent or their transition's, or with `visible`.

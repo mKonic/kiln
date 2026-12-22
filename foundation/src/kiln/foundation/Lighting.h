@@ -133,5 +133,6 @@ namespace kiln::foundation {
     Modifier Illuminate(Modifier m, kiln::Function<void(IlluminationScope&)> block, gfx::BlendMode blendMode = gfx::BlendMode::SrcOver);
     // Modifier.lightAnchor: lights positioned Anchored(state) are placed relative to this node.
     Modifier LightAnchor(Modifier m, LightAnchorState& state);
+    LightAnchorState& RememberLightAnchor(rt::Key key = {});
 
 }

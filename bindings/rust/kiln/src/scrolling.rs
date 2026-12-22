@@ -105,6 +105,11 @@ impl Handle<sys::kiln_pager_state> for PagerState { fn hold(self, _: &mut Keep) 
 pub fn remember_pager_state(initial_page: i32, page_count: impl FnMut() -> i32 + 'static) -> PagerState {
     PagerState(unsafe { sys::kiln_remember_pager_state(here(), initial_page, page_count.into_callback()) })
 }
+/// The same, starting so much of a page further: -0.5 to 0.5.
+#[track_caller]
+pub fn remember_pager_state_at(initial_page: i32, offset_fraction: impl Num, page_count: impl FnMut() -> i32 + 'static) -> PagerState {
+    PagerState(unsafe { sys::kiln_remember_pager_state_at(here(), initial_page, offset_fraction.num(), page_count.into_callback()) })
+}
 
 macro_rules! pager { ($($(#[$doc:meta])* $name:ident $func:ident $c:ident;)*) => { $(
     element! {
@@ -139,6 +144,10 @@ macro_rules! pager { ($($(#[$doc:meta])* $name:ident $func:ident $c:ident;)*) =>
         }
         /// How a fling goes on, instead of onto a page.
         pub fn fling(mut self, fling: impl Handle<sys::kiln_fling_behavior>) -> Self { self.options.fling = fling.hold(&mut self.keep); self }
+        /// What happens at the ends, instead of the platform's stretch.
+        pub fn overscroll(mut self, effect: impl Handle<sys::kiln_overscroll_effect>) -> Self { self.options.overscroll = effect.hold(&mut self.keep); self }
+        /// Nothing happens at the ends.
+        pub fn no_overscroll(mut self) -> Self { self.options.no_overscroll = true; self }
         /// What scrolls inside a page tells this, instead of what settles the pager first.
         pub fn page_nested_scroll(mut self, connection: impl Handle<sys::kiln_nested_scroll_connection>) -> Self { self.options.nested_scroll = connection.hold(&mut self.keep); self }
     }

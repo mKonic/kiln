@@ -76,10 +76,15 @@ namespace kpp {
     struct Arrange {
         kiln_arrangement c;
         constexpr Arrange(kiln_arrangement a) : c(a) {}
-        constexpr Arrange(kiln_arrangement_kind kind) : c{ kind, 0, NAN } {}
+        constexpr Arrange(kiln_arrangement_kind kind) : c{ kind, 0, NAN, false, nullptr } {}
         constexpr operator kiln_arrangement() const { return c; }
         // `at`: where they sit in the space left over.
-        static constexpr Arrange gap(float dp, float at = NAN) { return kiln_arrangement{ KILN_ARRANGE_SPACED_BY, dp, at }; }
+        static constexpr Arrange gap(float dp, float at = NAN) { return kiln_arrangement{ KILN_ARRANGE_SPACED_BY, dp, at, false, nullptr }; }
+        // Your own: place(total, sizes, count, rtl, positions) writes where each child starts, px. `spacing`:
+        // dp the layout keeps between children besides. Good in the content that made it.
+        static Arrange by(Callback<kiln_fn_arrange> place, float spacing = 0) { return kiln_arrangement_by(spacing, place.release()); }
+        // From the left to the right, whichever way the text runs.
+        constexpr Arrange absolute() const { Arrange a = *this; a.c.absolute = true; return a; }
         static const Arrange Start, Center, End, SpaceBetween, SpaceAround, SpaceEvenly;
     };
     inline constexpr Arrange Arrange::Start{ KILN_ARRANGE_START }, Arrange::Center{ KILN_ARRANGE_CENTER }, Arrange::End{ KILN_ARRANGE_END },
@@ -463,6 +468,8 @@ namespace kpp {
     class LazyScope {
     public:
         explicit LazyScope(kiln_lazy_scope* s) : m_S(s) {}
+        // type(index), a number or a string: items declared after this that say the same use each other's elements again.
+        template<typename K> void content_type(K&& type) const { kiln_lazy_content_type(m_S, key_of(std::forward<K>(type))); }
         void item(Callback<kiln_fn> content) const { kiln_lazy_item(m_S, nullptr, content.release()); }
         void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_item(m_S, &key.k, content.release()); }
         void items(size_t count, Callback<kiln_fn_int> content) const { kiln_lazy_items(m_S, int32_t(count), content.release(), kiln_fn_item_key{}); }
@@ -483,6 +490,7 @@ namespace kpp {
     class LazyGridScope {
     public:
         explicit LazyGridScope(kiln_lazy_grid_scope* s) : m_S(s) {}
+        template<typename K> void content_type(K&& type) const { kiln_lazy_grid_content_type(m_S, LazyScope::key_of(std::forward<K>(type))); }
         void item(Callback<kiln_fn> content) const { kiln_lazy_grid_item(m_S, nullptr, kiln_fn_grid_span{}, content.release()); }
         void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_grid_item(m_S, &key.k, kiln_fn_grid_span{}, content.release()); }
         // span(index, max_current_line_span, max_line_span) gives an item's slots.
@@ -509,6 +517,7 @@ namespace kpp {
     class LazyStaggeredGridScope {
     public:
         explicit LazyStaggeredGridScope(kiln_lazy_staggered_grid_scope* s) : m_S(s) {}
+        template<typename K> void content_type(K&& type) const { kiln_lazy_staggered_grid_content_type(m_S, LazyScope::key_of(std::forward<K>(type))); }
         void item(Callback<kiln_fn> content) const { kiln_lazy_staggered_grid_item(m_S, nullptr, false, content.release()); }
         void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_staggered_grid_item(m_S, &key.k, false, content.release()); }
         // An item across every lane (a header).
@@ -836,6 +845,10 @@ namespace kpp {
             D& reversed(bool on = true) { m_O.reverse_layout = on; return d(); }
             D& scrollable(bool by_touch) { m_O.user_scroll_enabled = by_touch; return d(); }
             D& fling_behavior(const kiln_fling_behavior* f) { m_O.fling_behavior = f; return d(); }
+            // What happens at the ends, instead of the platform's stretch; nullptr: nothing.
+            D& overscroll(kiln_overscroll_effect* effect) { m_O.overscroll = effect; m_O.no_overscroll = !effect; return d(); }
+            // How far beyond the ends items are kept ready (lazy_cache_window).
+            D& cache_window(kiln_lazy_layout_cache_window* window) { m_O.cache_window = window; return d(); }
         protected:
             Lazy(const Key& key, void (*init)(O*)) : Element<D>(key) { init(&m_O); }
             O m_O;
@@ -885,6 +898,8 @@ namespace kpp {
             }
             LazyStaggeredGrid& state(kiln_lazy_staggered_grid_state* s) { m_State = s; return *this; }
             LazyStaggeredGrid& gap(float dp) { return gap(dp, dp); }
+            // How the lanes share the space across.
+            LazyStaggeredGrid& arrange(Arrange across) { this->m_O.cross_axis_arrangement = across; return *this; }
             LazyStaggeredGrid& gap(float along, float across) {
                 this->m_O.main_axis_item_spacing = along;
                 this->m_O.cross_axis_arrangement = Arrange::gap(across);
@@ -928,6 +943,8 @@ namespace kpp {
             }
             // How a fling goes on, instead of onto a page.
             Pager& fling(const kiln_fling_behavior* fling) { m_O.fling = fling; return *this; }
+            // What happens at the ends, instead of the platform's stretch; nullptr: nothing.
+            Pager& overscroll(kiln_overscroll_effect* effect) { m_O.overscroll = effect; m_O.no_overscroll = !effect; return *this; }
             // What scrolls inside a page tells this, instead of what settles the pager first.
             Pager& page_nested_scroll(const kiln_nested_scroll_connection* connection) { m_O.nested_scroll = connection; return *this; }
         private:

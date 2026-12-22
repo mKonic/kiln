@@ -4,6 +4,7 @@
 #pragma once
 
 #include "LayoutScreen.h"
+#include "ScrollScreen.h"
 #include "kiln/foundation/CallbackGestures.h"
 
 inline void CheckInputScreen(void (*content)()) {

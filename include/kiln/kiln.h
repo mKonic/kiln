@@ -137,7 +137,18 @@ typedef struct kiln_arrangement {
     kiln_arrangement_kind kind;
     float spacing;       /* KILN_ARRANGE_SPACED_BY */
     float align_bias;    /* KILN_ARRANGE_SPACED_BY: where leftover space goes; NaN: start */
+    bool absolute;       /* from the left to the right, whichever way the text runs */
+    const struct kiln_arrangement_rule* rule;   /* one of your own (kiln_arrangement_by) instead of `kind` */
 } kiln_arrangement;
+/* Places children of these sizes in `total`, px: writes each one's start to `positions`. rtl: for a row, whether
+ * the text runs from the right. */
+typedef struct kiln_fn_arrange {
+    void (*call)(void* user, int32_t total, const int32_t* sizes, int32_t count, bool rtl, int32_t* positions);
+    void* user; void (*drop)(void* user);
+} kiln_fn_arrange;
+/* An arrangement of your own; spacing: dp the layout keeps between children besides. Valid until the content
+ * callback returns. */
+KILN_API kiln_arrangement kiln_arrangement_by(float spacing, kiln_fn_arrange place);
 
 typedef struct kiln_padding { float start, top, end, bottom; } kiln_padding;
 typedef struct kiln_border_stroke { float width; kiln_color color; } kiln_border_stroke;
@@ -2114,6 +2125,9 @@ KILN_API void kiln_lazy_item(kiln_lazy_scope* scope, const kiln_key* key, kiln_f
 /* item_key.call NULL: items keyed by position. */
 KILN_API void kiln_lazy_items(kiln_lazy_scope* scope, int32_t count, kiln_fn_int content, kiln_fn_item_key item_key);
 KILN_API void kiln_lazy_sticky_header(kiln_lazy_scope* scope, const kiln_key* key, kiln_fn_int content);
+/* What kind the items declared after this are, by their index among those declared together: items of one kind
+ * use each other's elements again when they scroll in and out. { NULL }: unsaid again. */
+KILN_API void kiln_lazy_content_type(kiln_lazy_scope* scope, kiln_fn_item_key type);
 
 typedef struct kiln_lazy_list_options {
     size_t size;
@@ -2124,6 +2138,10 @@ typedef struct kiln_lazy_list_options {
     bool reverse_layout;            /* false */
     bool user_scroll_enabled;       /* true */
     const kiln_fling_behavior* fling_behavior;   /* NULL: the platform's decay */
+    struct kiln_overscroll_effect* overscroll;   /* NULL: the platform's stretch (kiln_overscroll_factory_*) */
+    bool no_overscroll;                          /* true: nothing happens at the ends */
+    struct kiln_lazy_layout_cache_window* cache_window;   /* kiln_lazy_cache_window*: how far beyond the ends items
+                                                             are kept ready; NULL: about one item ahead */
 } kiln_lazy_list_options;
 KILN_API void kiln_lazy_list_options_init(kiln_lazy_list_options* options);
 /* state NULL: a remembered state at this call. */
@@ -2163,6 +2181,7 @@ KILN_API void kiln_lazy_grid_items(kiln_lazy_grid_scope* scope, int32_t count, k
                                    kiln_fn_grid_span span);
 /* A full-line header that sticks while its items scroll. */
 KILN_API void kiln_lazy_grid_sticky_header(kiln_lazy_grid_scope* scope, const kiln_key* key, kiln_fn_int content);
+KILN_API void kiln_lazy_grid_content_type(kiln_lazy_grid_scope* scope, kiln_fn_item_key type);
 
 typedef struct kiln_lazy_grid_options {
     size_t size;
@@ -2173,6 +2192,10 @@ typedef struct kiln_lazy_grid_options {
     bool reverse_layout;                    /* false */
     bool user_scroll_enabled;               /* true */
     const kiln_fling_behavior* fling_behavior;   /* NULL: the platform's decay */
+    struct kiln_overscroll_effect* overscroll;   /* NULL: the platform's stretch (kiln_overscroll_factory_*) */
+    bool no_overscroll;                          /* true: nothing happens at the ends */
+    struct kiln_lazy_layout_cache_window* cache_window;   /* kiln_lazy_cache_window*: how far beyond the ends items
+                                                             are kept ready; NULL: about one item ahead */
 } kiln_lazy_grid_options;
 KILN_API void kiln_lazy_grid_options_init(kiln_lazy_grid_options* options);
 /* state NULL: a remembered state at this call. */
@@ -2205,6 +2228,7 @@ KILN_API void kiln_lazy_staggered_grid_item(kiln_lazy_staggered_grid_scope* scop
 /* full_line: { NULL }: every item takes one lane. */
 KILN_API void kiln_lazy_staggered_grid_items(kiln_lazy_staggered_grid_scope* scope, int32_t count, kiln_fn_int content,
                                              kiln_fn_item_key item_key, kiln_fn_item_full_line full_line);
+KILN_API void kiln_lazy_staggered_grid_content_type(kiln_lazy_staggered_grid_scope* scope, kiln_fn_item_key type);
 typedef struct kiln_lazy_staggered_grid_options {
     size_t size;
     kiln_padding content_padding;            /* 0 */
@@ -2213,6 +2237,10 @@ typedef struct kiln_lazy_staggered_grid_options {
     bool reverse_layout;                     /* false: item 0 at the top (start) */
     bool user_scroll_enabled;                /* true */
     const kiln_fling_behavior* fling_behavior;   /* NULL: the platform's decay */
+    struct kiln_overscroll_effect* overscroll;   /* NULL: the platform's stretch (kiln_overscroll_factory_*) */
+    bool no_overscroll;                          /* true: nothing happens at the ends */
+    struct kiln_lazy_layout_cache_window* cache_window;   /* kiln_lazy_cache_window*: how far beyond the ends items
+                                                             are kept ready; NULL: about one item ahead */
 } kiln_lazy_staggered_grid_options;
 KILN_API void kiln_lazy_staggered_grid_options_init(kiln_lazy_staggered_grid_options* options);
 /* state NULL: a remembered state at this call. */
@@ -2226,6 +2254,8 @@ KILN_API void kiln_lazy_horizontal_staggered_grid(kiln_key key, const kiln_modif
 typedef struct kiln_pager_state kiln_pager_state;
 typedef struct kiln_fn_count { int32_t (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_count;
 KILN_API kiln_pager_state* kiln_remember_pager_state(kiln_key key, int32_t initial_page, kiln_fn_count page_count);
+/* The same, starting so much of a page further: -0.5 to 0.5. */
+KILN_API kiln_pager_state* kiln_remember_pager_state_at(kiln_key key, int32_t initial_page, float offset_fraction, kiln_fn_count page_count);
 KILN_API int32_t kiln_pager_state_current_page(const kiln_pager_state* state);   /* observes */
 KILN_API int32_t kiln_pager_state_settled_page(const kiln_pager_state* state);
 KILN_API float kiln_pager_state_current_page_offset_fraction(const kiln_pager_state* state);
@@ -2249,6 +2279,8 @@ typedef struct kiln_pager_options {
     kiln_fn_item_key page_key;     /* what keeps a page's state when it moves */
     const kiln_fling_behavior* fling;   /* instead of snapping to a page */
     const kiln_nested_scroll_connection* nested_scroll;   /* instead of the one that settles the pager before pages scroll */
+    struct kiln_overscroll_effect* overscroll;   /* NULL: the platform's stretch (kiln_overscroll_factory_*) */
+    bool no_overscroll;                          /* true: nothing happens at the ends */
 } kiln_pager_options;
 KILN_API void kiln_pager_options_init(kiln_pager_options* options);
 KILN_API void kiln_horizontal_pager(kiln_key key, const kiln_modifier* modifier, kiln_pager_state* state,

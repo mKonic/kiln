@@ -263,6 +263,40 @@ namespace kiln::foundation {
         }, throttleMillis, debounceMillis);
     }
 
+    std::optional<ui::Rect> Viewport::InWindow() const {
+        const auto& b = m_Holder.Bounds();
+        if (!b) return std::nullopt;
+        return ui::ToRect(b->BoundsInWindow());
+    }
+    Viewport& RememberViewport(rt::Key key) { return rt::Composition::Current()->RememberNew<Viewport>({}, key); }
+    Modifier StandsFor(Modifier m, Viewport& viewport) { return LayoutBounds(std::move(m), viewport.Holder()); }
+    Modifier OnVisibleWithin(Modifier m, Viewport& viewport, kiln::Function<void(bool)> callback, std::int64_t minDurationMillis, float minFraction) {
+        return OnVisibilityChanged(std::move(m), std::move(callback), minDurationMillis, minFraction, &viewport.Holder());
+    }
+
+    Offset LocalToWindow(const ui::LayoutCoordinates& of, Offset p) { return of.LocalToWindow(p); }
+    Offset WindowToLocal(const ui::LayoutCoordinates& of, Offset p) { return of.WindowToLocal(p); }
+    Offset LocalToScreen(const ui::LayoutCoordinates& of, Offset p) { return of.LocalToScreen(p); }
+    Offset ScreenToLocal(const ui::LayoutCoordinates& of, Offset p) { return of.ScreenToLocal(p); }
+    IntSize ParentSizeOf(const ui::LayoutCoordinates& of) { return of.ParentSize(); }
+    ui::LayoutCoordinates ParentOf(const ui::LayoutCoordinates& of) { return of.ParentCoordinates().value_or(of); }
+    ui::LayoutCoordinates RootOf(const ui::LayoutCoordinates& of) { return of.FindRootCoordinates(); }
+
+    namespace {
+        struct PositionBy final : PopupPositionProvider {
+            kiln::Function<IntOffset(ui::Rect, IntSize, IntSize, bool)> position;
+            IntOffset CalculatePosition(ui::IntRect anchor, IntSize window, ui::LayoutDirection dir, IntSize popup) const override {
+                return position(ui::ToRect(anchor), window, popup, dir == ui::LayoutDirection::Rtl);
+            }
+        };
+    }
+    std::shared_ptr<const PopupPositionProvider> PopupPositionBy(kiln::Function<IntOffset(ui::Rect, IntSize, IntSize, bool)> position) {
+        if (!position) return std::make_shared<AlignmentOffsetPositionProvider>(Alignment::TopStart(), IntOffset{});
+        auto p = std::make_shared<PositionBy>();
+        p->position = std::move(position);
+        return p;
+    }
+
     namespace {
         // What a list, grid and pager say alike.
         template<typename Info> LazyListLayoutInfo About(const Info& i) {

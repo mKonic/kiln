@@ -28,14 +28,17 @@ typedef struct kiln_deferred_states kiln_deferred_states;
 typedef struct kiln_derived_number kiln_derived_number;
 typedef struct kiln_draggable_2d_state kiln_draggable_2d_state;
 typedef struct kiln_draggable_state kiln_draggable_state;
+typedef struct kiln_edge_effect kiln_edge_effect;
 typedef struct kiln_flex_box_scope kiln_flex_box_scope;
 typedef struct kiln_flex_scope kiln_flex_scope;
+typedef struct kiln_fling_run kiln_fling_run;
 typedef struct kiln_float_animatable kiln_float_animatable;
 typedef struct kiln_focus_properties kiln_focus_properties;
 typedef struct kiln_graphics_layer kiln_graphics_layer;
 typedef struct kiln_grid_scope kiln_grid_scope;
 typedef struct kiln_infinite_transition kiln_infinite_transition;
 typedef struct kiln_lazy_extras kiln_lazy_extras;
+typedef struct kiln_lazy_layout_cache_window kiln_lazy_layout_cache_window;
 typedef struct kiln_lazy_measure kiln_lazy_measure;
 typedef struct kiln_light_anchor_state kiln_light_anchor_state;
 typedef struct kiln_loaded_image kiln_loaded_image;
@@ -63,6 +66,7 @@ typedef struct kiln_scrollable_2d_state kiln_scrollable_2d_state;
 typedef struct kiln_seekable_states kiln_seekable_states;
 typedef struct kiln_selection_state kiln_selection_state;
 typedef struct kiln_shared_area kiln_shared_area;
+typedef struct kiln_shared_content kiln_shared_content;
 typedef struct kiln_shown_items kiln_shown_items;
 typedef struct kiln_slot_scope kiln_slot_scope;
 typedef struct kiln_slot_state kiln_slot_state;
@@ -80,8 +84,10 @@ typedef struct kiln_texture_atlas_scope kiln_texture_atlas_scope;
 typedef struct kiln_transform_scope kiln_transform_scope;
 typedef struct kiln_transformable_state kiln_transformable_state;
 typedef struct kiln_transition kiln_transition;
+typedef struct kiln_transition_value kiln_transition_value;
 typedef struct kiln_turn kiln_turn;
 typedef struct kiln_velocity_meter kiln_velocity_meter;
+typedef struct kiln_viewport kiln_viewport;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
 typedef struct kiln_anim_easing kiln_anim_easing;
 typedef struct kiln_brush kiln_brush;
@@ -181,6 +187,7 @@ typedef struct kiln_shared_element_options kiln_shared_element_options;
 typedef struct kiln_resize_mode kiln_resize_mode;
 typedef struct kiln_lazy_item_animation_specs kiln_lazy_item_animation_specs;
 typedef struct kiln_snap_position kiln_snap_position;
+typedef struct kiln_popup_properties kiln_popup_properties;
 typedef struct kiln_layout_rules kiln_layout_rules;
 typedef struct kiln_lazy_layout_items kiln_lazy_layout_items;
 typedef struct kiln_approach kiln_approach;
@@ -212,9 +219,9 @@ typedef struct kiln_rotary_scroll_event kiln_rotary_scroll_event;
 typedef struct kiln_frame_rate_category kiln_frame_rate_category;
 typedef struct kiln_dp_touch_bounds_expansion kiln_dp_touch_bounds_expansion;
 typedef struct kiln_magnifier_params kiln_magnifier_params;
+typedef struct kiln_lookahead_animation_visual_debug_config kiln_lookahead_animation_visual_debug_config;
 typedef struct kiln_marquee_spacing kiln_marquee_spacing;
 typedef struct kiln_marquee_options kiln_marquee_options;
-typedef struct kiln_popup_properties kiln_popup_properties;
 typedef struct kiln_shadow kiln_shadow;
 typedef struct kiln_shadow_scope kiln_shadow_scope;
 typedef struct kiln_basic_secure_text_field_options kiln_basic_secure_text_field_options;
@@ -788,7 +795,9 @@ typedef struct kiln_fn_drop_event { void (*call)(void* user, const kiln_drop_eve
 typedef struct kiln_fn_drop_event_to_bool { bool (*call)(void* user, const kiln_drop_event* a0); void* user; void (*drop)(void* user); } kiln_fn_drop_event_to_bool;
 typedef struct kiln_fn_flex_box_config_scope { void (*call)(void* user, kiln_flex_box_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_flex_box_config_scope;
 typedef struct kiln_fn_flex_config_scope { void (*call)(void* user, kiln_flex_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_flex_config_scope;
+typedef struct kiln_fn_fling_run_to_bool { bool (*call)(void* user, kiln_fling_run* a0); void* user; void (*drop)(void* user); } kiln_fn_fling_run_to_bool;
 typedef struct kiln_fn_float_float_to_bool { bool (*call)(void* user, float a0, float a1); void* user; void (*drop)(void* user); } kiln_fn_float_float_to_bool;
+typedef struct kiln_fn_float_float_to_float { float (*call)(void* user, float a0, float a1); void* user; void (*drop)(void* user); } kiln_fn_float_float_to_float;
 typedef struct kiln_fn_float_size { void (*call)(void* user, kiln_size a0); void* user; void (*drop)(void* user); } kiln_fn_float_size;
 typedef struct kiln_fn_float_to_bool { bool (*call)(void* user, float a0); void* user; void (*drop)(void* user); } kiln_fn_float_to_bool;
 typedef struct kiln_fn_float_to_float { float (*call)(void* user, float a0); void* user; void (*drop)(void* user); } kiln_fn_float_to_float;
@@ -802,10 +811,12 @@ typedef struct kiln_fn_image_bitmap_int_int_to_image_bitmap { const kiln_image_b
 typedef struct kiln_fn_indirect_pointer_event { bool (*call)(void* user, kiln_indirect_pointer_event_type a0, const kiln_pointer_sample_list* a1); void* user; void (*drop)(void* user); } kiln_fn_indirect_pointer_event;
 typedef struct kiln_fn_insets_context_int_to_int { int32_t (*call)(void* user, const kiln_insets_context* a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_fn_insets_context_int_to_int;
 typedef struct kiln_fn_int_int { void (*call)(void* user, int32_t a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_fn_int_int;
+typedef struct kiln_fn_int_int_float_int_int_to_int { int32_t (*call)(void* user, int32_t a0, int32_t a1, float a2, int32_t a3, int32_t a4); void* user; void (*drop)(void* user); } kiln_fn_int_int_float_int_int_to_int;
 typedef struct kiln_fn_int_int_to_bool { bool (*call)(void* user, int32_t a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_fn_int_int_to_bool;
 typedef struct kiln_fn_int_offset { void (*call)(void* user, kiln_int_offset a0); void* user; void (*drop)(void* user); } kiln_fn_int_offset;
 typedef struct kiln_fn_int_size_int_size { void (*call)(void* user, kiln_int_size a0, kiln_int_size a1); void* user; void (*drop)(void* user); } kiln_fn_int_size_int_size;
 typedef struct kiln_fn_int_size_int_size_to_animation_spec { const kiln_anim_spec* (*call)(void* user, kiln_int_size a0, kiln_int_size a1); void* user; void (*drop)(void* user); } kiln_fn_int_size_int_size_to_animation_spec;
+typedef struct kiln_fn_int_size_int_size_to_int_size { kiln_int_size (*call)(void* user, kiln_int_size a0, kiln_int_size a1); void* user; void (*drop)(void* user); } kiln_fn_int_size_int_size_to_int_size;
 typedef struct kiln_fn_int_size_to_bool { bool (*call)(void* user, kiln_int_size a0); void* user; void (*drop)(void* user); } kiln_fn_int_size_to_bool;
 typedef struct kiln_fn_int_size_to_int_offset { kiln_int_offset (*call)(void* user, kiln_int_size a0); void* user; void (*drop)(void* user); } kiln_fn_int_size_to_int_offset;
 typedef struct kiln_fn_int_size_to_int_size { kiln_int_size (*call)(void* user, kiln_int_size a0); void* user; void (*drop)(void* user); } kiln_fn_int_size_to_int_size;
@@ -849,9 +860,11 @@ typedef struct kiln_fn_pointer_events { bool (*call)(void* user, kiln_pointer_ev
 typedef struct kiln_fn_polygon_shape_transform_scope { void (*call)(void* user, kiln_polygon_shape_transform_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_polygon_shape_transform_scope;
 typedef struct kiln_fn_received_content { void (*call)(void* user, kiln_received_content* a0); void* user; void (*drop)(void* user); } kiln_fn_received_content;
 typedef struct kiln_fn_rect { void (*call)(void* user, kiln_rect a0); void* user; void (*drop)(void* user); } kiln_fn_rect;
+typedef struct kiln_fn_rect_int_size_int_size_bool_to_int_offset { kiln_int_offset (*call)(void* user, kiln_rect a0, kiln_int_size a1, kiln_int_size a2, bool a3); void* user; void (*drop)(void* user); } kiln_fn_rect_int_size_int_size_bool_to_int_offset;
 typedef struct kiln_fn_rect_on_screen { void (*call)(void* user, kiln_rect_on_screen* a0); void* user; void (*drop)(void* user); } kiln_fn_rect_on_screen;
 typedef struct kiln_fn_rect_rect_to_animation_spec { const kiln_anim_spec* (*call)(void* user, kiln_rect a0, kiln_rect a1); void* user; void (*drop)(void* user); } kiln_fn_rect_rect_to_animation_spec;
 typedef struct kiln_fn_rect_size_to_rect { kiln_rect (*call)(void* user, kiln_rect a0, kiln_size a1); void* user; void (*drop)(void* user); } kiln_fn_rect_size_to_rect;
+typedef struct kiln_fn_rect_to_rect { kiln_rect (*call)(void* user, kiln_rect a0); void* user; void (*drop)(void* user); } kiln_fn_rect_to_rect;
 typedef struct kiln_fn_rotary_scroll_event_to_bool { bool (*call)(void* user, const kiln_rotary_scroll_event* a0); void* user; void (*drop)(void* user); } kiln_fn_rotary_scroll_event_to_bool;
 typedef struct kiln_fn_saved_texts_to_long { int64_t (*call)(void* user, kiln_saved_texts* a0); void* user; void (*drop)(void* user); } kiln_fn_saved_texts_to_long;
 typedef struct kiln_fn_shadow_scope { void (*call)(void* user, kiln_shadow_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_shadow_scope;
@@ -876,6 +889,7 @@ typedef struct kiln_fn_to_drag_source { void (*call)(void* user, kiln_drag_sourc
 typedef struct kiln_fn_to_float { float (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_to_float;
 typedef struct kiln_fn_to_long { int64_t (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_to_long;
 typedef struct kiln_fn_to_offset { kiln_offset (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_to_offset;
+typedef struct kiln_fn_to_overscroll_effect { kiln_overscroll_effect* (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_to_overscroll_effect;
 typedef struct kiln_fn_to_string { const char* (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_to_string;
 typedef struct kiln_fn_transform_gesture { void (*call)(void* user, kiln_offset a0, kiln_offset a1, float a2, float a3); void* user; void (*drop)(void* user); } kiln_fn_transform_gesture;
 typedef struct kiln_fn_transform_scope_int_size { void (*call)(void* user, kiln_transform_scope* a0, kiln_int_size a1); void* user; void (*drop)(void* user); } kiln_fn_transform_scope_int_size;
@@ -1561,6 +1575,8 @@ struct kiln_shared_element_options {
     kiln_deferred_transition_behavior deferred_transition_behavior;
     kiln_fn_rect_size_to_rect target_bounds_after_removal;
     kiln_opt_bool visible;
+    kiln_shared_content* content;
+    kiln_fn_int_size_int_size_to_int_size placeholder_size;
 };
 KILN_API void kiln_shared_element_options_init(kiln_shared_element_options* s);
 struct kiln_resize_mode {
@@ -1584,6 +1600,18 @@ struct kiln_snap_position {
     kiln_fn_snap_position custom;
 };
 KILN_API void kiln_snap_position_init(kiln_snap_position* s);
+struct kiln_popup_properties {
+    size_t size;
+    bool focusable;
+    bool dismiss_on_back_press;
+    bool dismiss_on_click_outside;
+    kiln_secure_flag_policy secure_policy;
+    bool exclude_from_system_gesture;
+    bool clipping_enabled;
+    bool use_platform_default_width;
+    float scrim_alpha;
+};
+KILN_API void kiln_popup_properties_init(kiln_popup_properties* s);
 struct kiln_layout_rules {
     size_t size;
     kiln_fn_measure_children measure;
@@ -1874,6 +1902,18 @@ struct kiln_magnifier_params {
     bool clipping_enabled;
 };
 KILN_API void kiln_magnifier_params_init(kiln_magnifier_params* s);
+struct kiln_lookahead_animation_visual_debug_config {
+    size_t size;
+    bool show_key_labels;
+    kiln_color active_element_color;
+    bool is_enabled;
+    kiln_color overlay_color;
+    kiln_color multiple_matches_color;
+    kiln_color unmatched_element_color;
+    kiln_color inactive_element_color;
+    bool show_active_element_visualizations;
+};
+KILN_API void kiln_lookahead_animation_visual_debug_config_init(kiln_lookahead_animation_visual_debug_config* s);
 struct kiln_marquee_spacing {
     size_t size;
 };
@@ -1888,18 +1928,6 @@ struct kiln_marquee_options {
     float velocity;
 };
 KILN_API void kiln_marquee_options_init(kiln_marquee_options* s);
-struct kiln_popup_properties {
-    size_t size;
-    bool focusable;
-    bool dismiss_on_back_press;
-    bool dismiss_on_click_outside;
-    kiln_secure_flag_policy secure_policy;
-    bool exclude_from_system_gesture;
-    bool clipping_enabled;
-    bool use_platform_default_width;
-    float scrim_alpha;
-};
-KILN_API void kiln_popup_properties_init(kiln_popup_properties* s);
 struct kiln_shadow {
     size_t size;
     float radius;
@@ -2287,18 +2315,22 @@ KILN_API kiln_int_offset kiln_transition_int_offset(kiln_key key, kiln_transitio
 KILN_API kiln_int_size kiln_transition_int_size(kiln_key key, kiln_transition* transition, kiln_fn_long_to_int_size value, kiln_fn_state_spec spec);
 KILN_API kiln_animated_number* kiln_remember_transition_number(kiln_key key, kiln_transition* transition, kiln_fn_long_to_float value, kiln_fn_state_spec spec);
 KILN_API kiln_animated_tint* kiln_remember_transition_tint(kiln_key key, kiln_transition* transition, kiln_fn_long_to_color value, kiln_fn_state_spec spec);
+KILN_API kiln_transition_value* kiln_remember_transition_value(kiln_key key, kiln_transition* transition);
 KILN_API void kiln_transition_visibility(kiln_key key, kiln_transition* transition, kiln_fn_long_to_bool visible, const kiln_modifier* modifier, kiln_fn content, const kiln_enter_transition* enter, const kiln_exit_transition* exit);
 KILN_API void kiln_transition_content(kiln_key key, kiln_transition* transition, const kiln_modifier* modifier, kiln_fn_long content, kiln_fn_content_transition transition_spec, kiln_alignment content_alignment, kiln_fn_long_to_long content_key);
 KILN_API void kiln_transition_crossfade(kiln_key key, kiln_transition* transition, const kiln_modifier* modifier, kiln_fn_long content, const kiln_anim_spec* spec, kiln_fn_long_to_long content_key);
 KILN_API void kiln_deferred_transition_visibility(kiln_key key, kiln_transition* transition, kiln_fn_long_to_bool visible, const kiln_modifier* modifier, kiln_fn content, const kiln_transform_by_hand* by_hand, const kiln_enter_transition* enter, const kiln_exit_transition* exit);
 KILN_API void kiln_deferred_transition_content(kiln_key key, kiln_transition* transition, const kiln_modifier* modifier, kiln_fn_long content, const kiln_transform_by_hand* leaving, const kiln_transform_by_hand* entering, kiln_fn_content_transition transition_spec, kiln_alignment content_alignment, kiln_fn_long_to_long content_key);
 KILN_API void kiln_shared_transition_area(kiln_key key, const kiln_modifier* modifier, kiln_fn_shared_area content);
+KILN_API kiln_shared_content* kiln_remember_shared_content(kiln_key key);
 KILN_API kiln_modifier* kiln_mod_shared_element(kiln_key key, const kiln_modifier* m, kiln_shared_area* area, kiln_key shared, const kiln_shared_element_options* options);
 KILN_API kiln_modifier* kiln_mod_shared_bounds(kiln_key key, const kiln_modifier* m, kiln_shared_area* area, kiln_key shared, const kiln_enter_transition* enter, const kiln_exit_transition* exit, const kiln_resize_mode* resize_mode, const kiln_shared_element_options* options);
 KILN_API kiln_modifier* kiln_mod_skip_to_lookahead_size(const kiln_modifier* m, kiln_shared_area* area, kiln_fn_to_bool enabled);
 KILN_API kiln_modifier* kiln_mod_skip_to_lookahead_position(const kiln_modifier* m, kiln_shared_area* area, kiln_fn_to_bool enabled);
 KILN_API kiln_modifier* kiln_mod_render_in_shared_overlay(const kiln_modifier* m, kiln_shared_area* area, float z_index, kiln_fn_to_bool enabled);
 KILN_API kiln_modifier* kiln_mod_animate_bounds(const kiln_modifier* m, kiln_shared_area* area, const kiln_modifier* inner, kiln_fn_rect_rect_to_animation_spec bounds_transform, bool animate_motion_frame_of_reference);
+/* EdgeEffect.h */
+KILN_API float kiln_edge_effect_damp_stretch_vector(float normalized);
 /* Overscroll.h */
 KILN_API kiln_overscroll_effect* kiln_overscroll_effect_without_visual_effect(kiln_overscroll_effect* inner);
 KILN_API kiln_overscroll_effect* kiln_overscroll_effect_without_event_handling(kiln_overscroll_effect* inner);
@@ -2320,6 +2352,9 @@ KILN_API kiln_snap_layout_info_provider* kiln_snap_layout_info_provider_of(kiln_
 KILN_API kiln_snap_layout_info_provider* kiln_snap_layout_info_provider_of_grid(kiln_lazy_grid_state* state, const kiln_snap_position* position);
 KILN_API const kiln_fling_behavior* kiln_remember_snap_fling_behavior(kiln_key key, kiln_lazy_list_state* state, const kiln_snap_position* position);
 KILN_API const kiln_fling_behavior* kiln_remember_snap_fling_behavior_of_grid(kiln_key key, kiln_lazy_grid_state* state, const kiln_snap_position* position);
+/* Popup.h */
+KILN_API void kiln_popup_at(kiln_key key, kiln_popup_position_provider* popup_position_provider, kiln_fn on_dismiss_request, const kiln_popup_properties* properties, kiln_fn content);
+KILN_API void kiln_popup(kiln_key key, kiln_alignment alignment, kiln_int_offset offset, kiln_fn on_dismiss_request, const kiln_popup_properties* properties, kiln_fn content);
 /* CallbackLayout.h */
 KILN_API void kiln_layout_with(kiln_key key, const kiln_modifier* modifier, const kiln_layout_rules* rules, kiln_fn content);
 KILN_API kiln_modifier* kiln_mod_layout_number(const kiln_modifier* m, const char* name, float value);
@@ -2336,6 +2371,17 @@ KILN_API kiln_modifier* kiln_mod_approach_layout(const kiln_modifier* m, kiln_lo
 KILN_API kiln_modifier* kiln_mod_animate_bounds_in_lookahead(const kiln_modifier* m, kiln_lookahead_area* area, const kiln_modifier* inner, kiln_fn_rect_rect_to_animation_spec bounds_transform, bool animate_motion_frame_of_reference);
 KILN_API kiln_moving_target* kiln_remember_moving_target(kiln_key key);
 KILN_API kiln_modifier* kiln_mod_on_rect_changed(const kiln_modifier* m, kiln_fn_rect_on_screen callback, int64_t throttle_millis, int64_t debounce_millis);
+KILN_API kiln_viewport* kiln_remember_viewport(kiln_key key);
+KILN_API kiln_modifier* kiln_mod_stands_for(const kiln_modifier* m, kiln_viewport* viewport);
+KILN_API kiln_modifier* kiln_mod_on_visible_within(const kiln_modifier* m, kiln_viewport* viewport, kiln_fn_bool callback, int64_t min_duration_millis, float min_fraction);
+KILN_API kiln_offset kiln_local_to_window(const kiln_layout_coordinates* of, kiln_offset position);
+KILN_API kiln_offset kiln_window_to_local(const kiln_layout_coordinates* of, kiln_offset position);
+KILN_API kiln_offset kiln_local_to_screen(const kiln_layout_coordinates* of, kiln_offset position);
+KILN_API kiln_offset kiln_screen_to_local(const kiln_layout_coordinates* of, kiln_offset position);
+KILN_API kiln_int_size kiln_parent_size_of(const kiln_layout_coordinates* of);
+KILN_API const kiln_layout_coordinates* kiln_parent_of(const kiln_layout_coordinates* of);
+KILN_API const kiln_layout_coordinates* kiln_root_of(const kiln_layout_coordinates* of);
+KILN_API kiln_popup_position_provider* kiln_popup_position_by(kiln_fn_rect_int_size_int_size_bool_to_int_offset position);
 KILN_API kiln_shown_items* kiln_shown_in_list(kiln_lazy_list_state* state);
 KILN_API kiln_shown_items* kiln_shown_in_grid(kiln_lazy_grid_state* state);
 KILN_API kiln_shown_items* kiln_shown_in_staggered_grid(kiln_lazy_staggered_grid_state* state);
@@ -2346,6 +2392,36 @@ KILN_API kiln_lifecycle_state kiln_current_lifecycle_state(void);
 KILN_API void kiln_on_lifecycle_event(kiln_key key, kiln_lifecycle_event event, kiln_fn on_event);
 KILN_API void kiln_while_started(kiln_key key, kiln_key input, kiln_fn start, kiln_fn stop);
 KILN_API void kiln_while_resumed(kiln_key key, kiln_key input, kiln_fn start, kiln_fn stop);
+/* CallbackScrolling.h */
+KILN_API const kiln_fling_behavior* kiln_fling_by(kiln_fn_fling_run_to_bool on_frame);
+KILN_API const kiln_fling_behavior* kiln_fling_decaying(kiln_decay_spec* decay);
+KILN_API kiln_snap_layout_info_provider* kiln_snap_info_by(kiln_fn_float_float_to_float approach_offset, kiln_fn_float_to_float snap_offset);
+KILN_API kiln_overscroll_effect* kiln_stretch_overscroll(void);
+KILN_API kiln_overscroll_factory* kiln_overscroll_factory_by(kiln_fn_to_overscroll_effect create);
+KILN_API kiln_overscroll_factory* kiln_stretch_overscroll_factory_of(void);
+KILN_API kiln_edge_effect* kiln_remember_edge_effect(kiln_key key);
+KILN_API kiln_bring_into_view_spec* kiln_bring_into_view_spec_by(kiln_fn_interpolate distance);
+KILN_API kiln_bring_into_view_requester* kiln_remember_bring_into_view_requester(kiln_key key);
+KILN_API kiln_modifier* kiln_mod_brings_into_view(const kiln_modifier* m, kiln_fn_rect bring, kiln_fn_rect_to_rect place_after);
+KILN_API kiln_lazy_layout_cache_window* kiln_lazy_cache_window(float ahead, float behind, bool while_resting);
+KILN_API kiln_lazy_layout_cache_window* kiln_lazy_cache_window_fraction(float ahead, float behind, bool while_resting);
+KILN_API kiln_lazy_layout_cache_window* kiln_lazy_cache_window_by(kiln_fn_int_to_int ahead, kiln_fn_int_to_int behind, bool while_resting);
+KILN_API bool kiln_is_scrolling(kiln_scrollable_state* state);
+KILN_API bool kiln_can_scroll_forward(kiln_scrollable_state* state);
+KILN_API bool kiln_can_scroll_backward(kiln_scrollable_state* state);
+KILN_API bool kiln_last_scrolled_forward(kiln_scrollable_state* state);
+KILN_API bool kiln_last_scrolled_backward(kiln_scrollable_state* state);
+KILN_API float kiln_scroll_raw(kiln_scrollable_state* state, float pixels);
+KILN_API void kiln_stop_scrolling(kiln_scrollable_state* state);
+KILN_API void kiln_lazy_list_state_request_scroll_to_item(kiln_lazy_list_state* state, int32_t index, int32_t offset);
+KILN_API void kiln_lazy_grid_state_request_scroll_to_item(kiln_lazy_grid_state* state, int32_t index, int32_t offset);
+KILN_API void kiln_lazy_staggered_grid_state_request_scroll_to_item(kiln_lazy_staggered_grid_state* state, int32_t index, int32_t offset);
+KILN_API const kiln_fling_behavior* kiln_pager_fling_by(kiln_pager_state* state, kiln_fn_int_int_float_int_int_to_int target_page, kiln_decay_spec* decay, const kiln_anim_spec* snap, float threshold);
+KILN_API kiln_scrollable_state* kiln_scrollable_of(kiln_pager_state* state);
+KILN_API int32_t kiln_pager_target_page(kiln_pager_state* state);
+KILN_API float kiln_pager_distance_to(kiln_pager_state* state, int32_t page);
+KILN_API void kiln_request_scroll_to_page(kiln_pager_state* state, int32_t page, float offset_fraction);
+KILN_API void kiln_scroll_to_page_part(kiln_pager_state* state, int32_t page, float offset_fraction);
 /* CallbackState.h */
 KILN_API kiln_derived_number* kiln_remember_derived_number(kiln_key key, kiln_key input, kiln_fn_to_long compute);
 KILN_API void kiln_on_number_change(kiln_key key, kiln_key input, kiln_fn_to_long read, kiln_fn_long changed);
@@ -2478,6 +2554,7 @@ KILN_API bool kiln_illumination_scope_is_supported(void);
 KILN_API kiln_modifier* kiln_mod_illuminate(const kiln_modifier* m, const kiln_light* lights, size_t lights_count, const kiln_surface_material* surface_material, const kiln_surface_geometry_spec* surface_geometry_spec, kiln_blend_mode blend_mode);
 KILN_API kiln_modifier* kiln_mod_illuminate_scoped(const kiln_modifier* m, kiln_fn_illumination_scope block, kiln_blend_mode blend_mode);
 KILN_API kiln_modifier* kiln_mod_light_anchor(const kiln_modifier* m, kiln_light_anchor_state* state);
+KILN_API kiln_light_anchor_state* kiln_remember_light_anchor(kiln_key key);
 /* FlexBox.h */
 KILN_API void kiln_flex_basis_auto(kiln_flex_basis* out);
 KILN_API void kiln_flex_basis_of(float d, kiln_flex_basis* out);
@@ -2517,14 +2594,14 @@ KILN_API kiln_modifier* kiln_mod_pointer_hover_icon(const kiln_modifier* m, kiln
 KILN_API kiln_modifier* kiln_mod_stylus_hover_icon(const kiln_modifier* m, kiln_pointer_icon icon, bool override_descendants, const kiln_dp_touch_bounds_expansion* touch_bounds_expansion);
 /* Magnifier.h */
 KILN_API kiln_modifier* kiln_mod_magnifier(const kiln_modifier* m, const kiln_magnifier_params* params);
+/* LookaheadAnimationVisualDebug.h */
+KILN_API void kiln_lookahead_animation_visual_debugging(kiln_key key, kiln_fn content, const kiln_lookahead_animation_visual_debug_config* config);
+KILN_API void kiln_customized_lookahead_animation_visual_debugging(kiln_key key, kiln_color debug_color, kiln_fn content);
 /* Marquee.h */
 KILN_API void kiln_marquee_spacing_of(float spacing, kiln_marquee_spacing* out);
 KILN_API void kiln_marquee_spacing_fraction_of_container(float fraction, kiln_marquee_spacing* out);
 KILN_API void kiln_marquee_defaults_spacing(kiln_marquee_spacing* out);
 KILN_API kiln_modifier* kiln_mod_basic_marquee(const kiln_modifier* m, const kiln_marquee_options* options);
-/* Popup.h */
-KILN_API void kiln_popup_at(kiln_key key, kiln_popup_position_provider* popup_position_provider, kiln_fn on_dismiss_request, const kiln_popup_properties* properties, kiln_fn content);
-KILN_API void kiln_popup(kiln_key key, kiln_alignment alignment, kiln_int_offset offset, kiln_fn on_dismiss_request, const kiln_popup_properties* properties, kiln_fn content);
 /* ScreenModifiers.h */
 KILN_API kiln_modifier* kiln_mod_keep_screen_on(const kiln_modifier* m);
 KILN_API kiln_modifier* kiln_mod_system_gesture_exclusion(const kiln_modifier* m, kiln_fn_size_to_rect rect);
@@ -2593,12 +2670,15 @@ KILN_API void kiln_local_bring_into_view_spec_provide(kiln_key key, kiln_bring_i
 /* Overscroll.h */
 KILN_API kiln_overscroll_factory* kiln_local_overscroll_factory_current(kiln_key key);
 KILN_API void kiln_local_overscroll_factory_provide(kiln_key key, kiln_overscroll_factory* value, kiln_fn content);
-/* BasicTextField.h */
-KILN_API kiln_color kiln_local_autofill_highlight_color_current(kiln_key key);
-KILN_API void kiln_local_autofill_highlight_color_provide(kiln_key key, kiln_color value, kiln_fn content);
 /* Popup.h */
 KILN_API bool kiln_local_is_in_popup_layout_current(kiln_key key);
 KILN_API void kiln_local_is_in_popup_layout_provide(kiln_key key, bool value, kiln_fn content);
+/* BasicTextField.h */
+KILN_API kiln_color kiln_local_autofill_highlight_color_current(kiln_key key);
+KILN_API void kiln_local_autofill_highlight_color_provide(kiln_key key, kiln_color value, kiln_fn content);
+/* LookaheadAnimationVisualDebug.h */
+KILN_API const kiln_lookahead_animation_visual_debug_config* kiln_local_lookahead_animation_visual_debug_config_current(kiln_key key);
+KILN_API void kiln_local_lookahead_animation_visual_debug_config_provide(kiln_key key, const kiln_lookahead_animation_visual_debug_config* value, kiln_fn content);
 /* Selection.h */
 KILN_API void kiln_local_text_selection_colors_current(kiln_key key, kiln_text_selection_colors* out);
 KILN_API void kiln_local_text_selection_colors_provide(kiln_key key, const kiln_text_selection_colors* value, kiln_fn content);
@@ -2737,6 +2817,9 @@ KILN_API kiln_opt_i64 kiln_transition_pending_target_state(const kiln_transition
 KILN_API bool kiln_transition_is_running(const kiln_transition* self);
 /* kiln_shared_area */
 KILN_API bool kiln_shared_area_is_transition_active(const kiln_shared_area* self);
+/* kiln_shared_content */
+KILN_API bool kiln_shared_content_is_match_found(const kiln_shared_content* self);
+KILN_API void kiln_shared_content_start_with_velocity(kiln_shared_content* self, kiln_offset velocity);
 /* kiln_snap_layout_info_provider */
 KILN_API float kiln_snap_layout_info_provider_calculate_approach_offset(kiln_snap_layout_info_provider* self, float velocity, float decay_offset);
 KILN_API float kiln_snap_layout_info_provider_calculate_snap_offset(kiln_snap_layout_info_provider* self, float velocity);
@@ -2766,10 +2849,17 @@ KILN_API float kiln_rect_on_screen_visible_fraction(const kiln_rect_on_screen* s
 KILN_API float kiln_rect_on_screen_visible_fraction_in(const kiln_rect_on_screen* self, kiln_rect part);
 KILN_API int32_t kiln_rect_on_screen_covered_count(const kiln_rect_on_screen* self);
 KILN_API kiln_rect kiln_rect_on_screen_covered(const kiln_rect_on_screen* self, int32_t which);
+/* kiln_viewport */
+KILN_API const kiln_rect* kiln_viewport_in_window(const kiln_viewport* self);
 /* kiln_saved_texts */
 KILN_API const char* kiln_saved_texts_get(const kiln_saved_texts* self, const char* name);
 KILN_API void kiln_saved_texts_set(kiln_saved_texts* self, const char* name, const char* value);
 KILN_API void kiln_saved_texts_remove(kiln_saved_texts* self, const char* name);
+/* kiln_fling_run */
+KILN_API float kiln_fling_run_start_velocity(const kiln_fling_run* self);
+KILN_API float kiln_fling_run_elapsed_millis(const kiln_fling_run* self);
+KILN_API float kiln_fling_run_scroll_by(kiln_fling_run* self, float pixels);
+KILN_API void kiln_fling_run_set_velocity_left(kiln_fling_run* self, float velocity);
 /* kiln_style_scope */
 KILN_API void kiln_style_scope_number(kiln_style_scope* self, kiln_style_property* property, float value);
 KILN_API void kiln_style_scope_color(kiln_style_scope* self, kiln_style_property* property, kiln_color value);
@@ -2999,6 +3089,11 @@ KILN_API kiln_color kiln_animated_tint_value(const kiln_animated_tint* self);
 /* kiln_infinite_transition */
 KILN_API float kiln_infinite_transition_number(kiln_infinite_transition* self, float initial, float target, const kiln_anim_spec* spec);
 KILN_API kiln_color kiln_infinite_transition_tint(kiln_infinite_transition* self, kiln_color initial, kiln_color target, const kiln_anim_spec* spec);
+/* kiln_transition_value */
+KILN_API float kiln_transition_value_number(kiln_transition_value* self, kiln_fn_long_to_float value, kiln_fn_state_spec spec);
+KILN_API kiln_offset kiln_transition_value_position(kiln_transition_value* self, kiln_fn_long_to_offset value, kiln_fn_state_spec spec);
+KILN_API kiln_int_size kiln_transition_value_dimensions(kiln_transition_value* self, kiln_fn_long_to_int_size value, kiln_fn_state_spec spec);
+KILN_API kiln_rect kiln_transition_value_bounds(kiln_transition_value* self, kiln_fn_long_to_rect value, kiln_fn_state_spec spec);
 /* kiln_moving_target */
 KILN_API float kiln_moving_target_number(kiln_moving_target* self, float target, const kiln_anim_spec* spec);
 KILN_API kiln_offset kiln_moving_target_position(kiln_moving_target* self, kiln_offset target, const kiln_anim_spec* spec);
@@ -3020,6 +3115,19 @@ KILN_API int32_t kiln_shown_items_padding_after(const kiln_shown_items* self);
 KILN_API int32_t kiln_shown_items_spacing(const kiln_shown_items* self);
 KILN_API bool kiln_shown_items_is_vertical(const kiln_shown_items* self);
 KILN_API bool kiln_shown_items_is_reversed(const kiln_shown_items* self);
+/* kiln_overscroll_factory */
+KILN_API kiln_overscroll_effect* kiln_overscroll_factory_create_overscroll_effect(const kiln_overscroll_factory* self);
+/* kiln_edge_effect */
+KILN_API void kiln_edge_effect_set_size(kiln_edge_effect* self, float width, float height);
+KILN_API bool kiln_edge_effect_is_finished(const kiln_edge_effect* self);
+KILN_API void kiln_edge_effect_finish(kiln_edge_effect* self);
+KILN_API void kiln_edge_effect_on_pull(kiln_edge_effect* self, float delta_distance, float displacement, int64_t now_millis);
+KILN_API float kiln_edge_effect_on_pull_distance(kiln_edge_effect* self, float delta_distance, float displacement, int64_t now_millis);
+KILN_API float kiln_edge_effect_distance(const kiln_edge_effect* self);
+KILN_API void kiln_edge_effect_on_release(kiln_edge_effect* self, int64_t now_millis);
+KILN_API void kiln_edge_effect_on_absorb(kiln_edge_effect* self, int32_t velocity, int64_t now_millis);
+KILN_API bool kiln_edge_effect_update(kiln_edge_effect* self, int64_t now_millis);
+KILN_API float kiln_edge_effect_stretch_amount(const kiln_edge_effect* self);
 /* kiln_derived_number */
 KILN_API int64_t kiln_derived_number_get(kiln_derived_number* self);
 /* kiln_movable_content */
@@ -3030,8 +3138,6 @@ KILN_API void kiln_saved_sections_forget(kiln_saved_sections* self, const char* 
 /* kiln_style_property */
 KILN_API const char* kiln_style_property_name(const kiln_style_property* self);
 KILN_API bool kiln_style_property_is_inherited(const kiln_style_property* self);
-/* kiln_overscroll_factory */
-KILN_API kiln_overscroll_effect* kiln_overscroll_factory_create_overscroll_effect(const kiln_overscroll_factory* self);
 /* kiln_text_auto_size_layout_scope */
 KILN_API const kiln_text_layout_result* kiln_text_auto_size_layout_scope_perform_layout(kiln_text_auto_size_layout_scope* self, kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size);
 KILN_API float kiln_text_auto_size_layout_scope_to_px(const kiln_text_auto_size_layout_scope* self, kiln_text_unit unit);

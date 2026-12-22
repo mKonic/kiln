@@ -427,16 +427,44 @@ impl Alignment {
 
 /// How the elements of a row or column share its length. `Gap(dp)`: that far apart.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Arrange { Start, Center, End, SpaceBetween, SpaceAround, SpaceEvenly, Gap(f32) }
+pub enum Arrange { Start, Center, End, SpaceBetween, SpaceAround, SpaceEvenly, Gap(f32),
+    /// The first from the left to the right, whichever way the text runs.
+    Absolute(AbsoluteArrange),
+    /// One of your own, from [`Arrange::by`].
+    By(ArrangeRule) }
+/// For [`Arrange::Absolute`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AbsoluteArrange { Left, Center, Right, SpaceBetween, SpaceAround, SpaceEvenly, Gap(f32) }
+/// An arrangement of your own; good in the content that made it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArrangeRule(*const sys::kiln_arrangement_rule);
 impl Arrange {
+    /// `place(total, sizes, rtl, positions)` writes where each child starts, px. `spacing`: dp the
+    /// layout keeps between children besides.
+    pub fn by(spacing: impl Num, mut place: impl FnMut(i32, &[i32], bool, &mut [i32]) + 'static) -> Arrange {
+        let place = move |total: i32, sizes: *const i32, count: i32, rtl: bool, positions: *mut i32| {
+            if count > 0 {
+                let n = count as usize;
+                unsafe { place(total, std::slice::from_raw_parts(sizes, n), rtl, std::slice::from_raw_parts_mut(positions, n)) }
+            }
+        };
+        Arrange::By(ArrangeRule(unsafe { sys::kiln_arrangement_by(spacing.num(), place.into_callback()) }.rule))
+    }
     pub(crate) fn c(self) -> sys::kiln_arrangement {
         use sys::kiln_arrangement_kind::*;
+        let (absolute, rule) = (matches!(self, Arrange::Absolute(_)), if let Arrange::By(r) = self { r.0 } else { null() });
         let (kind, spacing) = match self {
+            Arrange::By(_) => (KILN_ARRANGE_START, 0.0),
+            Arrange::Absolute(a) => match a {
+                AbsoluteArrange::Left => (KILN_ARRANGE_START, 0.0), AbsoluteArrange::Center => (KILN_ARRANGE_CENTER, 0.0), AbsoluteArrange::Right => (KILN_ARRANGE_END, 0.0),
+                AbsoluteArrange::SpaceBetween => (KILN_ARRANGE_SPACE_BETWEEN, 0.0), AbsoluteArrange::SpaceAround => (KILN_ARRANGE_SPACE_AROUND, 0.0),
+                AbsoluteArrange::SpaceEvenly => (KILN_ARRANGE_SPACE_EVENLY, 0.0), AbsoluteArrange::Gap(dp) => (KILN_ARRANGE_SPACED_BY, dp),
+            },
             Arrange::Start => (KILN_ARRANGE_START, 0.0), Arrange::Center => (KILN_ARRANGE_CENTER, 0.0), Arrange::End => (KILN_ARRANGE_END, 0.0),
             Arrange::SpaceBetween => (KILN_ARRANGE_SPACE_BETWEEN, 0.0), Arrange::SpaceAround => (KILN_ARRANGE_SPACE_AROUND, 0.0),
             Arrange::SpaceEvenly => (KILN_ARRANGE_SPACE_EVENLY, 0.0), Arrange::Gap(dp) => (KILN_ARRANGE_SPACED_BY, dp),
         };
-        sys::kiln_arrangement { kind, spacing, align_bias: f32::NAN }
+        sys::kiln_arrangement { kind, spacing, align_bias: f32::NAN, absolute, rule }
     }
 }
 
@@ -785,6 +813,10 @@ fn item_key(mut key: impl FnMut(i32) -> i64 + 'static) -> sys::kiln_fn_item_key 
 /// The items of a lazy list.
 pub struct LazyScope(*mut sys::kiln_lazy_scope);
 impl LazyScope {
+    /// Items declared after this for which `kind(index)` is the same use each other's elements again.
+    pub fn content_type<K: ToKey>(&self, mut kind: impl FnMut(i32) -> K + 'static) {
+        unsafe { sys::kiln_lazy_content_type(self.0, (move |i: i32| kind(i).to_key()).into_callback()) }
+    }
     pub fn item(&self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_lazy_item(self.0, null(), content.into_callback()) } }
     /// `count` items; `key(index)` gives each one's identity.
     pub fn items(&self, count: usize, key: impl FnMut(i32) -> i64 + 'static, content: impl IntoCallback<sys::kiln_fn_int>) {
@@ -801,6 +833,10 @@ impl LazyScope {
 /// The items of a lazy grid.
 pub struct LazyGridScope(*mut sys::kiln_lazy_grid_scope);
 impl LazyGridScope {
+    /// Items declared after this for which `kind(index)` is the same use each other's elements again.
+    pub fn content_type<K: ToKey>(&self, mut kind: impl FnMut(i32) -> K + 'static) {
+        unsafe { sys::kiln_lazy_grid_content_type(self.0, (move |i: i32| kind(i).to_key()).into_callback()) }
+    }
     pub fn item(&self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_lazy_grid_item(self.0, null(), Default::default(), content.into_callback()) } }
     pub fn item_keyed(&self, key: impl ToKey, content: impl IntoCallback<sys::kiln_fn>) {
         unsafe { sys::kiln_lazy_grid_item(self.0, &key.to_key(), Default::default(), content.into_callback()) }
@@ -830,6 +866,10 @@ impl LazyGridScope {
 /// The items of a staggered grid: each goes to the shortest lane.
 pub struct LazyStaggeredGridScope(*mut sys::kiln_lazy_staggered_grid_scope);
 impl LazyStaggeredGridScope {
+    /// Items declared after this for which `kind(index)` is the same use each other's elements again.
+    pub fn content_type<K: ToKey>(&self, mut kind: impl FnMut(i32) -> K + 'static) {
+        unsafe { sys::kiln_lazy_staggered_grid_content_type(self.0, (move |i: i32| kind(i).to_key()).into_callback()) }
+    }
     pub fn item(&self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_lazy_staggered_grid_item(self.0, null(), false, content.into_callback()) } }
     pub fn item_keyed(&self, key: impl ToKey, content: impl IntoCallback<sys::kiln_fn>) {
         unsafe { sys::kiln_lazy_staggered_grid_item(self.0, &key.to_key(), false, content.into_callback()) }
@@ -865,6 +905,14 @@ macro_rules! lazy { ($($(#[$doc:meta])* $name:ident $func:ident $(<$($g:ident),*
         /// From the end, as a chat is.
         pub fn reversed(mut self) -> Self { self.options.reverse_layout = true; self }
         pub fn scrollable(mut self, by_touch: bool) -> Self { self.options.user_scroll_enabled = by_touch; self }
+        /// How a fling goes on, instead of slowing down as the platform's do.
+        pub fn fling_behavior(mut self, fling: impl Handle<sys::kiln_fling_behavior>) -> Self { self.options.fling_behavior = fling.hold(&mut self.keep); self }
+        /// What happens at the ends, instead of the platform's stretch.
+        pub fn overscroll(mut self, effect: impl Handle<sys::kiln_overscroll_effect>) -> Self { self.options.overscroll = effect.hold(&mut self.keep); self }
+        /// Nothing happens at the ends.
+        pub fn no_overscroll(mut self) -> Self { self.options.no_overscroll = true; self }
+        /// How far beyond the ends items are kept ready (`lazy_cache_window`).
+        pub fn cache_window(mut self, window: impl Handle<sys::kiln_lazy_layout_cache_window>) -> Self { self.options.cache_window = window.hold(&mut self.keep); self }
     }
 )* } }
 lazy! {
@@ -893,5 +941,24 @@ lazy_gap! {
     StaggeredGrid: |o, g| { o.main_axis_item_spacing = g; o.cross_axis_arrangement = Arrange::Gap(g).c(); };
     StaggeredGridRow: |o, g| { o.main_axis_item_spacing = g; o.cross_axis_arrangement = Arrange::Gap(g).c(); };
 }
+macro_rules! lazy_arrange { ($($t:ident)*; $($g:ident)*; $($s:ident)*) => {
+    $(impl $t {
+        /// How the items share the length while they do not fill it.
+        pub fn arrange(mut self, a: Arrange) -> Self { self.options.has_arrangement = true; self.options.arrangement = a.c(); self }
+    })*
+    $(impl $g {
+        /// The lines along the way it scrolls, and the slots across.
+        pub fn arrange(mut self, along: Arrange, across: Arrange) -> Self {
+            self.options.main_axis_arrangement = along.c();
+            self.options.cross_axis_arrangement = across.c();
+            self
+        }
+    })*
+    $(impl $s {
+        /// How the lanes share the space across.
+        pub fn arrange(mut self, across: Arrange) -> Self { self.options.cross_axis_arrangement = across.c(); self }
+    })*
+} }
+lazy_arrange! { LazyColumn LazyRow; LazyGrid LazyGridRow; StaggeredGrid StaggeredGridRow }
 impl LazyColumn { pub fn align_items(mut self, a: Align) -> Self { self.options.alignment = a.c(); self } }
 impl LazyRow { pub fn align_items(mut self, a: Align) -> Self { self.options.alignment = a.c(); self } }

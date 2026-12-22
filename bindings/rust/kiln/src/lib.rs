@@ -35,7 +35,7 @@ pub use text::{annotated_text, bool_resource, integer_array_resource, integer_re
 mod scrolling;
 pub use scrolling::{horizontal_pager, remember_interaction_source, remember_lazy_grid_state, remember_lazy_grid_state_at, remember_lazy_list_state,
                     remember_lazy_list_state_at, remember_lazy_staggered_grid_state, remember_lazy_staggered_grid_state_at,
-                    remember_nested_scroll_interop_connection, remember_pager_state, vertical_pager, HorizontalPager, InteractionSource, LazyGridState,
+                    remember_nested_scroll_interop_connection, remember_pager_state, remember_pager_state_at, vertical_pager, HorizontalPager, InteractionSource, LazyGridState,
                     LazyListState, LazyStaggeredGridState, NestedScrollConnection, PagerState, ScrollIndicator, Scrollable, VerticalPager};
 mod frame;
 pub use frame::{abi_version, App, Frame, Paragraph};
@@ -258,6 +258,7 @@ __kiln_callback!(sys::kiln_fn_worker, (name: *const std::ffi::c_char, input: *co
 __kiln_callback!(sys::kiln_fn_biometric, (ok: bool, code: i32, msg: *const std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_int, (v: i32) -> ());
 __kiln_callback!(sys::kiln_fn_page_size, (available: i32, spacing: i32) -> i32);
+__kiln_callback!(sys::kiln_fn_arrange, (total: i32, sizes: *const i32, count: i32, rtl: bool, positions: *mut i32) -> ());
 // Texts come as `&str`.
 impl<F: FnMut(&str) -> R + 'static, R: elements::Shown> IntoCallback<sys::kiln_fn_str> for F {
     fn into_callback(self) -> sys::kiln_fn_str {
@@ -2056,6 +2057,7 @@ impl Drop for Path { fn drop(&mut self) { unsafe { sys::kiln_path_free(self.0) }
 /// Where an element sits, in px; only valid inside the callback that gave it.
 pub struct LayoutCoordinates(pub *const sys::kiln_layout_coordinates);
 impl LayoutCoordinates {
+    pub(crate) fn given(p: *const sys::kiln_layout_coordinates) -> Option<Self> { (!p.is_null()).then_some(LayoutCoordinates(p)) }
     pub fn is_attached(&self) -> bool { unsafe { sys::kiln_layout_coordinates_is_attached(self.0) } }
     pub fn size(&self) -> sys::kiln_int_size { unsafe { sys::kiln_layout_coordinates_size(self.0) } }
     pub fn position_in_root(&self) -> sys::kiln_offset { unsafe { sys::kiln_layout_coordinates_position_in_root(self.0) } }

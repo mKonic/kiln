@@ -83,9 +83,24 @@ using namespace kiln;
 using namespace kiln::capi;
 namespace fd = kiln::foundation;
 
-struct kiln_lazy_scope { fd::LazyListScope* scope; };
-struct kiln_lazy_grid_scope { fd::LazyGridScope* scope; };
-struct kiln_lazy_staggered_grid_scope { fd::LazyStaggeredGridScope* scope; };
+// As the generated glue has them.
+struct kiln_overscroll_effect : kiln::capi::Handle<kiln::foundation::OverscrollEffect> {};
+struct kiln_lazy_layout_cache_window : kiln::capi::Handle<kiln::foundation::LazyLayoutCacheWindow> {};
+struct kiln_arrangement_rule { std::shared_ptr<const kiln::foundation::ArrangementPolicy> policy; };
+namespace {
+    // What kind the items declared next are.
+    struct ContentTypes {
+        std::shared_ptr<Owned<kiln_fn_item_key>> type;
+        rt::Key One() const { return type ? ToKey(type->f.call(type->f.user, 0)) : rt::Key::Positional(); }
+        kiln::Function<rt::Key(int)> Each() const {
+            if (!type) return {};
+            return [k = type](int i) { CallbackScope s; return ToKey(k->f.call(k->f.user, i)); };
+        }
+    };
+}
+struct kiln_lazy_scope { fd::LazyListScope* scope; ContentTypes types; };
+struct kiln_lazy_grid_scope { fd::LazyGridScope* scope; ContentTypes types; };
+struct kiln_lazy_staggered_grid_scope { fd::LazyStaggeredGridScope* scope; ContentTypes types; };
 
 // The next step and the optional scope shared by every step of a task.
 struct kiln_task {
@@ -162,20 +177,24 @@ namespace kiln::capi {
     }
 
     fd::Arrangement ToArrangement(const kiln_arrangement& a, bool vertical) {
+        if (a.rule) return fd::Arrangement::Custom(a.rule->policy);
+        const bool abs = a.absolute && !vertical;
         switch (a.kind) {
-        case KILN_ARRANGE_END: return vertical ? fd::Arrangement::Bottom() : fd::Arrangement::End();
-        case KILN_ARRANGE_CENTER: return fd::Arrangement::Center();
-        case KILN_ARRANGE_SPACE_EVENLY: return fd::Arrangement::SpaceEvenly();
-        case KILN_ARRANGE_SPACE_BETWEEN: return fd::Arrangement::SpaceBetween();
-        case KILN_ARRANGE_SPACE_AROUND: return fd::Arrangement::SpaceAround();
+        case KILN_ARRANGE_END: return vertical ? fd::Arrangement::Bottom() : abs ? fd::Arrangement::AbsoluteRight() : fd::Arrangement::End();
+        case KILN_ARRANGE_CENTER: return abs ? fd::Arrangement::AbsoluteCenter() : fd::Arrangement::Center();
+        case KILN_ARRANGE_SPACE_EVENLY: return abs ? fd::Arrangement::AbsoluteSpaceEvenly() : fd::Arrangement::SpaceEvenly();
+        case KILN_ARRANGE_SPACE_BETWEEN: return abs ? fd::Arrangement::AbsoluteSpaceBetween() : fd::Arrangement::SpaceBetween();
+        case KILN_ARRANGE_SPACE_AROUND: return abs ? fd::Arrangement::AbsoluteSpaceAround() : fd::Arrangement::SpaceAround();
         case KILN_ARRANGE_SPACED_BY: {
+            const ui::Dp space(a.spacing);
             const float bias = std::isnan(a.align_bias) ? -1.0f : a.align_bias;
-            return vertical ? fd::Arrangement::SpacedBy(ui::Dp(a.spacing), ui::AlignmentV{ bias })
-                            : fd::Arrangement::SpacedBy(ui::Dp(a.spacing), ui::AlignmentH{ bias });
+            if (vertical) return fd::Arrangement::SpacedBy(space, ui::AlignmentV{ bias });
+            if (!abs) return fd::Arrangement::SpacedBy(space, ui::AlignmentH{ bias });
+            return std::isnan(a.align_bias) ? fd::Arrangement::AbsoluteSpacedBy(space) : fd::Arrangement::AbsoluteSpacedBy(space, ui::AlignmentH{ bias });
         }
         case KILN_ARRANGE_START:
         case KILN_ARRANGE_AUTO:
-        default: return vertical ? fd::Arrangement::Top() : fd::Arrangement::Start();
+        default: return vertical ? fd::Arrangement::Top() : abs ? fd::Arrangement::AbsoluteLeft() : fd::Arrangement::Start();
         }
     }
     fd::PaddingValues ToPadding(const kiln_padding& p) { return { ui::Dp(p.start), ui::Dp(p.top), ui::Dp(p.end), ui::Dp(p.bottom) }; }
@@ -268,15 +287,32 @@ namespace kiln::capi {
     }
     kiln_arrangement FromArrangement(const fd::Arrangement& a) {
         using K = fd::Arrangement::Kind;
-        switch (a.kind) {
-        case K::End: case K::AbsRight: return { KILN_ARRANGE_END, 0, NAN };
-        case K::Center: case K::AbsCenter: return { KILN_ARRANGE_CENTER, 0, NAN };
-        case K::SpaceEvenly: case K::AbsSpaceEvenly: return { KILN_ARRANGE_SPACE_EVENLY, 0, NAN };
-        case K::SpaceBetween: case K::AbsSpaceBetween: return { KILN_ARRANGE_SPACE_BETWEEN, 0, NAN };
-        case K::SpaceAround: case K::AbsSpaceAround: return { KILN_ARRANGE_SPACE_AROUND, 0, NAN };
-        case K::Spaced: return { KILN_ARRANGE_SPACED_BY, a.space.value, a.alignBias.value_or(NAN) };
-        default: return { KILN_ARRANGE_START, 0, NAN };
+        kiln_arrangement c{ KILN_ARRANGE_START, 0, NAN, false, nullptr };
+        if (a.policy) {
+            auto* rule = NewTransient<kiln_arrangement_rule>();
+            rule->policy = a.policy;
+            c.rule = rule;
         }
+        switch (a.kind) {
+        case K::AbsLeft: c.absolute = true; [[fallthrough]];
+        case K::Start: break;
+        case K::AbsRight: c.absolute = true; [[fallthrough]];
+        case K::End: c.kind = KILN_ARRANGE_END; break;
+        case K::AbsCenter: c.absolute = true; [[fallthrough]];
+        case K::Center: c.kind = KILN_ARRANGE_CENTER; break;
+        case K::AbsSpaceEvenly: c.absolute = true; [[fallthrough]];
+        case K::SpaceEvenly: c.kind = KILN_ARRANGE_SPACE_EVENLY; break;
+        case K::AbsSpaceBetween: c.absolute = true; [[fallthrough]];
+        case K::SpaceBetween: c.kind = KILN_ARRANGE_SPACE_BETWEEN; break;
+        case K::AbsSpaceAround: c.absolute = true; [[fallthrough]];
+        case K::SpaceAround: c.kind = KILN_ARRANGE_SPACE_AROUND; break;
+        case K::Spaced:
+            c.kind = KILN_ARRANGE_SPACED_BY;
+            c.spacing = a.space.value;
+            c.align_bias = a.alignBias.value_or(NAN);
+            c.absolute = !a.rtlMirror && !a.alignIsVertical;
+        }
+        return c;
     }
     kiln_border_stroke FromBorderStroke(const fd::BorderStroke& b) {
         // Solid strokes only; a gradient's first colour stands in.
@@ -1525,7 +1561,7 @@ KILN_API void kiln_row_options_init(kiln_row_options* o) {
     if (!o) return;
     *o = {};
     o->size = sizeof(*o);
-    o->horizontal_arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->horizontal_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
     o->vertical_alignment = KILN_ALIGN_START;
 }
 KILN_API void kiln_row(kiln_key key, const kiln_modifier* m, const kiln_row_options* in, kiln_fn content) {
@@ -1541,7 +1577,7 @@ KILN_API void kiln_column_options_init(kiln_column_options* o) {
     if (!o) return;
     *o = {};
     o->size = sizeof(*o);
-    o->vertical_arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->vertical_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
     o->horizontal_alignment = KILN_ALIGN_START;
 }
 KILN_API void kiln_column(kiln_key key, const kiln_modifier* m, const kiln_column_options* in, kiln_fn content) {
@@ -3689,11 +3725,43 @@ KILN_API void kiln_lazy_list_state_animate_scroll_to_item(kiln_lazy_list_state* 
     } CATCH_VOID
 }
 
+namespace {
+    struct ArrangeBy final : fd::ArrangementPolicy {
+        std::shared_ptr<Owned<kiln_fn_arrange>> place;
+        ui::Dp space;
+        ui::Dp Spacing() const override { return space; }
+        void Arrange(const ui::Density&, int total, std::span<const int> sizes, ui::LayoutDirection dir, std::span<int> out) const override {
+            CallbackScope scope;
+            place->f.call(place->f.user, total, sizes.data(), int32_t(sizes.size()), dir == ui::LayoutDirection::Rtl, out.data());
+        }
+        bool Equals(const fd::ArrangementPolicy& o) const override { return this == &o; }
+    };
+}
+KILN_API kiln_arrangement kiln_arrangement_by(float spacing, kiln_fn_arrange place) {
+    kiln_arrangement a{ KILN_ARRANGE_START, 0, NAN, false, nullptr };
+    TRY {
+        auto own = Own(place);
+        if (!own) return a;
+        auto policy = std::make_shared<ArrangeBy>();
+        policy->place = std::move(own);
+        policy->space = ui::Dp(spacing);
+        auto* rule = NewTransient<kiln_arrangement_rule>();
+        rule->policy = std::move(policy);
+        a.rule = rule;
+        return a;
+    } CATCH(a)
+}
+KILN_API void kiln_lazy_content_type(kiln_lazy_scope* scope, kiln_fn_item_key type) {
+    TRY {
+        auto own = Own(type);
+        if (scope) scope->types.type = std::move(own);
+    } CATCH_VOID
+}
 KILN_API void kiln_lazy_item(kiln_lazy_scope* scope, const kiln_key* key, kiln_fn content) {
     TRY {
         if (!scope) return;
         auto fn = Fn(content);
-        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional());
+        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional(), scope->types.One());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_items(kiln_lazy_scope* scope, int32_t count, kiln_fn_int content, kiln_fn_item_key itemKey) {
@@ -3702,14 +3770,14 @@ KILN_API void kiln_lazy_items(kiln_lazy_scope* scope, int32_t count, kiln_fn_int
         auto fn = Fn(content);
         kiln::Function<rt::Key(int)> keyFn;
         if (auto k = Own(itemKey)) keyFn = [k](int i) { CallbackScope s; return ToKey(k->f.call(k->f.user, i)); };
-        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn));
+        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), scope->types.Each());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_sticky_header(kiln_lazy_scope* scope, const kiln_key* key, kiln_fn_int content) {
     TRY {
         if (!scope) return;
         auto fn = Fn(content);
-        scope->scope->StickyHeader(fn ? fn : [](int) {}, key ? ToKey(*key) : rt::Key::Positional());
+        scope->scope->StickyHeader(fn ? fn : [](int) {}, key ? ToKey(*key) : rt::Key::Positional(), scope->types.One());
     } CATCH_VOID
 }
 
@@ -3717,12 +3785,16 @@ KILN_API void kiln_lazy_list_options_init(kiln_lazy_list_options* o) {
     if (!o) return;
     *o = {};
     o->size = sizeof(*o);
-    o->arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
     o->alignment = KILN_ALIGN_START;
     o->user_scroll_enabled = true;
 }
 
 namespace {
+    fd::OverscrollParam ToOverscroll(const kiln_overscroll_effect* effect, bool none) {
+        if (none) return std::shared_ptr<fd::OverscrollEffect>();
+        return effect ? fd::OverscrollParam(effect->Shared()) : std::nullopt;
+    }
     void LazyList(bool vertical, kiln_key key, const kiln_modifier* m, kiln_lazy_list_state* state, const kiln_lazy_list_options* in,
                   kiln_fn_lazy content) {
         const auto o = ReadOptions(in, kiln_lazy_list_options_init);
@@ -3734,10 +3806,12 @@ namespace {
         lo.verticalAlignment = ui::AlignmentV{ o.alignment };
         lo.userScrollEnabled = o.user_scroll_enabled;
         if (o.fling_behavior) lo.flingBehavior = o.fling_behavior->fling;
+        lo.overscrollEffect = ToOverscroll(o.overscroll, o.no_overscroll);
+        if (o.cache_window) lo.cacheWindow = o.cache_window->Shared();
         auto own = Own(content);
         auto items = [own](fd::LazyListScope& s) {
             if (!own) return;
-            kiln_lazy_scope scope{ &s };
+            kiln_lazy_scope scope{ &s, {} };
             CallbackScope cs;
             own->f.call(own->f.user, &scope);
         };
@@ -3810,13 +3884,19 @@ namespace {
         }
     }
 }
+KILN_API void kiln_lazy_grid_content_type(kiln_lazy_grid_scope* scope, kiln_fn_item_key type) {
+    TRY {
+        auto own = Own(type);
+        if (scope) scope->types.type = std::move(own);
+    } CATCH_VOID
+}
 KILN_API void kiln_lazy_grid_item(kiln_lazy_grid_scope* scope, const kiln_key* key, kiln_fn_grid_span span, kiln_fn content) {
     TRY {
         if (!scope) return;
         auto fn = Fn(content);
         kiln::Function<int(const fd::GridItemSpanScope&)> one;
         if (auto sp = ToGridSpan(span)) one = [sp](const fd::GridItemSpanScope& sc) { return sp(sc, 0); };
-        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional(), std::move(one));
+        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional(), std::move(one), scope->types.One());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_grid_items(kiln_lazy_grid_scope* scope, int32_t count, kiln_fn_int content, kiln_fn_item_key itemKey,
@@ -3826,22 +3906,22 @@ KILN_API void kiln_lazy_grid_items(kiln_lazy_grid_scope* scope, int32_t count, k
         auto fn = Fn(content);
         kiln::Function<rt::Key(int)> keyFn;
         if (auto k = Own(itemKey)) keyFn = [k](int i) { CallbackScope s; return ToKey(k->f.call(k->f.user, i)); };
-        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), ToGridSpan(span));
+        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), ToGridSpan(span), scope->types.Each());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_grid_sticky_header(kiln_lazy_grid_scope* scope, const kiln_key* key, kiln_fn_int content) {
     TRY {
         if (!scope) return;
         auto fn = Fn(content);
-        scope->scope->StickyHeader(fn ? fn : [](int) {}, key ? ToKey(*key) : rt::Key::Positional());
+        scope->scope->StickyHeader(fn ? fn : [](int) {}, key ? ToKey(*key) : rt::Key::Positional(), scope->types.One());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_grid_options_init(kiln_lazy_grid_options* o) {
     if (!o) return;
     *o = {};
     o->size = sizeof(*o);
-    o->main_axis_arrangement = { KILN_ARRANGE_AUTO, 0, NAN };
-    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->main_axis_arrangement = { KILN_ARRANGE_AUTO, 0, NAN, false, nullptr };
+    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
     o->user_scroll_enabled = true;
 }
 namespace {
@@ -3856,10 +3936,12 @@ namespace {
         go.reverseLayout = o.reverse_layout;
         go.userScrollEnabled = o.user_scroll_enabled;
         if (o.fling_behavior) go.flingBehavior = o.fling_behavior->fling;
+        go.overscrollEffect = ToOverscroll(o.overscroll, o.no_overscroll);
+        if (o.cache_window) go.cacheWindow = o.cache_window->Shared();
         auto own = Own(content);
         auto items = [own](fd::LazyGridScope& s) {
             if (!own) return;
-            kiln_lazy_grid_scope scope{ &s };
+            kiln_lazy_grid_scope scope{ &s, {} };
             CallbackScope cs;
             own->f.call(own->f.user, &scope);
         };
@@ -3918,11 +4000,17 @@ KILN_API void kiln_lazy_staggered_grid_state_animate_scroll_to_item(kiln_lazy_st
         LaunchIn(s->scope, [st, index, offset] { return st->AnimateScrollToItem(index, offset); }, done);
     } CATCH_VOID
 }
+KILN_API void kiln_lazy_staggered_grid_content_type(kiln_lazy_staggered_grid_scope* scope, kiln_fn_item_key type) {
+    TRY {
+        auto own = Own(type);
+        if (scope) scope->types.type = std::move(own);
+    } CATCH_VOID
+}
 KILN_API void kiln_lazy_staggered_grid_item(kiln_lazy_staggered_grid_scope* scope, const kiln_key* key, bool fullLine, kiln_fn content) {
     TRY {
         if (!scope) return;
         auto fn = Fn(content);
-        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional(), fullLine);
+        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional(), fullLine, scope->types.One());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_staggered_grid_items(kiln_lazy_staggered_grid_scope* scope, int32_t count, kiln_fn_int content,
@@ -3934,14 +4022,14 @@ KILN_API void kiln_lazy_staggered_grid_items(kiln_lazy_staggered_grid_scope* sco
         if (auto k = Own(itemKey)) keyFn = [k](int i) { CallbackScope s; return ToKey(k->f.call(k->f.user, i)); };
         kiln::Function<bool(int)> fullFn;
         if (auto f = Own(fullLine)) fullFn = [f](int i) { CallbackScope s; return f->f.call(f->f.user, i); };
-        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), std::move(fullFn));
+        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), std::move(fullFn), scope->types.Each());
     } CATCH_VOID
 }
 KILN_API void kiln_lazy_staggered_grid_options_init(kiln_lazy_staggered_grid_options* o) {
     if (!o) return;
     *o = {};
     o->size = sizeof(*o);
-    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN, false, nullptr };
     o->user_scroll_enabled = true;
 }
 namespace {
@@ -3955,10 +4043,12 @@ namespace {
         so.reverseLayout = o.reverse_layout;
         so.userScrollEnabled = o.user_scroll_enabled;
         if (o.fling_behavior) so.flingBehavior = o.fling_behavior->fling;
+        so.overscrollEffect = ToOverscroll(o.overscroll, o.no_overscroll);
+        if (o.cache_window) so.cacheWindow = o.cache_window->Shared();
         auto own = Own(content);
         auto items = [own](fd::LazyStaggeredGridScope& s) {
             if (!own) return;
-            kiln_lazy_staggered_grid_scope scope{ &s };
+            kiln_lazy_staggered_grid_scope scope{ &s, {} };
             CallbackScope cs;
             own->f.call(own->f.user, &scope);
         };
@@ -3983,6 +4073,9 @@ KILN_API void kiln_lazy_horizontal_staggered_grid(kiln_key key, const kiln_modif
 }
 
 KILN_API kiln_pager_state* kiln_remember_pager_state(kiln_key key, int32_t initialPage, kiln_fn_count pageCount) {
+    return kiln_remember_pager_state_at(key, initialPage, 0, pageCount);
+}
+KILN_API kiln_pager_state* kiln_remember_pager_state_at(kiln_key key, int32_t initialPage, float offsetFraction, kiln_fn_count pageCount) {
     TRY {
         auto own = Own(pageCount);
         kiln::Function<int()> count = [own] {
@@ -3992,7 +4085,7 @@ KILN_API kiln_pager_state* kiln_remember_pager_state(kiln_key key, int32_t initi
         };
         kiln_pager_state* out = nullptr;
         InGroup(key, [&] {
-            auto& state = fd::RememberPagerState(initialPage, 0, count);
+            auto& state = fd::RememberPagerState(initialPage, offsetFraction, count);
             auto scope = rt::RememberCoroutineScope();
             out = &rt::Composition::Current()->Remember<kiln_pager_state>([&] { return kiln_pager_state{ &state, scope }; });
         });
@@ -4045,6 +4138,7 @@ namespace {
         else if (o.snap_pages != 1 || o.snap_threshold != 0.5f)
             po.flingBehavior = fd::PagerFlingBehavior(*state->state, fd::PagerSnapDistance::AtMost(o.snap_pages > 0 ? o.snap_pages : INT32_MAX), o.snap_threshold);
         if (o.nested_scroll) po.pageNestedScrollConnection = std::const_pointer_cast<ui::NestedScrollConnection>(std::static_pointer_cast<const ui::NestedScrollConnection>(o.nested_scroll->p));
+        po.overscrollEffect = ToOverscroll(o.overscroll, o.no_overscroll);
         auto fn = Fn(page);
         if (!fn) fn = [](int) {};
         if (horizontal) fd::HorizontalPager(ToModifier(m), *state->state, fn, std::move(po), ToKey(key));

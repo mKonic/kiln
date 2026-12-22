@@ -19,6 +19,7 @@
 #include "kiln/foundation/LazyLayout.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Pager.h"
+#include "kiln/foundation/Popup.h"
 #include "kiln/foundation/Subcompose.h"
 #include "kiln/ui/RectCallbacks.h"
 
@@ -203,6 +204,33 @@ namespace kiln::foundation {
     };
     // After it moved or changed size: at most once each throttleMillis, and once it has rested for debounceMillis.
     Modifier OnRectChanged(Modifier m, kiln::Function<void(RectOnScreen&)> callback, std::int64_t throttleMillis = 0, std::int64_t debounceMillis = 64);
+
+    // An element's place, for others to know of: it has it by StandsFor, they by OnVisibleWithin.
+    class Viewport : public LongLived {
+    public:
+        // Where it is in the window; unset while it is not laid out. Content that asks runs again when it moves.
+        std::optional<ui::Rect> InWindow() const;
+        KILN_INTERNAL LayoutBoundsHolder& Holder() { return m_Holder; }
+    private:
+        LayoutBoundsHolder m_Holder;
+    };
+    Viewport& RememberViewport(rt::Key key = {});
+    Modifier StandsFor(Modifier m, Viewport& viewport);
+    // true once at least minFraction of it is inside `viewport` for minDurationMillis, false when that stops.
+    Modifier OnVisibleWithin(Modifier m, Viewport& viewport, kiln::Function<void(bool visible)> callback, std::int64_t minDurationMillis = 0, float minFraction = 1.0f);
+
+    // From an element's own space to the window's and the screen's, and back.
+    Offset LocalToWindow(const ui::LayoutCoordinates& of, Offset position);
+    Offset WindowToLocal(const ui::LayoutCoordinates& of, Offset position);
+    Offset LocalToScreen(const ui::LayoutCoordinates& of, Offset position);
+    Offset ScreenToLocal(const ui::LayoutCoordinates& of, Offset position);
+    IntSize ParentSizeOf(const ui::LayoutCoordinates& of);
+    // The layer it is placed in (itself for the outermost), and the outermost of its window.
+    ui::LayoutCoordinates ParentOf(const ui::LayoutCoordinates& of);
+    ui::LayoutCoordinates RootOf(const ui::LayoutCoordinates& of);
+
+    // Where a popup goes, px in the window: from where what it belongs to is, how big the window and the popup are.
+    std::shared_ptr<const PopupPositionProvider> PopupPositionBy(kiln::Function<IntOffset(ui::Rect anchor, IntSize window, IntSize popup, bool rtl)> position);
 
     // --- What a lazy list shows ----------------------------------------------------------------------
 

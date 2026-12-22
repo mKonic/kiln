@@ -243,6 +243,7 @@ namespace kiln::foundation {
         return m.With<IlluminateNode>(IlluminateParams{ {}, {}, {}, std::make_shared<const kiln::Function<void(IlluminationScope&)>>(std::move(block)), blendMode });
     }
 
+    LightAnchorState& RememberLightAnchor(rt::Key key) { return rt::Composition::Current()->RememberNew<LightAnchorState>({}, key); }
     Modifier LightAnchor(Modifier m, LightAnchorState& state) { return m.With<LightAnchorNode>(AnchorParams{ &state }); }
 
 }

@@ -257,7 +257,7 @@ static void chips(void* user) {
 }
 static void content(void* user) {
     (void)user;
-    const kiln_arrangement gap = { KILN_ARRANGE_SPACED_BY, 8, NAN };
+    const kiln_arrangement gap = { .kind = KILN_ARRANGE_SPACED_BY, .spacing = 8, .align_bias = NAN };
     kiln_flow_row(KILN_HERE, NULL, gap, gap, -1, KILN_FN(chips, NULL), NULL);
 
     const kiln_color colors[] = { KILN_ARGB(0xffd0bcff), KILN_ARGB(0xff6750a4) };

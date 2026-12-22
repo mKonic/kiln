@@ -80,6 +80,9 @@ namespace kpp {
         R approach_layout(kiln_lookahead_area* area, Built<kiln_approach> approach) const { return on(kiln_mod_approach_layout(m(), area, approach.get())); }
         R animate_bounds_in_lookahead(kiln_lookahead_area* area, const kiln_modifier* inner = nullptr, Callback<kiln_fn_rect_rect_to_animation_spec> bounds_transform = {}, bool animate_motion_frame_of_reference = false) const { return on(kiln_mod_animate_bounds_in_lookahead(m(), area, inner, bounds_transform.release(), animate_motion_frame_of_reference)); }
         R on_rect_changed(Callback<kiln_fn_rect_on_screen> callback, int64_t throttle_millis = 0, int64_t debounce_millis = 64) const { return on(kiln_mod_on_rect_changed(m(), callback.release(), throttle_millis, debounce_millis)); }
+        R stands_for(kiln_viewport* viewport) const { return on(kiln_mod_stands_for(m(), viewport)); }
+        R on_visible_within(kiln_viewport* viewport, Callback<kiln_fn_bool> callback, int64_t min_duration_millis = 0, float min_fraction = 1.0f) const { return on(kiln_mod_on_visible_within(m(), viewport, callback.release(), min_duration_millis, min_fraction)); }
+        R brings_into_view(Callback<kiln_fn_rect> bring, Callback<kiln_fn_rect_to_rect> place_after = {}) const { return on(kiln_mod_brings_into_view(m(), bring.release(), place_after.release())); }
         R styled_by(kiln_resolved_style* style) const { return on(kiln_mod_styled_by(m(), style)); }
         R placement(Callback<kiln_fn_bounds_scope> block) const { return on(kiln_mod_placement(m(), block.release())); }
         R appearance(Callback<kiln_fn_appearance_scope> block) const { return on(kiln_mod_appearance(m(), block.release())); }
