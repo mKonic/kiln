@@ -32,6 +32,15 @@ namespace kpp {
 
     // --- Values ---------------------------------------------------------------------------------
 
+    // A size in a text: a number is in sp, and em(0.5f) is half the text's own size.
+    struct TextSize {
+        TextSize(float sp) : unit{ sp, KILN_TEXT_UNIT_SP } {}
+        TextSize(kiln_text_unit u) : unit(u) {}
+        operator kiln_text_unit() const { return unit; }
+        kiln_text_unit unit;
+    };
+    inline kiln_text_unit em(float times) { return { times, KILN_TEXT_UNIT_EM }; }
+
     // A text to show: a string, or a number as it is written ("12", "0.5").
     class Words {
     public:

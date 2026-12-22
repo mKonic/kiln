@@ -60,6 +60,69 @@ namespace kiln::foundation::platform {
         C().Provide(ui::LocalUriHandler, std::static_pointer_cast<ui::UriHandler>(handler), std::move(content), key);
     }
 
+    namespace {
+        struct Feedback final : ui::HapticFeedback {
+            kiln::Function<void(ui::HapticFeedbackType)> feel;
+            void PerformHapticFeedback(ui::HapticFeedbackType type) override { if (const auto f = feel) f(type); }
+        };
+        struct ClickSound final : ui::SoundEffect {
+            kiln::Function<void()> play;
+            void PlayClickSound() override { if (const auto f = play) f(); }
+        };
+        struct TextClipboard final : ui::Clipboard {
+            kiln::Function<void(const std::string&)> copy;
+            kiln::Function<std::optional<std::string>()> paste;
+            rt::Task<std::optional<ui::ClipEntry>> GetClipEntry() override {
+                const auto f = paste;
+                auto text = f ? f() : std::nullopt;
+                co_return text ? std::optional(ui::ClipEntry::WithText(std::move(*text))) : std::nullopt;
+            }
+            rt::Task<> SetClipEntry(std::optional<ui::ClipEntry> entry) override {
+                if (const auto f = copy) f(entry ? entry->ReadText().value_or(std::string()) : std::string());
+                co_return;
+            }
+        };
+        struct Toolbar final : ui::TextToolbar {
+            kiln::Function<void(ui::Rect, TextToolbarMenu&)> show;
+            kiln::Function<void()> hide;
+            TextToolbarMenu menu;
+            bool shown = false;
+            void ShowMenu(ui::Rect rect, kiln::Function<void()> copy, kiln::Function<void()> paste, kiln::Function<void()> cut, kiln::Function<void()> all,
+                          kiln::Function<void()> autofill) override {
+                menu.m_Do = { std::move(copy), std::move(paste), std::move(cut), std::move(all), std::move(autofill) };
+                shown = true;
+                if (const auto f = show) f(rect, menu);
+            }
+            void Hide() override {
+                if (!std::exchange(shown, false)) return;
+                if (const auto f = hide) f();
+            }
+            ui::TextToolbarStatus Status() const override { return shown ? ui::TextToolbarStatus::Shown : ui::TextToolbarStatus::Hidden; }
+        };
+        // The app's own service, kept while the content shows; `set` gives it the latest functions.
+        template<typename Own, typename Service, typename Set>
+        void ProvideOwn(rt::Local<std::shared_ptr<Service>>& local, Set set, kiln::Function<void()> content, rt::Key key) {
+            auto& own = C().Remember<std::shared_ptr<Own>>([] { return std::make_shared<Own>(); }, {}, key);
+            set(*own);
+            C().Provide(local, std::static_pointer_cast<Service>(own), std::move(content), key);
+        }
+    }
+    void WithFeedbackBy(kiln::Function<void(ui::HapticFeedbackType)> feel, kiln::Function<void()> content, rt::Key key) {
+        ProvideOwn<Feedback>(ui::LocalHapticFeedback, [&](Feedback& f) { f.feel = std::move(feel); }, std::move(content), key);
+    }
+    void WithClickSoundBy(kiln::Function<void()> play, kiln::Function<void()> content, rt::Key key) {
+        ProvideOwn<ClickSound>(ui::LocalSoundEffect, [&](ClickSound& s) { s.play = std::move(play); }, std::move(content), key);
+    }
+    void WithClipboardBy(kiln::Function<void(const std::string&)> copy, kiln::Function<std::optional<std::string>()> paste, kiln::Function<void()> content, rt::Key key) {
+        ProvideOwn<TextClipboard>(ui::LocalClipboard, [&](TextClipboard& c) { c.copy = std::move(copy); c.paste = std::move(paste); }, std::move(content), key);
+    }
+    void WithTextToolbarBy(kiln::Function<void(ui::Rect, TextToolbarMenu&)> show, kiln::Function<void()> hide, kiln::Function<void()> content, rt::Key key) {
+        ProvideOwn<Toolbar>(ui::LocalTextToolbar, [&](Toolbar& t) { t.show = std::move(show); t.hide = std::move(hide); }, std::move(content), key);
+    }
+    void WithCursorBlinking(bool blinking, kiln::Function<void()> content, rt::Key key) { C().Provide(ui::LocalCursorBlinkEnabled, blinking, std::move(content), key); }
+    void WithPreview(bool preview, kiln::Function<void()> content, rt::Key key) { C().Provide(ui::LocalInspectionMode, preview, std::move(content), key); }
+    bool IsPreview() { return C().Read(ui::LocalInspectionMode); }
+
     ui::AccessibilityServiceState CurrentAccessibilityServices() {
         const auto& m = C().Read(ui::LocalAccessibilityManager);
         return m ? m->ServiceState() : ui::AccessibilityServiceState{};

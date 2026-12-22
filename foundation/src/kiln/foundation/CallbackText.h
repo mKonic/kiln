@@ -7,6 +7,7 @@
 
 #include <kiln/Function.h>
 
+#include "kiln/foundation/Shapes.h"
 #include "kiln/Internal.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/text/BasicTextField.h"
@@ -128,7 +129,9 @@ namespace kiln::foundation {
         ui::Dp spreadLeft{ 0 }, spreadTop{ 0 }, spreadRight{ 0 }, spreadBottom{ 0 };     // past the letters, or less than them below 0
         bool mergeLines = true;                             // lines that touch are one shape
         std::optional<float> borderWidth;                   // dp; 0: a hairline
-        ui::Color borderColor = ui::Color::Unspecified();
+        ui::Color borderColor = ui::Color::Unspecified();   // one of these three
+        kiln::Function<ui::Color()> borderColorNow;
+        std::optional<gfx::Brush> borderBrush;
         float alpha = 1;
     };
     // The text with that part highlighted; end -1: to its end.
@@ -136,14 +139,34 @@ namespace kiln::foundation {
     // The text with a drawing of your own behind that part, or over it: `layout` says where its letters are.
     text::AnnotatedString DrawnText(const text::AnnotatedString& text, kiln::Function<void(ui::DrawScope& scope, const text::TextLayoutResult& layout, TextRange range)> onDraw,
                                     bool over = false, int start = 0, int end = -1);
+    // A link and how it looks: these styles add to the text's.
+    struct TextLink {
+        std::string target;                                 // an address, or with onClick any text
+        std::optional<text::TextStyle> style, focused, hovered, pressed;
+        kiln::Function<void(const std::string& target)> onClick;        // instead of opening the address
+    };
+    // The text with that part a link.
+    text::AnnotatedString LinkedText(const text::AnnotatedString& text, const TextLink& link, int start = 0, int end = -1);
+    // The mark before an item of a list. Sizes in em are parts of the text's size.
+    struct TextBullet {
+        ShapePtr shape;                                     // a circle
+        text::TextUnit width = text::Em(0.25f), height = text::Em(0.25f), padding = text::Em(0.25f);
+        std::optional<gfx::Brush> brush;                    // the text's colour
+        float alpha = NAN;
+        text::DrawStyle drawStyle;                          // filled, or an outline
+        text::TextUnit indentation = text::Em(1);           // of the item
+    };
+    // The text with that part an item of a list: a paragraph of its own.
+    text::AnnotatedString BulletedText(const text::AnnotatedString& text, const TextBullet& bullet, int start = 0, int end = -1);
 
     // --- Styles ------------------------------------------------------------------------------------
 
-    // The parts of a TextStyle besides colour, size, weight, slant, spacing, line height, alignment,
-    // decoration and background. What is not set comes from around it.
+    // The parts of a TextStyle besides colour, weight, slant, alignment, decoration and background. What is not set comes from around it.
     struct TextStyleDetails {
         std::optional<gfx::Brush> brush;                  // a gradient, in place of the colour
         float brushAlpha = NAN;
+        // These also in em: parts of the size around it, and of its own.
+        std::optional<text::TextUnit> fontSize, letterSpacing, lineHeight;
         std::optional<text::FontFamily> fontFamily;
         std::optional<text::FontSynthesis> fontSynthesis;
         std::optional<std::string> fontFeatures;          // "tnum, smcp"
@@ -163,5 +186,10 @@ namespace kiln::foundation {
         std::optional<text::EmojiSupportMatch> emojiSupport;
     };
     text::TextStyle TextStyleWith(const text::TextStyle& style, const TextStyleDetails& details);
+    // What is `part` of the way from one to the other, 0 to 1: to animate between them.
+    text::TextStyle MixedTextStyle(const text::TextStyle& from, const text::TextStyle& to, float part);
+    gfx::Brush MixedBrush(const gfx::Brush& from, const gfx::Brush& to, float part);
+    // The second, once past half way, when the two are of different kinds.
+    ShapePtr MixedShape(const ShapePtr& from, const ShapePtr& to, float part);
 
 }

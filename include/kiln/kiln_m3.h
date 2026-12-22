@@ -2266,6 +2266,8 @@ struct kiln_m3_wide_navigation_rail_item_options {
     const kiln_m3_navigation_item_icon_position* icon_position;
     const kiln_m3_navigation_item_colors* colors;
     kiln_interaction_source* interaction_source;
+    const kiln_padding* collapsed_indicator_padding;
+    const kiln_padding* expanded_indicator_padding;
 };
 KILN_API void kiln_m3_wide_navigation_rail_item_options_init(kiln_m3_wide_navigation_rail_item_options* s);
 struct kiln_m3_ripple_alpha {

@@ -40,8 +40,10 @@ namespace kiln::constraintlayout::plain {
                     default: return Dimension::WrapContent();
                 }
             }();
-            if (!std::isnan(s.min.value)) d = d.AtLeast(s.min);
-            if (!std::isnan(s.max.value)) d = d.AtMost(s.max);
+            if (s.minWrapContent) d = d.AtLeastWrapContent();
+            else if (!std::isnan(s.min.value)) d = d.AtLeast(s.min);
+            if (s.maxWrapContent) d = d.AtMostWrapContent();
+            else if (!std::isnan(s.max.value)) d = d.AtMost(s.max);
             return d;
         }
         ChainStyle ToStyle(Spread s, float bias) {

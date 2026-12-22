@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_m3.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle};
+use crate::elements::{init, put, Keep, Num, TextSize, TextStyle};
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
@@ -6025,14 +6025,14 @@ impl Text {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
     pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
-    pub fn font_size(mut self, v: impl Num) -> Self { self.options.font_size = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn font_size(mut self, v: impl TextSize) -> Self { self.options.font_size = v.unit(); self }
     pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
     pub fn font_weight(mut self, v: impl Into<crate::FontWeight>) -> Self { self.options.font_weight = self.keep.built(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.options.font_family = self.keep.built(v); self }
-    pub fn letter_spacing(mut self, v: impl Num) -> Self { self.options.letter_spacing = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn letter_spacing(mut self, v: impl TextSize) -> Self { self.options.letter_spacing = v.unit(); self }
     pub fn text_decoration(mut self, v: sys::kiln_text_decoration) -> Self { self.options.text_decoration = self.keep.put(v); self }
     pub fn text_align(mut self, v: sys::kiln_text_align) -> Self { self.options.text_align = self.keep.put(v); self }
-    pub fn line_height(mut self, v: impl Num) -> Self { self.options.line_height = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn line_height(mut self, v: impl TextSize) -> Self { self.options.line_height = v.unit(); self }
     pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.options.overflow = v; self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.options.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
@@ -6047,14 +6047,14 @@ impl TextAnnotatedString {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
     pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
-    pub fn font_size(mut self, v: impl Num) -> Self { self.options.font_size = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn font_size(mut self, v: impl TextSize) -> Self { self.options.font_size = v.unit(); self }
     pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
     pub fn font_weight(mut self, v: impl Into<crate::FontWeight>) -> Self { self.options.font_weight = self.keep.built(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.options.font_family = self.keep.built(v); self }
-    pub fn letter_spacing(mut self, v: impl Num) -> Self { self.options.letter_spacing = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn letter_spacing(mut self, v: impl TextSize) -> Self { self.options.letter_spacing = v.unit(); self }
     pub fn text_decoration(mut self, v: sys::kiln_text_decoration) -> Self { self.options.text_decoration = self.keep.put(v); self }
     pub fn text_align(mut self, v: sys::kiln_text_align) -> Self { self.options.text_align = self.keep.put(v); self }
-    pub fn line_height(mut self, v: impl Num) -> Self { self.options.line_height = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn line_height(mut self, v: impl TextSize) -> Self { self.options.line_height = v.unit(); self }
     pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.options.overflow = v; self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.options.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
@@ -6069,14 +6069,14 @@ impl TextText {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
     pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
-    pub fn font_size(mut self, v: impl Num) -> Self { self.options.font_size = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn font_size(mut self, v: impl TextSize) -> Self { self.options.font_size = v.unit(); self }
     pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
     pub fn font_weight(mut self, v: impl Into<crate::FontWeight>) -> Self { self.options.font_weight = self.keep.built(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.options.font_family = self.keep.built(v); self }
-    pub fn letter_spacing(mut self, v: impl Num) -> Self { self.options.letter_spacing = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn letter_spacing(mut self, v: impl TextSize) -> Self { self.options.letter_spacing = v.unit(); self }
     pub fn text_decoration(mut self, v: sys::kiln_text_decoration) -> Self { self.options.text_decoration = self.keep.put(v); self }
     pub fn text_align(mut self, v: sys::kiln_text_align) -> Self { self.options.text_align = self.keep.put(v); self }
-    pub fn line_height(mut self, v: impl Num) -> Self { self.options.line_height = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn line_height(mut self, v: impl TextSize) -> Self { self.options.line_height = v.unit(); self }
     pub fn overflow(mut self, v: sys::kiln_text_overflow) -> Self { self.options.overflow = v; self }
     pub fn soft_wrap(mut self, v: bool) -> Self { self.options.soft_wrap = v; self }
     pub fn max_lines(mut self, v: i32) -> Self { self.options.max_lines = v; self }
@@ -6427,6 +6427,8 @@ impl WideNavigationRailItem {
     pub fn icon_position(mut self, v: sys::kiln_m3_navigation_item_icon_position) -> Self { self.options.icon_position = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
+    pub fn collapsed_indicator_padding(mut self, v: sys::kiln_padding) -> Self { self.options.collapsed_indicator_padding = self.keep.put(v); self }
+    pub fn expanded_indicator_padding(mut self, v: sys::kiln_padding) -> Self { self.options.expanded_indicator_padding = self.keep.put(v); self }
 }
 #[track_caller]
 pub fn local_material_theme_current() -> sys::kiln_m3_material_theme_values {

@@ -295,6 +295,8 @@ kiln::constraintlayout::plain::Size ToCpp(const kiln_constraint_size* in) {
     v.value = c.value;
     v.min = kiln::capi::ToDp(c.min);
     v.max = kiln::capi::ToDp(c.max);
+    v.minWrapContent = c.min_wrap_content;
+    v.maxWrapContent = c.max_wrap_content;
     return v;
 }
 void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size* out, bool defaults) {
@@ -306,6 +308,8 @@ void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size*
     c.value = float(v.value);
     c.min = (v.min).value;
     c.max = (v.max).value;
+    c.min_wrap_content = bool(v.minWrapContent);
+    c.max_wrap_content = bool(v.maxWrapContent);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;

@@ -2,6 +2,7 @@
 #include "Check.h"
 #include "capi/LanguageScreen.h"
 #include "capi/SystemScreen.h"
+#include "capi/ExtrasScreen.h"
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
 #include "capi/TextScreen.h"
@@ -38,6 +39,7 @@ extern "C" {
     void rust_layout_screen();
     void rust_scroll_screen();
     void rust_detail_screen();
+    void rust_extras_screen();
     void rust_system_screen(const char* folder);
     void rust_input_screen();
     void rust_platform_screen(const char* folder);
@@ -219,6 +221,8 @@ TEST(RustPlacesByConstraints) {
     CHECK_EQ(bounds("title").left, 20 * px);
     CHECK_EQ(bounds("body").left, 70 * px);
     CHECK_EQ(bounds("body").top, 30 * px);
+    CHECK_EQ(bounds("least").Width(), 30 * px);
+    CHECK_EQ(bounds("most").Width(), 30 * px);
 }
 
 TEST(RustTextPicturesStatesAndDrawing) { CheckLanguageScreen([] { rust_language_screen(); }); }
@@ -233,6 +237,7 @@ TEST(RustLayouts) { CheckLayoutScreen([] { rust_layout_screen(); }); }
 TEST(RustScrolling) { CheckScrollScreen([] { rust_scroll_screen(); }); }
 TEST(RustSystem) { CheckSystemScreen([](const char* folder) { rust_system_screen(folder); }); }
 TEST(RustDetails) { CheckDetailScreen([] { rust_detail_screen(); }); }
+TEST(RustExtras) { CheckExtrasScreen([] { rust_extras_screen(); }); }
 
 TEST(RustInput) { CheckInputScreen([] { rust_input_screen(); }); }
 

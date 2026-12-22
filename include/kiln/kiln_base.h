@@ -175,6 +175,7 @@ typedef struct kiln_progress_range kiln_progress_range;
 typedef struct kiln_list_size kiln_list_size;
 typedef struct kiln_list_place kiln_list_place;
 typedef struct kiln_scroll_range kiln_scroll_range;
+typedef struct kiln_fill_value kiln_fill_value;
 typedef struct kiln_named_value kiln_named_value;
 typedef struct kiln_semantics_properties kiln_semantics_properties;
 typedef struct kiln_back_event kiln_back_event;
@@ -183,6 +184,7 @@ typedef struct kiln_image_header kiln_image_header;
 typedef struct kiln_image_corners kiln_image_corners;
 typedef struct kiln_image_load kiln_image_load;
 typedef struct kiln_loaded_image_options kiln_loaded_image_options;
+typedef struct kiln_picture_store kiln_picture_store;
 typedef struct kiln_nested_scrolling kiln_nested_scrolling;
 typedef struct kiln_content_receiving kiln_content_receiving;
 typedef struct kiln_indication_state kiln_indication_state;
@@ -202,6 +204,8 @@ typedef struct kiln_keyboard_options kiln_keyboard_options;
 typedef struct kiln_text_field_line_limits kiln_text_field_line_limits;
 typedef struct kiln_basic_text_field_options kiln_basic_text_field_options;
 typedef struct kiln_text_highlight kiln_text_highlight;
+typedef struct kiln_text_link kiln_text_link;
+typedef struct kiln_text_bullet kiln_text_bullet;
 typedef struct kiln_font_provider kiln_font_provider;
 typedef struct kiln_font_weight kiln_font_weight;
 typedef struct kiln_font kiln_font;
@@ -391,6 +395,12 @@ typedef enum kiln_emoji_support_match {
     KILN_EMOJI_SUPPORT_MATCH_NONE = 1,
     KILN_EMOJI_SUPPORT_MATCH_ALL = 2,
 } kiln_emoji_support_match;
+typedef enum kiln_fill_kind {
+    KILN_FILL_KIND_TEXT = 0,
+    KILN_FILL_KIND_TOGGLE = 1,
+    KILN_FILL_KIND_LIST = 2,
+    KILN_FILL_KIND_DATE = 3,
+} kiln_fill_kind;
 typedef enum kiln_filter_quality {
     KILN_FILTER_QUALITY_NONE = 0,
     KILN_FILTER_QUALITY_LOW = 1,
@@ -827,6 +837,7 @@ typedef struct kiln_fn_appearance_scope { void (*call)(void* user, kiln_appearan
 typedef struct kiln_fn_back_event { void (*call)(void* user, const kiln_back_event* a0); void* user; void (*drop)(void* user); } kiln_fn_back_event;
 typedef struct kiln_fn_backdrop_blur_scope { void (*call)(void* user, kiln_backdrop_blur_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_backdrop_blur_scope;
 typedef struct kiln_fn_blur_scope { void (*call)(void* user, kiln_blur_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_blur_scope;
+typedef struct kiln_fn_bool_to_bool { bool (*call)(void* user, bool a0); void* user; void (*drop)(void* user); } kiln_fn_bool_to_bool;
 typedef struct kiln_fn_bounds_scope { void (*call)(void* user, kiln_bounds_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_bounds_scope;
 typedef struct kiln_fn_cached_drawing { void (*call)(void* user, kiln_cached_drawing* a0); void* user; void (*drop)(void* user); } kiln_fn_cached_drawing;
 typedef struct kiln_fn_child_surface_host { void (*call)(void* user, kiln_child_surface_host* a0); void* user; void (*drop)(void* user); } kiln_fn_child_surface_host;
@@ -843,6 +854,7 @@ typedef struct kiln_fn_draw_indication { void (*call)(void* user, kiln_draw_scop
 typedef struct kiln_fn_draw_scope_text_layout_result_text_range { void (*call)(void* user, kiln_draw_scope* a0, const kiln_text_layout_result* a1, kiln_text_range a2); void* user; void (*drop)(void* user); } kiln_fn_draw_scope_text_layout_result_text_range;
 typedef struct kiln_fn_drop_event { void (*call)(void* user, const kiln_drop_event* a0); void* user; void (*drop)(void* user); } kiln_fn_drop_event;
 typedef struct kiln_fn_drop_event_to_bool { bool (*call)(void* user, const kiln_drop_event* a0); void* user; void (*drop)(void* user); } kiln_fn_drop_event_to_bool;
+typedef struct kiln_fn_fill_value_to_bool { bool (*call)(void* user, const kiln_fill_value* a0); void* user; void (*drop)(void* user); } kiln_fn_fill_value_to_bool;
 typedef struct kiln_fn_flex_box_config_scope { void (*call)(void* user, kiln_flex_box_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_flex_box_config_scope;
 typedef struct kiln_fn_flex_config_scope { void (*call)(void* user, kiln_flex_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_flex_config_scope;
 typedef struct kiln_fn_fling_run_to_bool { bool (*call)(void* user, kiln_fling_run* a0); void* user; void (*drop)(void* user); } kiln_fn_fling_run_to_bool;
@@ -1398,6 +1410,10 @@ struct kiln_pointer_sample {
     float pressure;
     int64_t uptime_millis;
     kiln_offset scroll_delta;
+    kiln_offset window_position;
+    int64_t previous_uptime_millis;
+    kiln_offset pan_delta;
+    float zoom;
     const kiln_pointer_moment* history;   /* NULL: the default */
     size_t history_count;
 };
@@ -1410,6 +1426,9 @@ struct kiln_drop_event {
     const char* text;
     const char* const* uris;   /* NULL: the default */
     size_t uris_count;
+    const char* label;
+    const char* note;
+    bool taken;
 };
 KILN_API void kiln_drop_event_init(kiln_drop_event* s);
 struct kiln_drop_target {
@@ -1430,6 +1449,7 @@ struct kiln_drag_source {
     const char* const* uris;   /* NULL: the default */
     size_t uris_count;
     const char* label;
+    const char* note;
     bool other_apps;
 };
 KILN_API void kiln_drag_source_init(kiln_drag_source* s);
@@ -1469,6 +1489,15 @@ struct kiln_scroll_range {
     bool reversed;
 };
 KILN_API void kiln_scroll_range_init(kiln_scroll_range* s);
+struct kiln_fill_value {
+    size_t size;
+    kiln_fill_kind kind;
+    const char* text;
+    bool on;
+    int32_t index;
+    int64_t date_millis;
+};
+KILN_API void kiln_fill_value_init(kiln_fill_value* s);
 struct kiln_named_value {
     size_t size;
     const char* name;
@@ -1540,6 +1569,22 @@ struct kiln_semantics_properties {
     const char* on_expand_label;
     const char* on_collapse_label;
     const char* on_ime_action_label;
+    bool is_key;
+    kiln_opt_bool password_hidden;
+    kiln_opt_bool test_tags_as_resource_id;
+    const char* class_name;
+    kiln_opt_int ime_action;
+    const char* input_text;
+    const kiln_text_range* text_composition;
+    const kiln_shape* shape;
+    kiln_color background_color;
+    const char* substitution;
+    kiln_opt_bool substitution_shown;
+    kiln_fn_string_to_bool on_set_substitution;
+    kiln_fn_bool_to_bool on_show_substitution;
+    kiln_fn_to_bool on_clear_substitution;
+    const kiln_fill_value* fill_value;
+    kiln_fn_fill_value_to_bool on_fill;
     const kiln_named_value* values;   /* NULL: the default */
     size_t values_count;
 };
@@ -1583,6 +1628,7 @@ struct kiln_image_corners {
 KILN_API void kiln_image_corners_init(kiln_image_corners* s);
 struct kiln_image_load {
     size_t size;
+    const char* store;
     const char* model;
     int32_t width;
     int32_t height;
@@ -1618,6 +1664,15 @@ struct kiln_loaded_image_options {
     int32_t crossfade_millis;
 };
 KILN_API void kiln_loaded_image_options_init(kiln_loaded_image_options* s);
+struct kiln_picture_store {
+    size_t size;
+    int64_t memory_bytes;
+    bool keep_in_memory;
+    bool find_shown;
+    const char* folder;
+    int64_t disk_bytes;
+};
+KILN_API void kiln_picture_store_init(kiln_picture_store* s);
 struct kiln_nested_scrolling {
     size_t size;
     kiln_fn_offset_nested_scroll_source_to_offset on_pre_scroll;
@@ -1800,9 +1855,33 @@ struct kiln_text_highlight {
     bool merge_lines;
     kiln_opt_float border_width;
     kiln_color border_color;
+    kiln_fn_to_color border_color_now;
+    const kiln_brush* border_brush;
     float alpha;
 };
 KILN_API void kiln_text_highlight_init(kiln_text_highlight* s);
+struct kiln_text_link {
+    size_t size;
+    const char* target;
+    const kiln_text_style* style;
+    const kiln_text_style* focused;
+    const kiln_text_style* hovered;
+    const kiln_text_style* pressed;
+    kiln_fn_str on_click;
+};
+KILN_API void kiln_text_link_init(kiln_text_link* s);
+struct kiln_text_bullet {
+    size_t size;
+    const kiln_shape* shape;
+    kiln_text_unit width;
+    kiln_text_unit height;
+    kiln_text_unit padding;
+    const kiln_brush* brush;
+    float alpha;
+    const kiln_text_draw_style* draw_style;   /* NULL: the default */
+    kiln_text_unit indentation;
+};
+KILN_API void kiln_text_bullet_init(kiln_text_bullet* s);
 struct kiln_font_provider {
     size_t size;
     const char* authority;
@@ -1865,6 +1944,9 @@ struct kiln_text_style_details {
     size_t size;
     const kiln_brush* brush;
     float brush_alpha;
+    const kiln_text_unit* font_size;
+    const kiln_text_unit* letter_spacing;
+    const kiln_text_unit* line_height;
     const kiln_font_family* font_family;
     const kiln_font_synthesis* font_synthesis;
     const char* font_features;
@@ -2361,11 +2443,12 @@ KILN_API kiln_painter* kiln_remember_loaded_painter(kiln_key key, const kiln_ima
 KILN_API int64_t kiln_load_picture(const kiln_image_load* load, kiln_fn_loaded_image done_);
 KILN_API void kiln_stop_loading_picture(int64_t load);
 KILN_API const kiln_image_bitmap* kiln_picture_in_memory(const kiln_image_load* load);
-KILN_API void kiln_current_image_cache_sizes(kiln_image_cache_sizes* out);
-KILN_API void kiln_set_image_memory_limit(int64_t bytes);
-KILN_API void kiln_clear_image_memory(void);
-KILN_API void kiln_clear_image_disk(void);
-KILN_API bool kiln_forget_image(const char* memory_key, const char* disk_key);
+KILN_API bool kiln_keep_pictures(const char* store, const kiln_picture_store* options);
+KILN_API void kiln_current_image_cache_sizes(const char* store, kiln_image_cache_sizes* out);
+KILN_API void kiln_set_image_memory_limit(int64_t bytes, const char* store);
+KILN_API void kiln_clear_image_memory(const char* store);
+KILN_API void kiln_clear_image_disk(const char* store);
+KILN_API bool kiln_forget_image(const char* memory_key, const char* disk_key, const char* store);
 /* CallbackInput.h */
 KILN_API kiln_nested_scroller* kiln_remember_nested_scroller(kiln_key key);
 KILN_API kiln_modifier* kiln_mod_nested_scroll_by(const kiln_modifier* m, const kiln_nested_scrolling* scrolling);
@@ -2588,7 +2671,12 @@ KILN_API kiln_modifier* kiln_mod_text_menu_items(const kiln_modifier* m, kiln_fn
 KILN_API kiln_modifier* kiln_mod_filter_text_menu(const kiln_modifier* m, kiln_fn_text_menu_filter filter);
 KILN_API const kiln_annotated_string* kiln_highlighted_text(const kiln_annotated_string* text, const kiln_text_highlight* highlight, int32_t start, int32_t end);
 KILN_API const kiln_annotated_string* kiln_drawn_text(const kiln_annotated_string* text, kiln_fn_draw_scope_text_layout_result_text_range on_draw, bool over, int32_t start, int32_t end);
+KILN_API const kiln_annotated_string* kiln_linked_text(const kiln_annotated_string* text, const kiln_text_link* link, int32_t start, int32_t end);
+KILN_API const kiln_annotated_string* kiln_bulleted_text(const kiln_annotated_string* text, const kiln_text_bullet* bullet, int32_t start, int32_t end);
 KILN_API const kiln_text_style* kiln_text_style_with(const kiln_text_style* style, const kiln_text_style_details* details);
+KILN_API const kiln_text_style* kiln_mixed_text_style(const kiln_text_style* from, const kiln_text_style* to, float part);
+KILN_API const kiln_brush* kiln_mixed_brush(const kiln_brush* from, const kiln_brush* to, float part);
+KILN_API const kiln_shape* kiln_mixed_shape(const kiln_shape* from, const kiln_shape* to, float part);
 /* CallbackTextParts.h */
 KILN_API size_t kiln_text_selection_rects(const kiln_text_layout_result* layout, kiln_text_range range, kiln_rect* items, size_t capacity);
 KILN_API size_t kiln_text_line_boxes(const kiln_text_layout_result* layout, kiln_text_range range, kiln_rect* items, size_t capacity);

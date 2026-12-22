@@ -28,6 +28,7 @@ namespace kiln::constraintlayout::plain {
         SizeKind kind = SizeKind::WrapContent;
         float value = 0;                       // Dp; Percent: 0 to 1; Ratio: width by height
         Dp min = Dp::Unspecified(), max = Dp::Unspecified();
+        bool minWrapContent = false, maxWrapContent = false;   // at least, or at most, as its content; min and max do not count then
     };
 
     // The constraints of one element.

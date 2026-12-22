@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_adaptive.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
+use crate::elements::{init, put, Keep, Num, TextSize, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
@@ -47,6 +47,7 @@ built! { DisplayOptions kiln_adaptive_display_options kiln_adaptive_display_opti
     pub fn panes_when_single(mut self, v: bool) -> Self { self.0.panes_when_single = v; self }
     pub fn panes(mut self, v: impl Into<crate::adaptive_api::PanesOptions>) -> Self { self.0.panes = self.1.built(v); self }
     pub fn drag_handle(mut self, v: bool) -> Self { self.0.drag_handle = v; self }
+    pub fn size_transform(mut self, v: impl Into<crate::SizeTransform>) -> Self { self.0.size_transform = self.1.built(v); self }
     pub fn shared_screens(mut self, v: bool) -> Self { self.0.shared_screens = v; self }
     pub fn enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.0.enter = self.1.built(v); self }
     pub fn pop_enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.0.pop_enter = self.1.built(v); self }
@@ -104,10 +105,14 @@ built! { PanesOptions kiln_adaptive_panes_options kiln_adaptive_panes_options_in
     pub fn start(mut self, v: impl IntoIterator<Item = crate::adaptive_api::Destination>) -> Self { let v = self.1.all(v); self.0.start = v.0; self.0.start_count = v.1; self }
     pub fn anchors(mut self, v: impl IntoIterator<Item = crate::adaptive_api::Anchor>) -> Self { let v = self.1.all(v); self.0.anchors = v.0; self.0.anchors_count = v.1; self }
     pub fn start_anchor(mut self, v: i32) -> Self { self.0.start_anchor = v; self }
+    pub fn anchor_spec(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.0.anchor_spec = v.hold(&mut self.1); self }
+    pub fn fling(mut self, v: *const sys::kiln_fling_behavior) -> Self { self.0.fling = v; self }
+    pub fn take_drag(mut self, v: impl FnMut(f32) -> f32 + 'static) -> Self { put(&mut self.0.take_drag, v.into_callback()); self }
 }
 built! { SuiteItemOptions kiln_adaptive_suite_item_options kiln_adaptive_suite_item_options_init
     pub fn type_(mut self, v: impl Into<sys::kiln_adaptive_suite_type>) -> Self { self.0.type_ = v.into(); self }
     pub fn enabled(mut self, v: bool) -> Self { self.0.enabled = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.0.interaction_source = v.hold(&mut self.1); self }
     pub fn selected_icon_color(mut self, v: sys::kiln_color) -> Self { self.0.selected_icon_color = v; self }
     pub fn selected_text_color(mut self, v: sys::kiln_color) -> Self { self.0.selected_text_color = v; self }
     pub fn indicator_color(mut self, v: sys::kiln_color) -> Self { self.0.indicator_color = v; self }
@@ -123,6 +128,7 @@ built! { SuiteOptions kiln_adaptive_suite_options kiln_adaptive_suite_options_in
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.0.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.0.content_color = v; self }
     pub fn item_arrangement(mut self, v: crate::Arrange) -> Self { self.0.item_arrangement = v.c(); self }
+    pub fn action_alignment(mut self, v: impl Num) -> Self { self.0.action_alignment = v.num(); self }
 }
 built! { Window kiln_adaptive_window kiln_adaptive_window_init
     pub fn width(mut self, v: impl Into<sys::kiln_adaptive_size_class>) -> Self { self.0.width = v.into(); self }
@@ -377,6 +383,7 @@ impl SuiteScaffold {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn item_arrangement(mut self, v: crate::Arrange) -> Self { self.options.item_arrangement = v.c(); self }
+    pub fn action_alignment(mut self, v: impl Num) -> Self { self.options.action_alignment = v.num(); self }
     pub fn state(mut self, v: *mut sys::kiln_adaptive_suite_state) -> Self { self.state = v; self }
     pub fn items(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.items, v.into_callback()); self }
     pub fn action(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.action, v.into_callback()); self }
@@ -387,6 +394,7 @@ element! { SuiteItem suite_item(selected: bool) |keep| { selected: bool = select
 impl SuiteItem {
     pub fn type_(mut self, v: impl Into<sys::kiln_adaptive_suite_type>) -> Self { self.options.type_ = v.into(); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn selected_icon_color(mut self, v: sys::kiln_color) -> Self { self.options.selected_icon_color = v; self }
     pub fn selected_text_color(mut self, v: sys::kiln_color) -> Self { self.options.selected_text_color = v; self }
     pub fn indicator_color(mut self, v: sys::kiln_color) -> Self { self.options.indicator_color = v; self }
@@ -428,6 +436,7 @@ impl Display {
     pub fn panes_when_single(mut self, v: bool) -> Self { self.options.panes_when_single = v; self }
     pub fn panes(mut self, v: impl Into<crate::adaptive_api::PanesOptions>) -> Self { self.options.panes = self.keep.built(v); self }
     pub fn drag_handle(mut self, v: bool) -> Self { self.options.drag_handle = v; self }
+    pub fn size_transform(mut self, v: impl Into<crate::SizeTransform>) -> Self { self.options.size_transform = self.keep.built(v); self }
     pub fn shared_screens(mut self, v: bool) -> Self { self.options.shared_screens = v; self }
     pub fn enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.options.enter = self.keep.built(v); self }
     pub fn pop_enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.options.pop_enter = self.keep.built(v); self }

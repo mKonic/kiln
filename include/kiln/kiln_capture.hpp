@@ -568,6 +568,9 @@ namespace kpp::capture {
         std::string mime_type() const;
         int32_t frame_rate() const;
         int32_t bit_rate() const;
+        int32_t min_bit_rate() const;
+        int32_t max_bit_rate() const;
+        int32_t codec_profile() const;
     private:
         kiln_capture_hdr_profile* m_H;
     };
@@ -742,6 +745,9 @@ namespace kpp::capture {
     inline std::string HdrProfile::mime_type() const { return std::string(kpp::detail::Nz(kiln_capture_hdr_profile_mime_type(m_H))); }
     inline int32_t HdrProfile::frame_rate() const { return kiln_capture_hdr_profile_frame_rate(m_H); }
     inline int32_t HdrProfile::bit_rate() const { return kiln_capture_hdr_profile_bit_rate(m_H); }
+    inline int32_t HdrProfile::min_bit_rate() const { return kiln_capture_hdr_profile_min_bit_rate(m_H); }
+    inline int32_t HdrProfile::max_bit_rate() const { return kiln_capture_hdr_profile_max_bit_rate(m_H); }
+    inline int32_t HdrProfile::codec_profile() const { return kiln_capture_hdr_profile_codec_profile(m_H); }
     inline int32_t HdrProfiles::count() const { return kiln_capture_hdr_profiles_count(m_H); }
     inline HdrProfile HdrProfiles::at(int32_t index) const { return HdrProfile(kiln_capture_hdr_profiles_at(m_H, index)); }
     inline void Overlay::draw_frame(int64_t timestamp_nanos, Callback<kiln_capture_fn_draw_result> done_) const { kiln_capture_overlay_draw_frame(m_H, timestamp_nanos, done_.release()); }

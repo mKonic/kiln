@@ -75,9 +75,17 @@ void kpp_parts_paging() {
 void kpp_parts_constraint() {
     auto set = constraint::remember_set([](constraint::Scope c) {
         c.constrain("a", [](constraint::Item i) { i.center_in("parent"); });
+        // Never smaller than what it holds, and never larger.
+        c.constrain("b", [](constraint::Item i) { i.width(constraint::Size().kind(KILN_CONSTRAINT_SIZE_KIND_PERCENT).value(0.1f).min_wrap_content(true)); });
+        c.constrain("c", [](constraint::Item i) {
+            i.center_horizontally("parent");
+            i.width(constraint::Size().kind(KILN_CONSTRAINT_SIZE_KIND_FILL_TO_CONSTRAINTS).max_wrap_content(true));
+        });
     }, kpp::Key(0));
     kpp::column().content([=] {
-        constraint::layout(set).size(100).content([] { kpp::spacer().layout_id("a").size(20).test_tag("kca"); });
+        constraint::layout(set).size(100).content([] {
+            for (const char* id : { "a", "b", "c" }) kpp::spacer().layout_id(id).size(20).test_tag(std::string("kc") + id);
+        });
     });
 }
 void kpp_parts_navigate(const char* route) { kpp_nav.navigate(route); }

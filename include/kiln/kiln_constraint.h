@@ -150,6 +150,8 @@ struct kiln_constraint_size {
     float value;
     float min;
     float max;
+    bool min_wrap_content;
+    bool max_wrap_content;
 };
 KILN_API void kiln_constraint_size_init(kiln_constraint_size* s);
 

@@ -69,6 +69,9 @@ namespace {
 [[maybe_unused]] kiln::material3::adaptive::plain::PanesLookOptions ToCpp(const kiln_adaptive_panes_look_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::adaptive::plain::PanesLookOptions& v, kiln_adaptive_panes_look_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_adaptive_panes_look_options* FromCppTransient(const kiln::material3::adaptive::plain::PanesLookOptions& v);
+[[maybe_unused]] kiln::foundation::SizeTransform ToCpp(const kiln_size_transform* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::SizeTransform& v, kiln_size_transform* out, bool defaults = false);
+[[maybe_unused]] const kiln_size_transform* FromCppTransient(const kiln::foundation::SizeTransform& v);
 [[maybe_unused]] kiln::material3::adaptive::plain::DisplayOptions ToCpp(const kiln_adaptive_display_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::adaptive::plain::DisplayOptions& v, kiln_adaptive_display_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_adaptive_display_options* FromCppTransient(const kiln::material3::adaptive::plain::DisplayOptions& v);
@@ -79,11 +82,15 @@ namespace {
 [[maybe_unused]] void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties* out, bool defaults = false);
 [[maybe_unused]] const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogProperties& v);
 [[maybe_unused]] kiln::Function<void (const kiln::material3::adaptive::plain::Hinge &)> ToCpp_kiln_adaptive_fn_hinge(kiln_adaptive_fn_hinge f);
+[[maybe_unused]] kiln::Function<float (float)> ToCpp_kiln_fn_float_to_float(kiln_fn_float_to_float f);
+float CallCpp_kiln_fn_float_to_float(void*, float);
 [[maybe_unused]] kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_offset(kiln_fn_int_size_to_int_offset f);
 kiln_int_offset CallCpp_kiln_fn_int_size_to_int_offset(void*, kiln_int_size);
 [[maybe_unused]] kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_size(kiln_fn_int_size_to_int_size f);
 kiln_int_size CallCpp_kiln_fn_int_size_to_int_size(void*, kiln_int_size);
 [[maybe_unused]] kiln::Function<void (kiln::material3::adaptive::plain::Screen &)> ToCpp_kiln_adaptive_fn_screen(kiln_adaptive_fn_screen f);
+[[maybe_unused]] kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_int_size_to_animation_spec(kiln_fn_int_size_int_size_to_animation_spec f);
+const kiln_anim_spec* CallCpp_kiln_fn_int_size_int_size_to_animation_spec(void*, kiln_int_size, kiln_int_size);
 [[maybe_unused]] kiln::Function<int (int, const std::basic_string<char> &)> ToCpp_kiln_adaptive_fn_int_string_to_int(kiln_adaptive_fn_int_string_to_int f);
 [[maybe_unused]] kiln::Function<void (kiln::material3::adaptive::plain::Together &)> ToCpp_kiln_adaptive_fn_together(kiln_adaptive_fn_together f);
 [[maybe_unused]] kiln::Function<void (kiln::material3::adaptive::plain::Inner &)> ToCpp_kiln_adaptive_fn_inner(kiln_adaptive_fn_inner f);
@@ -95,6 +102,16 @@ kiln::Function<void (const kiln::material3::adaptive::plain::Hinge &)> ToCpp_kil
         kiln::capi::CallbackScope scope;
         kiln_adaptive_hinge t1; t1.size = sizeof(t1); FromCpp(x0, &t1);
         o->f.call(o->f.user, &t1);
+    };
+}
+kiln::Function<float (float)> ToCpp_kiln_fn_float_to_float(kiln_fn_float_to_float f) {
+    if (f.call == CallCpp_kiln_fn_float_to_float && !f.drop) return *static_cast<kiln::Function<float (float)>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](float x0) -> float {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user, float(x0));
+        return r;
     };
 }
 kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_offset(kiln_fn_int_size_to_int_offset f) {
@@ -126,6 +143,16 @@ kiln::Function<void (kiln::material3::adaptive::plain::Screen &)> ToCpp_kiln_ada
         o->f.call(o->f.user, h2);
     };
 }
+kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_int_size_to_animation_spec(kiln_fn_int_size_int_size_to_animation_spec f) {
+    if (f.call == CallCpp_kiln_fn_int_size_int_size_to_animation_spec && !f.drop) return *static_cast<kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::ui::IntSize x0, kiln::ui::IntSize x1) -> std::shared_ptr<const kiln::anim::AnimationSpec> {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user, kiln_int_size{ (x0).width, (x0).height }, kiln_int_size{ (x1).width, (x1).height });
+        return (r ? r->spec : nullptr);
+    };
+}
 kiln::Function<int (int, const std::basic_string<char> &)> ToCpp_kiln_adaptive_fn_int_string_to_int(kiln_adaptive_fn_int_string_to_int f) {
     auto o = kiln::capi::Own(f);
     if (!o) return {};
@@ -152,6 +179,29 @@ kiln::Function<void (kiln::material3::adaptive::plain::Inner &)> ToCpp_kiln_adap
         auto* h4 = kiln::capi::HandleTo<kiln_adaptive_inner>(x0);
         o->f.call(o->f.user, h4);
     };
+}
+float CallCpp_kiln_fn_float_to_float(void* u, float a0) {
+    using F = kiln::Function<float (float)>;
+    const auto r = (*static_cast<F*>(u))(a0);
+    return float(r);
+}
+[[maybe_unused]] kiln_fn_float_to_float FromCpp_kiln_fn_float_to_float(kiln::Function<float (float)> fn) {
+    using F = kiln::Function<float (float)>;
+    kiln_fn_float_to_float c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_float_to_float;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_float_to_float Lend_kiln_fn_float_to_float(kiln::Function<float (float)> fn) {
+    kiln_fn_float_to_float c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<float (float)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_float_to_float;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
 }
 kiln_int_offset CallCpp_kiln_fn_int_size_to_int_offset(void* u, kiln_int_size a0) {
     using F = kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)>;
@@ -196,6 +246,29 @@ kiln_int_size CallCpp_kiln_fn_int_size_to_int_size(void* u, kiln_int_size a0) {
     auto kept = std::make_shared<kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)>>(std::move(fn));
     c.user = kept.get();
     c.call = CallCpp_kiln_fn_int_size_to_int_size;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+const kiln_anim_spec* CallCpp_kiln_fn_int_size_int_size_to_animation_spec(void* u, kiln_int_size a0, kiln_int_size a1) {
+    using F = kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>;
+    const auto r = (*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height }, kiln::ui::IntSize{ a1.width, a1.height });
+    return kiln::capi::TransientSpec(r);
+}
+[[maybe_unused]] kiln_fn_int_size_int_size_to_animation_spec FromCpp_kiln_fn_int_size_int_size_to_animation_spec(kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> fn) {
+    using F = kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>;
+    kiln_fn_int_size_int_size_to_animation_spec c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_int_size_int_size_to_animation_spec;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_int_size_int_size_to_animation_spec Lend_kiln_fn_int_size_int_size_to_animation_spec(kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> fn) {
+    kiln_fn_int_size_int_size_to_animation_spec c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_int_size_int_size_to_animation_spec;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -244,6 +317,7 @@ kiln::material3::adaptive::plain::SuiteOptions ToCpp(const kiln_adaptive_suite_o
     v.containerColor = kiln::capi::ToColor(c.container_color);
     v.contentColor = kiln::capi::ToColor(c.content_color);
     v.itemArrangement = kiln::capi::ToArrangement(c.item_arrangement, false);
+    v.actionAlignment = kiln::ui::AlignmentH{ c.action_alignment };
     return v;
 }
 void FromCpp(const kiln::material3::adaptive::plain::SuiteOptions& v, kiln_adaptive_suite_options* out, bool defaults) {
@@ -257,6 +331,7 @@ void FromCpp(const kiln::material3::adaptive::plain::SuiteOptions& v, kiln_adapt
     c.container_color = kiln::capi::FromColor(v.containerColor);
     c.content_color = kiln::capi::FromColor(v.contentColor);
     c.item_arrangement = kiln::capi::FromArrangement(v.itemArrangement);
+    c.action_alignment = (v.actionAlignment).bias;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -275,6 +350,7 @@ kiln::material3::adaptive::plain::SuiteItemOptions ToCpp(const kiln_adaptive_sui
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.type = kiln::material3::adaptive::plain::SuiteType(c.type);
     v.enabled = (c.enabled.set ? std::optional<bool>(c.enabled.value) : std::nullopt);
+    if (c.interaction_source) v.interactionSource = (c.interaction_source ? c.interaction_source->source : nullptr);
     v.selectedIconColor = kiln::capi::ToColor(c.selected_icon_color);
     v.selectedTextColor = kiln::capi::ToColor(c.selected_text_color);
     v.indicatorColor = kiln::capi::ToColor(c.indicator_color);
@@ -291,6 +367,7 @@ void FromCpp(const kiln::material3::adaptive::plain::SuiteItemOptions& v, kiln_a
     c.size = sizeof(c);
     c.type = kiln_adaptive_suite_type(v.type);
     c.enabled = kiln_opt_bool{ (v.enabled).has_value(), (v.enabled).value_or(bool{}) };
+    c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
     c.selected_icon_color = kiln::capi::FromColor(v.selectedIconColor);
     c.selected_text_color = kiln::capi::FromColor(v.selectedTextColor);
     c.indicator_color = kiln::capi::FromColor(v.indicatorColor);
@@ -425,6 +502,9 @@ kiln::material3::adaptive::plain::PanesOptions ToCpp(const kiln_adaptive_panes_o
     if (c.start) { v.start.clear(); for (size_t i = 0; i < c.start_count; ++i) v.start.insert(v.start.end(), ToCpp(&c.start[i])); }
     if (c.anchors) { v.anchors.clear(); for (size_t i = 0; i < c.anchors_count; ++i) v.anchors.insert(v.anchors.end(), ToCpp(&c.anchors[i])); }
     v.startAnchor = c.start_anchor;
+    if (c.anchor_spec) v.anchorSpec = (c.anchor_spec ? c.anchor_spec->spec : nullptr);
+    if (c.fling) v.fling = (c.fling ? c.fling->fling : kiln::foundation::FlingBehavior{});
+    if (c.take_drag.call) v.takeDrag = ToCpp_kiln_fn_float_to_float(c.take_drag);
     return v;
 }
 void FromCpp(const kiln::material3::adaptive::plain::PanesOptions& v, kiln_adaptive_panes_options* out, bool defaults) {
@@ -448,6 +528,9 @@ void FromCpp(const kiln::material3::adaptive::plain::PanesOptions& v, kiln_adapt
     if (!defaults && !v.start.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_adaptive_destination>>(); for (const auto& x : v.start) { kiln_adaptive_destination t5{}; t5.size = sizeof(t5); FromCpp(x, &t5); l->push_back(t5); } c.start = l->data(); c.start_count = l->size(); }
     if (!defaults && !v.anchors.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_adaptive_anchor>>(); for (const auto& x : v.anchors) { kiln_adaptive_anchor t6{}; t6.size = sizeof(t6); FromCpp(x, &t6); l->push_back(t6); } c.anchors = l->data(); c.anchors_count = l->size(); }
     c.start_anchor = int32_t(v.startAnchor);
+    c.anchor_spec = kiln::capi::TransientSpec(v.anchorSpec);
+    c.fling = kiln::capi::TransientFling(v.fling);
+    if (!defaults) c.take_drag = Lend_kiln_fn_float_to_float(v.takeDrag);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -768,6 +851,33 @@ const kiln_adaptive_panes_look_options* FromCppTransient(const kiln::material3::
     FromCpp(v, c);
     return c;
 }
+kiln::foundation::SizeTransform ToCpp(const kiln_size_transform* in) {
+    kiln::foundation::SizeTransform v{};
+    if (!in) return v;
+    kiln_size_transform c;
+    kiln_size_transform_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.clip = c.clip;
+    if (c.spec.call) v.spec = ToCpp_kiln_fn_int_size_int_size_to_animation_spec(c.spec);
+    return v;
+}
+void FromCpp(const kiln::foundation::SizeTransform& v, kiln_size_transform* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_size_transform c{};
+    c.size = sizeof(c);
+    c.clip = bool(v.clip);
+    if (!defaults) c.spec = Lend_kiln_fn_int_size_int_size_to_animation_spec(v.spec);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_size_transform* FromCppTransient(const kiln::foundation::SizeTransform& v) {
+    auto* c = kiln::capi::NewTransient<kiln_size_transform>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::material3::adaptive::plain::DisplayOptions ToCpp(const kiln_adaptive_display_options* in) {
     kiln::material3::adaptive::plain::DisplayOptions v{};
     if (!in) return v;
@@ -780,6 +890,7 @@ kiln::material3::adaptive::plain::DisplayOptions ToCpp(const kiln_adaptive_displ
     v.panesWhenSingle = c.panes_when_single;
     if (c.panes) v.panes = (c.panes ? std::optional<kiln::material3::adaptive::plain::PanesOptions>(ToCpp(c.panes)) : std::nullopt);
     v.dragHandle = c.drag_handle;
+    if (c.size_transform) v.sizeTransform = (c.size_transform ? std::optional<kiln::foundation::SizeTransform>(ToCpp(c.size_transform)) : std::nullopt);
     v.sharedScreens = c.shared_screens;
     if (c.enter) v.enter = (c.enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.enter)) : std::nullopt);
     if (c.pop_enter) v.popEnter = (c.pop_enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.pop_enter)) : std::nullopt);
@@ -805,6 +916,7 @@ void FromCpp(const kiln::material3::adaptive::plain::DisplayOptions& v, kiln_ada
     c.panes_when_single = bool(v.panesWhenSingle);
     c.panes = ([&]() -> const kiln_adaptive_panes_options* { if (!(v.panes)) return nullptr;  return FromCppTransient((*(v.panes))); }());
     c.drag_handle = bool(v.dragHandle);
+    c.size_transform = ([&]() -> const kiln_size_transform* { if (!(v.sizeTransform)) return nullptr;  return FromCppTransient((*(v.sizeTransform))); }());
     c.shared_screens = bool(v.sharedScreens);
     c.enter = ([&]() -> const kiln_enter_transition* { if (!(v.enter)) return nullptr;  return FromCppTransient((*(v.enter))); }());
     c.pop_enter = ([&]() -> const kiln_enter_transition* { if (!(v.popEnter)) return nullptr;  return FromCppTransient((*(v.popEnter))); }());

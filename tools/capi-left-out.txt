@@ -163,7 +163,7 @@ kiln_layout), with callbacks.
     core/ui/PlatformTextInput.h: InterceptPlatformTextInput EstablishTextInputSession PlatformTextInputModifierNode PlatformTextInputSession PlatformTextInputInterceptor
     core/ui/Pointer.h: HistoricalChange PointerButtons PointerEvent RawPointer RawPointerEvent FrameRateVote PointerInputModifier
     core/ui/Popup.h: PopupLayer
-    core/ui/Semantics.h: CalculateSemanticsConfiguration GetAllSemanticsNodes ForEachUncoveredSemanticsNode TextSpanSemantics CustomAccessibilityAction FillableData InputTextSuggestionState SemanticsModifier SemanticsNode
+    core/ui/Semantics.h: CalculateSemanticsConfiguration GetAllSemanticsNodes ForEachUncoveredSemanticsNode TextSpanSemantics CustomAccessibilityAction InputTextSuggestionState SemanticsModifier SemanticsNode
     core/ui/Window.h: DialogWindowProperties PlatformDialog PopupWindowProperties PlatformPopup
     foundation/foundation/AsyncImage.h: CrossfadePainter AsyncImagePainter
     foundation/foundation/Border.h: BorderRenderer
@@ -190,7 +190,7 @@ The text field's and the selection's own workings. Apps use kiln_text_field_stat
 transformations and callbacks.
     core/ui/SpellCheck.h: CorrectSpellCheckResults SpellCheckSpan
     core/ui/TextInput.h: IsPasswordKeyboard StylusHandwritingSupportedFlag IsStylusHandwritingSupported CursorAnchorInfo HandwritingGesture
-    core/ui/TextToolbar.h: TextToolbarEntry TextToolbarSelection TextToolbarClient TextClassificationInfo HostIcon
+    core/ui/TextToolbar.h: TextToolbarSelection TextToolbarClient TextClassificationInfo HostIcon
     foundation/foundation/contextmenu/ContextMenuUi.h: DefaultContextMenuColors ComputeContextMenuColors ContextMenuColumnBuilder ContextMenuItem ContextMenuPopup AlignPopupAxis ContextMenuColors ContextMenuScope
     foundation/foundation/text/BasicText.h: DrawTextLayout DrawAnnotationsBehind DrawAnnotationsOver
     foundation/foundation/text/HandlePopup.h: HandlePopup

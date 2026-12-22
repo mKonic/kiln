@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_constraint.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
+use crate::elements::{init, put, Keep, Num, TextSize, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
@@ -68,6 +68,8 @@ built! { Size kiln_constraint_size kiln_constraint_size_init
     pub fn value(mut self, v: impl Num) -> Self { self.0.value = v.num(); self }
     pub fn min(mut self, v: impl Num) -> Self { self.0.min = v.num(); self }
     pub fn max(mut self, v: impl Num) -> Self { self.0.max = v.num(); self }
+    pub fn min_wrap_content(mut self, v: bool) -> Self { self.0.min_wrap_content = v; self }
+    pub fn max_wrap_content(mut self, v: bool) -> Self { self.0.max_wrap_content = v; self }
 }
 built! { MotionCarouselOptions kiln_motion_carousel_options kiln_motion_carousel_options_init
     pub fn backward_transition(mut self, v: impl std::fmt::Display) -> Self { self.0.backward_transition = self.1.str(v.to_string()); self }

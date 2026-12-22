@@ -25,6 +25,13 @@ pub const UNSPECIFIED: Color = 0;
 pub trait Num { fn num(self) -> f32; }
 impl Num for f32 { fn num(self) -> f32 { self } }
 impl Num for i32 { fn num(self) -> f32 { self as f32 } }
+/// A size in a text: `12` or `12.5` in sp, or [`em`] of the text's own size.
+pub trait TextSize { fn unit(self) -> sys::kiln_text_unit; }
+impl TextSize for f32 { fn unit(self) -> sys::kiln_text_unit { sys::kiln_text_unit { value: self, type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP } } }
+impl TextSize for i32 { fn unit(self) -> sys::kiln_text_unit { (self as f32).unit() } }
+impl TextSize for sys::kiln_text_unit { fn unit(self) -> sys::kiln_text_unit { self } }
+/// So many times the size of the text it is in.
+pub fn em(times: impl Num) -> sys::kiln_text_unit { sys::kiln_text_unit { value: times.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_EM } }
 
 /// A place, size or rectangle: `(x, y)`, `(width, height)` or `(left, top, right, bottom)`, or the C struct.
 pub trait Coords<T> { fn coords(self) -> T; }
@@ -128,7 +135,12 @@ impl Answer<*const std::ffi::c_char> for &str {
 #[doc(hidden)]
 pub trait CStruct: 'static {}
 impl<T: CStruct> Answer<*const T> for T { type Kept = Box<T>; fn answer(self) -> (*const T, Box<T>) { let b = Box::new(self); (&*b, b) } }
-impl<T: CStruct, A: Answer<*const T>> Answer<*const T> for Option<A> {
+/// What a pointer that may be null is to: a C struct, or a text.
+#[doc(hidden)]
+pub trait MayBeNone: 'static {}
+impl<T: CStruct> MayBeNone for T {}
+impl MayBeNone for std::ffi::c_char {}
+impl<T: MayBeNone, A: Answer<*const T>> Answer<*const T> for Option<A> {
     type Kept = Option<A::Kept>;
     fn answer(self) -> (*const T, Self::Kept) { self.map_or((std::ptr::null(), None), |a| { let (p, kept) = a.answer(); (p, Some(kept)) }) }
 }

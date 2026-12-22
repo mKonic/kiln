@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_platform.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
+use crate::elements::{init, put, Keep, Num, TextSize, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
@@ -13,6 +13,7 @@ crate::__kiln_callback!(sys::kiln_platform_fn_browser_tab_place, (a0: &sys::kiln
 crate::__kiln_callback!(sys::kiln_platform_fn_color_to_bool, (a0: sys::kiln_color) -> bool);
 crate::__kiln_callback!(sys::kiln_platform_fn_credential_answer, (a0: *mut sys::kiln_platform_credential_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_grants, (a0: *mut sys::kiln_platform_grants) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_haptic_feedback_type, (a0: sys::kiln_haptic_feedback_type) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_heard, (a0: *mut sys::kiln_platform_heard) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_ime_action, (a0: sys::kiln_ime_action) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string, (a0: i32, a1: crate::TextArg<'_>) -> ());
@@ -23,12 +24,16 @@ crate::__kiln_callback!(sys::kiln_platform_fn_picked, (a0: *mut sys::kiln_platfo
 crate::__kiln_callback!(sys::kiln_platform_fn_picture_colors, (a0: *mut sys::kiln_platform_picture_colors) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_position, (a0: *mut sys::kiln_platform_position) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_recognition_error, (a0: sys::kiln_recognition_error) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_rect_text_toolbar_menu, (a0: sys::kiln_rect, a1: *mut sys::kiln_platform_text_toolbar_menu) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_sensor_reading, (a0: *mut sys::kiln_platform_sensor_reading) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_settings_changes, (a0: *mut sys::kiln_platform_settings_changes) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_signed_in, (a0: i32, a1: crate::TextArg<'_>) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_extra_values, (a0: crate::TextArg<'_>, a1: *mut sys::kiln_platform_extra_values) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_int, (a0: crate::TextArg<'_>, a1: i32) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_to_string, (a0: crate::TextArg<'_>) -> kept *const std::ffi::c_char);
+crate::__kiln_callback!(sys::kiln_platform_fn_to_opt_string, () -> kept *const std::ffi::c_char);
 crate::__kiln_callback!(sys::kiln_platform_fn_transfer_answer, (a0: *mut sys::kiln_platform_transfer_answer) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_transfer_piece, (a0: *mut sys::kiln_platform_transfer_piece) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_inputs, (a0: *mut sys::kiln_platform_work_inputs) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_list, (a0: *mut sys::kiln_platform_work_list) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_run, (a0: *mut sys::kiln_platform_work_run) -> ());
@@ -64,6 +69,7 @@ pub type Picker = sys::kiln_platform_picker;
 pub type PictureColors = sys::kiln_platform_picture_colors;
 pub type Position = sys::kiln_platform_position;
 pub type Screen = sys::kiln_platform_screen;
+pub type SensorReading = sys::kiln_platform_sensor_reading;
 pub type Settings = sys::kiln_platform_settings;
 pub type SettingsChanges = sys::kiln_platform_settings_changes;
 pub type SharedWithApp = sys::kiln_platform_shared_with_app;
@@ -74,7 +80,9 @@ pub type SpeechVoice = sys::kiln_platform_speech_voice;
 pub type SpeechVoices = sys::kiln_platform_speech_voices;
 pub type StoredText = sys::kiln_platform_stored_text;
 pub type Surroundings = sys::kiln_platform_surroundings;
+pub type TextToolbarMenu = sys::kiln_platform_text_toolbar_menu;
 pub type TransferAnswer = sys::kiln_platform_transfer_answer;
+pub type TransferPiece = sys::kiln_platform_transfer_piece;
 pub type TypedInput = sys::kiln_platform_typed_input;
 pub type WorkChain = sys::kiln_platform_work_chain;
 pub type WorkInputs = sys::kiln_platform_work_inputs;
@@ -878,6 +886,11 @@ impl From<SpeechUse> for sys::kiln_platform_speech_use { fn from(v: SpeechUse) -
 impl PartialEq<SpeechUse> for sys::kiln_platform_speech_use { fn eq(&self, other: &SpeechUse) -> bool { *self == sys::kiln_platform_speech_use::from(*other) } }
 impl From<sys::kiln_platform_speech_use> for SpeechUse { fn from(v: sys::kiln_platform_speech_use) -> Self { match v { sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_CALL => SpeechUse::Call, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_ALARM => SpeechUse::Alarm, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_NOTIFICATION => SpeechUse::Notification, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_ACCESSIBILITY => SpeechUse::Accessibility, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_NAVIGATION => SpeechUse::Navigation, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_GAME => SpeechUse::Game, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_ASSISTANT => SpeechUse::Assistant, _ => SpeechUse::Media } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextToolbarEntry { Copy, Paste, Cut, SelectAll, Autofill }
+impl From<TextToolbarEntry> for sys::kiln_platform_text_toolbar_entry { fn from(v: TextToolbarEntry) -> Self { match v { TextToolbarEntry::Copy => Self::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_COPY, TextToolbarEntry::Paste => Self::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_PASTE, TextToolbarEntry::Cut => Self::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_CUT, TextToolbarEntry::SelectAll => Self::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_SELECT_ALL, TextToolbarEntry::Autofill => Self::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_AUTOFILL } } }
+impl PartialEq<TextToolbarEntry> for sys::kiln_platform_text_toolbar_entry { fn eq(&self, other: &TextToolbarEntry) -> bool { *self == sys::kiln_platform_text_toolbar_entry::from(*other) } }
+impl From<sys::kiln_platform_text_toolbar_entry> for TextToolbarEntry { fn from(v: sys::kiln_platform_text_toolbar_entry) -> Self { match v { sys::kiln_platform_text_toolbar_entry::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_PASTE => TextToolbarEntry::Paste, sys::kiln_platform_text_toolbar_entry::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_CUT => TextToolbarEntry::Cut, sys::kiln_platform_text_toolbar_entry::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_SELECT_ALL => TextToolbarEntry::SelectAll, sys::kiln_platform_text_toolbar_entry::KILN_PLATFORM_TEXT_TOOLBAR_ENTRY_AUTOFILL => TextToolbarEntry::Autofill, _ => TextToolbarEntry::Copy } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone { Vibrant, LightVibrant, DarkVibrant, Muted, LightMuted, DarkMuted }
 impl From<Tone> for sys::kiln_platform_tone { fn from(v: Tone) -> Self { match v { Tone::Vibrant => Self::KILN_PLATFORM_TONE_VIBRANT, Tone::LightVibrant => Self::KILN_PLATFORM_TONE_LIGHT_VIBRANT, Tone::DarkVibrant => Self::KILN_PLATFORM_TONE_DARK_VIBRANT, Tone::Muted => Self::KILN_PLATFORM_TONE_MUTED, Tone::LightMuted => Self::KILN_PLATFORM_TONE_LIGHT_MUTED, Tone::DarkMuted => Self::KILN_PLATFORM_TONE_DARK_MUTED } } }
 impl PartialEq<Tone> for sys::kiln_platform_tone { fn eq(&self, other: &Tone) -> bool { *self == sys::kiln_platform_tone::from(*other) } }
@@ -922,6 +935,11 @@ pub enum SemanticStyle { Unspecified, Info, Safe, Caution, Danger }
 impl From<SemanticStyle> for sys::kiln_semantic_style { fn from(v: SemanticStyle) -> Self { match v { SemanticStyle::Unspecified => Self::KILN_SEMANTIC_STYLE_UNSPECIFIED, SemanticStyle::Info => Self::KILN_SEMANTIC_STYLE_INFO, SemanticStyle::Safe => Self::KILN_SEMANTIC_STYLE_SAFE, SemanticStyle::Caution => Self::KILN_SEMANTIC_STYLE_CAUTION, SemanticStyle::Danger => Self::KILN_SEMANTIC_STYLE_DANGER } } }
 impl PartialEq<SemanticStyle> for sys::kiln_semantic_style { fn eq(&self, other: &SemanticStyle) -> bool { *self == sys::kiln_semantic_style::from(*other) } }
 impl From<sys::kiln_semantic_style> for SemanticStyle { fn from(v: sys::kiln_semantic_style) -> Self { match v { sys::kiln_semantic_style::KILN_SEMANTIC_STYLE_INFO => SemanticStyle::Info, sys::kiln_semantic_style::KILN_SEMANTIC_STYLE_SAFE => SemanticStyle::Safe, sys::kiln_semantic_style::KILN_SEMANTIC_STYLE_CAUTION => SemanticStyle::Caution, sys::kiln_semantic_style::KILN_SEMANTIC_STYLE_DANGER => SemanticStyle::Danger, _ => SemanticStyle::Unspecified } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SensorType { Accelerometer, MagneticField, Gyroscope, Light, Pressure, Proximity, Gravity, LinearAcceleration, RotationVector, RelativeHumidity, AmbientTemperature, GameRotationVector, StepDetector, StepCounter, GeomagneticRotationVector, HeartRate }
+impl From<SensorType> for sys::kiln_sensor_type { fn from(v: SensorType) -> Self { match v { SensorType::Accelerometer => Self::KILN_SENSOR_TYPE_ACCELEROMETER, SensorType::MagneticField => Self::KILN_SENSOR_TYPE_MAGNETIC_FIELD, SensorType::Gyroscope => Self::KILN_SENSOR_TYPE_GYROSCOPE, SensorType::Light => Self::KILN_SENSOR_TYPE_LIGHT, SensorType::Pressure => Self::KILN_SENSOR_TYPE_PRESSURE, SensorType::Proximity => Self::KILN_SENSOR_TYPE_PROXIMITY, SensorType::Gravity => Self::KILN_SENSOR_TYPE_GRAVITY, SensorType::LinearAcceleration => Self::KILN_SENSOR_TYPE_LINEAR_ACCELERATION, SensorType::RotationVector => Self::KILN_SENSOR_TYPE_ROTATION_VECTOR, SensorType::RelativeHumidity => Self::KILN_SENSOR_TYPE_RELATIVE_HUMIDITY, SensorType::AmbientTemperature => Self::KILN_SENSOR_TYPE_AMBIENT_TEMPERATURE, SensorType::GameRotationVector => Self::KILN_SENSOR_TYPE_GAME_ROTATION_VECTOR, SensorType::StepDetector => Self::KILN_SENSOR_TYPE_STEP_DETECTOR, SensorType::StepCounter => Self::KILN_SENSOR_TYPE_STEP_COUNTER, SensorType::GeomagneticRotationVector => Self::KILN_SENSOR_TYPE_GEOMAGNETIC_ROTATION_VECTOR, SensorType::HeartRate => Self::KILN_SENSOR_TYPE_HEART_RATE } } }
+impl PartialEq<SensorType> for sys::kiln_sensor_type { fn eq(&self, other: &SensorType) -> bool { *self == sys::kiln_sensor_type::from(*other) } }
+impl From<sys::kiln_sensor_type> for SensorType { fn from(v: sys::kiln_sensor_type) -> Self { match v { sys::kiln_sensor_type::KILN_SENSOR_TYPE_MAGNETIC_FIELD => SensorType::MagneticField, sys::kiln_sensor_type::KILN_SENSOR_TYPE_GYROSCOPE => SensorType::Gyroscope, sys::kiln_sensor_type::KILN_SENSOR_TYPE_LIGHT => SensorType::Light, sys::kiln_sensor_type::KILN_SENSOR_TYPE_PRESSURE => SensorType::Pressure, sys::kiln_sensor_type::KILN_SENSOR_TYPE_PROXIMITY => SensorType::Proximity, sys::kiln_sensor_type::KILN_SENSOR_TYPE_GRAVITY => SensorType::Gravity, sys::kiln_sensor_type::KILN_SENSOR_TYPE_LINEAR_ACCELERATION => SensorType::LinearAcceleration, sys::kiln_sensor_type::KILN_SENSOR_TYPE_ROTATION_VECTOR => SensorType::RotationVector, sys::kiln_sensor_type::KILN_SENSOR_TYPE_RELATIVE_HUMIDITY => SensorType::RelativeHumidity, sys::kiln_sensor_type::KILN_SENSOR_TYPE_AMBIENT_TEMPERATURE => SensorType::AmbientTemperature, sys::kiln_sensor_type::KILN_SENSOR_TYPE_GAME_ROTATION_VECTOR => SensorType::GameRotationVector, sys::kiln_sensor_type::KILN_SENSOR_TYPE_STEP_DETECTOR => SensorType::StepDetector, sys::kiln_sensor_type::KILN_SENSOR_TYPE_STEP_COUNTER => SensorType::StepCounter, sys::kiln_sensor_type::KILN_SENSOR_TYPE_GEOMAGNETIC_ROTATION_VECTOR => SensorType::GeomagneticRotationVector, sys::kiln_sensor_type::KILN_SENSOR_TYPE_HEART_RATE => SensorType::HeartRate, _ => SensorType::Accelerometer } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SystemBarStyleMode { Auto, Dark, Light }
 impl From<SystemBarStyleMode> for sys::kiln_system_bar_style_mode { fn from(v: SystemBarStyleMode) -> Self { match v { SystemBarStyleMode::Auto => Self::KILN_SYSTEM_BAR_STYLE_MODE_AUTO, SystemBarStyleMode::Dark => Self::KILN_SYSTEM_BAR_STYLE_MODE_DARK, SystemBarStyleMode::Light => Self::KILN_SYSTEM_BAR_STYLE_MODE_LIGHT } } }
@@ -1007,6 +1025,9 @@ pub trait TransferAnswerMethods: Copy {
     fn error(self) -> String;
     fn url(self) -> String;
     fn body(self) -> String;
+    fn body_bytes(self) -> Vec<u8>;
+    fn problem(self) -> String;
+    fn header_names(self) -> Vec<String>;
     fn header(self, name: impl std::fmt::Display) -> Vec<String>;
 }
 impl TransferAnswerMethods for *mut sys::kiln_platform_transfer_answer {
@@ -1015,7 +1036,21 @@ impl TransferAnswerMethods for *mut sys::kiln_platform_transfer_answer {
     fn error(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_error(self) }) }
     fn url(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_url(self) }) }
     fn body(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_body(self) }) }
+    fn body_bytes(self) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_platform_transfer_answer_body_bytes(self, items, capacity) }) }
+    fn problem(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_answer_problem(self) }) }
+    fn header_names(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_transfer_answer_header_names(self, items, capacity) }) }
     fn header(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_transfer_answer_header(self, keep.str(name.to_string()), items, capacity) }) }
+}
+/// What a `*mut sys::kiln_platform_transfer_piece` can do.
+pub trait TransferPieceMethods: Copy {
+    fn size(self) -> i32;
+    fn bytes(self) -> Vec<u8>;
+    fn text(self) -> String;
+}
+impl TransferPieceMethods for *mut sys::kiln_platform_transfer_piece {
+    fn size(self) -> i32 { unsafe { sys::kiln_platform_transfer_piece_size(self) } }
+    fn bytes(self) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_platform_transfer_piece_bytes(self, items, capacity) }) }
+    fn text(self) -> String { crate::from_c(unsafe { sys::kiln_platform_transfer_piece_text(self) }) }
 }
 /// What a `*mut sys::kiln_platform_picture_colors` can do.
 pub trait PictureColorsMethods: Copy {
@@ -1037,6 +1072,15 @@ impl PictureColorsMethods for *mut sys::kiln_platform_picture_colors {
     fn find(self, tone: impl Into<sys::kiln_platform_tone>) -> i32 { unsafe { sys::kiln_platform_picture_colors_find(self, tone.into()) } }
     fn dominant(self) -> i32 { unsafe { sys::kiln_platform_picture_colors_dominant(self) } }
     fn target(self, index: i32) -> i32 { unsafe { sys::kiln_platform_picture_colors_target(self, index) } }
+}
+/// What a `*mut sys::kiln_platform_text_toolbar_menu` can do.
+pub trait TextToolbarMenuMethods: Copy {
+    fn has(self, entry: impl Into<sys::kiln_platform_text_toolbar_entry>) -> bool;
+    fn choose(self, entry: impl Into<sys::kiln_platform_text_toolbar_entry>);
+}
+impl TextToolbarMenuMethods for *mut sys::kiln_platform_text_toolbar_menu {
+    fn has(self, entry: impl Into<sys::kiln_platform_text_toolbar_entry>) -> bool { unsafe { sys::kiln_platform_text_toolbar_menu_has(self, entry.into()) } }
+    fn choose(self, entry: impl Into<sys::kiln_platform_text_toolbar_entry>) { unsafe { sys::kiln_platform_text_toolbar_menu_choose(self, entry.into()) } }
 }
 /// What a `*mut sys::kiln_platform_notification_answer` can do.
 pub trait NotificationAnswerMethods: Copy {
@@ -1092,6 +1136,17 @@ impl PositionMethods for *mut sys::kiln_platform_position {
     fn bearing(self) -> Option<f32> { crate::given!(unsafe { sys::kiln_platform_position_bearing(self) }) }
     fn time_millis(self) -> i64 { unsafe { sys::kiln_platform_position_time_millis(self) } }
     fn provider(self) -> String { crate::from_c(unsafe { sys::kiln_platform_position_provider(self) }) }
+}
+/// What a `*mut sys::kiln_platform_sensor_reading` can do.
+pub trait SensorReadingMethods: Copy {
+    fn values(self) -> Vec<f32>;
+    fn accuracy(self) -> i32;
+    fn time_nanos(self) -> i64;
+}
+impl SensorReadingMethods for *mut sys::kiln_platform_sensor_reading {
+    fn values(self) -> Vec<f32> { crate::listed(|items, capacity| unsafe { sys::kiln_platform_sensor_reading_values(self, items, capacity) }) }
+    fn accuracy(self) -> i32 { unsafe { sys::kiln_platform_sensor_reading_accuracy(self) } }
+    fn time_nanos(self) -> i64 { unsafe { sys::kiln_platform_sensor_reading_time_nanos(self) } }
 }
 /// What a `*mut sys::kiln_platform_heard` can do.
 pub trait HeardMethods: Copy {
@@ -1246,6 +1301,10 @@ pub trait SharedWithAppMethods: Copy {
     fn stream_count(self) -> i32;
     fn stream(self, index: i32) -> String;
     fn from_package(self) -> Option<String>;
+    fn from_activity(self) -> Option<String>;
+    fn mail_to(self) -> Vec<String>;
+    fn mail_cc(self) -> Vec<String>;
+    fn mail_bcc(self) -> Vec<String>;
 }
 impl SharedWithAppMethods for *mut sys::kiln_platform_shared_with_app {
     fn mime_type(self) -> String { crate::from_c(unsafe { sys::kiln_platform_shared_with_app_mime_type(self) }) }
@@ -1255,6 +1314,10 @@ impl SharedWithAppMethods for *mut sys::kiln_platform_shared_with_app {
     fn stream_count(self) -> i32 { unsafe { sys::kiln_platform_shared_with_app_stream_count(self) } }
     fn stream(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_platform_shared_with_app_stream(self, index) }) }
     fn from_package(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_shared_with_app_from_package(self) }) }
+    fn from_activity(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_shared_with_app_from_activity(self) }) }
+    fn mail_to(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_shared_with_app_mail_to(self, items, capacity) }) }
+    fn mail_cc(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_shared_with_app_mail_cc(self, items, capacity) }) }
+    fn mail_bcc(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_shared_with_app_mail_bcc(self, items, capacity) }) }
 }
 /// What a `*mut sys::kiln_platform_browser_session` can do.
 pub trait BrowserSessionMethods: Copy {
@@ -1957,6 +2020,7 @@ pub fn is_leap_year(year: i32) -> bool { unsafe { sys::kiln_platform_is_leap_yea
 pub fn current_network() -> sys::kiln_network_state { let mut out: sys::kiln_network_state = init(sys::kiln_network_state_init); unsafe { sys::kiln_platform_current_network(&mut out) }; out }
 pub fn start_transfer_with<R: crate::elements::Shown>(transfer: impl Into<crate::platform_api::Transfer>, done_: impl FnMut(*mut sys::kiln_platform_transfer_answer) -> R + 'static, progress: impl IntoCallback<sys::kiln_platform_fn_long_long>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_start_transfer(keep.built(transfer), done_.into_callback(), progress.into_callback()) } }
 pub fn start_transfer<R: crate::elements::Shown>(transfer: impl Into<crate::platform_api::Transfer>, done_: impl FnMut(*mut sys::kiln_platform_transfer_answer) -> R + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_start_transfer(keep.built(transfer), done_.into_callback(), Default::default()) } }
+pub fn start_streaming<R: crate::elements::Shown, R1: crate::elements::Shown>(transfer: impl Into<crate::platform_api::Transfer>, on_piece: impl FnMut(*mut sys::kiln_platform_transfer_piece) -> R + 'static, done_: impl FnMut(*mut sys::kiln_platform_transfer_answer) -> R1 + 'static) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_start_streaming(keep.built(transfer), on_piece.into_callback(), done_.into_callback()) } }
 pub fn stop_transfer(transfer: i64) { unsafe { sys::kiln_platform_stop_transfer(transfer) } }
 pub fn url_encode(value: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_url_encode(keep.str(value.to_string())) }) }
 pub fn form_body(fields: impl IntoIterator<Item = crate::platform_api::Field>) -> String { let mut keep = Keep::default(); let fields = keep.all(fields); crate::from_c(unsafe { sys::kiln_platform_form_body(fields.0, fields.1) }) }
@@ -2018,6 +2082,37 @@ element! { WithLinksOpenedBy with_links_opened_by<R: crate::elements::Shown>(ope
 impl WithLinksOpenedBy {
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
+element! { WithFeedbackBy with_feedback_by<R: crate::elements::Shown>(feel: impl FnMut(sys::kiln_haptic_feedback_type) -> R + 'static) |keep| { feel: sys::kiln_platform_fn_haptic_feedback_type = feel.into_callback(), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_platform_with_feedback_by(s.key, s.feel, s.content) }
+impl WithFeedbackBy {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { WithClickSoundBy with_click_sound_by(play: impl IntoCallback<sys::kiln_fn>) |keep| { play: sys::kiln_fn = play.into_callback(), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_platform_with_click_sound_by(s.key, s.play, s.content) }
+impl WithClickSoundBy {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { WithClipboardBy with_clipboard_by<R: crate::elements::Shown>(copy: impl FnMut(&str) -> R + 'static, paste: impl IntoCallback<sys::kiln_platform_fn_to_opt_string>) |keep| { copy: sys::kiln_fn_str = copy.into_callback(), paste: sys::kiln_platform_fn_to_opt_string = paste.into_callback(), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_platform_with_clipboard_by(s.key, s.copy, s.paste, s.content) }
+impl WithClipboardBy {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { WithTextToolbarBy with_text_toolbar_by<R: crate::elements::Shown>(show: impl FnMut(sys::kiln_rect, *mut sys::kiln_platform_text_toolbar_menu) -> R + 'static, hide: impl IntoCallback<sys::kiln_fn>) |keep| { show: sys::kiln_platform_fn_rect_text_toolbar_menu = show.into_callback(), hide: sys::kiln_fn = hide.into_callback(), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_platform_with_text_toolbar_by(s.key, s.show, s.hide, s.content) }
+impl WithTextToolbarBy {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { WithCursorBlinking with_cursor_blinking(blinking: bool) |keep| { blinking: bool = blinking, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_platform_with_cursor_blinking(s.key, s.blinking, s.content) }
+impl WithCursorBlinking {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+element! { WithPreview with_preview(preview: bool) |keep| { preview: bool = preview, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_platform_with_preview(s.key, s.preview, s.content) }
+impl WithPreview {
+    pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
+}
+pub fn is_preview() -> bool { unsafe { sys::kiln_platform_is_preview() } }
 pub fn current_accessibility_services() -> sys::kiln_accessibility_service_state { let mut out: sys::kiln_accessibility_service_state = init(sys::kiln_accessibility_service_state_init); unsafe { sys::kiln_platform_current_accessibility_services(&mut out) }; out }
 pub fn recommended_timeout_millis_with(millis: i64, has_icons: bool, has_text: bool, has_controls: bool) -> i64 { unsafe { sys::kiln_platform_recommended_timeout_millis(millis, has_icons, has_text, has_controls) } }
 pub fn recommended_timeout_millis(millis: i64) -> i64 { unsafe { sys::kiln_platform_recommended_timeout_millis(millis, false, true, false) } }
@@ -2076,6 +2171,9 @@ pub fn has_vibrator() -> bool { unsafe { sys::kiln_platform_has_vibrator() } }
 pub fn has_amplitude_control() -> bool { unsafe { sys::kiln_platform_has_amplitude_control() } }
 pub fn vibrate_once(millis: i64, amplitude: i32) -> bool { unsafe { sys::kiln_platform_vibrate_once(millis, amplitude) } }
 pub fn vibrate_steps(steps: impl IntoIterator<Item = crate::platform_api::VibrationStep>) -> bool { let mut keep = Keep::default(); let steps = keep.all(steps); unsafe { sys::kiln_platform_vibrate_steps(steps.0, steps.1) } }
+pub fn start_sensor<R: crate::elements::Shown>(r#type: impl Into<sys::kiln_sensor_type>, every_micros: i32, on_values: impl FnMut(*mut sys::kiln_platform_sensor_reading) -> R + 'static) -> i64 { unsafe { sys::kiln_platform_start_sensor(r#type.into(), every_micros, on_values.into_callback()) } }
+pub fn stop_sensor(sensor: i64) { unsafe { sys::kiln_platform_stop_sensor(sensor) } }
+pub fn kept_uris() -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_kept_uris(items, capacity) }) }
 pub fn folder_at(uri: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_document> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_platform_folder_at(keep.str(uri.to_string())) }).filter(|p| !p.is_null()) }
 pub fn document_at(uri_or_path: impl std::fmt::Display) -> *mut sys::kiln_platform_document { let mut keep = Keep::default(); unsafe { sys::kiln_platform_document_at(keep.str(uri_or_path.to_string())) } }
 pub fn file_of_uri(uri: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_platform_file_of_uri(keep.str(uri.to_string())) }) }

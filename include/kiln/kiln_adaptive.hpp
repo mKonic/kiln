@@ -26,11 +26,13 @@ namespace kpp::adaptive {
         SuiteOptions& container_color(kiln_color v) { m_C.container_color = v; return *this; }
         SuiteOptions& content_color(kiln_color v) { m_C.content_color = v; return *this; }
         SuiteOptions& item_arrangement(kpp::Arrange v) { m_C.item_arrangement = v; return *this; }
+        SuiteOptions& action_alignment(float v) { m_C.action_alignment = v; return *this; }
     };
     class SuiteItemOptions : public Builder<kiln_adaptive_suite_item_options, kiln_adaptive_suite_item_options_init> {
     public:
         SuiteItemOptions& type(kiln_adaptive_suite_type v) { m_C.type = v; return *this; }
         SuiteItemOptions& enabled(bool v) { m_C.enabled = kiln_opt_bool{ true, v }; return *this; }
+        SuiteItemOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         SuiteItemOptions& selected_icon_color(kiln_color v) { m_C.selected_icon_color = v; return *this; }
         SuiteItemOptions& selected_text_color(kiln_color v) { m_C.selected_text_color = v; return *this; }
         SuiteItemOptions& indicator_color(kiln_color v) { m_C.indicator_color = v; return *this; }
@@ -79,6 +81,9 @@ namespace kpp::adaptive {
         PanesOptions& start(std::vector<Built<kiln_adaptive_destination>> v) { m_C.start_count = v.size(); m_C.start = this->keep().all(std::move(v)); return *this; }
         PanesOptions& anchors(std::vector<Built<kiln_adaptive_anchor>> v) { m_C.anchors_count = v.size(); m_C.anchors = this->keep().all(std::move(v)); return *this; }
         PanesOptions& start_anchor(int32_t v) { m_C.start_anchor = v; return *this; }
+        PanesOptions& anchor_spec(const kiln_anim_spec* v) { m_C.anchor_spec = v; return *this; }
+        PanesOptions& fling(const kiln_fling_behavior* v) { m_C.fling = v; return *this; }
+        PanesOptions& take_drag(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.take_drag, std::move(v)); return *this; }
     };
     class PaneLook : public Builder<kiln_adaptive_pane_look, kiln_adaptive_pane_look_init> {
     public:
@@ -110,6 +115,7 @@ namespace kpp::adaptive {
         DisplayOptions& panes_when_single(bool v) { m_C.panes_when_single = v; return *this; }
         DisplayOptions& panes(kpp::Built<kiln_adaptive_panes_options> v) { m_C.panes = this->keep().put(std::move(v))->get(); return *this; }
         DisplayOptions& drag_handle(bool v) { m_C.drag_handle = v; return *this; }
+        DisplayOptions& size_transform(kpp::Built<kiln_size_transform> v) { m_C.size_transform = this->keep().put(std::move(v))->get(); return *this; }
         DisplayOptions& shared_screens(bool v) { m_C.shared_screens = v; return *this; }
         DisplayOptions& enter(kpp::Built<kiln_enter_transition> v) { m_C.enter = this->keep().put(std::move(v))->get(); return *this; }
         DisplayOptions& pop_enter(kpp::Built<kiln_enter_transition> v) { m_C.pop_enter = this->keep().put(std::move(v))->get(); return *this; }
@@ -343,6 +349,7 @@ namespace kpp::adaptive {
         SuiteScaffold& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         SuiteScaffold& content_color(kiln_color v) { m_options.content_color = v; return *this; }
         SuiteScaffold& item_arrangement(kpp::Arrange v) { m_options.item_arrangement = v; return *this; }
+        SuiteScaffold& action_alignment(float v) { m_options.action_alignment = v; return *this; }
         SuiteScaffold& state(kiln_adaptive_suite_state* v) { m_state = v; return *this; }
         SuiteScaffold& items(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_items, std::move(v)); return *this; }
         SuiteScaffold& action(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_action, std::move(v)); return *this; }
@@ -360,6 +367,7 @@ namespace kpp::adaptive {
         ~SuiteItem() { kiln_adaptive_suite_item(this->m_Key, m_selected, this->m_M, &m_options, m_on_click, m_icon, m_label, m_badge); }
         SuiteItem& type(kiln_adaptive_suite_type v) { m_options.type = v; return *this; }
         SuiteItem& enabled(bool v) { m_options.enabled = kiln_opt_bool{ true, v }; return *this; }
+        SuiteItem& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         SuiteItem& selected_icon_color(kiln_color v) { m_options.selected_icon_color = v; return *this; }
         SuiteItem& selected_text_color(kiln_color v) { m_options.selected_text_color = v; return *this; }
         SuiteItem& indicator_color(kiln_color v) { m_options.indicator_color = v; return *this; }
@@ -411,6 +419,7 @@ namespace kpp::adaptive {
         Display& panes_when_single(bool v) { m_options.panes_when_single = v; return *this; }
         Display& panes(kpp::Built<kiln_adaptive_panes_options> v) { m_options.panes = this->m_Keep.put(std::move(v))->get(); return *this; }
         Display& drag_handle(bool v) { m_options.drag_handle = v; return *this; }
+        Display& size_transform(kpp::Built<kiln_size_transform> v) { m_options.size_transform = this->m_Keep.put(std::move(v))->get(); return *this; }
         Display& shared_screens(bool v) { m_options.shared_screens = v; return *this; }
         Display& enter(kpp::Built<kiln_enter_transition> v) { m_options.enter = this->m_Keep.put(std::move(v))->get(); return *this; }
         Display& pop_enter(kpp::Built<kiln_enter_transition> v) { m_options.pop_enter = this->m_Keep.put(std::move(v))->get(); return *this; }

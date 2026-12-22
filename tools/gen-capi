@@ -1730,7 +1730,7 @@ class Generator:
                '#![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]',
                'use crate::{here, sys, CStrBuf, IntoCallback, Modifier};']
         if LIB.elements:
-            out += ['use crate::elements::{init, put, Keep, Num, TextStyle};' + (' use crate::__kiln_built as built; use crate::__kiln_kept as kept;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
+            out += ['use crate::elements::{init, put, Keep, Num, TextSize, TextStyle};' + (' use crate::__kiln_built as built; use crate::__kiln_kept as kept;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
         out.append('')
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             # A struct that is always there is given as a reference.
@@ -2153,7 +2153,7 @@ class Generator:
             if t == 'const kiln_text_style*':
                 return 'impl Into<TextStyle>', '{keep}.style({x})'
             if t == 'kiln_text_unit':
-                return 'impl Num', 'sys::kiln_text_unit { value: {x}.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }'
+                return 'impl TextSize', '{x}.unit()'
             if t == 'kiln_alignment':
                 return 'crate::Alignment', '{x}.c()'
             if t == 'kiln_arrangement':
@@ -2288,7 +2288,7 @@ class Generator:
             if t == 'const kiln_text_style*':
                 return 'kpp::StyleArg', 'this->m_Keep.style(std::move({x}))'
             if t == 'kiln_text_unit':
-                return 'float', 'kiln_text_unit{ {x}, KILN_TEXT_UNIT_SP }'
+                return 'kpp::TextSize', '{x}'
             opt = structs.get(t)
             if opt and [n for _, n in opt] == ['set', 'value']:
                 vt, e = value(opt[1][0])

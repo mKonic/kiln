@@ -158,6 +158,10 @@ namespace kiln::foundation::platform {
         int StreamCount() const { return int(m_Share.streams.size()); }
         std::string Stream(int index) const { return m_Share.streams.at(std::size_t(index)); }   // a content:// URI
         std::optional<std::string> FromPackage() const { return m_Share.callingPackage; }
+        std::optional<std::string> FromActivity() const { return m_Share.callingActivity; }      // "package/class"
+        std::vector<std::string> MailTo() const { return m_Share.emailTo; }
+        std::vector<std::string> MailCc() const { return m_Share.emailCc; }
+        std::vector<std::string> MailBcc() const { return m_Share.emailBcc; }
     private:
         ui::ReceivedShare m_Share;
     };

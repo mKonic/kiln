@@ -1,5 +1,7 @@
 #include "kiln/foundation/platform/Services.h"
 
+#include "kiln/ui/ContentResolver.h"
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -114,5 +116,26 @@ namespace kiln::foundation::platform {
     std::optional<std::string> FileOfUri(const std::string& uri) {
         try { return ui::GetFileForUri(uri); } catch (const std::exception&) { return std::nullopt; }
     }
+
+    std::vector<std::string> KeptUris() { return ui::GetContentResolver().PersistedUriPermissions(); }
+
+    // --- Sensors --------------------------------------------------------------------------------------------
+
+    namespace {
+        std::map<std::int64_t, ui::SensorSubscription>& Sensors() {     // the main thread's
+            static auto* all = new std::map<std::int64_t, ui::SensorSubscription>;
+            return *all;
+        }
+    }
+    std::int64_t StartSensor(ui::SensorType type, int everyMicros, kiln::Function<void(const SensorReading&)> onValues) {
+        static std::int64_t next = 0;
+        auto s = ui::ListenToSensor(type, everyMicros, [f = std::move(onValues)](const ui::SensorEvent& e) {
+            f(SensorReading(e));
+        });
+        if (!s) return 0;
+        Sensors().emplace(++next, std::move(s));
+        return next;
+    }
+    void StopSensor(std::int64_t sensor) { Sensors().erase(sensor); }
 
 }

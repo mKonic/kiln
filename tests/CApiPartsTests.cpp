@@ -3,6 +3,7 @@
 #include "Check.h"
 #include "capi/LanguageScreen.h"
 #include "capi/SystemScreen.h"
+#include "capi/ExtrasScreen.h"
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
 #include "capi/TextScreen.h"
@@ -56,6 +57,7 @@ void kpp_style_screen();
 void kpp_layout_screen();
 void kpp_scroll_screen();
 void kpp_detail_screen();
+void kpp_extras_screen();
 void kpp_system_screen(const char* folder);
 void kpp_input_screen();
 void kpp_platform_screen(const char* folder);
@@ -236,6 +238,10 @@ TEST(KilnppDatabasePagingAndConstraints) {
     CHECK(a != nullptr);
     if (a) CHECK_EQ(a->PositionInRoot().x, 40.0f);
     if (a) CHECK_EQ(a->PositionInRoot().y, 40.0f);
+    for (const char* tag : { "kcb", "kcc" }) {
+        const auto* sized = c.Find(tag);
+        CHECK(sized && sized->Size().width == 20.0f);
+    }
 }
 
 TEST(KilnppTextPicturesStatesAndDrawing) { CheckLanguageScreen(kpp_language_screen); }
@@ -250,6 +256,7 @@ TEST(KilnppLayouts) { CheckLayoutScreen(kpp_layout_screen); }
 TEST(KilnppScrolling) { CheckScrollScreen(kpp_scroll_screen); }
 TEST(KilnppSystem) { CheckSystemScreen(kpp_system_screen); }
 TEST(KilnppDetails) { CheckDetailScreen(kpp_detail_screen); }
+TEST(KilnppExtras) { CheckExtrasScreen(kpp_extras_screen); }
 
 TEST(KilnppInput) { CheckInputScreen(kpp_input_screen); }
 

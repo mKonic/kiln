@@ -4320,14 +4320,14 @@ namespace kpp::m3 {
         Text& color(kiln_color v) { m_options.color = v; return *this; }
         Text& color_producer(kpp::Callback<kiln_fn_to_color> v) { kpp::detail::put(m_options.color_producer, std::move(v)); return *this; }
         Text& auto_size(kiln_text_auto_size* v) { m_options.auto_size = v; return *this; }
-        Text& font_size(float v) { m_options.font_size = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        Text& font_size(kpp::TextSize v) { m_options.font_size = v; return *this; }
         Text& font_style(kiln_font_style v) { m_options.font_style = this->m_Keep.put(v); return *this; }
         Text& font_weight(kpp::Built<kiln_font_weight> v) { m_options.font_weight = this->m_Keep.put(std::move(v))->get(); return *this; }
         Text& font_family(kpp::Built<kiln_font_family> v) { m_options.font_family = this->m_Keep.put(std::move(v))->get(); return *this; }
-        Text& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        Text& letter_spacing(kpp::TextSize v) { m_options.letter_spacing = v; return *this; }
         Text& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         Text& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
-        Text& line_height(float v) { m_options.line_height = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        Text& line_height(kpp::TextSize v) { m_options.line_height = v; return *this; }
         Text& overflow(kiln_text_overflow v) { m_options.overflow = v; return *this; }
         Text& soft_wrap(bool v) { m_options.soft_wrap = v; return *this; }
         Text& max_lines(int32_t v) { m_options.max_lines = v; return *this; }
@@ -4347,14 +4347,14 @@ namespace kpp::m3 {
         TextAnnotatedString& color(kiln_color v) { m_options.color = v; return *this; }
         TextAnnotatedString& color_producer(kpp::Callback<kiln_fn_to_color> v) { kpp::detail::put(m_options.color_producer, std::move(v)); return *this; }
         TextAnnotatedString& auto_size(kiln_text_auto_size* v) { m_options.auto_size = v; return *this; }
-        TextAnnotatedString& font_size(float v) { m_options.font_size = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextAnnotatedString& font_size(kpp::TextSize v) { m_options.font_size = v; return *this; }
         TextAnnotatedString& font_style(kiln_font_style v) { m_options.font_style = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& font_weight(kpp::Built<kiln_font_weight> v) { m_options.font_weight = this->m_Keep.put(std::move(v))->get(); return *this; }
         TextAnnotatedString& font_family(kpp::Built<kiln_font_family> v) { m_options.font_family = this->m_Keep.put(std::move(v))->get(); return *this; }
-        TextAnnotatedString& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextAnnotatedString& letter_spacing(kpp::TextSize v) { m_options.letter_spacing = v; return *this; }
         TextAnnotatedString& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
-        TextAnnotatedString& line_height(float v) { m_options.line_height = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextAnnotatedString& line_height(kpp::TextSize v) { m_options.line_height = v; return *this; }
         TextAnnotatedString& overflow(kiln_text_overflow v) { m_options.overflow = v; return *this; }
         TextAnnotatedString& soft_wrap(bool v) { m_options.soft_wrap = v; return *this; }
         TextAnnotatedString& max_lines(int32_t v) { m_options.max_lines = v; return *this; }
@@ -4373,14 +4373,14 @@ namespace kpp::m3 {
         TextText& color(kiln_color v) { m_options.color = v; return *this; }
         TextText& color_producer(kpp::Callback<kiln_fn_to_color> v) { kpp::detail::put(m_options.color_producer, std::move(v)); return *this; }
         TextText& auto_size(kiln_text_auto_size* v) { m_options.auto_size = v; return *this; }
-        TextText& font_size(float v) { m_options.font_size = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextText& font_size(kpp::TextSize v) { m_options.font_size = v; return *this; }
         TextText& font_style(kiln_font_style v) { m_options.font_style = this->m_Keep.put(v); return *this; }
         TextText& font_weight(kpp::Built<kiln_font_weight> v) { m_options.font_weight = this->m_Keep.put(std::move(v))->get(); return *this; }
         TextText& font_family(kpp::Built<kiln_font_family> v) { m_options.font_family = this->m_Keep.put(std::move(v))->get(); return *this; }
-        TextText& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextText& letter_spacing(kpp::TextSize v) { m_options.letter_spacing = v; return *this; }
         TextText& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         TextText& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
-        TextText& line_height(float v) { m_options.line_height = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
+        TextText& line_height(kpp::TextSize v) { m_options.line_height = v; return *this; }
         TextText& overflow(kiln_text_overflow v) { m_options.overflow = v; return *this; }
         TextText& soft_wrap(bool v) { m_options.soft_wrap = v; return *this; }
         TextText& max_lines(int32_t v) { m_options.max_lines = v; return *this; }
@@ -4638,6 +4638,8 @@ namespace kpp::m3 {
         WideNavigationRailItem& icon_position(kiln_m3_navigation_item_icon_position v) { m_options.icon_position = this->m_Keep.put(v); return *this; }
         WideNavigationRailItem& colors(kiln_m3_navigation_item_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         WideNavigationRailItem& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
+        WideNavigationRailItem& collapsed_indicator_padding(kiln_padding v) { m_options.collapsed_indicator_padding = this->m_Keep.put(v); return *this; }
+        WideNavigationRailItem& expanded_indicator_padding(kiln_padding v) { m_options.expanded_indicator_padding = this->m_Keep.put(v); return *this; }
     private:
         bool m_selected;
         kiln_fn m_on_click{};

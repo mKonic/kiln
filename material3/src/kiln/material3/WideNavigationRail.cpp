@@ -308,7 +308,10 @@ namespace kiln::material3 {
         p.topIconIndicatorWidth = NavigationRailVerticalItemTokens::ActiveIndicatorWidth;
         p.topIconLabelTextStyle = Value(NavigationRailVerticalItemTokens::LabelTextFont);
         p.startIconLabelTextStyle = Value(NavigationRailHorizontalItemTokens::LabelTextFont);
-        p.indicatorPadding = o.indicatorPadding ? o.indicatorPadding : WideNavigationRailItemDefaults::indicatorPadding(railExpanded);
+        namespace Defaults = WideNavigationRailItemDefaults;
+        p.indicatorPadding = o.indicatorPadding ? o.indicatorPadding
+                                                : Defaults::indicatorPadding(railExpanded, o.collapsedIndicatorPadding.value_or(Defaults::IndicatorCollapsedPadding),
+                                                                             o.expandedIndicatorPadding.value_or(Defaults::IndicatorExpandedPadding));
         p.topIconIndicatorToLabelVerticalPadding = NavigationRailVerticalItemTokens::IconLabelSpace;
         const Dp noLabel = internal::WNRItemNoLabelIndicatorPadding;
         p.noLabelIndicatorPadding = { noLabel, noLabel, noLabel, noLabel };

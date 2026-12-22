@@ -1,6 +1,8 @@
 #include "kiln/foundation/CallbackImages.h"
 
 #include "kiln/runtime/Composition.h"
+#include "kiln/ui/ActivityCallbacks.h"
+#include "kiln/ui/AppDirectories.h"
 
 #include <map>
 
@@ -50,8 +52,25 @@ namespace kiln::foundation {
             return r;
         }
         LoadedImage ImageOf(const AsyncImageState& s) { return LoadedImage(ImageLoadState(int(s.kind)), s.result); }
-        AsyncImageOptions OptionsOf(const LoadedImageOptions& o) {
+        // The main thread's.
+        std::map<std::string, std::unique_ptr<image::ImageLoader>>& Stores() { static auto& s = *new std::map<std::string, std::unique_ptr<image::ImageLoader>>(); return s; }
+        // Different for each name, whatever is in it.
+        std::string FileNameOf(const std::string& name) {
+            std::string out;
+            for (const unsigned char c : name) {
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { out += char(c); continue; }
+                constexpr char digits[] = "0123456789abcdef";
+                (((out += '-') += digits[c >> 4]) += digits[c & 15]);
+            }
+            return out;
+        }
+        image::ImageLoader& LoaderOf(const std::string& store) {
+            const auto it = Stores().find(store);
+            return it == Stores().end() ? image::ImageLoader::Default() : *it->second;
+        }
+        AsyncImageOptions OptionsOf(const ImageLoad& load, const LoadedImageOptions& o) {
             AsyncImageOptions a;
+            a.imageLoader = &LoaderOf(load.store);
             a.placeholder = o.placeholder;
             a.error = o.error;
             a.fallback = o.fallback;
@@ -73,12 +92,12 @@ namespace kiln::foundation {
 
     void LoadedPicture(const ImageLoad& load, const std::optional<std::string>& contentDescription, const Modifier& modifier,
                        const LoadedImageOptions& options, rt::Key key) {
-        Here().Section([&] { AsyncImage(RequestOf(load), contentDescription, modifier, OptionsOf(options)); }, key);
+        Here().Section([&] { AsyncImage(RequestOf(load), contentDescription, modifier, OptionsOf(load, options)); }, key);
     }
     void PictureContent(const ImageLoad& load, const std::optional<std::string>& contentDescription, const Modifier& modifier,
                         const LoadedImageOptions& options, kiln::Function<void(const LoadedImageScope&)> content, rt::Key key) {
         Here().Section([&] {
-            SubcomposeAsyncImage(RequestOf(load), contentDescription, modifier, OptionsOf(options), [content = std::move(content)](const SubcomposeAsyncImageScope& s) {
+            SubcomposeAsyncImage(RequestOf(load), contentDescription, modifier, OptionsOf(load, options), [content = std::move(content)](const SubcomposeAsyncImageScope& s) {
                 const LoadedImageScope scope(s);
                 if (content) content(scope);
                 else SubcomposeAsyncImageContent(s);
@@ -90,7 +109,7 @@ namespace kiln::foundation {
     }
     std::shared_ptr<Painter> RememberLoadedPainter(const ImageLoad& load, const LoadedImageOptions& options, rt::Key key) {
         std::shared_ptr<Painter> out;
-        Here().Section([&] { out = RememberAsyncImagePainter(RequestOf(load), OptionsOf(options)); }, key);
+        Here().Section([&] { out = RememberAsyncImagePainter(RequestOf(load), OptionsOf(load, options)); }, key);
         return out;
     }
 
@@ -98,7 +117,7 @@ namespace kiln::foundation {
         auto& all = Running();
         std::erase_if(all.running, [](const auto& l) { return l.second.Done(); });
         const std::int64_t id = all.next++;
-        rt::Job job = image::ImageLoader::Default().Enqueue(RequestOf(load), [done = std::move(done)](image::ImageResult r) {
+        rt::Job job = LoaderOf(load.store).Enqueue(RequestOf(load), [done = std::move(done)](image::ImageResult r) {
             const auto state = r ? ImageLoadState::Success : ImageLoadState::Failed;
             if (done) done(LoadedImage(state, std::move(r)));
         });
@@ -110,19 +129,32 @@ namespace kiln::foundation {
         if (node) node.mapped().Cancel();
     }
     std::optional<gfx::ImageBitmap> PictureInMemory(const ImageLoad& load) {
-        auto r = image::ImageLoader::Default().Peek(RequestOf(load));
+        auto r = LoaderOf(load.store).Peek(RequestOf(load));
         return r && *r ? std::optional(r->image) : std::nullopt;
     }
 
-    ImageCacheSizes CurrentImageCacheSizes() {
-        auto& l = image::ImageLoader::Default();
+    bool KeepPictures(const std::string& store, const PictureStore& o) {
+        if (store.empty() || Stores().count(store)) return false;
+        image::ImageLoader::Options l;
+        l.memoryCacheBytes = o.memoryBytes > 0 ? std::size_t(o.memoryBytes) : 0;
+        l.memoryCacheStrongReferences = o.keepInMemory;
+        l.memoryCacheWeakReferences = o.findShown;
+        l.diskCacheDirectory = o.folder.empty() ? ui::CacheDir() + "/image_cache_" + FileNameOf(store) : o.folder;
+        l.diskCacheBytes = o.diskBytes;
+        if (Stores().empty()) ui::AddOnTrimMemoryListener([](int level) { for (auto& s : Stores()) s.second->TrimMemory(level); });
+        Stores().emplace(store, std::make_unique<image::ImageLoader>(std::move(l)));
+        return true;
+    }
+
+    ImageCacheSizes CurrentImageCacheSizes(const std::string& store) {
+        auto& l = LoaderOf(store);
         return { std::int64_t(l.Memory().Size()), std::int64_t(l.Memory().MaxSize()), l.Disk().Size(), l.Disk().MaxSize() };
     }
-    void SetImageMemoryLimit(std::int64_t bytes) { image::ImageLoader::Default().Memory().SetMaxSize(bytes > 0 ? std::size_t(bytes) : 0); }
-    void ClearImageMemory() { image::ImageLoader::Default().Memory().Clear(); }
-    void ClearImageDisk() { image::ImageLoader::Default().Disk().Clear(); }
-    bool ForgetImage(const std::string& memoryKey, const std::string& diskKey) {
-        auto& l = image::ImageLoader::Default();
+    void SetImageMemoryLimit(std::int64_t bytes, const std::string& store) { LoaderOf(store).Memory().SetMaxSize(bytes > 0 ? std::size_t(bytes) : 0); }
+    void ClearImageMemory(const std::string& store) { LoaderOf(store).Memory().Clear(); }
+    void ClearImageDisk(const std::string& store) { LoaderOf(store).Disk().Clear(); }
+    bool ForgetImage(const std::string& memoryKey, const std::string& diskKey, const std::string& store) {
+        auto& l = LoaderOf(store);
         const bool memory = !memoryKey.empty() && l.Memory().Remove(memoryKey);
         const bool disk = !diskKey.empty() && l.Disk().Remove(diskKey);
         return memory || disk;

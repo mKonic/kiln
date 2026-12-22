@@ -20,6 +20,7 @@
 #include "kiln/ui/SystemBars.h"
 #include "kiln/ui/TextInput.h"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -105,6 +106,14 @@ namespace kiln::foundation::platform {
     std::vector<std::string> CurrentLocales();
     void WithLocales(const std::vector<std::string>& languageTags, kiln::Function<void()> content, rt::Key key = {});
 
+    // What the toolbar over a selection offers, until it is hidden.
+    enum class TextToolbarEntry : std::uint8_t { Copy, Paste, Cut, SelectAll, Autofill };
+    class TextToolbarMenu : public LongLived {
+    public:
+        bool Has(TextToolbarEntry entry) const { return bool(m_Do[std::size_t(entry)]); }
+        void Choose(TextToolbarEntry entry) { if (const auto f = m_Do[std::size_t(entry)]) f(); }
+        KILN_INTERNAL std::array<kiln::Function<void()>, 5> m_Do;
+    };
     // px per dp, and the user's text size.
     ui::Density CurrentDensity();
     void WithDensity(const ui::Density& density, kiln::Function<void()> content, rt::Key key = {});
@@ -115,6 +124,17 @@ namespace kiln::foundation::platform {
     void WithTouchSettings(const ui::ViewConfiguration& settings, kiln::Function<void()> content, rt::Key key = {});
     // Opens links in the content, in place of the browser.
     void WithLinksOpenedBy(kiln::Function<void(const std::string& uri)> open, kiln::Function<void()> content, rt::Key key = {});
+    // The same for what the content makes the phone do: vibrations, the sound of a click, and copied texts.
+    void WithFeedbackBy(kiln::Function<void(ui::HapticFeedbackType type)> feel, kiln::Function<void()> content, rt::Key key = {});
+    void WithClickSoundBy(kiln::Function<void()> play, kiln::Function<void()> content, rt::Key key = {});
+    void WithClipboardBy(kiln::Function<void(const std::string& text)> copy, kiln::Function<std::optional<std::string>()> paste, kiln::Function<void()> content, rt::Key key = {});
+    // `show` gets where the selection is and which entries there are; each of them is called to do it.
+    void WithTextToolbarBy(kiln::Function<void(ui::Rect rect, TextToolbarMenu& menu)> show, kiln::Function<void()> hide, kiln::Function<void()> content, rt::Key key = {});
+    // Whether the cursor of a text field blinks: off, a picture of it is always the same.
+    void WithCursorBlinking(bool blinking, kiln::Function<void()> content, rt::Key key = {});
+    // Content that is shown as an example, in a tool, and must not start anything.
+    void WithPreview(bool preview, kiln::Function<void()> content, rt::Key key = {});
+    bool IsPreview();
 
     // Whether a service that reads or operates the screen is on.
     ui::AccessibilityServiceState CurrentAccessibilityServices();

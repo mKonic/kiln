@@ -3465,3 +3465,27 @@ KILN_API int32_t kiln_capture_hdr_profile_bit_rate(const kiln_capture_hdr_profil
         return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API int32_t kiln_capture_hdr_profile_min_bit_rate(const kiln_capture_hdr_profile* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->MinBitRate())>> r;
+        r.emplace(self->ptr->MinBitRate());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_capture_hdr_profile_max_bit_rate(const kiln_capture_hdr_profile* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->MaxBitRate())>> r;
+        r.emplace(self->ptr->MaxBitRate());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_capture_hdr_profile_codec_profile(const kiln_capture_hdr_profile* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->CodecProfile())>> r;
+        r.emplace(self->ptr->CodecProfile());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}

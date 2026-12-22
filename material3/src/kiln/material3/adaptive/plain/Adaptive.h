@@ -85,6 +85,7 @@ namespace kiln::material3::adaptive::plain {
         ui::Color suiteColor = ui::Color::Unspecified(), suiteContentColor = ui::Color::Unspecified();
         ui::Color containerColor = ui::Color::Unspecified(), contentColor = ui::Color::Unspecified();
         foundation::Arrangement itemArrangement = foundation::Arrangement::Top();     // of a rail or drawer
+        ui::AlignmentH actionAlignment = NavigationSuiteScaffoldDefaults::primaryActionContentAlignment;
     };
     // `items` shows SuiteItems. `action`, such as a floating button, is above a bar or at the top of a
     // rail. The content has the rest.
@@ -93,6 +94,7 @@ namespace kiln::material3::adaptive::plain {
     struct SuiteItemOptions {
         SuiteType type = SuiteType::Auto;          // the scaffold's, when it was given one
         std::optional<bool> enabled;
+        std::shared_ptr<foundation::MutableInteractionSource> interactionSource;
         ui::Color selectedIconColor = ui::Color::Unspecified(), selectedTextColor = ui::Color::Unspecified(), indicatorColor = ui::Color::Unspecified();
         ui::Color unselectedIconColor = ui::Color::Unspecified(), unselectedTextColor = ui::Color::Unspecified();
         ui::Color disabledIconColor = ui::Color::Unspecified(), disabledTextColor = ui::Color::Unspecified();
@@ -147,6 +149,9 @@ namespace kiln::material3::adaptive::plain {
         std::vector<Destination> start;                        // the list, or the main pane
         std::vector<Anchor> anchors;
         int startAnchor = -1;
+        anim::SpecPtr anchorSpec;                              // how the line goes to one of these
+        foundation::FlingBehavior fling;                       // how it goes on after a drag, in place of that
+        kiln::Function<float(float px)> takeDrag;              // how much of a drag is not for the line
     };
     // Which panes show, and the way back.
     class Panes : public LongLived {
@@ -299,6 +304,7 @@ namespace kiln::material3::adaptive::plain {
         bool panesWhenSingle = false;                          // also where there is room for one only
         std::optional<PanesOptions> panes;                     // for these; start does not count
         bool dragHandle = false;                               // between them
+        std::optional<foundation::SizeTransform> sizeTransform;             // how the space goes from one screen's size to the other's
         bool sharedScreens = false;                            // a screen moves from one place to another, it does not fade
         std::optional<EnterTransition> enter, popEnter, gestureEnter;       // a cross fade; a gesture makes the screen smaller
         std::optional<ExitTransition> exit, popExit, gestureExit;

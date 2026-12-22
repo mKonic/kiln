@@ -125,6 +125,8 @@ namespace kiln::material3 {
         std::optional<NavigationItemColors> colors;
         std::shared_ptr<foundation::MutableInteractionSource> interactionSource;
         std::shared_ptr<internal::DynamicPaddingValues> indicatorPadding;   // unset: the defaults' indicatorPadding
+        // Its values, in place of the object: in a collapsed rail (below the icon), and in an expanded one.
+        std::optional<foundation::PaddingValues> collapsedIndicatorPadding, expandedIndicatorPadding;
     };
     // The label (if any) always shows; the item animates between the icon positions.
     void WideNavigationRailItem(bool selected, kiln::Function<void()> onClick, kiln::Function<void()> icon, kiln::Function<void()> label, bool railExpanded,

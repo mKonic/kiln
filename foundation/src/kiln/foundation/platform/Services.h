@@ -16,9 +16,11 @@
 #include "kiln/ui/Location.h"
 #include "kiln/ui/Notifications.h"
 #include "kiln/ui/PictureInPicture.h"
+#include "kiln/ui/Sensors.h"
 #include "kiln/ui/Shortcuts.h"
 #include "kiln/ui/Vibration.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -223,6 +225,22 @@ namespace kiln::foundation::platform {
     bool VibrateOnce(std::int64_t millis, int amplitude = ui::VibrationEffect::kDefaultAmplitude);   // 1..255
     bool VibrateSteps(const std::vector<VibrationStep>& steps);
 
+    // --- Sensors --------------------------------------------------------------------------------------------
+
+    class SensorReading {
+    public:
+        explicit SensorReading(ui::SensorEvent e) : m_E(e) {}
+        // x, y and z of those that feel motion.
+        std::vector<float> Values() const { return { m_E.values.begin(), m_E.values.begin() + std::min(m_E.valueCount, int(m_E.values.size())) }; }
+        int Accuracy() const { return m_E.accuracy; }                   // SENSOR_STATUS_*: 0 not at all, 3 very
+        std::int64_t TimeNanos() const { return m_E.timestampNanos; }   // on the phone's clock
+    private:
+        ui::SensorEvent m_E;
+    };
+    // What one measures, until StopSensor. 0: there is none.
+    std::int64_t StartSensor(ui::SensorType type, int everyMicros, kiln::Function<void(const SensorReading& reading)> onValues);
+    void StopSensor(std::int64_t sensor);
+
     // --- Documents ------------------------------------------------------------------------------------------
 
     class DocumentList;
@@ -254,6 +272,9 @@ namespace kiln::foundation::platform {
     private:
         ui::DocumentFile m_File;
     };
+    // Which documents and folders the app may still open after a restart: those it kept with
+    // kiln_take_persistable_uri_permission.
+    std::vector<std::string> KeptUris();
     class DocumentList {
     public:
         explicit DocumentList(std::vector<Document> all) : m_All(std::move(all)) {}

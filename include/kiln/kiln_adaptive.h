@@ -134,12 +134,14 @@ struct kiln_adaptive_suite_options {
     kiln_color container_color;
     kiln_color content_color;
     kiln_arrangement item_arrangement;
+    float action_alignment;
 };
 KILN_API void kiln_adaptive_suite_options_init(kiln_adaptive_suite_options* s);
 struct kiln_adaptive_suite_item_options {
     size_t size;
     kiln_adaptive_suite_type type;
     kiln_opt_bool enabled;
+    kiln_interaction_source* interaction_source;
     kiln_color selected_icon_color;
     kiln_color selected_text_color;
     kiln_color indicator_color;
@@ -194,6 +196,9 @@ struct kiln_adaptive_panes_options {
     const kiln_adaptive_anchor* anchors;   /* NULL: the default */
     size_t anchors_count;
     int32_t start_anchor;
+    const kiln_anim_spec* anchor_spec;
+    const kiln_fling_behavior* fling;
+    kiln_fn_float_to_float take_drag;
 };
 KILN_API void kiln_adaptive_panes_options_init(kiln_adaptive_panes_options* s);
 struct kiln_adaptive_pane_look {
@@ -228,6 +233,7 @@ struct kiln_adaptive_display_options {
     bool panes_when_single;
     const kiln_adaptive_panes_options* panes;
     bool drag_handle;
+    const kiln_size_transform* size_transform;
     bool shared_screens;
     const kiln_enter_transition* enter;
     const kiln_enter_transition* pop_enter;

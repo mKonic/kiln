@@ -100,6 +100,9 @@ namespace kiln::foundation::capture {
         std::string MimeType() const { return m_P.mimeType; }
         int FrameRate() const { return m_P.frameRate; }
         int BitRate() const { return m_P.bitRate; }
+        int MinBitRate() const { return m_P.minimumBitRate; }
+        int MaxBitRate() const { return m_P.maximumBitRate; }
+        int CodecProfile() const { return m_P.codecProfile; }       // MediaCodecInfo's number
     private:
         media::HdrVideoProfile m_P;
     };

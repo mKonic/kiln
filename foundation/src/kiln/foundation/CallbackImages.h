@@ -23,6 +23,7 @@ namespace kiln::foundation {
     struct ImageCorners { float topLeft = 0, topRight = 0, bottomLeft = 0, bottomRight = 0; };     // px
     // What to load, and how.
     struct ImageLoad {
+        std::string store;                  // where it is kept: see KeepPictures; empty: with all the others
         std::string model;                  // a URL, a content or file URI, a path, asset:///path or a data: URI
         int width = 0, height = 0;          // px to load it at; 0: as large as the place it is shown in
         image::Scale scale = image::Scale::Fit;
@@ -95,12 +96,23 @@ namespace kiln::foundation {
     // What is in the memory for it already.
     std::optional<gfx::ImageBitmap> PictureInMemory(const ImageLoad& load);
 
+    // A store of pictures of its own, apart from the others: what many small ones, or a few large ones, are
+    // kept in. Named once, before anything is loaded into it; it stays until the app ends.
+    struct PictureStore {
+        std::int64_t memoryBytes = 0;       // 0: a part of what the app may have
+        bool keepInMemory = true;           // off: only what is still shown is found again
+        bool findShown = true;              // what left the memory is found while something still shows it
+        std::string folder;                 // empty: one of its own in the app's cache folder
+        std::int64_t diskBytes = 0;         // 0: a part of what is free
+    };
+    // False when there is one with this name.
+    bool KeepPictures(const std::string& store, const PictureStore& options = {});
     // The pictures that are kept: in the memory, and in the app's cache folder.
     struct ImageCacheSizes { std::int64_t memoryBytes = 0, maxMemoryBytes = 0, diskBytes = 0, maxDiskBytes = 0; };
-    ImageCacheSizes CurrentImageCacheSizes();       // reads the folder
-    void SetImageMemoryLimit(std::int64_t bytes);
-    void ClearImageMemory();
-    void ClearImageDisk();
-    bool ForgetImage(const std::string& memoryKey, const std::string& diskKey = {});     // empty: not there
+    ImageCacheSizes CurrentImageCacheSizes(const std::string& store = {});       // reads the folder
+    void SetImageMemoryLimit(std::int64_t bytes, const std::string& store = {});
+    void ClearImageMemory(const std::string& store = {});
+    void ClearImageDisk(const std::string& store = {});
+    bool ForgetImage(const std::string& memoryKey, const std::string& diskKey = {}, const std::string& store = {});     // empty: not there
 
 }

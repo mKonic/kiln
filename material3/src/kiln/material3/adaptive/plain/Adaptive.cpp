@@ -194,6 +194,9 @@ namespace kiln::material3::adaptive::plain {
             panes.m_Nav = list ? &RememberListDetailPaneScaffoldNavigator<Text>(d, strategies, o.historyAware, start, rt::AutoSaver<Text>(), key)
                                : &RememberSupportingPaneScaffoldNavigator<Text>(d, strategies, o.historyAware, start, rt::AutoSaver<Text>(), key);
             PaneExpansionStateOptions split;
+            split.anchoringAnimationSpec = o.anchorSpec;
+            split.flingBehavior = o.fling;
+            split.consumeDragDelta = o.takeDrag;
             split.anchors = panes.m_Anchors = AnchorsOf(o.anchors);
             split.initialAnchoredIndex = o.startAnchor >= 0 && o.startAnchor < int(split.anchors.size()) ? o.startAnchor : -1;
             panes.m_Split = &RememberPaneExpansionState(panes.m_Nav->ScaffoldValue(), split, key);
@@ -259,6 +262,7 @@ namespace kiln::material3::adaptive::plain {
             o.contentColor = Given(options.contentColor);
             o.navigationItemVerticalArrangement = options.itemArrangement;
             o.primaryActionContent = action;
+            o.primaryActionContentHorizontalAlignment = options.actionAlignment;
             if (state) o.state = state->m_S;
             NavigationSuiteScaffold([items, type = options.type] { if (items) Here().Provide(LocalSuiteType, type, items); }, modifier, o,
                                     [content] { if (content) content(); });
@@ -272,6 +276,7 @@ namespace kiln::material3::adaptive::plain {
             o.navigationSuiteType = TypeOf(type == SuiteType::Auto ? CurrentSuiteType() : type);
             o.enabled = options.enabled.value_or(true);
             o.badge = badge;
+            o.interactionSource = options.interactionSource;
             const auto given = { options.selectedIconColor, options.selectedTextColor, options.indicatorColor, options.unselectedIconColor,
                                  options.unselectedTextColor, options.disabledIconColor, options.disabledTextColor };
             if (std::any_of(given.begin(), given.end(), [](ui::Color c) { return c.Specified(); })) {
@@ -427,6 +432,7 @@ namespace kiln::material3::adaptive::plain {
             const kiln::Function<void()> back = options.onBack ? options.onBack : kiln::Function<void()>([s] { s->Pop(); });
             n3::NavDisplayOptions<Text> o;
             o.contentAlignment = options.alignment;
+            o.sizeTransform = options.sizeTransform;
             o.onBack = back;
 
             // The app's latest functions, for the decorator made once.
@@ -462,6 +468,9 @@ namespace kiln::material3::adaptive::plain {
                 so.paneExpansionDragHandle = HandleOf(options.dragHandle, {});
                 if (!panes.anchors.empty()) {
                     PaneExpansionStateOptions split;
+                    split.anchoringAnimationSpec = panes.anchorSpec;
+                    split.flingBehavior = panes.fling;
+                    split.consumeDragDelta = panes.takeDrag;
                     split.anchors = AnchorsOf(panes.anchors);
                     split.initialAnchoredIndex = panes.startAnchor >= 0 && panes.startAnchor < int(split.anchors.size()) ? panes.startAnchor : -1;
                     so.paneExpansionState = &RememberPaneExpansionState(PaneExpansionStateKey{}, split);

@@ -74,6 +74,8 @@ namespace kpp::constraint {
         Size& value(float v) { m_C.value = v; return *this; }
         Size& min(float v) { m_C.min = v; return *this; }
         Size& max(float v) { m_C.max = v; return *this; }
+        Size& min_wrap_content(bool v) { m_C.min_wrap_content = v; return *this; }
+        Size& max_wrap_content(bool v) { m_C.max_wrap_content = v; return *this; }
     };
 
     class Item;

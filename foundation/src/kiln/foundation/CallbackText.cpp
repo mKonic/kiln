@@ -119,6 +119,9 @@ namespace kiln::foundation {
         const auto set = [](auto& to, const auto& from) { if (from) to = from; };
         set(span.brush, d.brush);
         if (!std::isnan(d.brushAlpha)) span.alpha = d.brushAlpha;
+        if (d.fontSize) span.fontSize = *d.fontSize;
+        if (d.letterSpacing) span.letterSpacing = *d.letterSpacing;
+        if (d.lineHeight) paragraph.lineHeight = *d.lineHeight;
         set(span.fontFamily, d.fontFamily);
         set(span.fontSynthesis, d.fontSynthesis);
         set(span.fontFeatureSettings, d.fontFeatures);
@@ -157,7 +160,7 @@ namespace kiln::foundation {
         b.cornerRadius = h.cornerRadius;
         b.spread = { h.spreadLeft, h.spreadTop, h.spreadRight, h.spreadBottom };
         b.mergeLines = h.mergeLines;
-        if (h.borderWidth) b.border = text::BackgroundAnnotation::Border{ .width = ui::Dp(*h.borderWidth), .color = h.borderColor };
+        if (h.borderWidth) b.border = text::BackgroundAnnotation::Border{ .width = ui::Dp(*h.borderWidth), .color = h.borderColor, .colorProducer = h.borderColorNow, .brush = h.borderBrush };
         b.alpha = h.alpha;
         return With(text, text::MakeDrawAnnotation(std::move(b)), start, end);
     }
@@ -166,5 +169,24 @@ namespace kiln::foundation {
         text::DrawAnnotation::Block draw = [onDraw = std::move(onDraw)](text::DrawAnnotationScope& s) { onDraw(s.drawScope, s.textLayoutResult, TextRange(s.start, s.end)); };
         return With(text, over ? text::MakeDrawAnnotation({}, std::move(draw)) : text::MakeDrawAnnotation(std::move(draw)), start, end);
     }
+    text::AnnotatedString LinkedText(const text::AnnotatedString& text, const TextLink& link, int start, int end) {
+        const auto span = [](const std::optional<text::TextStyle>& s) { return s ? std::optional(s->span) : std::nullopt; };
+        const text::TextLinkStyles styles{ span(link.style), span(link.focused), span(link.hovered), span(link.pressed) };
+        text::AnnotatedStringBuilder b(text);
+        const int to = end < 0 ? b.Length() : end;
+        if (link.onClick)
+            b.AddLink(text::LinkAnnotation::Clickable(link.target, styles, [f = link.onClick](const text::LinkAnnotation& l) { f(l.tag); }), start, to);
+        else b.AddLink(text::LinkAnnotation::Url(link.target, styles), start, to);
+        return b.ToAnnotatedString();
+    }
+    text::AnnotatedString BulletedText(const text::AnnotatedString& text, const TextBullet& o, int start, int end) {
+        text::AnnotatedStringBuilder b(text);
+        b.AddBullet(text::Bullet{ o.shape, o.width, o.height, o.padding, o.brush, o.alpha, o.drawStyle }, o.indentation, start, end < 0 ? b.Length() : end);
+        return b.ToAnnotatedString();
+    }
+
+    text::TextStyle MixedTextStyle(const text::TextStyle& from, const text::TextStyle& to, float part) { return text::Lerp(from, to, part); }
+    gfx::Brush MixedBrush(const gfx::Brush& from, const gfx::Brush& to, float part) { return gfx::Lerp(from, &to, part); }
+    ShapePtr MixedShape(const ShapePtr& from, const ShapePtr& to, float part) { return Lerp(from, to, part); }
 
 }

@@ -64,7 +64,8 @@ namespace kiln::foundation {
                 std::vector<PointerSample> pointers;
                 pointers.reserve(e->changes.size());
                 for (const auto& c : e->changes) {
-                    pointers.push_back({ c.id, c.type, c.position, c.previousPosition, c.pressed, c.previousPressed, c.IsConsumed(), c.pressure, c.uptimeMillis, c.scrollDelta, {} });
+                    pointers.push_back({ c.id, c.type, c.position, c.previousPosition, c.pressed, c.previousPressed, c.IsConsumed(), c.pressure, c.uptimeMillis, c.scrollDelta,
+                                         c.originalEventPosition, c.previousUptimeMillis, c.panOffset, c.scaleFactor, {} });
                     for (const auto& h : c.historical) pointers.back().history.push_back({ h.uptimeMillis, h.position });
                 }
                 if (Call(box, &EventCallback::run, e->type, pointers))
@@ -82,10 +83,14 @@ namespace kiln::foundation {
     // --- Drag and drop ---------------------------------------------------------------------------
 
     namespace {
+        struct DragNote { std::string text; };
         DropEvent ToDropEvent(const DragAndDropEvent& e) {
             DropEvent d;
             d.position = e.positionInRoot;
             d.mimeTypes = e.mimeTypes;
+            if (e.metadata) d.label = e.metadata->label;
+            if (e.localState) d.note = static_cast<const DragNote*>(e.localState.get())->text;
+            d.taken = e.result;
             if (e.clip) {
                 for (const auto& item : e.clip->items) {
                     if (item.text) d.text += *item.text;
@@ -134,6 +139,7 @@ namespace kiln::foundation {
             if (!s.uris.empty()) t.metadata.mimeTypes.push_back("text/uri-list");
             t.metadata.label = s.label;
             t.clip.clipMetadata = t.metadata;
+            if (!s.note.empty()) t.localState = std::make_shared<DragNote>(s.note);
             // View.DRAG_FLAG_GLOBAL, and DRAG_FLAG_GLOBAL_URI_READ for what the uris name.
             if (s.otherApps) t.flags = 0x100 | (s.uris.empty() ? 0 : 0x1);
             return t;
@@ -212,6 +218,26 @@ namespace kiln::foundation {
             set(c.expandLabel, p.onExpandLabel);
             set(c.collapseLabel, p.onCollapseLabel);
             set(c.onImeActionLabel, p.onImeActionLabel);
+            if (p.isKey) c.textEntryKey = true;
+            set(c.isPasswordObfuscated, p.passwordHidden);
+            set(c.testTagsAsResourceId, p.testTagsAsResourceId);
+            set(c.accessibilityClassName, p.className);
+            set(c.imeAction, p.imeAction);
+            set(c.inputText, p.inputText);
+            if (p.textComposition) c.textCompositionRange = std::pair(p.textComposition->start, p.textComposition->end);
+            set(c.shape, p.shape);
+            if (p.backgroundColor) c.backgroundColor = [color = *p.backgroundColor] { return color; };
+            set(c.textSubstitution, p.substitution);
+            set(c.isShowingTextSubstitution, p.substitutionShown);
+            set(c.setTextSubstitution, p.onSetSubstitution);
+            set(c.showTextSubstitution, p.onShowSubstitution);
+            set(c.clearTextSubstitution, p.onClearSubstitution);
+            if (p.fillValue) {
+                const auto& v = *p.fillValue;
+                c.contentDataType = ui::autofill::kTypeText + int(v.kind);
+                c.fillableData = ui::FillableData{ ui::FillableData::Kind(v.kind), v.text, v.on, v.index, v.dateMillis };
+            }
+            if (p.onFill) c.onFillData = [f = p.onFill](const ui::FillableData& v) { return f({ FillKind(v.kind), v.text, v.toggle, v.listIndex, v.dateMillis }); };
             for (const auto& v : p.values) c.Set(NamedSemanticsKey(v.name), v.value);
         };
         return clear ? ClearAndSetSemantics(std::move(m), std::move(set)) : Semantics(std::move(m), std::move(set), merge);

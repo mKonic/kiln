@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_base.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
+use crate::elements::{init, put, Keep, Num, TextSize, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
@@ -12,6 +12,7 @@ crate::__kiln_callback!(sys::kiln_fn_appearance_scope, (a0: *mut sys::kiln_appea
 crate::__kiln_callback!(sys::kiln_fn_back_event, (a0: &sys::kiln_back_event) -> ());
 crate::__kiln_callback!(sys::kiln_fn_backdrop_blur_scope, (a0: &mut sys::kiln_backdrop_blur_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_blur_scope, (a0: &mut sys::kiln_blur_scope) -> ());
+crate::__kiln_callback!(sys::kiln_fn_bool_to_bool, (a0: bool) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_bounds_scope, (a0: *mut sys::kiln_bounds_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_cached_drawing, (a0: *mut sys::kiln_cached_drawing) -> ());
 crate::__kiln_callback!(sys::kiln_fn_child_surface_host, (a0: *mut sys::kiln_child_surface_host) -> ());
@@ -28,6 +29,7 @@ crate::__kiln_callback!(sys::kiln_fn_draw_indication, (a0: crate::DrawScope, a1:
 crate::__kiln_callback!(sys::kiln_fn_draw_scope_text_layout_result_text_range, (a0: crate::DrawScope, a1: *const sys::kiln_text_layout_result, a2: sys::kiln_text_range) -> ());
 crate::__kiln_callback!(sys::kiln_fn_drop_event, (a0: &sys::kiln_drop_event) -> ());
 crate::__kiln_callback!(sys::kiln_fn_drop_event_to_bool, (a0: &sys::kiln_drop_event) -> bool);
+crate::__kiln_callback!(sys::kiln_fn_fill_value_to_bool, (a0: &sys::kiln_fill_value) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_flex_box_config_scope, (a0: *mut sys::kiln_flex_box_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_flex_config_scope, (a0: *mut sys::kiln_flex_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_fling_run_to_bool, (a0: *mut sys::kiln_fling_run) -> bool);
@@ -421,6 +423,7 @@ built! { DragSource kiln_drag_source kiln_drag_source_init
     pub fn text(mut self, v: impl std::fmt::Display) -> Self { self.0.text = self.1.str(v.to_string()); self }
     pub fn uris(mut self, v: &[&str]) -> Self { self.0.uris = self.1.strs(v); self.0.uris_count = v.len(); self }
     pub fn label(mut self, v: impl std::fmt::Display) -> Self { self.0.label = self.1.str(v.to_string()); self }
+    pub fn note(mut self, v: impl std::fmt::Display) -> Self { self.0.note = self.1.str(v.to_string()); self }
     pub fn other_apps(mut self, v: bool) -> Self { self.0.other_apps = v; self }
 }
 built! { Draggable2dOptions kiln_draggable_2d_options kiln_draggable_2d_options_init
@@ -452,6 +455,9 @@ built! { DropEvent kiln_drop_event kiln_drop_event_init
     pub fn mime_types(mut self, v: &[&str]) -> Self { self.0.mime_types = self.1.strs(v); self.0.mime_types_count = v.len(); self }
     pub fn text(mut self, v: impl std::fmt::Display) -> Self { self.0.text = self.1.str(v.to_string()); self }
     pub fn uris(mut self, v: &[&str]) -> Self { self.0.uris = self.1.strs(v); self.0.uris_count = v.len(); self }
+    pub fn label(mut self, v: impl std::fmt::Display) -> Self { self.0.label = self.1.str(v.to_string()); self }
+    pub fn note(mut self, v: impl std::fmt::Display) -> Self { self.0.note = self.1.str(v.to_string()); self }
+    pub fn taken(mut self, v: bool) -> Self { self.0.taken = v; self }
 }
 built! { DropTarget kiln_drop_target kiln_drop_target_init
     pub fn mime_types(mut self, v: &[&str]) -> Self { self.0.mime_types = self.1.strs(v); self.0.mime_types_count = v.len(); self }
@@ -479,6 +485,13 @@ built! { ExitTransition kiln_exit_transition kiln_exit_transition_init
 built! { FadeConfig kiln_fade_config kiln_fade_config_init
     pub fn alpha(mut self, v: impl Num) -> Self { self.0.alpha = v.num(); self }
     pub fn spec(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.0.spec = v.hold(&mut self.1); self }
+}
+built! { FillValue kiln_fill_value kiln_fill_value_init
+    pub fn kind(mut self, v: impl Into<sys::kiln_fill_kind>) -> Self { self.0.kind = v.into(); self }
+    pub fn text(mut self, v: impl std::fmt::Display) -> Self { self.0.text = self.1.str(v.to_string()); self }
+    pub fn on(mut self, v: bool) -> Self { self.0.on = v; self }
+    pub fn index(mut self, v: i32) -> Self { self.0.index = v; self }
+    pub fn date_millis(mut self, v: i64) -> Self { self.0.date_millis = v; self }
 }
 built! { FlexBasis kiln_flex_basis kiln_flex_basis_init
     pub fn kind(mut self, v: impl Into<sys::kiln_flex_basis_kind>) -> Self { self.0.kind = v.into(); self }
@@ -566,6 +579,7 @@ built! { ImageHeader kiln_image_header kiln_image_header_init
     pub fn value(mut self, v: impl std::fmt::Display) -> Self { self.0.value = self.1.str(v.to_string()); self }
 }
 built! { ImageLoad kiln_image_load kiln_image_load_init
+    pub fn store(mut self, v: impl std::fmt::Display) -> Self { self.0.store = self.1.str(v.to_string()); self }
     pub fn model(mut self, v: impl std::fmt::Display) -> Self { self.0.model = self.1.str(v.to_string()); self }
     pub fn width(mut self, v: i32) -> Self { self.0.width = v; self }
     pub fn height(mut self, v: i32) -> Self { self.0.height = v; self }
@@ -800,6 +814,13 @@ built! { ParticleRules kiln_particle_rules kiln_particle_rules_init
     pub fn on_spawn<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_particle_moment, &mut sys::kiln_particle) -> R + 'static) -> Self { put(&mut self.0.on_spawn, v.into_callback()); self }
     pub fn blend_mode(mut self, v: impl Into<sys::kiln_blend_mode>) -> Self { self.0.blend_mode = v.into(); self }
 }
+built! { PictureStore kiln_picture_store kiln_picture_store_init
+    pub fn memory_bytes(mut self, v: i64) -> Self { self.0.memory_bytes = v; self }
+    pub fn keep_in_memory(mut self, v: bool) -> Self { self.0.keep_in_memory = v; self }
+    pub fn find_shown(mut self, v: bool) -> Self { self.0.find_shown = v; self }
+    pub fn folder(mut self, v: impl std::fmt::Display) -> Self { self.0.folder = self.1.str(v.to_string()); self }
+    pub fn disk_bytes(mut self, v: i64) -> Self { self.0.disk_bytes = v; self }
+}
 built! { PlatformImeOptions kiln_platform_ime_options kiln_platform_ime_options_init
     pub fn private_ime_options(mut self, v: impl std::fmt::Display) -> Self { self.0.private_ime_options = self.1.str(v.to_string()); self }
 }
@@ -818,6 +839,10 @@ built! { PointerSample kiln_pointer_sample kiln_pointer_sample_init
     pub fn pressure(mut self, v: impl Num) -> Self { self.0.pressure = v.num(); self }
     pub fn uptime_millis(mut self, v: i64) -> Self { self.0.uptime_millis = v; self }
     pub fn scroll_delta(mut self, v: impl crate::Coords<sys::kiln_offset>) -> Self { self.0.scroll_delta = v.coords(); self }
+    pub fn window_position(mut self, v: impl crate::Coords<sys::kiln_offset>) -> Self { self.0.window_position = v.coords(); self }
+    pub fn previous_uptime_millis(mut self, v: i64) -> Self { self.0.previous_uptime_millis = v; self }
+    pub fn pan_delta(mut self, v: impl crate::Coords<sys::kiln_offset>) -> Self { self.0.pan_delta = v.coords(); self }
+    pub fn zoom(mut self, v: impl Num) -> Self { self.0.zoom = v.num(); self }
     pub fn history(mut self, v: impl IntoIterator<Item = crate::PointerMoment>) -> Self { let v = self.1.all(v); self.0.history = v.0; self.0.history_count = v.1; self }
 }
 built! { PolygonCornerRounding kiln_polygon_corner_rounding kiln_polygon_corner_rounding_init
@@ -985,6 +1010,22 @@ built! { SemanticsProperties kiln_semantics_properties kiln_semantics_properties
     pub fn on_expand_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_expand_label = self.1.str(v.to_string()); self }
     pub fn on_collapse_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_collapse_label = self.1.str(v.to_string()); self }
     pub fn on_ime_action_label(mut self, v: impl std::fmt::Display) -> Self { self.0.on_ime_action_label = self.1.str(v.to_string()); self }
+    pub fn is_key(mut self, v: bool) -> Self { self.0.is_key = v; self }
+    pub fn password_hidden(mut self, v: bool) -> Self { self.0.password_hidden = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn test_tags_as_resource_id(mut self, v: bool) -> Self { self.0.test_tags_as_resource_id = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn class_name(mut self, v: impl std::fmt::Display) -> Self { self.0.class_name = self.1.str(v.to_string()); self }
+    pub fn ime_action(mut self, v: i32) -> Self { self.0.ime_action = sys::kiln_opt_int { set: true, value: v }; self }
+    pub fn input_text(mut self, v: impl std::fmt::Display) -> Self { self.0.input_text = self.1.str(v.to_string()); self }
+    pub fn text_composition(mut self, v: sys::kiln_text_range) -> Self { self.0.text_composition = self.1.put(v); self }
+    pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.0.shape = self.1.shape(v); self }
+    pub fn background_color(mut self, v: sys::kiln_color) -> Self { self.0.background_color = v; self }
+    pub fn substitution(mut self, v: impl std::fmt::Display) -> Self { self.0.substitution = self.1.str(v.to_string()); self }
+    pub fn substitution_shown(mut self, v: bool) -> Self { self.0.substitution_shown = sys::kiln_opt_bool { set: true, value: v }; self }
+    pub fn on_set_substitution(mut self, v: impl FnMut(crate::TextArg<'_>) -> bool + 'static) -> Self { put(&mut self.0.on_set_substitution, v.into_callback()); self }
+    pub fn on_show_substitution(mut self, v: impl FnMut(bool) -> bool + 'static) -> Self { put(&mut self.0.on_show_substitution, v.into_callback()); self }
+    pub fn on_clear_substitution(mut self, v: impl IntoCallback<sys::kiln_fn_to_bool>) -> Self { put(&mut self.0.on_clear_substitution, v.into_callback()); self }
+    pub fn fill_value(mut self, v: impl Into<crate::FillValue>) -> Self { self.0.fill_value = self.1.built(v); self }
+    pub fn on_fill(mut self, v: impl FnMut(&sys::kiln_fill_value) -> bool + 'static) -> Self { put(&mut self.0.on_fill, v.into_callback()); self }
     pub fn values(mut self, v: impl IntoIterator<Item = crate::NamedValue>) -> Self { let v = self.1.all(v); self.0.values = v.0; self.0.values_count = v.1; self }
 }
 built! { Shadow kiln_shadow kiln_shadow_init
@@ -1074,6 +1115,16 @@ built! { TapGestures kiln_tap_gestures kiln_tap_gestures_init
     pub fn on_double_tap<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_offset) -> R + 'static) -> Self { put(&mut self.0.on_double_tap, v.into_callback()); self }
     pub fn on_long_press<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_offset) -> R + 'static) -> Self { put(&mut self.0.on_long_press, v.into_callback()); self }
 }
+built! { TextBullet kiln_text_bullet kiln_text_bullet_init
+    pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.0.shape = self.1.shape(v); self }
+    pub fn width(mut self, v: impl TextSize) -> Self { self.0.width = v.unit(); self }
+    pub fn height(mut self, v: impl TextSize) -> Self { self.0.height = v.unit(); self }
+    pub fn padding(mut self, v: impl TextSize) -> Self { self.0.padding = v.unit(); self }
+    pub fn brush(mut self, v: impl crate::Handle<sys::kiln_brush>) -> Self { self.0.brush = v.hold(&mut self.1); self }
+    pub fn alpha(mut self, v: impl Num) -> Self { self.0.alpha = v.num(); self }
+    pub fn draw_style(mut self, v: impl Into<crate::TextDrawStyle>) -> Self { self.0.draw_style = self.1.built(v); self }
+    pub fn indentation(mut self, v: impl TextSize) -> Self { self.0.indentation = v.unit(); self }
+}
 built! { TextDrawStyle kiln_text_draw_style kiln_text_draw_style_init
     pub fn stroke(mut self, v: bool) -> Self { self.0.stroke = v; self }
     pub fn width(mut self, v: impl Num) -> Self { self.0.width = v.num(); self }
@@ -1100,11 +1151,21 @@ built! { TextHighlight kiln_text_highlight kiln_text_highlight_init
     pub fn merge_lines(mut self, v: bool) -> Self { self.0.merge_lines = v; self }
     pub fn border_width(mut self, v: impl Num) -> Self { self.0.border_width = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn border_color(mut self, v: sys::kiln_color) -> Self { self.0.border_color = v; self }
+    pub fn border_color_now(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.0.border_color_now, v.into_callback()); self }
+    pub fn border_brush(mut self, v: impl crate::Handle<sys::kiln_brush>) -> Self { self.0.border_brush = v.hold(&mut self.1); self }
     pub fn alpha(mut self, v: impl Num) -> Self { self.0.alpha = v.num(); self }
 }
 built! { TextIndent kiln_text_indent kiln_text_indent_init
-    pub fn first_line(mut self, v: impl Num) -> Self { self.0.first_line = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
-    pub fn rest_line(mut self, v: impl Num) -> Self { self.0.rest_line = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
+    pub fn first_line(mut self, v: impl TextSize) -> Self { self.0.first_line = v.unit(); self }
+    pub fn rest_line(mut self, v: impl TextSize) -> Self { self.0.rest_line = v.unit(); self }
+}
+built! { TextLink kiln_text_link kiln_text_link_init
+    pub fn target(mut self, v: impl std::fmt::Display) -> Self { self.0.target = self.1.str(v.to_string()); self }
+    pub fn style(mut self, v: impl Into<TextStyle>) -> Self { self.0.style = self.1.style(v); self }
+    pub fn focused(mut self, v: impl Into<TextStyle>) -> Self { self.0.focused = self.1.style(v); self }
+    pub fn hovered(mut self, v: impl Into<TextStyle>) -> Self { self.0.hovered = self.1.style(v); self }
+    pub fn pressed(mut self, v: impl Into<TextStyle>) -> Self { self.0.pressed = self.1.style(v); self }
+    pub fn on_click<R: crate::elements::Shown>(mut self, v: impl FnMut(&str) -> R + 'static) -> Self { put(&mut self.0.on_click, v.into_callback()); self }
 }
 built! { TextSelectionColors kiln_text_selection_colors kiln_text_selection_colors_init
     pub fn handle_color(mut self, v: sys::kiln_color) -> Self { self.0.handle_color = v; self }
@@ -1118,6 +1179,9 @@ built! { TextShadow kiln_text_shadow kiln_text_shadow_init
 built! { TextStyleDetails kiln_text_style_details kiln_text_style_details_init
     pub fn brush(mut self, v: impl crate::Handle<sys::kiln_brush>) -> Self { self.0.brush = v.hold(&mut self.1); self }
     pub fn brush_alpha(mut self, v: impl Num) -> Self { self.0.brush_alpha = v.num(); self }
+    pub fn font_size(mut self, v: sys::kiln_text_unit) -> Self { self.0.font_size = self.1.put(v); self }
+    pub fn letter_spacing(mut self, v: sys::kiln_text_unit) -> Self { self.0.letter_spacing = self.1.put(v); self }
+    pub fn line_height(mut self, v: sys::kiln_text_unit) -> Self { self.0.line_height = self.1.put(v); self }
     pub fn font_family(mut self, v: impl Into<crate::FontFamily>) -> Self { self.0.font_family = self.1.built(v); self }
     pub fn font_synthesis(mut self, v: sys::kiln_font_synthesis) -> Self { self.0.font_synthesis = self.1.put(v); self }
     pub fn font_features(mut self, v: impl std::fmt::Display) -> Self { self.0.font_features = self.1.str(v.to_string()); self }
@@ -1229,6 +1293,11 @@ pub enum EmojiSupportMatch { Default, None, All }
 impl From<EmojiSupportMatch> for sys::kiln_emoji_support_match { fn from(v: EmojiSupportMatch) -> Self { match v { EmojiSupportMatch::Default => Self::KILN_EMOJI_SUPPORT_MATCH_DEFAULT, EmojiSupportMatch::None => Self::KILN_EMOJI_SUPPORT_MATCH_NONE, EmojiSupportMatch::All => Self::KILN_EMOJI_SUPPORT_MATCH_ALL } } }
 impl PartialEq<EmojiSupportMatch> for sys::kiln_emoji_support_match { fn eq(&self, other: &EmojiSupportMatch) -> bool { *self == sys::kiln_emoji_support_match::from(*other) } }
 impl From<sys::kiln_emoji_support_match> for EmojiSupportMatch { fn from(v: sys::kiln_emoji_support_match) -> Self { match v { sys::kiln_emoji_support_match::KILN_EMOJI_SUPPORT_MATCH_NONE => EmojiSupportMatch::None, sys::kiln_emoji_support_match::KILN_EMOJI_SUPPORT_MATCH_ALL => EmojiSupportMatch::All, _ => EmojiSupportMatch::Default } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillKind { Text, Toggle, List, Date }
+impl From<FillKind> for sys::kiln_fill_kind { fn from(v: FillKind) -> Self { match v { FillKind::Text => Self::KILN_FILL_KIND_TEXT, FillKind::Toggle => Self::KILN_FILL_KIND_TOGGLE, FillKind::List => Self::KILN_FILL_KIND_LIST, FillKind::Date => Self::KILN_FILL_KIND_DATE } } }
+impl PartialEq<FillKind> for sys::kiln_fill_kind { fn eq(&self, other: &FillKind) -> bool { *self == sys::kiln_fill_kind::from(*other) } }
+impl From<sys::kiln_fill_kind> for FillKind { fn from(v: sys::kiln_fill_kind) -> Self { match v { sys::kiln_fill_kind::KILN_FILL_KIND_TOGGLE => FillKind::Toggle, sys::kiln_fill_kind::KILN_FILL_KIND_LIST => FillKind::List, sys::kiln_fill_kind::KILN_FILL_KIND_DATE => FillKind::Date, _ => FillKind::Text } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilterQuality { None, Low, Medium, High }
 impl From<FilterQuality> for sys::kiln_filter_quality { fn from(v: FilterQuality) -> Self { match v { FilterQuality::None => Self::KILN_FILTER_QUALITY_NONE, FilterQuality::Low => Self::KILN_FILTER_QUALITY_LOW, FilterQuality::Medium => Self::KILN_FILTER_QUALITY_MEDIUM, FilterQuality::High => Self::KILN_FILTER_QUALITY_HIGH } } }
@@ -2603,13 +2672,13 @@ impl TextMenuScopeMethods for *mut sys::kiln_text_menu_scope {
 }
 /// What a `*mut sys::kiln_text_auto_size_layout_scope` can do.
 pub trait TextAutoSizeLayoutScopeMethods: Copy {
-    fn perform_layout(self, constraints: sys::kiln_int_constraints, text: impl crate::Handle<sys::kiln_annotated_string>, font_size: impl Num) -> crate::TextLayout;
-    fn to_px(self, unit: impl Num) -> f32;
+    fn perform_layout(self, constraints: sys::kiln_int_constraints, text: impl crate::Handle<sys::kiln_annotated_string>, font_size: impl TextSize) -> crate::TextLayout;
+    fn to_px(self, unit: impl TextSize) -> f32;
     fn to_sp(self, px: impl Num) -> sys::kiln_text_unit;
 }
 impl TextAutoSizeLayoutScopeMethods for *mut sys::kiln_text_auto_size_layout_scope {
-    fn perform_layout(self, constraints: sys::kiln_int_constraints, text: impl crate::Handle<sys::kiln_annotated_string>, font_size: impl Num) -> crate::TextLayout { let mut keep = Keep::default(); crate::TextLayout::of(unsafe { sys::kiln_text_auto_size_layout_scope_perform_layout(self, constraints, text.hold(&mut keep), sys::kiln_text_unit { value: font_size.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }) }) }
-    fn to_px(self, unit: impl Num) -> f32 { unsafe { sys::kiln_text_auto_size_layout_scope_to_px(self, sys::kiln_text_unit { value: unit.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }) } }
+    fn perform_layout(self, constraints: sys::kiln_int_constraints, text: impl crate::Handle<sys::kiln_annotated_string>, font_size: impl TextSize) -> crate::TextLayout { let mut keep = Keep::default(); crate::TextLayout::of(unsafe { sys::kiln_text_auto_size_layout_scope_perform_layout(self, constraints, text.hold(&mut keep), font_size.unit()) }) }
+    fn to_px(self, unit: impl TextSize) -> f32 { unsafe { sys::kiln_text_auto_size_layout_scope_to_px(self, unit.unit()) } }
     fn to_sp(self, px: impl Num) -> sys::kiln_text_unit { unsafe { sys::kiln_text_auto_size_layout_scope_to_sp(self, px.num()) } }
 }
 /// What a `*mut sys::kiln_scrollable_2d_state` can do.
@@ -3253,7 +3322,7 @@ impl Crossfade {
 pub fn default_bring_into_view_spec() -> *mut sys::kiln_bring_into_view_spec { unsafe { sys::kiln_default_bring_into_view_spec() } }
 pub fn pivot_bring_into_view_spec() -> *mut sys::kiln_bring_into_view_spec { unsafe { sys::kiln_pivot_bring_into_view_spec() } }
 pub fn current_bring_into_view_spec() -> *mut sys::kiln_bring_into_view_spec { unsafe { sys::kiln_current_bring_into_view_spec() } }
-pub fn text_auto_size_step_based(min_font_size: impl Num, max_font_size: impl Num, step_size: impl Num) -> *mut sys::kiln_text_auto_size { unsafe { sys::kiln_text_auto_size_step_based(sys::kiln_text_unit { value: min_font_size.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }, sys::kiln_text_unit { value: max_font_size.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }, sys::kiln_text_unit { value: step_size.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }) } }
+pub fn text_auto_size_step_based(min_font_size: impl TextSize, max_font_size: impl TextSize, step_size: impl TextSize) -> *mut sys::kiln_text_auto_size { unsafe { sys::kiln_text_auto_size_step_based(min_font_size.unit(), max_font_size.unit(), step_size.unit()) } }
 element! { BasicAnnotatedText basic_annotated_text(text: impl crate::Handle<sys::kiln_annotated_string>) |keep| { text: *const sys::kiln_annotated_string = text.hold(&mut keep), style: *const sys::kiln_text_style = null(), options: sys::kiln_basic_text_options = init(sys::kiln_basic_text_options_init) }
     |s| sys::kiln_basic_annotated_text(s.key, s.text, s.modifier.raw(), s.style, &s.options) }
 impl BasicAnnotatedText {
@@ -3408,12 +3477,18 @@ pub fn load_picture_with(load: impl Into<crate::ImageLoad>, done_: impl IntoCall
 pub fn load_picture(load: impl Into<crate::ImageLoad>) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_load_picture(keep.built(load), Default::default()) } }
 pub fn stop_loading_picture(load: i64) { unsafe { sys::kiln_stop_loading_picture(load) } }
 pub fn picture_in_memory(load: impl Into<crate::ImageLoad>) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_picture_in_memory(keep.built(load)) }) }
-pub fn current_image_cache_sizes() -> sys::kiln_image_cache_sizes { let mut out: sys::kiln_image_cache_sizes = init(sys::kiln_image_cache_sizes_init); unsafe { sys::kiln_current_image_cache_sizes(&mut out) }; out }
-pub fn set_image_memory_limit(bytes: i64) { unsafe { sys::kiln_set_image_memory_limit(bytes) } }
-pub fn clear_image_memory() { unsafe { sys::kiln_clear_image_memory() } }
-pub fn clear_image_disk() { unsafe { sys::kiln_clear_image_disk() } }
-pub fn forget_image_with(memory_key: impl std::fmt::Display, disk_key: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_forget_image(keep.str(memory_key.to_string()), keep.str(disk_key.to_string())) } }
-pub fn forget_image(memory_key: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_forget_image(keep.str(memory_key.to_string()), null()) } }
+pub fn keep_pictures_with(store: impl std::fmt::Display, options: impl Into<crate::PictureStore>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_keep_pictures(keep.str(store.to_string()), keep.built(options)) } }
+pub fn keep_pictures(store: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_keep_pictures(keep.str(store.to_string()), null()) } }
+pub fn current_image_cache_sizes_with(store: impl std::fmt::Display) -> sys::kiln_image_cache_sizes { let mut keep = Keep::default(); let mut out: sys::kiln_image_cache_sizes = init(sys::kiln_image_cache_sizes_init); unsafe { sys::kiln_current_image_cache_sizes(keep.str(store.to_string()), &mut out) }; out }
+pub fn current_image_cache_sizes() -> sys::kiln_image_cache_sizes { let mut out: sys::kiln_image_cache_sizes = init(sys::kiln_image_cache_sizes_init); unsafe { sys::kiln_current_image_cache_sizes(null(), &mut out) }; out }
+pub fn set_image_memory_limit_with(bytes: i64, store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_set_image_memory_limit(bytes, keep.str(store.to_string())) } }
+pub fn set_image_memory_limit(bytes: i64) { unsafe { sys::kiln_set_image_memory_limit(bytes, null()) } }
+pub fn clear_image_memory_with(store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_clear_image_memory(keep.str(store.to_string())) } }
+pub fn clear_image_memory() { unsafe { sys::kiln_clear_image_memory(null()) } }
+pub fn clear_image_disk_with(store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_clear_image_disk(keep.str(store.to_string())) } }
+pub fn clear_image_disk() { unsafe { sys::kiln_clear_image_disk(null()) } }
+pub fn forget_image_with(memory_key: impl std::fmt::Display, disk_key: impl std::fmt::Display, store: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_forget_image(keep.str(memory_key.to_string()), keep.str(disk_key.to_string()), keep.str(store.to_string())) } }
+pub fn forget_image(memory_key: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_forget_image(keep.str(memory_key.to_string()), null(), null()) } }
 #[track_caller] pub fn remember_nested_scroller() -> *mut sys::kiln_nested_scroller { unsafe { sys::kiln_remember_nested_scroller(crate::here()) } }
 pub fn interaction_start_with(source: impl crate::Handle<sys::kiln_interaction_source>, kind: impl Into<sys::kiln_interaction_kind>, position: impl crate::Coords<sys::kiln_offset>) -> u64 { let mut keep = Keep::default(); unsafe { sys::kiln_interaction_start(source.hold(&mut keep), kind.into(), position.coords()) } }
 pub fn interaction_start(source: impl crate::Handle<sys::kiln_interaction_source>, kind: impl Into<sys::kiln_interaction_kind>) -> u64 { let mut keep = Keep::default(); unsafe { sys::kiln_interaction_start(source.hold(&mut keep), kind.into(), Default::default()) } }
@@ -3743,7 +3818,14 @@ pub fn highlighted_text_with(text: impl crate::Handle<sys::kiln_annotated_string
 pub fn highlighted_text(text: impl crate::Handle<sys::kiln_annotated_string>, highlight: impl Into<crate::TextHighlight>) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_highlighted_text(text.hold(&mut keep), keep.built(highlight), 0, -1) }).unwrap() }
 pub fn drawn_text_with<R: crate::elements::Shown>(text: impl crate::Handle<sys::kiln_annotated_string>, on_draw: impl FnMut(crate::DrawScope, *const sys::kiln_text_layout_result, sys::kiln_text_range) -> R + 'static, over: bool, start: i32, end: i32) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_drawn_text(text.hold(&mut keep), on_draw.into_callback(), over, start, end) }).unwrap() }
 pub fn drawn_text<R: crate::elements::Shown>(text: impl crate::Handle<sys::kiln_annotated_string>, on_draw: impl FnMut(crate::DrawScope, *const sys::kiln_text_layout_result, sys::kiln_text_range) -> R + 'static) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_drawn_text(text.hold(&mut keep), on_draw.into_callback(), false, 0, -1) }).unwrap() }
+pub fn linked_text_with(text: impl crate::Handle<sys::kiln_annotated_string>, link: impl Into<crate::TextLink>, start: i32, end: i32) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_linked_text(text.hold(&mut keep), keep.built(link), start, end) }).unwrap() }
+pub fn linked_text(text: impl crate::Handle<sys::kiln_annotated_string>, link: impl Into<crate::TextLink>) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_linked_text(text.hold(&mut keep), keep.built(link), 0, -1) }).unwrap() }
+pub fn bulleted_text_with(text: impl crate::Handle<sys::kiln_annotated_string>, bullet: impl Into<crate::TextBullet>, start: i32, end: i32) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_bulleted_text(text.hold(&mut keep), keep.built(bullet), start, end) }).unwrap() }
+pub fn bulleted_text(text: impl crate::Handle<sys::kiln_annotated_string>, bullet: impl Into<crate::TextBullet>) -> crate::AnnotatedString { let mut keep = Keep::default(); crate::AnnotatedString::keep(unsafe { sys::kiln_bulleted_text(text.hold(&mut keep), keep.built(bullet), 0, -1) }).unwrap() }
 pub fn text_style_with(style: impl Into<TextStyle>, details: impl Into<crate::TextStyleDetails>) -> *const sys::kiln_text_style { let mut keep = Keep::default(); unsafe { sys::kiln_text_style_with(keep.style(style), keep.built(details)) } }
+pub fn mixed_text_style(from: impl Into<TextStyle>, to: impl Into<TextStyle>, part: impl Num) -> *const sys::kiln_text_style { let mut keep = Keep::default(); unsafe { sys::kiln_mixed_text_style(keep.style(from), keep.style(to), part.num()) } }
+pub fn mixed_brush(from: impl crate::Handle<sys::kiln_brush>, to: impl crate::Handle<sys::kiln_brush>, part: impl Num) -> *const sys::kiln_brush { let mut keep = Keep::default(); unsafe { sys::kiln_mixed_brush(from.hold(&mut keep), to.hold(&mut keep), part.num()) } }
+pub fn mixed_shape(from: impl Into<Shape>, to: impl Into<Shape>, part: impl Num) -> *const sys::kiln_shape { let mut keep = Keep::default(); unsafe { sys::kiln_mixed_shape(keep.shape(from), keep.shape(to), part.num()) } }
 pub fn text_selection_rects(layout: &crate::TextLayout, range: impl crate::Coords<sys::kiln_text_range>) -> Vec<sys::kiln_rect> { let range = range.coords(); crate::listed(|items, capacity| unsafe { sys::kiln_text_selection_rects(layout.raw(), range, items, capacity) }) }
 pub fn text_line_boxes(layout: &crate::TextLayout, range: impl crate::Coords<sys::kiln_text_range>) -> Vec<sys::kiln_rect> { let range = range.coords(); crate::listed(|items, capacity| unsafe { sys::kiln_text_line_boxes(layout.raw(), range, items, capacity) }) }
 pub fn text_character_boxes(layout: &crate::TextLayout, range: impl crate::Coords<sys::kiln_text_range>) -> Vec<sys::kiln_rect> { let range = range.coords(); crate::listed(|items, capacity| unsafe { sys::kiln_text_character_boxes(layout.raw(), range, items, capacity) }) }

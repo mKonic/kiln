@@ -5,6 +5,7 @@
 
 #include <kiln/Function.h>
 
+#include "kiln/Internal.h"
 #include "kiln/net/Http.h"
 
 #include <cstdint>
@@ -33,23 +34,50 @@ namespace kiln::foundation::platform {
     };
     class TransferAnswer {
     public:
-        explicit TransferAnswer(net::HttpResponse r, std::string error) : m_R(std::move(r)), m_Error(std::move(error)) {}
+        explicit TransferAnswer(net::HttpResponse r, std::string error, std::string problem = {})
+            : m_R(std::move(r)), m_Error(std::move(error)), m_Problem(std::move(problem)) {}
         // An answer from 200 to 299.
         bool Ok() const { return m_Error.empty() && m_R.Ok(); }
         int Status() const { return m_R.status; }          // 0 without an answer
         std::string Error() const { return m_Error; }      // why there is none
         std::string Url() const { return m_R.url; }        // after redirects
         std::string Body() const { return m_R.body; }
+        // The same, when it is not text.
+        std::vector<std::uint8_t> BodyBytes() const { return { m_R.body.begin(), m_R.body.end() }; }
+        // Why there is none, in a word: "UnknownHost", "Connect", "Timeout", "Tls", "Cleartext", "Permission",
+        // "InvalidUrl", "TooManyRedirects", "Io".
+        std::string Problem() const { return m_Problem; }
+        // Every header, in order.
+        std::vector<std::string> HeaderNames() const {
+            std::vector<std::string> out;
+            for (const auto& f : m_R.headers.Fields()) out.push_back(f.first);
+            return out;
+        }
         // Every value of the header.
         std::vector<std::string> Header(const std::string& name) const { return m_R.headers.All(name); }
     private:
         net::HttpResponse m_R;
-        std::string m_Error;
+        std::string m_Error, m_Problem;
     };
     // Goes on when the content goes. `progress` gets the bytes so far and all there will be, -1 when that is
     // not known. Gives a number for StopTransfer, after which neither is called.
     std::int64_t StartTransfer(const Transfer& transfer, kiln::Function<void(const TransferAnswer& answer)> done,
                                kiln::Function<void(std::int64_t received, std::int64_t total)> progress = {});
+    // A part of an answer, only valid in the callback that is given it.
+    class TransferPiece {
+    public:
+        KILN_INTERNAL explicit TransferPiece(std::vector<std::uint8_t> b) : m_B(std::move(b)) {}
+        TransferPiece(const TransferPiece&) = delete;
+        int Size() const { return int(m_B.size()); }
+        std::vector<std::uint8_t> Bytes() const { return m_B; }
+        // A piece can end in the middle of a letter.
+        std::string Text() const { return { m_B.begin(), m_B.end() }; }
+    private:
+        std::vector<std::uint8_t> m_B;
+    };
+    // The same, but a good answer comes in pieces as it arrives, not at its end, and then has no body. One from
+    // 300 on has it as usual.
+    std::int64_t StartStreaming(const Transfer& transfer, kiln::Function<void(const TransferPiece& piece)> onPiece, kiln::Function<void(const TransferAnswer& answer)> done);
     void StopTransfer(std::int64_t transfer);
 
     // As a value after the ? of a link: "a b" is "a+b".

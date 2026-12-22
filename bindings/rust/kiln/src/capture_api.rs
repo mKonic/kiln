@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_capture.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
+use crate::elements::{init, put, Keep, Num, TextSize, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
@@ -864,6 +864,9 @@ pub trait HdrProfileMethods: Copy {
     fn mime_type(self) -> String;
     fn frame_rate(self) -> i32;
     fn bit_rate(self) -> i32;
+    fn min_bit_rate(self) -> i32;
+    fn max_bit_rate(self) -> i32;
+    fn codec_profile(self) -> i32;
 }
 impl HdrProfileMethods for *mut sys::kiln_capture_hdr_profile {
     fn quality(self) -> sys::kiln_quality { unsafe { sys::kiln_capture_hdr_profile_quality(self) } }
@@ -873,6 +876,9 @@ impl HdrProfileMethods for *mut sys::kiln_capture_hdr_profile {
     fn mime_type(self) -> String { crate::from_c(unsafe { sys::kiln_capture_hdr_profile_mime_type(self) }) }
     fn frame_rate(self) -> i32 { unsafe { sys::kiln_capture_hdr_profile_frame_rate(self) } }
     fn bit_rate(self) -> i32 { unsafe { sys::kiln_capture_hdr_profile_bit_rate(self) } }
+    fn min_bit_rate(self) -> i32 { unsafe { sys::kiln_capture_hdr_profile_min_bit_rate(self) } }
+    fn max_bit_rate(self) -> i32 { unsafe { sys::kiln_capture_hdr_profile_max_bit_rate(self) } }
+    fn codec_profile(self) -> i32 { unsafe { sys::kiln_capture_hdr_profile_codec_profile(self) } }
 }
 pub fn camera_ids() -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_capture_camera_ids(items, capacity) }) }
 pub fn camera_of(id: impl std::fmt::Display) -> Option<*mut sys::kiln_capture_camera_details> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_capture_camera_of(keep.str(id.to_string())) }).filter(|p| !p.is_null()) }

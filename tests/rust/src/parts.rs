@@ -94,9 +94,17 @@ pub extern "C" fn rust_constraint() {
             i.link(Edge::Start, "title", Edge::End);
             i.link(Edge::Top, "title", Edge::Bottom);
         });
+        // Never smaller than what it holds, and never larger.
+        c.constrain("least", |i| i.width(constraint::Size::new().kind(SizeKind::Percent).value(0.1).min_wrap_content(true)));
+        c.constrain("most", |i| {
+            i.center_horizontally("parent");
+            i.width(constraint::Size::new().kind(SizeKind::FillToConstraints).max_wrap_content(true));
+        });
     }, 0);
     constraint::layout(set).size(200, 200).content(|| {
         spacer().layout_id("title").size(50, 30).test_tag("title");
         spacer().layout_id("body").size(10, 10).test_tag("body");
+        spacer().layout_id("least").size(30, 10).test_tag("least");
+        spacer().layout_id("most").size(30, 10).test_tag("most");
     });
 }

@@ -7,6 +7,7 @@
 
 #include <kiln/Function.h>
 
+#include "kiln/foundation/Shapes.h"
 #include "kiln/Internal.h"
 #include "kiln/LongLived.h"
 #include "kiln/foundation/AnchoredDraggable.h"
@@ -77,6 +78,10 @@ namespace kiln::foundation {
         float pressure = 1;
         std::int64_t uptimeMillis = 0;
         Offset scrollDelta;         // of a mouse wheel
+        Offset windowPosition;      // px in the window: does not shift when the element moves
+        std::int64_t previousUptimeMillis = 0;
+        Offset panDelta;            // two fingers on a trackpad
+        float zoom = 1;             // a pinch on a trackpad
         std::vector<PointerMoment> history;     // since the event before, the oldest first
     };
     // Every pointer event the element gets. `onEvent` returns whether it used the event: then nothing
@@ -94,6 +99,9 @@ namespace kiln::foundation {
         std::vector<std::string> mimeTypes;
         std::string text;                    // what was dropped (onDrop only)
         std::vector<std::string> uris;       // readable until the app stops, when dropped from another app
+        std::string label;                   // the source's (onDrop only)
+        std::string note;                    // the source's, when it is in this app
+        bool taken = false;                  // onEnded: something took it
     };
     struct DropTarget {
         std::vector<std::string> mimeTypes;  // what it takes ("text/plain", "image/*"); empty: anything
@@ -110,6 +118,7 @@ namespace kiln::foundation {
         std::string text;
         std::vector<std::string> uris;
         std::string label;                   // for screen readers
+        std::string note;                    // for the places in this app it is dragged to: which item it is
         bool otherApps = false;              // may be dropped into other apps (which may read `uris`)
     };
     // Dragged with a long press; `data` says what, when it starts. The element is its own picture.
@@ -133,6 +142,14 @@ namespace kiln::foundation {
         bool reversed = false;
     };
     struct NamedValue { std::string name, value; };
+    enum class FillKind : std::uint8_t { Text, Toggle, List, Date };
+    struct FillValue {
+        FillKind kind = FillKind::Text;
+        std::string text;                    // the one of these its kind says
+        bool on = false;
+        int index = 0;
+        std::int64_t dateMillis = 0;
+    };
     // Modifier.semantics as values: what is set here is set on the element.
     struct SemanticsProperties {
         std::optional<std::string> contentDescription, stateDescription, paneTitle, error, hint, testTag;
@@ -176,6 +193,25 @@ namespace kiln::foundation {
         kiln::Function<bool(float x, float y)> onScrollBy;     // px, further into the content
         kiln::Function<bool(int index)> onScrollToIndex;
         std::optional<std::string> onDismissLabel, onExpandLabel, onCollapseLabel, onImeActionLabel;
+        // Less common ones.
+        bool isKey = false;                  // of a keyboard: typed when the finger lifts
+        std::optional<bool> passwordHidden;  // dots are shown instead
+        std::optional<bool> testTagsAsResourceId;       // for UI Automator, from here inwards
+        std::optional<std::string> className;           // an Android view's, for screen readers
+        std::optional<int> imeAction;        // Android's EditorInfo.IME_ACTION_ number
+        std::optional<std::string> inputText;           // what was typed, before it is changed for showing
+        std::optional<TextRange> textComposition;       // what the keyboard is still composing
+        ShapePtr shape;                      // its outline
+        std::optional<ui::Color> backgroundColor;
+        // Another text in place of this one, a translation: onShowSubstitution(true) shows it.
+        std::optional<std::string> substitution;
+        std::optional<bool> substitutionShown;
+        kiln::Function<bool(const std::string& text)> onSetSubstitution;
+        kiln::Function<bool(bool show)> onShowSubstitution;
+        kiln::Function<bool()> onClearSubstitution;
+        // For autofill besides contentTypes: what it holds, and what to do with what it is given.
+        std::optional<FillValue> fillValue;
+        kiln::Function<bool(const FillValue& value)> onFill;
         // Values of an app's own, for its tests.
         std::vector<NamedValue> values;
     };

@@ -949,6 +949,9 @@ KILN_API const char* kiln_capture_hdr_profile_codec_name(const kiln_capture_hdr_
 KILN_API const char* kiln_capture_hdr_profile_mime_type(const kiln_capture_hdr_profile* self);
 KILN_API int32_t kiln_capture_hdr_profile_frame_rate(const kiln_capture_hdr_profile* self);
 KILN_API int32_t kiln_capture_hdr_profile_bit_rate(const kiln_capture_hdr_profile* self);
+KILN_API int32_t kiln_capture_hdr_profile_min_bit_rate(const kiln_capture_hdr_profile* self);
+KILN_API int32_t kiln_capture_hdr_profile_max_bit_rate(const kiln_capture_hdr_profile* self);
+KILN_API int32_t kiln_capture_hdr_profile_codec_profile(const kiln_capture_hdr_profile* self);
 
 #ifdef __cplusplus
 }

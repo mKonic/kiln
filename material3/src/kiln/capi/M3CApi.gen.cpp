@@ -8210,6 +8210,8 @@ kiln::material3::WideNavigationRailItemOptions ToCpp(const kiln_m3_wide_navigati
     if (c.icon_position) v.iconPosition = (c.icon_position ? std::optional<kiln::material3::NavigationItemIconPosition>(kiln::material3::NavigationItemIconPosition((*c.icon_position))) : std::nullopt);
     if (c.colors) v.colors = (c.colors ? std::optional<kiln::material3::NavigationItemColors>(ToCpp(c.colors)) : std::nullopt);
     if (c.interaction_source) v.interactionSource = (c.interaction_source ? c.interaction_source->source : nullptr);
+    if (c.collapsed_indicator_padding) v.collapsedIndicatorPadding = (c.collapsed_indicator_padding ? std::optional<kiln::foundation::PaddingValues>(kiln::capi::ToPadding((*c.collapsed_indicator_padding))) : std::nullopt);
+    if (c.expanded_indicator_padding) v.expandedIndicatorPadding = (c.expanded_indicator_padding ? std::optional<kiln::foundation::PaddingValues>(kiln::capi::ToPadding((*c.expanded_indicator_padding))) : std::nullopt);
     return v;
 }
 void FromCpp(const kiln::material3::WideNavigationRailItemOptions& v, kiln_m3_wide_navigation_rail_item_options* out, bool defaults) {
@@ -8221,6 +8223,8 @@ void FromCpp(const kiln::material3::WideNavigationRailItemOptions& v, kiln_m3_wi
     c.icon_position = ([&]() -> const kiln_m3_navigation_item_icon_position* { if (!(v.iconPosition)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_m3_navigation_item_icon_position>(); *p = kiln_m3_navigation_item_icon_position((*(v.iconPosition))); return p; }());
     c.colors = ([&]() -> const kiln_m3_navigation_item_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }());
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
+    c.collapsed_indicator_padding = ([&]() -> const kiln_padding* { if (!(v.collapsedIndicatorPadding)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_padding>(); *p = kiln::capi::FromPadding((*(v.collapsedIndicatorPadding))); return p; }());
+    c.expanded_indicator_padding = ([&]() -> const kiln_padding* { if (!(v.expandedIndicatorPadding)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_padding>(); *p = kiln::capi::FromPadding((*(v.expandedIndicatorPadding))); return p; }());
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
