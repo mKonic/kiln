@@ -13,6 +13,7 @@
 #include "kiln/foundation/MutatorMutex.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/content/ReceiveContent.h"
+#include "kiln/ui/InputDevices.h"
 #include "kiln/ui/NestedScroll.h"
 
 #include <memory>
@@ -127,6 +128,27 @@ namespace kiln::foundation {
         }
     };
     ScrollAnimator& RememberScrollAnimator(rt::Key key = {});
+
+    // --- What is connected ------------------------------------------------------------------------------------
+
+    // The keyboards, mice, pens, touch screens... of the device now; reading them follows them.
+    class AttachedDevices : public LongLived {
+    public:
+        int Count() const { return int(All().size()); }
+        int Id(int index) const { return All().at(std::size_t(index)).id; }
+        bool IsVirtual(int index) const { return All().at(std::size_t(index)).isVirtual; }
+        bool IsKeyboard(int index) const { return All().at(std::size_t(index)).IsKeyboard(); }     // with letters
+        bool IsMouse(int index) const { return All().at(std::size_t(index)).IsMouse(); }
+        bool IsStylus(int index) const { return All().at(std::size_t(index)).HasSource(ui::InputDeviceInfo::SourceStylus); }
+        // Android's InputDevice.SOURCE_*.
+        bool Has(int index, std::uint32_t source) const { return All().at(std::size_t(index)).HasSource(source); }
+        KILN_INTERNAL explicit AttachedDevices(ui::Owner* owner);
+        KILN_INTERNAL ~AttachedDevices();
+    private:
+        const std::vector<ui::InputDeviceInfo>& All() const;
+        ui::Owner* m_Owner;
+    };
+    AttachedDevices& RememberAttachedDevices(rt::Key key = {});
 
     // --- Touch pads that are not the screen --------------------------------------------------------------
 

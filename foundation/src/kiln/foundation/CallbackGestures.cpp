@@ -63,8 +63,10 @@ namespace kiln::foundation {
                 if (!e) continue;
                 std::vector<PointerSample> pointers;
                 pointers.reserve(e->changes.size());
-                for (const auto& c : e->changes)
-                    pointers.push_back({ c.id, c.type, c.position, c.previousPosition, c.pressed, c.previousPressed, c.IsConsumed(), c.pressure, c.uptimeMillis, c.scrollDelta });
+                for (const auto& c : e->changes) {
+                    pointers.push_back({ c.id, c.type, c.position, c.previousPosition, c.pressed, c.previousPressed, c.IsConsumed(), c.pressure, c.uptimeMillis, c.scrollDelta, {} });
+                    for (const auto& h : c.historical) pointers.back().history.push_back({ h.uptimeMillis, h.position });
+                }
                 if (Call(box, &EventCallback::run, e->type, pointers))
                     for (auto& c : e->changes) c.Consume();
             }
@@ -245,11 +247,27 @@ namespace kiln::foundation {
         for (const auto& [value, position] : anchors) a.At(value, position);
         m_State.UpdateAnchors(std::move(a));
     }
-    AnchoredDrag& RememberAnchoredDrag(int initial, rt::Key key) { return rt::Composition::Current()->RememberNew<AnchoredDrag>({}, key, initial); }
-    Modifier AnchoredDraggableBy(Modifier m, AnchoredDrag& state, Orientation orientation, bool enabled, bool reverseDirection) {
+    namespace {
+        struct Confirm { kiln::Function<bool(int)> run; };
+        rt::Task<> TellSettled(kiln::Function<void()> onSettled) { onSettled(); co_return; }
+    }
+    AnchoredDrag& RememberAnchoredDrag(int initial, kiln::Function<bool(int)> confirm, rt::Key key) {
+        auto& latest = rt::Composition::Current()->Remember<std::shared_ptr<Confirm>>([] { return std::make_shared<Confirm>(); }, {}, key);
+        latest->run = std::move(confirm);
+        return rt::Composition::Current()->RememberNew<AnchoredDrag>({}, key, initial, [latest](int value) { return !latest->run || latest->run(value); });
+    }
+    Modifier AnchoredDraggableBy(Modifier m, AnchoredDrag& state, Orientation orientation, const AnchoredDragOptions& options) {
         AnchoredDraggableOptions o;
-        o.enabled = enabled;
-        if (reverseDirection) o.reverseDirection = true;
+        o.enabled = options.enabled;
+        o.reverseDirection = options.reverseDirection;
+        o.interactionSource = options.interactionSource;
+        o.overscroll = options.overscroll;
+        o.startDragImmediately = options.startDragImmediately;
+        if (options.positionalThreshold) o.positionalThreshold = options.positionalThreshold;
+        if (options.snapAnimationSpec) o.snapAnimationSpec = options.snapAnimationSpec;
+        o.velocityThreshold = options.velocityThreshold;
+        o.transformVelocity = options.changeVelocity;
+        if (options.onSettled) o.afterFling = [run = options.onSettled] { return TellSettled(run); };
         return AnchoredDraggable(std::move(m), state.State(), orientation, std::move(o));
     }
 

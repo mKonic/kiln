@@ -47,6 +47,10 @@ static void on_tap(void* user, kiln_offset at) {
     note(s);
 }
 static void on_long_press(void* user, kiln_offset at) { (void)user; (void)at; note("long press"); }
+static bool may_go(void* user, int32_t to) {
+    (void)user;
+    return to != 2;
+}
 static bool on_drop(void* user, const kiln_drop_event* e) {
     (void)user;
     note(e->text);
@@ -85,14 +89,15 @@ static void content(void* user) {
     kiln_fn_key pages = { page, NULL, NULL };
     kiln_crossfade(KILN_HERE, kiln_key_int(capi_base_page), NULL, pages, NULL);
 
-    capi_base_sheet = kiln_remember_anchored_drag_state(KILN_HERE, 0);
+    const kiln_fn_int_to_bool confirm = { may_go, NULL, NULL };
+    capi_base_sheet = kiln_remember_anchored_drag_state(KILN_HERE, 0, confirm);
     kiln_drag_anchor anchors[2];
     kiln_drag_anchor_init(&anchors[0]);
     kiln_drag_anchor_init(&anchors[1]);
     anchors[1].value = 1;
     anchors[1].position = 50;
     kiln_anchored_drag_state_set_anchors(capi_base_sheet, anchors, 2);
-    tagged("sheet", kiln_mod_anchored_draggable(kiln_mod_size(NULL, 60, 60), capi_base_sheet, KILN_ORIENTATION_VERTICAL, true, false));
+    tagged("sheet", kiln_mod_anchored_draggable(kiln_mod_size(NULL, 60, 60), capi_base_sheet, KILN_ORIENTATION_VERTICAL, NULL));
 
     if (capi_base_popup) {
         const kiln_alignment center = KILN_ALIGN_CENTER;

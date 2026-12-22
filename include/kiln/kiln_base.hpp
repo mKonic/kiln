@@ -210,6 +210,28 @@ namespace kpp {
         DialogProperties& scrim_alpha(float v) { m_C.scrim_alpha = v; return *this; }
         DialogProperties& window_animations(bool v) { m_C.window_animations = v; return *this; }
     };
+    class RgbProfile : public Builder<kiln_rgb_profile, kiln_rgb_profile_init> {
+    public:
+        RgbProfile& red_x(float v) { m_C.red_x = v; return *this; }
+        RgbProfile& red_y(float v) { m_C.red_y = v; return *this; }
+        RgbProfile& green_x(float v) { m_C.green_x = v; return *this; }
+        RgbProfile& green_y(float v) { m_C.green_y = v; return *this; }
+        RgbProfile& blue_x(float v) { m_C.blue_x = v; return *this; }
+        RgbProfile& blue_y(float v) { m_C.blue_y = v; return *this; }
+        RgbProfile& white_x(float v) { m_C.white_x = v; return *this; }
+        RgbProfile& white_y(float v) { m_C.white_y = v; return *this; }
+        RgbProfile& gamma(double v) { m_C.gamma = v; return *this; }
+        RgbProfile& curve_a(double v) { m_C.curve_a = v; return *this; }
+        RgbProfile& curve_b(double v) { m_C.curve_b = v; return *this; }
+        RgbProfile& curve_c(double v) { m_C.curve_c = v; return *this; }
+        RgbProfile& curve_d(double v) { m_C.curve_d = v; return *this; }
+        RgbProfile& curve_e(double v) { m_C.curve_e = v; return *this; }
+        RgbProfile& curve_f(double v) { m_C.curve_f = v; return *this; }
+        RgbProfile& encode(kpp::Callback<kiln_fn_double_to_double> v) { detail::put(m_C.encode, std::move(v)); return *this; }
+        RgbProfile& decode(kpp::Callback<kiln_fn_double_to_double> v) { detail::put(m_C.decode, std::move(v)); return *this; }
+        RgbProfile& min(float v) { m_C.min = v; return *this; }
+        RgbProfile& max(float v) { m_C.max = v; return *this; }
+    };
     class TextShadow : public Builder<kiln_text_shadow, kiln_text_shadow_init> {
     public:
         TextShadow& color(kiln_color v) { m_C.color = v; return *this; }
@@ -362,6 +384,11 @@ namespace kpp {
         DragGestures& on_drag_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_end, std::move(v)); return *this; }
         DragGestures& on_drag_cancel(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_cancel, std::move(v)); return *this; }
     };
+    class PointerMoment : public Builder<kiln_pointer_moment, kiln_pointer_moment_init> {
+    public:
+        PointerMoment& uptime_millis(int64_t v) { m_C.uptime_millis = v; return *this; }
+        PointerMoment& position(kiln_offset v) { m_C.position = v; return *this; }
+    };
     class PointerSample : public Builder<kiln_pointer_sample, kiln_pointer_sample_init> {
     public:
         PointerSample& id(int64_t v) { m_C.id = v; return *this; }
@@ -374,6 +401,7 @@ namespace kpp {
         PointerSample& pressure(float v) { m_C.pressure = v; return *this; }
         PointerSample& uptime_millis(int64_t v) { m_C.uptime_millis = v; return *this; }
         PointerSample& scroll_delta(kiln_offset v) { m_C.scroll_delta = v; return *this; }
+        PointerSample& history(std::vector<Built<kiln_pointer_moment>> v) { m_C.history_count = v.size(); m_C.history = this->keep().all(std::move(v)); return *this; }
     };
     class DropEvent : public Builder<kiln_drop_event, kiln_drop_event_init> {
     public:
@@ -507,6 +535,19 @@ namespace kpp {
         BackEvent& progress(float v) { m_C.progress = v; return *this; }
         BackEvent& swipe_edge(kiln_swipe_edge v) { m_C.swipe_edge = v; return *this; }
         BackEvent& frame_time_millis(int64_t v) { m_C.frame_time_millis = v; return *this; }
+    };
+    class AnchoredDragOptions : public Builder<kiln_anchored_drag_options, kiln_anchored_drag_options_init> {
+    public:
+        AnchoredDragOptions& enabled(bool v) { m_C.enabled = v; return *this; }
+        AnchoredDragOptions& reverse_direction(bool v) { m_C.reverse_direction = kiln_opt_bool{ true, v }; return *this; }
+        AnchoredDragOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
+        AnchoredDragOptions& overscroll(kiln_overscroll_effect* v) { m_C.overscroll = v; return *this; }
+        AnchoredDragOptions& start_drag_immediately(bool v) { m_C.start_drag_immediately = kiln_opt_bool{ true, v }; return *this; }
+        AnchoredDragOptions& positional_threshold(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.positional_threshold, std::move(v)); return *this; }
+        AnchoredDragOptions& snap_animation_spec(const kiln_anim_spec* v) { m_C.snap_animation_spec = v; return *this; }
+        AnchoredDragOptions& velocity_threshold(float v) { m_C.velocity_threshold = kiln_opt_float{ true, v }; return *this; }
+        AnchoredDragOptions& change_velocity(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.change_velocity, std::move(v)); return *this; }
+        AnchoredDragOptions& on_settled(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_settled, std::move(v)); return *this; }
     };
     class ImageHeader : public Builder<kiln_image_header, kiln_image_header_init> {
     public:
@@ -991,6 +1032,13 @@ namespace kpp {
         TransformOrigin& pivot_fraction_x(float v) { m_C.pivot_fraction_x = v; return *this; }
         TransformOrigin& pivot_fraction_y(float v) { m_C.pivot_fraction_y = v; return *this; }
     };
+    class ColorParts : public Builder<kiln_color_parts, kiln_color_parts_init> {
+    public:
+        ColorParts& first(float v) { m_C.first = v; return *this; }
+        ColorParts& second(float v) { m_C.second = v; return *this; }
+        ColorParts& third(float v) { m_C.third = v; return *this; }
+        ColorParts& alpha(float v) { m_C.alpha = v; return *this; }
+    };
     class IntRect : public Builder<kiln_int_rect, kiln_int_rect_init> {
     public:
         IntRect& left(int32_t v) { m_C.left = v; return *this; }
@@ -1029,12 +1077,14 @@ namespace kpp {
     class AnimatedNumber;
     class AnimatedTint;
     class AppearanceScope;
+    class AttachedDevices;
     class BoundsScope;
     class BringIntoViewRequester;
     class BringIntoViewSpec;
     class CachedDrawing;
     class ChildSurfaceHost;
     class ColorAnimatable;
+    class ColorProfile;
     class DeferredStates;
     class DerivedNumber;
     class Draggable2dState;
@@ -1111,9 +1161,18 @@ namespace kpp {
         int32_t settled_value() const;
         int32_t target_value() const;
         bool is_animation_running() const;
+        float last_velocity() const;
+        float progress(int32_t from, int32_t to) const;
+        float position_of(int32_t value) const;
+        float min_position() const;
+        float max_position() const;
+        int32_t closest_to(float position, int32_t otherwise = -1) const;
+        float move_by(float delta) const;
         void set_anchors(BuiltList<kiln_drag_anchor> anchors) const;
         void snap_to(int32_t target, Callback<kiln_fn> done = {}) const;
-        void animate_to(int32_t target, Callback<kiln_fn> done = {}) const;
+        void animate_to(int32_t target, const kiln_anim_spec* spec = {}, Callback<kiln_fn> done = {}) const;
+        void fling_to(int32_t target, float velocity, const kiln_anim_spec* snap = {}, kiln_decay_spec* decay = {}, Callback<kiln_fn_float> done = {}) const;
+        void settle(const kiln_anim_spec* spec = {}, Callback<kiln_fn> done = {}) const;
     private:
         kiln_anchored_drag_state* m_H;
     };
@@ -1166,6 +1225,22 @@ namespace kpp {
         void inner_shadows(kiln_resolved_style* style, kiln_style_property* property) const;
     private:
         kiln_appearance_scope* m_H;
+    };
+    class AttachedDevices {
+    public:
+        AttachedDevices(kiln_attached_devices* h = nullptr) : m_H(h) {}
+        operator kiln_attached_devices*() const { return m_H; }
+        kiln_attached_devices* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int32_t count() const;
+        int32_t id(int32_t index) const;
+        bool is_virtual(int32_t index) const;
+        bool is_keyboard(int32_t index) const;
+        bool is_mouse(int32_t index) const;
+        bool is_stylus(int32_t index) const;
+        bool has(int32_t index, uint32_t source) const;
+    private:
+        kiln_attached_devices* m_H;
     };
     class BoundsScope {
     public:
@@ -1253,6 +1328,24 @@ namespace kpp {
         void animate_to(kiln_color target, const kiln_anim_spec* spec = {}, Callback<kiln_fn_animation_end> done = {}) const;
     private:
         kiln_color_animatable* m_H;
+    };
+    class ColorProfile {
+    public:
+        ColorProfile(kiln_color_profile* h = nullptr) : m_H(h) {}
+        operator kiln_color_profile*() const { return m_H; }
+        kiln_color_profile* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::string name() const;
+        int32_t component_count() const;
+        bool is_wide_gamut() const;
+        bool is_srgb() const;
+        float min_value(int32_t component) const;
+        float max_value(int32_t component) const;
+        kiln_color_parts parts(kiln_color color) const;
+        kiln_color color(Built<kiln_color_parts> parts) const;
+        kiln_color_parts convert(Built<kiln_color_parts> parts, kiln_color_profile* to, kiln_render_intent intent = KILN_RENDER_INTENT_PERCEPTUAL) const;
+    private:
+        kiln_color_profile* m_H;
     };
     class DeferredStates {
     public:
@@ -2166,9 +2259,18 @@ namespace kpp {
     inline int32_t AnchoredDragState::settled_value() const { return kiln_anchored_drag_state_settled_value(m_H); }
     inline int32_t AnchoredDragState::target_value() const { return kiln_anchored_drag_state_target_value(m_H); }
     inline bool AnchoredDragState::is_animation_running() const { return kiln_anchored_drag_state_is_animation_running(m_H); }
+    inline float AnchoredDragState::last_velocity() const { return kiln_anchored_drag_state_last_velocity(m_H); }
+    inline float AnchoredDragState::progress(int32_t from, int32_t to) const { return kiln_anchored_drag_state_progress(m_H, from, to); }
+    inline float AnchoredDragState::position_of(int32_t value) const { return kiln_anchored_drag_state_position_of(m_H, value); }
+    inline float AnchoredDragState::min_position() const { return kiln_anchored_drag_state_min_position(m_H); }
+    inline float AnchoredDragState::max_position() const { return kiln_anchored_drag_state_max_position(m_H); }
+    inline int32_t AnchoredDragState::closest_to(float position, int32_t otherwise) const { return kiln_anchored_drag_state_closest_to(m_H, position, otherwise); }
+    inline float AnchoredDragState::move_by(float delta) const { return kiln_anchored_drag_state_move_by(m_H, delta); }
     inline void AnchoredDragState::set_anchors(BuiltList<kiln_drag_anchor> anchors) const { kiln_anchored_drag_state_set_anchors(m_H, anchors.data(), anchors.size()); }
     inline void AnchoredDragState::snap_to(int32_t target, Callback<kiln_fn> done) const { kiln_anchored_drag_state_snap_to(m_H, target, done.release()); }
-    inline void AnchoredDragState::animate_to(int32_t target, Callback<kiln_fn> done) const { kiln_anchored_drag_state_animate_to(m_H, target, done.release()); }
+    inline void AnchoredDragState::animate_to(int32_t target, const kiln_anim_spec* spec, Callback<kiln_fn> done) const { kiln_anchored_drag_state_animate_to(m_H, target, spec, done.release()); }
+    inline void AnchoredDragState::fling_to(int32_t target, float velocity, const kiln_anim_spec* snap, kiln_decay_spec* decay, Callback<kiln_fn_float> done) const { kiln_anchored_drag_state_fling_to(m_H, target, velocity, snap, decay, done.release()); }
+    inline void AnchoredDragState::settle(const kiln_anim_spec* spec, Callback<kiln_fn> done) const { kiln_anchored_drag_state_settle(m_H, spec, done.release()); }
     inline kiln_key AnimatedContentTransitionScope::initial_state() const { return kiln_animated_content_transition_scope_initial_state(m_H); }
     inline kiln_key AnimatedContentTransitionScope::target_state() const { return kiln_animated_content_transition_scope_target_state(m_H); }
     inline kiln_enter_transition AnimatedContentTransitionScope::slide_into_container(kiln_animated_content_transition_scope_slide_direction towards, const kiln_anim_spec* spec, Callback<kiln_fn_int_to_int> initial_offset) const { kiln_enter_transition o; kiln_enter_transition_init(&o); kiln_animated_content_transition_scope_slide_into_container(m_H, towards, spec, initial_offset.release(), &o); return o; }
@@ -2183,6 +2285,13 @@ namespace kpp {
     inline void AppearanceScope::inner_shadow(Built<kiln_shadow> v) const { kiln_appearance_scope_inner_shadow(m_H, v.get()); }
     inline void AppearanceScope::drop_shadows(kiln_resolved_style* style, kiln_style_property* property) const { kiln_appearance_scope_drop_shadows(m_H, style, property); }
     inline void AppearanceScope::inner_shadows(kiln_resolved_style* style, kiln_style_property* property) const { kiln_appearance_scope_inner_shadows(m_H, style, property); }
+    inline int32_t AttachedDevices::count() const { return kiln_attached_devices_count(m_H); }
+    inline int32_t AttachedDevices::id(int32_t index) const { return kiln_attached_devices_id(m_H, index); }
+    inline bool AttachedDevices::is_virtual(int32_t index) const { return kiln_attached_devices_is_virtual(m_H, index); }
+    inline bool AttachedDevices::is_keyboard(int32_t index) const { return kiln_attached_devices_is_keyboard(m_H, index); }
+    inline bool AttachedDevices::is_mouse(int32_t index) const { return kiln_attached_devices_is_mouse(m_H, index); }
+    inline bool AttachedDevices::is_stylus(int32_t index) const { return kiln_attached_devices_is_stylus(m_H, index); }
+    inline bool AttachedDevices::has(int32_t index, uint32_t source) const { return kiln_attached_devices_has(m_H, index, source); }
     inline void BoundsScope::left(float v) const { kiln_bounds_scope_left(m_H, v); }
     inline void BoundsScope::right(float v) const { kiln_bounds_scope_right(m_H, v); }
     inline void BoundsScope::top(float v) const { kiln_bounds_scope_top(m_H, v); }
@@ -2216,6 +2325,15 @@ namespace kpp {
     inline void ColorAnimatable::snap_to(kiln_color value) const { kiln_color_animatable_snap_to(m_H, value); }
     inline void ColorAnimatable::stop() const { kiln_color_animatable_stop(m_H); }
     inline void ColorAnimatable::animate_to(kiln_color target, const kiln_anim_spec* spec, Callback<kiln_fn_animation_end> done) const { kiln_color_animatable_animate_to(m_H, target, spec, done.release()); }
+    inline std::string ColorProfile::name() const { return std::string(kpp::detail::Nz(kiln_color_profile_name(m_H))); }
+    inline int32_t ColorProfile::component_count() const { return kiln_color_profile_component_count(m_H); }
+    inline bool ColorProfile::is_wide_gamut() const { return kiln_color_profile_is_wide_gamut(m_H); }
+    inline bool ColorProfile::is_srgb() const { return kiln_color_profile_is_srgb(m_H); }
+    inline float ColorProfile::min_value(int32_t component) const { return kiln_color_profile_min_value(m_H, component); }
+    inline float ColorProfile::max_value(int32_t component) const { return kiln_color_profile_max_value(m_H, component); }
+    inline kiln_color_parts ColorProfile::parts(kiln_color color) const { kiln_color_parts o; kiln_color_parts_init(&o); kiln_color_profile_parts(m_H, color, &o); return o; }
+    inline kiln_color ColorProfile::color(Built<kiln_color_parts> parts) const { return kiln_color_profile_color(m_H, parts.get()); }
+    inline kiln_color_parts ColorProfile::convert(Built<kiln_color_parts> parts, kiln_color_profile* to, kiln_render_intent intent) const { kiln_color_parts o; kiln_color_parts_init(&o); kiln_color_profile_convert(m_H, parts.get(), to, intent, &o); return o; }
     inline int64_t DeferredStates::current_state() const { return kiln_deferred_states_current_state(m_H); }
     inline int64_t DeferredStates::target_state() const { return kiln_deferred_states_target_state(m_H); }
     inline std::optional<int64_t> DeferredStates::pending_target_state() const { return kpp::detail::Given(kiln_deferred_states_pending_target_state(m_H)); }
@@ -3332,6 +3450,10 @@ namespace kpp {
     inline BringIntoViewSpec pivot_bring_into_view_spec() { return BringIntoViewSpec(kiln_pivot_bring_into_view_spec()); }
     inline BringIntoViewSpec current_bring_into_view_spec() { return BringIntoViewSpec(kiln_current_bring_into_view_spec()); }
     inline TextAutoSize text_auto_size_step_based(kiln_text_unit min_font_size, kiln_text_unit max_font_size, kiln_text_unit step_size) { return TextAutoSize(kiln_text_auto_size_step_based(min_font_size, max_font_size, step_size)); }
+    inline ColorProfile color_profile_of(kiln_named_color_space space) { return ColorProfile(kiln_color_profile_of(space)); }
+    inline ColorProfile rgb_color_profile(Words name, Built<kiln_rgb_profile> profile) { return ColorProfile(kiln_rgb_color_profile(name.c_str(), profile.get())); }
+    inline ColorProfile color_profile_under_white(kiln_color_profile* profile, float white_x, float white_y) { return ColorProfile(kiln_color_profile_under_white(profile, white_x, white_y)); }
+    inline kiln_color mixed_color(kiln_color start, kiln_color end, float fraction) { return kiln_mixed_color(start, end, fraction); }
     inline TextMeasurer remember_text_measurer(int32_t cache_size = 8, kpp::Key key = {}) { return TextMeasurer(kiln_remember_text_measurer(key, cache_size)); }
     inline void draw_text(kiln_draw_scope* scope_, const kiln_text_layout_result* layout, kiln_color color, kiln_offset top_left, float alpha, Built<kiln_text_shadow> shadow = {}, const kiln_text_decoration* text_decoration = {}, Built<kiln_text_draw_style> draw_style = {}, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) { kiln_draw_text(scope_, layout, color, top_left, alpha, shadow.get(), text_decoration, draw_style.get(), blend_mode); }
     inline kiln_polygon_corner_rounding polygon_corner_rounding_unrounded() { kiln_polygon_corner_rounding o; kiln_polygon_corner_rounding_init(&o); kiln_polygon_corner_rounding_unrounded(&o); return o; }
@@ -3392,7 +3514,7 @@ namespace kpp {
     inline VelocityMeter remember_velocity_meter(kpp::Key key = {}) { return VelocityMeter(kiln_remember_velocity_meter(key)); }
     inline kiln_scrollable_state* remember_scrollable(Callback<kiln_fn_float_to_float> consume, kpp::Key key = {}) { return kiln_remember_scrollable(key, consume.release()); }
     inline void predictive_back(bool enabled, Callback<kiln_fn_back_event> on_progress, Callback<kiln_fn> on_back, Callback<kiln_fn> on_cancel = {}, kpp::Key key = {}) { kiln_predictive_back(key, enabled, on_progress.release(), on_back.release(), on_cancel.release()); }
-    inline AnchoredDragState remember_anchored_drag_state(int32_t initial, kpp::Key key = {}) { return AnchoredDragState(kiln_remember_anchored_drag_state(key, initial)); }
+    inline AnchoredDragState remember_anchored_drag_state(int32_t initial, Callback<kiln_fn_int_to_bool> confirm = {}, kpp::Key key = {}) { return AnchoredDragState(kiln_remember_anchored_drag_state(key, initial, confirm.release())); }
     inline Painter remember_loaded_painter(Built<kiln_image_load> load, Built<kiln_loaded_image_options> options = {}, kpp::Key key = {}) { return Painter(kiln_remember_loaded_painter(key, load.get(), options.get())); }
     inline int64_t load_picture(Built<kiln_image_load> load, Callback<kiln_fn_loaded_image> done_ = {}) { return kiln_load_picture(load.get(), done_.release()); }
     inline void stop_loading_picture(int64_t load) { kiln_stop_loading_picture(load); }
@@ -3411,6 +3533,7 @@ namespace kpp {
     inline kiln_indication* indication_of(Callback<kiln_fn_draw_indication> draw) { return kiln_indication_of(draw.release()); }
     inline Turn remember_turn(kpp::Key key = {}) { return Turn(kiln_remember_turn(key)); }
     inline ScrollAnimator remember_scroll_animator(kpp::Key key = {}) { return ScrollAnimator(kiln_remember_scroll_animator(key)); }
+    inline AttachedDevices remember_attached_devices(kpp::Key key = {}) { return AttachedDevices(kiln_remember_attached_devices(key)); }
     inline kiln_anim_easing* easing_of(kiln_easing_curve curve) { return kiln_easing_of(curve); }
     inline kiln_anim_easing* easing_cubic_bezier(float a, float b, float c_, float d) { return kiln_easing_cubic_bezier(a, b, c_, d); }
     inline kiln_anim_easing* easing_by(Callback<kiln_fn_float_to_float> curve) { return kiln_easing_by(curve.release()); }
@@ -3549,6 +3672,29 @@ namespace kpp {
     inline kpp::AnnotatedString highlighted_text(const kiln_annotated_string* text, Built<kiln_text_highlight> highlight, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_highlighted_text(text, highlight.get(), start, end))); }
     inline kpp::AnnotatedString drawn_text(const kiln_annotated_string* text, Callback<kiln_fn_draw_scope_text_layout_result_text_range> on_draw, bool over = false, int32_t start = 0, int32_t end = -1) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_drawn_text(text, on_draw.release(), over, start, end))); }
     inline const kiln_text_style* text_style_with(StyleArg style, Built<kiln_text_style_details> details) { return kiln_text_style_with(style.get(), details.get()); }
+    inline std::vector<kiln_rect> text_selection_rects(const kiln_text_layout_result* layout, kiln_text_range range) { return kpp::detail::Listed<kiln_rect, kiln_rect>([&](kiln_rect* items, size_t capacity) { return kiln_text_selection_rects(layout, range, items, capacity); }); }
+    inline std::vector<kiln_rect> text_line_boxes(const kiln_text_layout_result* layout, kiln_text_range range) { return kpp::detail::Listed<kiln_rect, kiln_rect>([&](kiln_rect* items, size_t capacity) { return kiln_text_line_boxes(layout, range, items, capacity); }); }
+    inline std::vector<kiln_rect> text_character_boxes(const kiln_text_layout_result* layout, kiln_text_range range) { return kpp::detail::Listed<kiln_rect, kiln_rect>([&](kiln_rect* items, size_t capacity) { return kiln_text_character_boxes(layout, range, items, capacity); }); }
+    inline void add_text_outline(const kiln_text_layout_result* layout, kiln_text_range range, kiln_path* into) { kiln_add_text_outline(layout, range, into); }
+    inline void add_rounded_text_outline(const kiln_text_layout_result* layout, kiln_text_range range, kiln_path* into, kiln_offset corner_radius, bool merge_lines = true) { kiln_add_rounded_text_outline(layout, range, into, corner_radius, merge_lines); }
+    inline kiln_text_range text_word_at(const kiln_text_layout_result* layout, int32_t offset) { return kiln_text_word_at(layout, offset); }
+    inline kiln_text_range text_range_in(const kiln_text_layout_result* layout, kiln_rect rect, bool whole_words = false, kiln_text_held held = KILN_TEXT_HELD_PART_OF_IT) { return kiln_text_range_in(layout, rect, whole_words, held); }
+    inline bool is_text_paragraph_rtl(const kiln_text_layout_result* layout, int32_t offset) { return kiln_is_text_paragraph_rtl(layout, offset); }
+    inline bool is_text_rtl_at(const kiln_text_layout_result* layout, int32_t offset) { return kiln_is_text_rtl_at(layout, offset); }
+    inline std::vector<kiln_rect> text_inline_content_rects(const kiln_text_layout_result* layout) { return kpp::detail::Listed<kiln_rect, kiln_rect>([&](kiln_rect* items, size_t capacity) { return kiln_text_inline_content_rects(layout, items, capacity); }); }
+    inline kpp::AnnotatedString styled_text_part(const kiln_annotated_string* text, kiln_text_range range) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_styled_text_part(text, range))); }
+    inline void each_text_note(const kiln_annotated_string* text, Callback<kiln_fn_string_string_text_range> visit) { kiln_each_text_note(text, visit.release()); }
+    inline void each_text_link(const kiln_annotated_string* text, Callback<kiln_fn_string_bool_text_range> visit) { kiln_each_text_link(text, visit.release()); }
+    inline void each_text_style(const kiln_annotated_string* text, Callback<kiln_fn_text_style_bool_text_range> visit) { kiln_each_text_style(text, visit.release()); }
+    inline kpp::AnnotatedString spoken_text(const kiln_annotated_string* text, Words spoken) { return kpp::AnnotatedString::retain(const_cast<kiln_annotated_string*>(kiln_spoken_text(text, spoken.c_str()))); }
+    inline TextAutoSize text_auto_size_by(Callback<kiln_fn_choose_text_size> choose) { return TextAutoSize(kiln_text_auto_size_by(choose.release())); }
+    inline bool request_focus_from(kiln_focus_requester* requester, kiln_focus_direction direction) { return kiln_request_focus_from(requester, direction); }
+    inline bool save_focused_child(kiln_focus_requester* requester) { return kiln_save_focused_child(requester); }
+    inline bool restore_focused_child(kiln_focus_requester* requester) { return kiln_restore_focused_child(requester); }
+    inline bool capture_focus(kiln_focus_requester* requester) { return kiln_capture_focus(requester); }
+    inline bool free_focus(kiln_focus_requester* requester) { return kiln_free_focus(requester); }
+    inline std::vector<kiln_color> picture_pixels(const kiln_image_bitmap* picture, int32_t left = 0, int32_t top = 0, int32_t width = -1, int32_t height = -1) { return kpp::detail::Listed<kiln_color, kiln_color>([&](kiln_color* items, size_t capacity) { return kiln_picture_pixels(picture, left, top, width, height, items, capacity); }); }
+    inline kpp::ImageBitmap scaled_picture(const kiln_image_bitmap* picture, int32_t width, int32_t height) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_scaled_picture(picture, width, height))); }
     inline kiln_window_insets_sides window_insets_sides_start() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_start(&o); return o; }
     inline kiln_window_insets_sides window_insets_sides_end() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_end(&o); return o; }
     inline kiln_window_insets_sides window_insets_sides_top() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_top(&o); return o; }

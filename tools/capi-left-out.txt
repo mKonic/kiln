@@ -113,12 +113,12 @@ Android's side, which kiln's own code (or a test) puts in place and calls. An ap
 What kiln draws and measures with, below the functions apps draw with.
     core/graphics/shapes/*: *
     core/graphics/shadow/*: *
-    core/graphics/Brush.h: Lerp BuildRamp
+    core/graphics/Brush.h: BuildRamp
     core/graphics/Conic.h: ConicToQuadratics BuildUnitArc Conic
     core/graphics/Exif.h: OrientationFromTag ReadExifOrientation FindExifOrientation ApplyExifOrientation ExifOrientation
     core/graphics/Image.h: PixelMap
     core/graphics/Matrix4.h: Matrix4
-    core/graphics/Path.h: Lerp StrokeToPolygons Polyline
+    core/graphics/Path.h: StrokeToPolygons Polyline
     core/graphics/PathGeometry.h: AddOutline
     core/graphics/PathShadow.h: MakePathShadow ShadowProjection ShadowMeshVertex PathShadow
     core/graphics/Rasterizer.h: Rasterize Mask
@@ -153,21 +153,19 @@ kiln_capture.h and read what was chosen.
 
 Modifier and layout nodes and what they are kept in. C has the modifiers and layouts themselves (kiln_mod_*,
 kiln_layout), with callbacks.
-    core/ui/BringIntoView.h: BringIntoViewResponder
     core/ui/DragAndDrop.h: DragAndDropStartTransferScope DragAndDropNode DragAndDropManager
     core/ui/Focus.h: HasFocus IsBetterFocusCandidate FindNearestBeyondBoundsLayoutAncestor FocusTargetsBelow InvalidateFocusProperties RequestFocusForChildInLocalBounds RequestFocusForChildInRootBounds KeyInputModifier SoftKeyboardInterceptionModifier RotaryInputModifier FocusEnterExitScope FocusPropertiesModifier FocusTargetNode BeyondBoundsLayout FocusEventModifier
     core/ui/Insets.h: InsetsValue InsetsAnimation InsetsRect InsetsControlListener WindowInsetsHolder
     core/ui/InsetsRulers.h: GetDisplayCutoutBounds ProvideWindowInsetsRulers WindowInsetsAnimationInfo
     core/ui/Layout.h: RulerData ApproachLayoutModifier
     core/ui/LayoutNode.h: CurrentValueOf RequireLayoutCoordinates RequireDensity RequireLayoutDirection InvalidateSubtree RemeasureSync InvalidateRulers InvalidateDrawForSubtree InvalidateMeasurementForSubtree TraverseAncestors FindNearestAncestor TraverseChildren TraverseDescendants
-    core/ui/Modifier.h: ModifierLocalOf LayoutModifier GlobalPositionAwareModifier LayoutAwareModifier TraversableNode ModifierLocal ModifierElement ElementOf
+    core/ui/Modifier.h: ModifierLocalOf GlobalPositionAwareModifier LayoutAwareModifier TraversableNode ModifierLocal ModifierElement ElementOf
     core/ui/NestedScroll.h: NestedScrollNode
     core/ui/PlatformTextInput.h: InterceptPlatformTextInput EstablishTextInputSession PlatformTextInputModifierNode PlatformTextInputSession PlatformTextInputInterceptor
     core/ui/Pointer.h: HistoricalChange PointerButtons PointerEvent RawPointer RawPointerEvent FrameRateVote PointerInputModifier
-    core/ui/Popup.h: AlignmentOffsetPositionProvider PopupLayer
+    core/ui/Popup.h: PopupLayer
     core/ui/Semantics.h: CalculateSemanticsConfiguration GetAllSemanticsNodes ForEachUncoveredSemanticsNode TextSpanSemantics CustomAccessibilityAction FillableData InputTextSuggestionState SemanticsModifier SemanticsNode
     core/ui/Window.h: DialogWindowProperties PlatformDialog PopupWindowProperties PlatformPopup
-    foundation/foundation/Arrangement.h: ArrangementPolicy
     foundation/foundation/AsyncImage.h: CrossfadePainter AsyncImagePainter
     foundation/foundation/Border.h: BorderRenderer
     foundation/foundation/Compose.h: MultiContentMeasurePolicy
@@ -175,9 +173,8 @@ kiln_layout), with callbacks.
     foundation/foundation/Flow.h: FlowPolicy
     foundation/foundation/Gestures.h: SuspendingPointerInputModifierNode
     foundation/foundation/Layouts.h: ModifierLocalProvider ModifierLocalConsumer RowColumnPolicy BoxPolicy
-    foundation/foundation/LazyLayout.h: MakeLazyLayoutKeyIndexMap MakeLazyLayoutCacheWindow MakeLazyLayoutCacheWindowFraction MutableIntervalList LazyLayoutInterval LazyLayoutIntervalContent LazyLayoutKeyIndexMap LazyLayoutCacheWindow LazyListDefaults LazyGridDefaults LazyStaggeredGridDefaults
+    foundation/foundation/LazyLayout.h: MakeLazyLayoutKeyIndexMap MutableIntervalList LazyLayoutInterval LazyLayoutIntervalContent LazyLayoutKeyIndexMap LazyListDefaults LazyGridDefaults LazyStaggeredGridDefaults
     foundation/foundation/MutationJob.h: MutationJob
-    foundation/foundation/Overscroll.h: StretchOverscrollFactory
     foundation/foundation/Scroll.h: ScrollSession
     foundation/foundation/Shadow.h: PaintedShadowPainter DropShadowPainter InnerShadowPainter
     foundation/foundation/StaggeredLaneInfo.h: StaggeredLaneInfo
@@ -342,13 +339,13 @@ kiln_platform_keys_held ...), or it is a helper around plain values that C fills
     core/Uri.h: DecodeDataUri
     core/net/Http.h: Download FetchAwaitable
     core/text/AnnotatedString.h: Utf16Length Utf16ToUtf8Offset Utf8ToUtf16Offset BuildAnnotatedString
-    core/text/TextStyle.h: Lerp ResolveDefaults ResolveTextDirection PlatformSpanStyle PlatformTextStyle
+    core/text/TextStyle.h: ResolveDefaults ResolveTextDirection PlatformSpanStyle PlatformTextStyle
     core/text/TextStyleScope.h: TextStyleScope ReusableTextStyleScope
     core/ui/ActivityCallbacks.h: SetInMultiWindowMode
     core/ui/Back.h: BackCallback BackDispatcher
     core/ui/ContentResolver.h: ContentInfo
     core/ui/ContentType.h: ContentType
-    core/ui/Geometry.h: RoundJava FontScaleSpToDp FontScaleDpToSp LerpFloat Lerp RoundToIntOffset ToIntSize RoundToIntSize ToIntRect RoundToIntRect BiasAbsoluteAlignment CompositeOver DpRect AbsoluteAlignment
+    core/ui/Geometry.h: RoundJava FontScaleSpToDp FontScaleDpToSp LerpFloat RoundToIntOffset ToIntSize RoundToIntSize ToIntRect RoundToIntRect BiasAbsoluteAlignment CompositeOver DpRect AbsoluteAlignment
     core/ui/Locals.h: AccessibilityServiceOn AccessibilityManager WindowInfo
     core/ui/MediaQuery.h: ResolvePointerPrecision HasPhysicalKeyboard MediaScopeOf ComputedMediaQuery CurrentMediaScope OwnerMediaScope
     core/ui/PictureInPicture.h: RequestedOrientation PictureInPictureUiState
@@ -374,20 +371,13 @@ kiln_platform_keys_held ...), or it is a helper around plain values that C fills
     foundation/foundation/Scroll.h: CheckScrollableContainerConstraints
     foundation/foundation/Scrollable2D.h: LambdaScrollableState
     foundation/foundation/Semantics.h: TestTag
-    foundation/foundation/Shapes.h: Lerp MorphToPath DrawOutline RoundedCornerShape CutCornerShape RectangleShapeImpl
+    foundation/foundation/Shapes.h: MorphToPath DrawOutline RoundedCornerShape CutCornerShape RectangleShapeImpl
     foundation/foundation/TextureAtlas.h: BuildTextureAtlas
     foundation/foundation/content/ReceiveContent.h: ClipContainsContentUri DragAndDropRequestPermission TransferableContentOf ReceiveContentListenerOf FindReceiveContentConfiguration ReceiveContentConfiguration
     sqlite/sqlite/Database.h: FindMigrationPath
 
-Left out for now, with nothing in C that does the same: colours outside sRGB, visibility within another
-element's bounds, the stretch at the end of a list as an object, a transition's values made at their first
-use, a content change's motion altered halfway, moving bounds drawn for debugging, and the list of keyboards
-and other input devices.
-    core/ui/InputDevices.h: InputDeviceInfo InputDevices
+Another way to the same: colours change space through a colour profile (kiln_color_profile_*), and a content
+change is altered on its way with kiln_transform_by_hand.
+    core/graphics/ColorSpace.h: Adaptation Connector
+    core/ui/ColorSpace.h: FromOklab
     foundation/foundation/AnimatedVisibility.h: MakeMutableContentTransform
-    foundation/foundation/LookaheadAnimationVisualDebug.h: LookaheadAnimationVisualDebugging CustomizedLookaheadAnimationVisualDebugging LookaheadAnimationVisualDebugConfig
-    foundation/foundation/Transition.h: CreateDeferredAnimation DeferredAnimation
-    core/graphics/ColorSpace.h: ComponentCount ColorFromSpace ConvertColor WhitePoint TransferParameters Adaptation Connector ColorSpaces
-    core/ui/ColorSpace.h: FromOklab Lerp
-    foundation/foundation/EdgeEffect.h: EdgeEffect
-    foundation/foundation/Layouts.h: LayoutBounds LayoutBoundsHolder

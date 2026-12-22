@@ -23,7 +23,7 @@ crate::__kiln_callback!(sys::kiln_m3_fn_floating_action_button_menu_scope, (a0: 
 crate::__kiln_callback!(sys::kiln_m3_fn_int_bool_bool, (a0: i32, a1: bool, a2: bool) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_int_to_int, (a0: i32, a1: i32) -> i32);
 crate::__kiln_callback!(sys::kiln_m3_fn_int_to_string, (a0: i32) -> kept *const std::ffi::c_char);
-crate::__kiln_callback!(sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result, (a0: crate::MeasureScope, a1: crate::Measurable, a2: sys::kiln_int_constraints, a3: *const sys::kiln_m3_tab_position_list) -> crate::MeasureResult);
+crate::__kiln_callback!(sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result, (a0: crate::MeasureScope, a1: crate::Measurable, a2: sys::kiln_int_constraints, a3: &sys::kiln_m3_tab_position_list) -> crate::MeasureResult);
 crate::__kiln_callback!(sys::kiln_m3_fn_padding_values, (a0: sys::kiln_padding) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_range_slider_state, (a0: *mut sys::kiln_m3_range_slider_state) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_sheet_value_to_bool, (a0: sys::kiln_m3_sheet_value) -> bool);
@@ -821,12 +821,12 @@ impl SwipeToDismissBoxStateMethods for *mut sys::kiln_m3_swipe_to_dismiss_box_st
 }
 /// What a `*mut sys::kiln_m3_tab_indicator_scope` can do.
 pub trait TabIndicatorScopeMethods: Copy {
-    fn tab_indicator_layout(self, m: Modifier, measure: impl IntoCallback<sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result>) -> *const sys::kiln_modifier;
+    fn tab_indicator_layout(self, m: Modifier, measure: impl FnMut(crate::MeasureScope, crate::Measurable, sys::kiln_int_constraints, &sys::kiln_m3_tab_position_list) -> crate::MeasureResult + 'static) -> *const sys::kiln_modifier;
     fn tab_indicator_offset_with(self, m: Modifier, selected_tab_index: i32, match_content_size: bool) -> *const sys::kiln_modifier;
     fn tab_indicator_offset(self, m: Modifier, selected_tab_index: i32) -> *const sys::kiln_modifier;
 }
 impl TabIndicatorScopeMethods for *mut sys::kiln_m3_tab_indicator_scope {
-    fn tab_indicator_layout(self, m: Modifier, measure: impl IntoCallback<sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result>) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_layout(self, m.0, measure.into_callback()) } }
+    fn tab_indicator_layout(self, m: Modifier, measure: impl FnMut(crate::MeasureScope, crate::Measurable, sys::kiln_int_constraints, &sys::kiln_m3_tab_position_list) -> crate::MeasureResult + 'static) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_layout(self, m.0, measure.into_callback()) } }
     fn tab_indicator_offset_with(self, m: Modifier, selected_tab_index: i32, match_content_size: bool) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_offset(self, m.0, selected_tab_index, match_content_size) } }
     fn tab_indicator_offset(self, m: Modifier, selected_tab_index: i32) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_offset(self, m.0, selected_tab_index, false) } }
 }

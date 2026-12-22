@@ -36,6 +36,7 @@ extern "C" {
     void rust_style_screen();
     void rust_layout_screen();
     void rust_scroll_screen();
+    void rust_detail_screen();
     void rust_input_screen();
     void rust_platform_screen(const char* folder);
     void rust_state_screen();
@@ -228,6 +229,7 @@ TEST(RustStyles) { CheckStyleScreen([] { rust_style_screen(); }); }
 
 TEST(RustLayouts) { CheckLayoutScreen([] { rust_layout_screen(); }); }
 TEST(RustScrolling) { CheckScrollScreen([] { rust_scroll_screen(); }); }
+TEST(RustDetails) { CheckDetailScreen([] { rust_detail_screen(); }); }
 
 TEST(RustInput) { CheckInputScreen([] { rust_input_screen(); }); }
 

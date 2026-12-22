@@ -176,16 +176,6 @@ typedef enum kiln_fallback_kind {
     KILN_FALLBACK_KIND_DEVICE_CREDENTIAL = 0,
     KILN_FALLBACK_KIND_CUSTOM_OPTION = 1,
 } kiln_fallback_kind;
-typedef enum kiln_focus_direction {
-    KILN_FOCUS_DIRECTION_NEXT = 1,
-    KILN_FOCUS_DIRECTION_PREVIOUS = 2,
-    KILN_FOCUS_DIRECTION_LEFT = 3,
-    KILN_FOCUS_DIRECTION_RIGHT = 4,
-    KILN_FOCUS_DIRECTION_UP = 5,
-    KILN_FOCUS_DIRECTION_DOWN = 6,
-    KILN_FOCUS_DIRECTION_ENTER = 7,
-    KILN_FOCUS_DIRECTION_EXIT = 8,
-} kiln_focus_direction;
 typedef enum kiln_group_alert_behavior {
     KILN_GROUP_ALERT_BEHAVIOR_ALL = 0,
     KILN_GROUP_ALERT_BEHAVIOR_SUMMARY = 1,

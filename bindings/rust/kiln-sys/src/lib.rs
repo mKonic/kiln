@@ -2,3 +2,21 @@
 //! Use the `kiln` crate for the safe API.
 #![allow(non_camel_case_types, non_snake_case, non_upper_case_globals, dead_code)]
 include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+
+/// The lists callbacks are given read as slices.
+macro_rules! lists { ($($list:ident of $item:ident;)*) => { $(
+    impl std::ops::Deref for $list {
+        type Target = [$item];
+        fn deref(&self) -> &[$item] { if self.count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(self.items, self.count) } } }
+    }
+)* } }
+lists! {
+    kiln_pointer_sample_list of kiln_pointer_sample;
+    kiln_m3_tab_position_list of kiln_m3_tab_position;
+}
+impl kiln_pointer_sample {
+    /// Where the pointer was since the event before, the oldest first.
+    pub fn history(&self) -> &[kiln_pointer_moment] {
+        if self.history_count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(self.history, self.history_count) } }
+    }
+}

@@ -5,6 +5,7 @@
 
 #include "LayoutScreen.h"
 #include "ScrollScreen.h"
+#include "DetailScreen.h"
 #include "kiln/foundation/CallbackGestures.h"
 
 inline void CheckInputScreen(void (*content)()) {

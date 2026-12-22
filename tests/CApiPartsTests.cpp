@@ -54,6 +54,7 @@ void kpp_text_screen();
 void kpp_style_screen();
 void kpp_layout_screen();
 void kpp_scroll_screen();
+void kpp_detail_screen();
 void kpp_input_screen();
 void kpp_platform_screen(const char* folder);
 void kpp_state_screen();
@@ -245,6 +246,7 @@ TEST(KilnppStyles) { CheckStyleScreen(kpp_style_screen); }
 
 TEST(KilnppLayouts) { CheckLayoutScreen(kpp_layout_screen); }
 TEST(KilnppScrolling) { CheckScrollScreen(kpp_scroll_screen); }
+TEST(KilnppDetails) { CheckDetailScreen(kpp_detail_screen); }
 
 TEST(KilnppInput) { CheckInputScreen(kpp_input_screen); }
 

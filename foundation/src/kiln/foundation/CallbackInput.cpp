@@ -195,6 +195,7 @@ namespace kiln::foundation {
                     s.consumed = c.isConsumed;
                     s.pressure = c.pressure;
                     s.uptimeMillis = c.uptimeMillis;
+                    for (const auto& h : c.historical) s.history.push_back({ h.uptimeMillis, h.position });
                     samples.push_back(s);
                 }
                 if (Call(params.box, &PadCallback::run, e.type, samples)) for (auto& c : e.changes) c.Consume();
@@ -204,6 +205,19 @@ namespace kiln::foundation {
     }
     Modifier OnIndirectPointerEvents(Modifier m, kiln::Function<bool(ui::IndirectPointerEventType, const std::vector<PointerSample>&)> onEvent) {
         return m.With<PadNode>(PadParams{ Latest(PadCallback{ std::move(onEvent) }) });
+    }
+
+    // --- What is connected ------------------------------------------------------------------------------------
+
+    AttachedDevices::AttachedDevices(ui::Owner* owner) : m_Owner(owner) { if (m_Owner) m_Owner->Devices().AcquireListener(); }
+    AttachedDevices::~AttachedDevices() { if (m_Owner) m_Owner->Devices().ReleaseListener(); }
+    const std::vector<ui::InputDeviceInfo>& AttachedDevices::All() const {
+        static const auto* none = new std::vector<ui::InputDeviceInfo>;
+        return m_Owner ? m_Owner->Devices().All() : *none;
+    }
+    AttachedDevices& RememberAttachedDevices(rt::Key key) {
+        auto& c = *rt::Composition::Current();
+        return c.RememberNew<AttachedDevices>({}, key, c.Read(ui::LocalOwner));
     }
 
 }

@@ -112,7 +112,7 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackImages.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackScrolling.h': None, 'EdgeEffect.h': None, 'CallbackState.h': None, 'CallbackStyle.h': None, 'CallbackSurfaces.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
+        'CallbackColor.h': None, 'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackImages.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackScrolling.h': None, 'EdgeEffect.h': None, 'CallbackState.h': None, 'CallbackStyle.h': None, 'CallbackSurfaces.h': None, 'CallbackText.h': None, 'CallbackTextParts.h': None, 'CallbackTransition.h': None,
         'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
         'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
@@ -205,7 +205,7 @@ BASE = Library(
         'fn_long_long_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
         'fn_animated_content_transition_scope_to_content_transform': 'fn_content_transition',
         'fn_pointer_event_type_pointer_sample_list_to_bool': 'fn_pointer_events', 'fn_offset_offset_float_float': 'fn_transform_gesture',
-        'fn_offset_float_offset_float': 'fn_transformation', 'fn_int_int_int_int_int_int_to_int': 'fn_snap_position',
+        'fn_offset_float_offset_float': 'fn_transformation', 'fn_text_auto_size_layout_scope_constraints_annotated_string_to_text_unit': 'fn_choose_text_size', 'fn_int_int_int_int_int_int_to_int': 'fn_snap_position',
     },
     # Every value is theirs to choose, though C++ has defaults.
     given=('grid_item', 'grid_item_area', 'toggleable_with', 'selectable_with', 'shadow_with', 'kiln_window_insets_from_function'),
@@ -1730,7 +1730,7 @@ class Generator:
             # A struct that is always there is given as a reference.
             given = [RUST_GIVEN[m.c] if m.c in RUST_GIVEN else "crate::TextArg<'_>" if m.c == 'const char*' else f'&mut sys::{m.struct.c}' if m.struct and m.c == f'{m.struct.c}*' and not m.c.startswith('const')
                      else f'&sys::{m.struct.c}' if m.struct and m.c == f'const {m.struct.c}*' and not re.match('std::(optional|shared_ptr)', canon(strip_ref(t)[0]) if not isinstance(t, str) else t)
-                     else rty(m.c) for m, t in cb.args]
+                     else f'&sys::{m.c[6:-1]}' if re.fullmatch(r'const \w+_list\*', m.c) and not m.struct else rty(m.c) for m, t in cb.args]
             args = ', '.join(f'a{i}: {t}' for i, t in enumerate(given))
             r = rty(cb.ret.c) if cb.ret else '()'
             if getattr(cb, 'ret_struct', None):
@@ -1844,7 +1844,10 @@ class Generator:
                     body.append(f'unsafe {{ sys::{name}({", ".join(call_args)}) }}')
                     if listed:
                         for i, a in enumerate(call_args):       # called more than once
-                            if m := re.match(r'(\w+)\.into\(\)$', a):
+                            if m := re.match(r'(\w+)\.(?:coords\(\)|hold\(&mut keep\))$', a):
+                                body.insert(-1, f'let {m.group(1)} = {a};')
+                                call_args[i] = m.group(1)
+                            elif m := re.match(r'(\w+)\.into\(\)$', a):
                                 to = re.search(rf'\b{m.group(1)}: impl Into<([\w:]+)>', ', '.join(decls)).group(1)
                                 body.insert(-1, f'let {m.group(1)}: {to} = {a};')
                                 call_args[i] = m.group(1)

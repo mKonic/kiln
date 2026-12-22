@@ -57,7 +57,7 @@ namespace kpp {
         R drops_into(Built<kiln_drop_target> target, Key key = {}) const { return on(kiln_mod_drops_into(key, m(), target.get())); }
         R drags_out(Callback<kiln_fn_to_drag_source> data, Key key = {}) const { return on(kiln_mod_drags_out(key, m(), data.release())); }
         R semantics(Built<kiln_semantics_properties> properties) const { return on(kiln_mod_semantics(m(), properties.get())); }
-        R anchored_draggable(kiln_anchored_drag_state* state, kiln_orientation orientation, bool enabled = true, bool reverse_direction = false) const { return on(kiln_mod_anchored_draggable(m(), state, orientation, enabled, reverse_direction)); }
+        R anchored_draggable(kiln_anchored_drag_state* state, kiln_orientation orientation, Built<kiln_anchored_drag_options> options = {}) const { return on(kiln_mod_anchored_draggable(m(), state, orientation, options.get())); }
         R nested_scroll_by(Built<kiln_nested_scrolling> scrolling) const { return on(kiln_mod_nested_scroll_by(m(), scrolling.get())); }
         R nested_scroll_with(Built<kiln_nested_scrolling> scrolling, kiln_nested_scroller* scroller) const { return on(kiln_mod_nested_scroll_with(m(), scrolling.get(), scroller)); }
         R receive_content(Built<kiln_content_receiving> receiving) const { return on(kiln_mod_receive_content(m(), receiving.get())); }
