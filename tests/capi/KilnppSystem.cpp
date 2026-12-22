@@ -96,8 +96,12 @@ namespace {
         button("database", [=] {
             const auto log = std::make_shared<std::string>();
             const auto read = [=](const db::Options& options, auto then) {
-                db::read(db::open(options), [](db::Connection c) { return db::rows(db::prepare(c, "SELECT text FROM word"), [](db::Statement r) { return r.get_text(0); }); },
-                         [=](db::Result<std::vector<std::string>> r) { then(r ? r->front() : r.error); });
+                const auto opened = db::open(options);
+                db::read(opened, [](db::Connection c) { return db::rows(db::prepare(c, "SELECT text FROM word"), [](db::Statement r) { return r.get_text(0); }); },
+                         [=](db::Result<std::vector<std::string>> r) {
+                             db::Database(opened).close();
+                             then(r ? r->front() : r.error);
+                         });
             };
             read(db::Options().path(folder + "/words.db")
                 .create_from_bytes([=](db::FileBytes file) {
