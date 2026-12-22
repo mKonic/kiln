@@ -10190,6 +10190,8 @@ kiln_backdrop_blur.size	0 size_t
 kiln_backdrop_blur.size_value	1 kiln_dp_size
 kiln_backdrop_blur_init	void (kiln_backdrop_blur *)
 kiln_backdrop_blur_init_sized	void (kiln_backdrop_blur *, size_t)
+kiln_background_start	int64_t (kiln_fn, kiln_fn)
+kiln_background_stop	void (int64_t)
 kiln_badge_icon_type	enum
 kiln_bars_behavior	enum
 kiln_basic_annotated_text	void (kiln_key, const kiln_annotated_string *, const kiln_modifier *, const kiln_text_style *, const kiln_basic_text_options *)
@@ -12449,6 +12451,10 @@ kiln_fn_placeable_to_int	struct
 kiln_fn_placeable_to_int.call	0 int32_t (*)(void *, kiln_placeable *)
 kiln_fn_placeable_to_int.drop	2 void (*)(void *)
 kiln_fn_placeable_to_int.user	1 void *
+kiln_fn_playback_state	struct
+kiln_fn_playback_state.call	0 void (*)(void *, kiln_playback_state)
+kiln_fn_playback_state.drop	2 void (*)(void *)
+kiln_fn_playback_state.user	1 void *
 kiln_fn_player_jump	struct
 kiln_fn_player_jump.call	0 void (*)(void *, const kiln_player_jump *)
 kiln_fn_player_jump.drop	2 void (*)(void *)
@@ -17401,12 +17407,14 @@ kiln_media_metadata.writer	25 const char *
 kiln_media_metadata_init	void (kiln_media_metadata *)
 kiln_media_metadata_init_sized	void (kiln_media_metadata *, size_t)
 kiln_media_session	opaque
+kiln_media_session_close	void (kiln_media_session *)
 kiln_media_session_extra	struct
 kiln_media_session_extra.name	1 const char *
 kiln_media_session_extra.size	0 size_t
 kiln_media_session_extra.value	2 const char *
 kiln_media_session_extra_init	void (kiln_media_session_extra *)
 kiln_media_session_extra_init_sized	void (kiln_media_session_extra *, size_t)
+kiln_media_session_open	kiln_media_session *(kiln_player *, const kiln_media_session_options *)
 kiln_media_session_options	struct
 kiln_media_session_options.activity_uri	3 const char *
 kiln_media_session_options.notification	4 _Bool
@@ -18477,6 +18485,7 @@ kiln_player_add_listener	int32_t (kiln_player *, const kiln_player_events *)
 kiln_player_can	_Bool (kiln_player *, kiln_player_command)
 kiln_player_clear_items	void (kiln_player *)
 kiln_player_clear_selected_track	void (kiln_player *, kiln_track_type)
+kiln_player_close	void (kiln_player *)
 kiln_player_command	enum
 kiln_player_cues	kiln_cue_list *(kiln_player *)
 kiln_player_details	kiln_media_details *(kiln_player *)
@@ -18487,7 +18496,9 @@ kiln_player_events.on_error	3 kiln_fn_int_text
 kiln_player_events.on_first_frame	5 kiln_fn
 kiln_player_events.on_item	1 kiln_fn_int_media_item_transition_reason
 kiln_player_events.on_jump	2 kiln_fn_player_jump
+kiln_player_events.on_playing	8 kiln_fn_bool
 kiln_player_events.on_playlist_details	4 kiln_fn_media_details
+kiln_player_events.on_state	7 kiln_fn_playback_state
 kiln_player_events.size	0 size_t
 kiln_player_events_init	void (kiln_player_events *)
 kiln_player_events_init_sized	void (kiln_player_events *, size_t)
@@ -18506,6 +18517,7 @@ kiln_player_jump_init_sized	void (kiln_player_jump *, size_t)
 kiln_player_live_settings	void (kiln_player *, kiln_media_item_live_configuration *)
 kiln_player_move_items	void (kiln_player *, int32_t, int32_t, int32_t)
 kiln_player_next_index	int32_t (kiln_player *)
+kiln_player_open	kiln_player *(void)
 kiln_player_pause	void (kiln_player *)
 kiln_player_play	void (kiln_player *)
 kiln_player_playlist_details	kiln_media_details *(kiln_player *)
@@ -19884,6 +19896,8 @@ kiln_task_delay	void (kiln_task *, int64_t, kiln_fn_task)
 kiln_task_drag_by	void (kiln_task *, float)
 kiln_task_next_frame	void (kiln_task *, kiln_fn_task_frame)
 kiln_task_scroll_by	float (kiln_task *, float)
+kiln_task_start	int64_t (kiln_fn_task)
+kiln_task_stop	void (int64_t)
 kiln_text_align	enum
 kiln_text_auto_size	opaque
 kiln_text_auto_size_by	kiln_text_auto_size *(kiln_fn_choose_text_size)

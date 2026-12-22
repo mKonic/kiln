@@ -42,6 +42,8 @@ namespace kiln::foundation::playback {
                 };
             if (e.onError) l.onPlayerError = [f = std::move(e.onError)](const media::PlaybackException& x) { f(x.errorCode, x.message); };
             if (e.onPlaylistDetails) l.onPlaylistMetadataChanged = [f = std::move(e.onPlaylistDetails)](const media::MediaMetadata& m) { f(MediaDetails(m)); };
+            l.onPlaybackStateChanged = std::move(e.onState);
+            l.onIsPlayingChanged = std::move(e.onPlaying);
             l.onRenderedFirstFrame = std::move(e.onFirstFrame);
             if (e.onCues) l.onCues = [f = std::move(e.onCues)](const media::CueGroup& g) { f(CueList(g)); };
             return l;
@@ -190,6 +192,7 @@ namespace kiln::foundation::playback {
     int Player::AddListener(PlayerEvents events) { return m_P.AddListener(ListenerOf(m_P, std::move(events))); }
 
     Player& RememberPlayer(rt::Key key) { return rt::Composition::Current()->RememberNew<Player>({}, key); }
+    Player& OpenPlayer() { return *new Player; }
     void OnPlayerEvents(Player& player, PlayerEvents events, rt::Key key) {
         auto& c = *rt::Composition::Current();
         c.Section([&] {
@@ -201,6 +204,8 @@ namespace kiln::foundation::playback {
                 e.onJump = [latest](const PlayerJump& jump) { if (latest->onJump) latest->onJump(jump); };
                 e.onError = [latest](int code, const std::string& m) { if (latest->onError) latest->onError(code, m); };
                 e.onPlaylistDetails = [latest](const MediaDetails& d) { if (latest->onPlaylistDetails) latest->onPlaylistDetails(d); };
+                e.onState = [latest](media::PlaybackState s) { if (latest->onState) latest->onState(s); };
+                e.onPlaying = [latest](bool playing) { if (latest->onPlaying) latest->onPlaying(playing); };
                 e.onFirstFrame = [latest] { if (latest->onFirstFrame) latest->onFirstFrame(); };
                 e.onCues = [latest](const CueList& q) { if (latest->onCues) latest->onCues(q); };
                 const int id = player.AddListener(std::move(e));
@@ -273,6 +278,7 @@ namespace kiln::foundation::playback {
     MediaSession& RememberMediaSession(Player& player, const MediaSessionOptions& options, rt::Key key) {
         return rt::Composition::Current()->RememberNew<MediaSession>(rt::Keys(&player), key, player, options);
     }
+    MediaSession& OpenMediaSession(Player& player, const MediaSessionOptions& options) { return *new MediaSession(player, options); }
 
     // --- Licences kept on the device ------------------------------------------------------------------
 

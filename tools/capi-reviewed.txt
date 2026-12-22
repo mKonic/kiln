@@ -284,8 +284,6 @@ core/runtime/Task.h
     Task: Handle*2 Release*2 await_suspend
     Task::promise_type: value
 
-core/runtime/TaskDispatchers.h
-    TaskDispatchers: IO
 
 core/speech/SpeechRecognizer.h
     functions: ToString

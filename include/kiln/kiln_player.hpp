@@ -26,6 +26,8 @@ namespace kpp {
         PlayerEvents& on_playlist_details(kpp::Callback<kiln_fn_media_details> v) { detail::put(m_C.on_playlist_details, std::move(v)); return *this; }
         PlayerEvents& on_first_frame(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_first_frame, std::move(v)); return *this; }
         PlayerEvents& on_cues(kpp::Callback<kiln_fn_cue_list> v) { detail::put(m_C.on_cues, std::move(v)); return *this; }
+        PlayerEvents& on_state(kpp::Callback<kiln_fn_playback_state> v) { detail::put(m_C.on_state, std::move(v)); return *this; }
+        PlayerEvents& on_playing(kpp::Callback<kiln_fn_bool> v) { detail::put(m_C.on_playing, std::move(v)); return *this; }
     };
     class CaptionStyle : public Builder<kiln_caption_style, kiln_caption_style_init> {
     public:
@@ -460,6 +462,7 @@ namespace kpp {
         void set_buttons(BuiltList<kiln_command_button> buttons) const;
         void set_extras(BuiltList<kiln_media_session_extra> extras) const;
         void set_activity(Words uri) const;
+        void close() const;
     private:
         kiln_media_session* m_H;
     };
@@ -563,6 +566,7 @@ namespace kpp {
         CueList cues() const;
         int32_t add_listener(Built<kiln_player_events> events) const;
         void remove_listener(int32_t listener) const;
+        void close() const;
     private:
         kiln_player* m_H;
     };
@@ -661,6 +665,7 @@ namespace kpp {
     inline void MediaSession::set_buttons(BuiltList<kiln_command_button> buttons) const { kiln_media_session_set_buttons(m_H, buttons.data(), buttons.size()); }
     inline void MediaSession::set_extras(BuiltList<kiln_media_session_extra> extras) const { kiln_media_session_set_extras(m_H, extras.data(), extras.size()); }
     inline void MediaSession::set_activity(Words uri) const { kiln_media_session_set_activity(m_H, uri.c_str()); }
+    inline void MediaSession::close() const { kiln_media_session_close(m_H); }
     inline bool OfflineLicenseAnswer::is_ok() const { return kiln_offline_license_answer_is_ok(m_H); }
     inline int32_t OfflineLicenseAnswer::error_code() const { return kiln_offline_license_answer_error_code(m_H); }
     inline std::string OfflineLicenseAnswer::error() const { return std::string(kpp::detail::Nz(kiln_offline_license_answer_error(m_H))); }
@@ -737,6 +742,7 @@ namespace kpp {
     inline CueList Player::cues() const { return CueList(kiln_player_cues(m_H)); }
     inline int32_t Player::add_listener(Built<kiln_player_events> events) const { return kiln_player_add_listener(m_H, events.get()); }
     inline void Player::remove_listener(int32_t listener) const { kiln_player_remove_listener(m_H, listener); }
+    inline void Player::close() const { kiln_player_close(m_H); }
     inline std::string TrackFormat::id() const { return std::string(kpp::detail::Nz(kiln_track_format_id(m_H))); }
     inline std::string TrackFormat::label() const { return std::string(kpp::detail::Nz(kiln_track_format_label(m_H))); }
     inline std::string TrackFormat::language() const { return std::string(kpp::detail::Nz(kiln_track_format_language(m_H))); }
@@ -811,12 +817,14 @@ namespace kpp {
     template<int = 0> elements::CueSubtitles<> cue_subtitles(kpp::Key key = {}) { return elements::CueSubtitles<>(key); }
 
     inline Player remember_player(kpp::Key key = {}) { return Player(kiln_remember_player(key)); }
+    inline Player player_open() { return Player(kiln_player_open()); }
     inline void on_player_events(kiln_player* player, Built<kiln_player_events> events, kpp::Key key = {}) { kiln_on_player_events(key, player, events.get()); }
     inline std::string player_error_name(int32_t error_code) { return std::string(kpp::detail::Nz(kiln_player_error_name(error_code))); }
     inline kiln_caption_style user_caption_style() { kiln_caption_style o; kiln_caption_style_init(&o); kiln_user_caption_style(&o); return o; }
     inline float user_caption_scale() { return kiln_user_caption_scale(); }
     inline std::optional<std::string> user_caption_language() { return kpp::detail::Opt(kiln_user_caption_language()); }
     inline MediaSession remember_media_session(kiln_player* player, Built<kiln_media_session_options> options = {}, kpp::Key key = {}) { return MediaSession(kiln_remember_media_session(key, player, options.get())); }
+    inline MediaSession media_session_open(kiln_player* player, Built<kiln_media_session_options> options = {}) { return MediaSession(kiln_media_session_open(player, options.get())); }
     inline OfflineLicenses offline_licenses_open(Built<kiln_license> license) { return OfflineLicenses(kiln_offline_licenses_open(license.get())); }
 
 }

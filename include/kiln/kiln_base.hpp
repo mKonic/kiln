@@ -3725,7 +3725,6 @@ namespace kpp {
     inline void pager_state_scroll_to_page_part(kiln_pager_state* state, int32_t page, float offset_fraction) { kiln_pager_state_scroll_to_page_part(state, page, offset_fraction); }
     inline DerivedI64 remember_derived_i64(kpp::Key input, Callback<kiln_fn_to_i64> compute, kpp::Key key = {}) { return DerivedI64(kiln_remember_derived_i64(key, input, compute.release())); }
     inline void on_i64_change(kpp::Key input, Callback<kiln_fn_to_i64> read, Callback<kiln_fn_i64> changed, kpp::Key key = {}) { kiln_on_i64_change(key, input, read.release(), changed.release()); }
-    inline void untracked(Callback<kiln_fn> block) { kiln_untracked(block.release()); }
     inline MovableContent remember_movable_content(Callback<kiln_fn> content, kpp::Key key = {}) { return MovableContent(kiln_remember_movable_content(key, content.release())); }
     inline SavedSections remember_saved_sections(kpp::Key key = {}) { return SavedSections(kiln_remember_saved_sections(key)); }
     inline std::optional<std::string> remember_saved_text(Callback<kiln_fn_to_text> save, kpp::Key key = {}) { return kpp::detail::Opt(kiln_remember_saved_text(key, save.release())); }

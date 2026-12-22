@@ -53,7 +53,7 @@ def elements(api):
         owner, dot, field = name.partition('.')
         if dot and (f'{name}_count' in api or f'{owner}.count' in api):
             out.update(re.findall(r'\b(kiln_\w+) \*$', what))
-        elif not dot and '(' in what:
+        elif not dot and '(' in what and not name.endswith('_init_sized'):
             out.update(re.findall(r'\b(kiln_\w+) \*, size_t', what))
     return {n for n in out if api.get(n + '.size') == '0 size_t'} - set(STEPPED)
 

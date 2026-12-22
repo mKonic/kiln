@@ -224,6 +224,7 @@ typedef struct kiln_fn_cue_list { void (*call)(void* user, kiln_cue_list* a0); v
 typedef struct kiln_fn_int_media_item_transition_reason { void (*call)(void* user, int32_t a0, kiln_media_item_transition_reason a1); void* user; void (*drop)(void* user); } kiln_fn_int_media_item_transition_reason;
 typedef struct kiln_fn_media_details { void (*call)(void* user, kiln_media_details* a0); void* user; void (*drop)(void* user); } kiln_fn_media_details;
 typedef struct kiln_fn_media_items_wanted { void (*call)(void* user, kiln_media_items_wanted* a0); void* user; void (*drop)(void* user); } kiln_fn_media_items_wanted;
+typedef struct kiln_fn_playback_state { void (*call)(void* user, kiln_playback_state a0); void* user; void (*drop)(void* user); } kiln_fn_playback_state;
 typedef struct kiln_fn_player_jump { void (*call)(void* user, const kiln_player_jump* a0); void* user; void (*drop)(void* user); } kiln_fn_player_jump;
 typedef struct kiln_fn_rating { void (*call)(void* user, const kiln_rating* a0); void* user; void (*drop)(void* user); } kiln_fn_rating;
 
@@ -248,6 +249,8 @@ struct kiln_player_events {
     kiln_fn_media_details on_playlist_details;
     kiln_fn on_first_frame;
     kiln_fn_cue_list on_cues;
+    kiln_fn_playback_state on_state;
+    kiln_fn_bool on_playing;
 };
 KILN_API void kiln_player_events_init_sized(kiln_player_events* s, size_t size);
 KILN_INLINE void kiln_player_events_init(kiln_player_events* s) { kiln_player_events_init_sized(s, sizeof(*s)); }
@@ -644,6 +647,7 @@ KILN_INLINE void kiln_track_numbers_init(kiln_track_numbers* s) { kiln_track_num
 /* Functions */
 /* Playback.h */
 KILN_API kiln_player* kiln_remember_player(kiln_key key);
+KILN_API kiln_player* kiln_player_open(void);
 KILN_API void kiln_on_player_events(kiln_key key, kiln_player* player, const kiln_player_events* events);
 KILN_API const char* kiln_player_error_name(int32_t error_code);
 KILN_API void kiln_video_surface(kiln_key key, const kiln_modifier* modifier, kiln_player* player, const kiln_video_surface_options* options);
@@ -653,6 +657,7 @@ KILN_API void kiln_user_caption_style(kiln_caption_style* out);
 KILN_API float kiln_user_caption_scale(void);
 KILN_API const char* kiln_user_caption_language(void);
 KILN_API kiln_media_session* kiln_remember_media_session(kiln_key key, kiln_player* player, const kiln_media_session_options* options);
+KILN_API kiln_media_session* kiln_media_session_open(kiln_player* player, const kiln_media_session_options* options);
 KILN_API kiln_offline_licenses* kiln_offline_licenses_open(const kiln_license* license);
 /* kiln_player */
 KILN_API void kiln_player_play(kiln_player* self);
@@ -716,6 +721,7 @@ KILN_API void kiln_player_set_preferred_text_languages(kiln_player* self, const 
 KILN_API kiln_cue_list* kiln_player_cues(kiln_player* self);
 KILN_API int32_t kiln_player_add_listener(kiln_player* self, const kiln_player_events* events);
 KILN_API void kiln_player_remove_listener(kiln_player* self, int32_t listener);
+KILN_API void kiln_player_close(kiln_player* self);
 /* kiln_media_details */
 KILN_API const char* kiln_media_details_title(const kiln_media_details* self);
 KILN_API const char* kiln_media_details_artist(const kiln_media_details* self);
@@ -766,6 +772,7 @@ KILN_API void kiln_media_session_set_details(kiln_media_session* self, const kil
 KILN_API void kiln_media_session_set_buttons(kiln_media_session* self, const kiln_command_button* buttons, size_t buttons_count);
 KILN_API void kiln_media_session_set_extras(kiln_media_session* self, const kiln_media_session_extra* extras, size_t extras_count);
 KILN_API void kiln_media_session_set_activity(kiln_media_session* self, const char* uri);
+KILN_API void kiln_media_session_close(kiln_media_session* self);
 /* kiln_offline_licenses */
 KILN_API bool kiln_offline_licenses_is_ok(const kiln_offline_licenses* self);
 KILN_API const char* kiln_offline_licenses_error(const kiln_offline_licenses* self);

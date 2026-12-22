@@ -260,7 +260,7 @@ LIBRARIES = [
                 'PruneWork': 'work_prune', 'LastWorkCancelMillis': 'work_last_cancel_ms', 'SetMaxScheduledWorks': 'work_set_max_scheduled', 'SetMaxContentWorks': 'work_set_max_content',
                 'FindWork': 'work_find', 'PendingAlarms': 'alarms', 'OnNotificationAnswer': 'notification_register_handler', 'Place': 'back_destination'}),
     Library('The player', 'kiln_player', 'kiln::foundation::playback', 'kiln/foundation/playback', 'foundation/src', 'foundation/src/kiln/capi/PlayerCApi', 'player_api', elements=True, pre='kiln_',
-            rename={'OpenOfflineLicenses': 'offline_licenses_open'}),
+            rename={'OpenOfflineLicenses': 'offline_licenses_open', 'OpenPlayer': 'player_open', 'OpenMediaSession': 'media_session_open'}),
     Library('The camera', 'kiln_camera', 'kiln::foundation::capture', 'kiln/foundation/capture', 'foundation/src', 'foundation/src/kiln/capi/CameraCApi', 'camera_api', elements=True, pre='kiln_',
             rename={'FindCamera': 'camera_find', 'FindAnyCamera': 'camera_find_any', 'HdrProfilesOf': 'camera_hdr_profiles_of', 'ExtensionOf': 'camera_extension_of', 'CanOpen': 'camera_can_open',
                     'DefaultVideoBitrate': 'recording_default_video_bitrate', 'DefaultAudioBitrate': 'recording_default_audio_bitrate', 'LinearZoomOf': 'camera_linear_zoom_of',
@@ -299,7 +299,8 @@ POINTER_METHODS = {'add', 'addr', 'align_offset', 'as_mut', 'as_ref', 'byte_add'
                    'is_aligned', 'is_null', 'map_addr', 'offset', 'offset_from', 'read', 'replace', 'sub', 'swap', 'with_addr', 'wrapping_add', 'wrapping_offset',
                    'wrapping_sub', 'write', 'write_bytes'}
 # Elements written by hand in elements.rs and kilnpp_elements.hpp, for their text style's settings.
-BY_HAND = {'kiln_basic_text_field', 'kiln_basic_text', 'kiln_basic_annotated_text'}
+# And kiln_untracked, which gives back what its function does.
+BY_HAND = {'kiln_basic_text_field', 'kiln_basic_text', 'kiln_basic_annotated_text', 'kiln_untracked'}
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
 CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_text', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
 # Fields that are set some other way.

@@ -168,6 +168,36 @@ inline void CheckMediaScreens(void (*content)(int part)) {
         CHECK_EQ(text(r, "caches"), string("nothing"));
     });
 
+    // A player of the app's own: content shows it, goes, and another one finds it as it is.
+    static int released;
+    released = 0;
+    media::SetMediaSessionHost({ .update = [](int id, const media::MediaSessionSnapshot& s) { sessionId = id; session = s; }, .release = [](int) { ++released; } });
+    check(4, [&](auto& r) {
+        CHECK(engine && engine->load.uri == "https://a.test/own");
+        CHECK_EQ(text(r, "own"), string("own"));
+    });
+    CHECK(engine && released == 0);
+    if (engine) {
+        media::PlayerState s;
+        s.state = media::PlaybackState::Ready;
+        s.isPlaying = true;
+        engine->onState(s, engine->load.loadId);
+        engine->onState(s, engine->load.loadId);
+        s.isPlaying = false;
+        engine->onState(s, engine->load.loadId);
+        CHECK_EQ(session.metadata.title, string("Mine"));
+    }
+    // Its task goes on with no content too, until it stops itself.
+    for (int i = 0; i < 5; ++i) {
+        rt::Dispatcher::Main().AdvanceTimeBy(std::chrono::seconds(1));
+        rt::Dispatcher::Main().RunPending();
+    }
+    check(4, [&](auto& r) {
+        CHECK_EQ(text(r, "heard"), string("loads, ready, plays, stands still, 1, 2, 3, "));
+        click(r, "close");
+    });
+    CHECK(!engine && released == 1);
+
     // Surfaces.
     check(2, [&](auto& r) {
         CHECK_EQ(surfaces.size(), std::size_t(2));

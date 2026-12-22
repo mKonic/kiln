@@ -87,7 +87,8 @@ void kiln_main(kiln_app* a) {
 * **Callback objects.** What a callback receives (a draw scope, measurables and
   placeables, layout coordinates, a text layout result) is valid until it returns.
 * **Threads.** Composable calls work only inside content, on the main thread. States are set there too:
-  `kiln_post` runs a callback on it from any other thread.
+  `kiln_post` runs a callback on it from any other thread, and `kiln_background_start` does work on a
+  background thread and gives the result to the main one (`background_start` in kiln++ and Rust).
 * **Errors.** No C++ exception crosses the API. A call that fails logs and does nothing.
 
 ### Drawing and custom layouts
@@ -685,7 +686,7 @@ Also here:
   `remember_saveable_as` a value of your own, as a text (in kiln++, `remember_saveable` with two functions).
 - `remember_movable_content` keeps what its content remembers when it shows somewhere else.
   `remember_saved_sections` keeps what each tab saved while another shows.
-- `untracked` reads states without running again when they change.
+- `untracked` gives what a function reads from states, without running again when they change.
 
 ## Layouts and input of your own
 
@@ -971,6 +972,10 @@ void film() {
   `offline_licenses_open` opens a manager. On a worker, run one `acquire`, `query`, `renew` or `release`
   at a time. Copy the answer’s key-set ID before the answer expires. `cancel` stops the current call;
   `close` frees the manager once all calls have returned. See [Streaming](android.md#streaming).
+- **In the background.** A remembered player stops when its content goes. `player_open` and `media_session_open`
+  give ones that are the app's own and play on; keep them outside content, use them in it, and `close` the
+  session, then the player. `on_playing` and `on_state` tell when it plays, waits and ends, and a task of
+  `task_start` can note the position now and then. The permissions: [Background playback](android.md#audio-focus-and-media-controls).
 - **Media sessions.** `set_details` sets the notification text. Set the session’s `on_items_wanted` callback
   to handle a car, watch or assistant asking for something to play.
 

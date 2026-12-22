@@ -1050,6 +1050,45 @@ pub fn post(f: impl FnOnce() + 'static) {
     let run = move || if let Some(f) = f.take() { f() };
     unsafe { sys::kiln_post(run.into_callback()) }
 }
+/// What `read` gives, without the content running again when the states it reads change.
+pub fn untracked<R>(read: impl FnOnce() -> R) -> R {
+    // kiln calls it before it returns, so it may borrow.
+    unsafe extern "C" fn call<F: FnOnce() -> R, R>(user: *mut c_void) {
+        let (read, given) = unsafe { &mut *(user as *mut (Option<F>, Option<R>)) };
+        guard(|| *given = read.take().map(|read| read()));
+    }
+    fn caller<F: FnOnce() -> R, R>(_: &(Option<F>, Option<R>)) -> unsafe extern "C" fn(*mut c_void) { call::<F, R> }
+    let mut slot = (Some(read), None);
+    unsafe { sys::kiln_untracked(sys::kiln_fn { call: Some(caller(&slot)), user: &mut slot as *mut _ as *mut c_void, drop: None }) };
+    slot.1.expect("untracked runs its function")
+}
+/// A task of the app's own, from outside content or to outlive it. Like [`launched_effect`]'s, it goes on
+/// for as long as each step asks for a next one, also with no screen up. Gives a number for [`task_stop`].
+pub fn task_start(mut start: impl FnMut(&Task) + 'static) -> i64 {
+    let c = move |t: *mut sys::kiln_task| start(&Task(t));
+    unsafe { sys::kiln_task_start(c.into_callback()) }
+}
+/// Ends it, also from one of its steps.
+pub fn task_stop(id: i64) { unsafe { sys::kiln_task_stop(id) } }
+/// Runs `work` on a background thread, then `done` with what it gave on the main thread, where it may
+/// set states. Call it from the main thread. The number is for [`background_stop`].
+///
+/// ```ignore
+/// background_start(move || parse(&long_text), move |notes| shown.set(notes));
+/// ```
+pub fn background_start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static, done: impl FnOnce(T) + 'static) -> i64 {
+    let made = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let result = made.clone();
+    let (mut work, mut done) = (Some(work), Some(done));
+    let work = move || if let Some(work) = work.take() { *made.lock().unwrap() = Some(work()) };
+    let done = move || {
+        let value = result.lock().unwrap().take();
+        if let (Some(done), Some(value)) = (done.take(), value) { done(value) }
+    };
+    unsafe { sys::kiln_background_start(work.into_callback(), done.into_callback()) }
+}
+/// `done` does not run any more, as when the content whose states it sets goes.
+pub fn background_stop(id: i64) { unsafe { sys::kiln_background_stop(id) } }
 /// Writes to logcat on Android, stderr elsewhere. Below Info only for tags enabled with
 /// `setprop log.tag.<tag> D`.
 pub fn log(level: LogLevel, tag: &str, message: &str) {

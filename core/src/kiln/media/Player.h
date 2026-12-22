@@ -157,6 +157,8 @@ namespace kiln::media {
         kiln::Function<void()> onRenderedFirstFrame;
         // The subtitles showing changed (onCues).
         kiln::Function<void(const CueGroup& cues)> onCues;
+        kiln::Function<void(PlaybackState state)> onPlaybackStateChanged;
+        kiln::Function<void(bool isPlaying)> onIsPlayingChanged;
     };
 
     // One item for the engine to play (empty uri: stop and release).

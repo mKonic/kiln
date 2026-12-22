@@ -70,4 +70,14 @@ pub extern "C" fn rust_state_screen() {
     text(point.with(|p| format!("{}, {}", p.x, p.y))).test_tag("point").on_click(move || point.update(|p| p.x = 4));
     let app = APP.with(|a| *a);
     text(app.get()).test_tag("app").on_click(move || app.set(app.get() + 1));
+
+    let worked = remember_state(String::from("nothing"));
+    row().content(move || { text(format!("at first {}", untracked(|| worked.get()))).test_tag("at first"); });
+    row().content(move || { text(worked.get()).test_tag("worked"); });
+    text("work").test_tag("work").on_click(move || {
+        let main = std::thread::current().id();
+        let here = move || std::thread::current().id() == main;
+        background_stop(background_start(|| 1, move |_| worked.set("stopped".into())));
+        background_start(move || if here() { "6 here" } else { "6 elsewhere" }, move |w| worked.set(format!("{w}, then {}", if here() { "here" } else { "elsewhere" })));
+    });
 }

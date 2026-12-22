@@ -236,6 +236,8 @@ namespace kiln::foundation::playback {
         kiln::Function<void(const MediaDetails& details)> onPlaylistDetails;
         kiln::Function<void()> onFirstFrame;           // the video's first picture is on the screen
         kiln::Function<void(const CueList& cues)> onCues;
+        kiln::Function<void(media::PlaybackState state)> onState;      // it waits for media, can play, or reached the end
+        kiln::Function<void(bool playing)> onPlaying;  // sound or pictures go on, or stand still
     };
     // --- The player ------------------------------------------------------------------------------
 
@@ -343,6 +345,9 @@ namespace kiln::foundation::playback {
         int AddListener(PlayerEvents events);
         void RemoveListener(int listener) { m_P.RemoveListener(listener); }
 
+        // One that OpenPlayer gave, when it is no longer used. Close its media session first.
+        void Close() { delete this; }
+
         KILN_INTERNAL media::Player& Get() { return m_P; }
     private:
         const media::PlayerState& Read();
@@ -350,6 +355,9 @@ namespace kiln::foundation::playback {
     };
     // It plays while the content shows, and is let go then.
     Player& RememberPlayer(rt::Key key = {});
+    // The app's own, until Close: it plays on when its screen goes, and in the background with
+    // OpenMediaSession. Content may use it like a remembered one.
+    Player& OpenPlayer();
     void OnPlayerEvents(Player& player, PlayerEvents events, rt::Key key = {});
     // "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"
     std::string PlayerErrorName(int errorCode);
@@ -404,11 +412,15 @@ namespace kiln::foundation::playback {
         void SetButtons(const std::vector<media::CommandButton>& buttons) { m_S.SetMediaButtonPreferences(buttons); }
         void SetExtras(const std::vector<MediaSessionExtra>& extras);
         void SetActivity(const std::string& uri) { m_S.SetSessionActivity(uri); }
+        // One that OpenMediaSession gave: its notification and the media controls go.
+        void Close() { delete this; }
         KILN_INTERNAL media::MediaSession& Get() { return m_S; }
     private:
         media::MediaSession m_S;
     };
     MediaSession& RememberMediaSession(Player& player, const MediaSessionOptions& options = {}, rt::Key key = {});
+    // The app's own, until Close, for a player of OpenPlayer.
+    MediaSession& OpenMediaSession(Player& player, const MediaSessionOptions& options = {});
 
     // --- Licences kept on the device ---------------------------------------------------------------
 

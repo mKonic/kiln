@@ -2,6 +2,7 @@
 #include <kiln/kilnpp.hpp>
 
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -72,4 +73,14 @@ void kpp_state_screen() {
         [](const std::string& s) { return std::optional(Point{ std::stoi(s), std::stoi(s.substr(s.find(' '))) }); });
     kpp::text(std::to_string(point.get().x) + ", " + std::to_string(point.get().y)).test_tag("point").on_click([=] { point.update([](Point& p) { p.x = 4; }); });
     kpp::text(std::to_string(app.get())).test_tag("app").on_click([=] { app.set(app.get() + 1); });
+
+    const auto worked = kpp::remember_state(std::string("nothing"));
+    kpp::row().content([=] { kpp::text("at first " + kpp::untracked([=] { return worked.get(); })).test_tag("at first"); });
+    kpp::row().content([=] { kpp::text(worked.get()).test_tag("worked"); });
+    kpp::text("work").test_tag("work").on_click([=] {
+        const auto main = std::this_thread::get_id();
+        kpp::background_stop(kpp::background_start([] { return 1; }, [=](int) { worked.set("stopped"); }));
+        kpp::background_start([main] { return std::string(std::this_thread::get_id() == main ? "6 here" : "6 elsewhere"); },
+            [=](const std::string& w) { worked.set(w + (std::this_thread::get_id() == main ? ", then here" : ", then elsewhere")); });
+    });
 }

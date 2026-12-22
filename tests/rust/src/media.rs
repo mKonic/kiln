@@ -180,12 +180,45 @@ fn stored() {
     });
 }
 
+struct Own { player: *mut sys::kiln_player, session: *mut sys::kiln_media_session, heard: String, task: i64, ticks: i32 }
+thread_local! { static OWN: std::cell::RefCell<Option<Own>> = const { std::cell::RefCell::new(None) } }
+fn own<R>(f: impl FnOnce(&mut Own) -> R) -> R { OWN.with_borrow_mut(|o| f(o.as_mut().unwrap())) }
+
+fn own_tick(task: &Task) {
+    task.delay(1000, |next| {
+        let done = own(|o| { o.ticks += 1; o.heard += &format!("{}, ", o.ticks); (o.ticks == 3).then_some(o.task) });
+        if let Some(task) = done { task_stop(task); }
+        own_tick(next)
+    });
+}
+
+fn app_player() {
+    if OWN.with_borrow(|o| o.is_none()) {
+        let player = player_open();
+        OWN.set(Some(Own { player, session: media_session_open(player), heard: String::new(), task: 0, ticks: 0 }));
+        player.add_listener(PlayerEvents::new()
+            .on_state(|s| own(|o| o.heard += match PlaybackState::from(s) { PlaybackState::Ready => "ready, ", PlaybackState::Buffering => "loads, ", _ => "other, " }))
+            .on_playing(|playing| own(|o| o.heard += if playing { "plays, " } else { "stands still, " })));
+        player.set_items([MediaItem::new().uri("https://a.test/own").id("own").metadata(MediaMetadata::new().title("Mine"))]);
+        let task = task_start(own_tick);
+        own(|o| o.task = task);
+    }
+    let (player, session, heard, ticks) = own(|o| (o.player, o.session, o.heard.clone(), o.ticks));
+    column().content(move || {
+        label(player.item().map_or("closed".into(), |i| i.id()), "own");
+        label(&heard, "heard");
+        button("close", move || { session.close(); player.close(); OWN.set(None); });
+    });
+    if ticks == 0 { side_effect(move || { player.prepare(); player.play(); }); }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_media_screens(part: i32) {
     match part {
         0 => player_screen(),
         1 => pictures(),
         2 => surfaces(),
-        _ => stored(),
+        3 => stored(),
+        _ => app_player(),
     }
 }

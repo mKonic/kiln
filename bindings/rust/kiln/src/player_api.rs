@@ -11,6 +11,7 @@ crate::__kiln_callback!(sys::kiln_fn_cue_list, (a0: *mut sys::kiln_cue_list) -> 
 crate::__kiln_callback!(sys::kiln_fn_int_media_item_transition_reason, (a0: i32, a1: sys::kiln_media_item_transition_reason) -> ());
 crate::__kiln_callback!(sys::kiln_fn_media_details, (a0: *mut sys::kiln_media_details) -> ());
 crate::__kiln_callback!(sys::kiln_fn_media_items_wanted, (a0: *mut sys::kiln_media_items_wanted) -> ());
+crate::__kiln_callback!(sys::kiln_fn_playback_state, (a0: sys::kiln_playback_state) -> ());
 crate::__kiln_callback!(sys::kiln_fn_player_jump, (a0: &sys::kiln_player_jump) -> ());
 crate::__kiln_callback!(sys::kiln_fn_rating, (a0: &sys::kiln_rating) -> ());
 
@@ -190,6 +191,8 @@ built! { PlayerEvents kiln_player_events kiln_player_events_init
     pub fn on_playlist_details<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_media_details) -> R + 'static) -> Self { put(&mut self.0.on_playlist_details, v.into_callback()); self }
     pub fn on_first_frame(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_first_frame, v.into_callback()); self }
     pub fn on_cues<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_cue_list) -> R + 'static) -> Self { put(&mut self.0.on_cues, v.into_callback()); self }
+    pub fn on_state<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_playback_state) -> R + 'static) -> Self { put(&mut self.0.on_state, v.into_callback()); self }
+    pub fn on_playing<R: crate::elements::Shown>(mut self, v: impl FnMut(bool) -> R + 'static) -> Self { put(&mut self.0.on_playing, v.into_callback()); self }
 }
 built! { PlayerJump kiln_player_jump kiln_player_jump_init
     pub fn from_index(mut self, v: i32) -> Self { self.0.from_index = v; self }
@@ -483,6 +486,7 @@ pub trait PlayerMethods: Copy {
     fn cues(self) -> *mut sys::kiln_cue_list;
     fn add_listener(self, events: impl Into<crate::PlayerEvents>) -> i32;
     fn remove_listener(self, listener: i32);
+    fn close(self);
 }
 impl PlayerMethods for *mut sys::kiln_player {
     fn play(self) { unsafe { sys::kiln_player_play(self) } }
@@ -556,6 +560,7 @@ impl PlayerMethods for *mut sys::kiln_player {
     fn cues(self) -> *mut sys::kiln_cue_list { unsafe { sys::kiln_player_cues(self) } }
     fn add_listener(self, events: impl Into<crate::PlayerEvents>) -> i32 { let mut keep = Keep::default(); unsafe { sys::kiln_player_add_listener(self, keep.built(events)) } }
     fn remove_listener(self, listener: i32) { unsafe { sys::kiln_player_remove_listener(self, listener) } }
+    fn close(self) { unsafe { sys::kiln_player_close(self) } }
 }
 /// What a `*mut sys::kiln_media_details` can do.
 pub trait MediaDetailsMethods: Copy {
@@ -662,12 +667,14 @@ pub trait MediaSessionMethods: Copy {
     fn set_buttons(self, buttons: impl IntoIterator<Item = crate::CommandButton>);
     fn set_extras(self, extras: impl IntoIterator<Item = crate::MediaSessionExtra>);
     fn set_activity(self, uri: impl std::fmt::Display);
+    fn close(self);
 }
 impl MediaSessionMethods for *mut sys::kiln_media_session {
     fn set_details(self, details: impl Into<crate::MediaMetadata>) { let mut keep = Keep::default(); unsafe { sys::kiln_media_session_set_details(self, keep.built(details)) } }
     fn set_buttons(self, buttons: impl IntoIterator<Item = crate::CommandButton>) { let mut keep = Keep::default(); let buttons = keep.all(buttons); unsafe { sys::kiln_media_session_set_buttons(self, buttons.0, buttons.1) } }
     fn set_extras(self, extras: impl IntoIterator<Item = crate::MediaSessionExtra>) { let mut keep = Keep::default(); let extras = keep.all(extras); unsafe { sys::kiln_media_session_set_extras(self, extras.0, extras.1) } }
     fn set_activity(self, uri: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_media_session_set_activity(self, keep.str(uri.to_string())) } }
+    fn close(self) { unsafe { sys::kiln_media_session_close(self) } }
 }
 /// What a `*mut sys::kiln_offline_licenses` can do.
 pub trait OfflineLicensesMethods: Copy {
@@ -789,6 +796,7 @@ impl TrackFormatMethods for *mut sys::kiln_track_format {
     fn numbers(self) -> sys::kiln_track_numbers { let mut out: sys::kiln_track_numbers = init(sys::kiln_track_numbers_init); unsafe { sys::kiln_track_format_numbers(self, &mut out) }; out }
 }
 #[track_caller] pub fn remember_player() -> *mut sys::kiln_player { unsafe { sys::kiln_remember_player(crate::here()) } }
+pub fn player_open() -> *mut sys::kiln_player { unsafe { sys::kiln_player_open() } }
 #[track_caller] pub fn on_player_events(player: *mut sys::kiln_player, events: impl Into<crate::PlayerEvents>) { let mut keep = Keep::default(); unsafe { sys::kiln_on_player_events(crate::here(), player, keep.built(events)) } }
 pub fn player_error_name(error_code: i32) -> String { crate::from_c(unsafe { sys::kiln_player_error_name(error_code) }) }
 element! { VideoSurface video_surface(player: *mut sys::kiln_player) |keep| { player: *mut sys::kiln_player = player, options: sys::kiln_video_surface_options = init(sys::kiln_video_surface_options_init) }
@@ -825,4 +833,6 @@ pub fn user_caption_scale() -> f32 { unsafe { sys::kiln_user_caption_scale() } }
 pub fn user_caption_language() -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_user_caption_language() }) }
 #[track_caller] pub fn remember_media_session_with(player: *mut sys::kiln_player, options: impl Into<crate::MediaSessionOptions>) -> *mut sys::kiln_media_session { let mut keep = Keep::default(); unsafe { sys::kiln_remember_media_session(crate::here(), player, keep.built(options)) } }
 #[track_caller] pub fn remember_media_session(player: *mut sys::kiln_player) -> *mut sys::kiln_media_session { unsafe { sys::kiln_remember_media_session(crate::here(), player, null()) } }
+pub fn media_session_open_with(player: *mut sys::kiln_player, options: impl Into<crate::MediaSessionOptions>) -> *mut sys::kiln_media_session { let mut keep = Keep::default(); unsafe { sys::kiln_media_session_open(player, keep.built(options)) } }
+pub fn media_session_open(player: *mut sys::kiln_player) -> *mut sys::kiln_media_session { unsafe { sys::kiln_media_session_open(player, null()) } }
 pub fn offline_licenses_open(license: impl Into<crate::License>) -> *mut sys::kiln_offline_licenses { let mut keep = Keep::default(); unsafe { sys::kiln_offline_licenses_open(keep.built(license)) } }

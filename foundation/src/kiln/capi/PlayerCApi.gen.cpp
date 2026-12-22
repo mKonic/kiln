@@ -105,6 +105,8 @@ void CallCpp_kiln_fn_int_media_item_transition_reason(void*, int32_t, kiln_media
 [[maybe_unused]] kiln::Function<void (int, const std::basic_string<char> &)> ToCpp_kiln_fn_int_text(kiln_fn_int_text f);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::playback::MediaDetails &)> ToCpp_kiln_fn_media_details(kiln_fn_media_details f);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::playback::CueList &)> ToCpp_kiln_fn_cue_list(kiln_fn_cue_list f);
+[[maybe_unused]] kiln::Function<void (kiln::media::PlaybackState)> ToCpp_kiln_fn_playback_state(kiln_fn_playback_state f);
+void CallCpp_kiln_fn_playback_state(void*, kiln_playback_state);
 [[maybe_unused]] kiln::Function<void (const kiln::media::Rating &)> ToCpp_kiln_fn_rating(kiln_fn_rating f);
 [[maybe_unused]] kiln::Function<void (kiln::foundation::playback::MediaItemsWanted &)> ToCpp_kiln_fn_media_items_wanted(kiln_fn_media_items_wanted f);
 
@@ -122,8 +124,8 @@ kiln::Function<void (const kiln::foundation::playback::PlayerJump &)> ToCpp_kiln
     if (!o) return {};
     return [o](const kiln::foundation::playback::PlayerJump & x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_player_jump t14; t14.size = sizeof(t14); FromCpp(x0, &t14);
-        o->f.call(o->f.user, &t14);
+        kiln_player_jump t16; t16.size = sizeof(t16); FromCpp(x0, &t16);
+        o->f.call(o->f.user, &t16);
     };
 }
 kiln::Function<void (int, const std::basic_string<char> &)> ToCpp_kiln_fn_int_text(kiln_fn_int_text f) {
@@ -139,8 +141,8 @@ kiln::Function<void (const kiln::foundation::playback::MediaDetails &)> ToCpp_ki
     if (!o) return {};
     return [o](const kiln::foundation::playback::MediaDetails & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h15 = kiln::capi::HandleTo<kiln_media_details>(x0);
-        o->f.call(o->f.user, h15);
+        auto* h17 = kiln::capi::HandleTo<kiln_media_details>(x0);
+        o->f.call(o->f.user, h17);
     };
 }
 kiln::Function<void (const kiln::foundation::playback::CueList &)> ToCpp_kiln_fn_cue_list(kiln_fn_cue_list f) {
@@ -148,8 +150,17 @@ kiln::Function<void (const kiln::foundation::playback::CueList &)> ToCpp_kiln_fn
     if (!o) return {};
     return [o](const kiln::foundation::playback::CueList & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h16 = kiln::capi::HandleTo<kiln_cue_list>(x0);
-        o->f.call(o->f.user, h16);
+        auto* h18 = kiln::capi::HandleTo<kiln_cue_list>(x0);
+        o->f.call(o->f.user, h18);
+    };
+}
+kiln::Function<void (kiln::media::PlaybackState)> ToCpp_kiln_fn_playback_state(kiln_fn_playback_state f) {
+    if (f.call == CallCpp_kiln_fn_playback_state && !f.drop) return *static_cast<kiln::Function<void (kiln::media::PlaybackState)>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::media::PlaybackState x0) -> void {
+        kiln::capi::CallbackScope scope;
+        o->f.call(o->f.user, kiln_playback_state(x0));
     };
 }
 kiln::Function<void (const kiln::media::Rating &)> ToCpp_kiln_fn_rating(kiln_fn_rating f) {
@@ -157,8 +168,8 @@ kiln::Function<void (const kiln::media::Rating &)> ToCpp_kiln_fn_rating(kiln_fn_
     if (!o) return {};
     return [o](const kiln::media::Rating & x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_rating t17; t17.size = sizeof(t17); FromCpp(x0, &t17);
-        o->f.call(o->f.user, &t17);
+        kiln_rating t19; t19.size = sizeof(t19); FromCpp(x0, &t19);
+        o->f.call(o->f.user, &t19);
     };
 }
 kiln::Function<void (kiln::foundation::playback::MediaItemsWanted &)> ToCpp_kiln_fn_media_items_wanted(kiln_fn_media_items_wanted f) {
@@ -166,8 +177,8 @@ kiln::Function<void (kiln::foundation::playback::MediaItemsWanted &)> ToCpp_kiln
     if (!o) return {};
     return [o](kiln::foundation::playback::MediaItemsWanted & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h18 = kiln::capi::HandleTo<kiln_media_items_wanted>(x0);
-        o->f.call(o->f.user, h18);
+        auto* h20 = kiln::capi::HandleTo<kiln_media_items_wanted>(x0);
+        o->f.call(o->f.user, h20);
     };
 }
 void CallCpp_kiln_fn_int_media_item_transition_reason(void* u, int32_t a0, kiln_media_item_transition_reason a1) {
@@ -189,6 +200,28 @@ void CallCpp_kiln_fn_int_media_item_transition_reason(void* u, int32_t a0, kiln_
     auto kept = std::make_shared<kiln::Function<void (int, kiln::media::MediaItemTransitionReason)>>(std::move(fn));
     c.user = kept.get();
     c.call = CallCpp_kiln_fn_int_media_item_transition_reason;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+void CallCpp_kiln_fn_playback_state(void* u, kiln_playback_state a0) {
+    using F = kiln::Function<void (kiln::media::PlaybackState)>;
+    (*static_cast<F*>(u))(kiln::media::PlaybackState(a0));
+}
+[[maybe_unused]] kiln_fn_playback_state FromCpp_kiln_fn_playback_state(kiln::Function<void (kiln::media::PlaybackState)> fn) {
+    using F = kiln::Function<void (kiln::media::PlaybackState)>;
+    kiln_fn_playback_state c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_playback_state;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_playback_state Lend_kiln_fn_playback_state(kiln::Function<void (kiln::media::PlaybackState)> fn) {
+    kiln_fn_playback_state c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<void (kiln::media::PlaybackState)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_playback_state;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -238,6 +271,8 @@ kiln::foundation::playback::PlayerEvents ToCpp(const kiln_player_events* in) {
     if (c.on_playlist_details.call) v.onPlaylistDetails = ToCpp_kiln_fn_media_details(c.on_playlist_details);
     if (c.on_first_frame.call) v.onFirstFrame = kiln::capi::Fn(c.on_first_frame);
     if (c.on_cues.call) v.onCues = ToCpp_kiln_fn_cue_list(c.on_cues);
+    if (c.on_state.call) v.onState = ToCpp_kiln_fn_playback_state(c.on_state);
+    if (c.on_playing.call) v.onPlaying = kiln::capi::Fn(c.on_playing);
     return v;
 }
 void FromCpp(const kiln::foundation::playback::PlayerEvents& v, kiln_player_events* out, bool defaults) {
@@ -246,6 +281,7 @@ void FromCpp(const kiln::foundation::playback::PlayerEvents& v, kiln_player_even
     kiln_player_events c{};
     c.size = sizeof(c);
     if (!defaults) c.on_item = Lend_kiln_fn_int_media_item_transition_reason(v.onItem);
+    if (!defaults) c.on_state = Lend_kiln_fn_playback_state(v.onState);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_player_events to write into needs kiln_player_events_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -435,7 +471,7 @@ void FromCpp(const kiln::foundation::playback::CueOptions& v, kiln_cue_options* 
     if (!out) return;
     kiln_cue_options c{};
     c.size = sizeof(c);
-    if (!defaults && !v.cues.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_cue>>(); for (const auto& x : v.cues) { kiln_cue t19{}; t19.size = sizeof(t19); FromCpp(x, &t19); l->push_back(t19); } c.cues = l->data(); c.cues_count = l->size(); }
+    if (!defaults && !v.cues.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_cue>>(); for (const auto& x : v.cues) { kiln_cue t21{}; t21.size = sizeof(t21); FromCpp(x, &t21); l->push_back(t21); } c.cues = l->data(); c.cues_count = l->size(); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_cue_options to write into needs kiln_cue_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -563,7 +599,7 @@ void FromCpp(const kiln::foundation::playback::License& v, kiln_license* out, bo
     c.size = sizeof(c);
     if (!defaults) { c.scheme = kiln::capi::TransientString(std::string(v.scheme)); }
     if (!defaults) { c.url = kiln::capi::TransientString(std::string(v.url)); }
-    if (!defaults && !v.headers.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_license_header>>(); for (const auto& x : v.headers) { kiln_license_header t20{}; t20.size = sizeof(t20); FromCpp(x, &t20); l->push_back(t20); } c.headers = l->data(); c.headers_count = l->size(); }
+    if (!defaults && !v.headers.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_license_header>>(); for (const auto& x : v.headers) { kiln_license_header t22{}; t22.size = sizeof(t22); FromCpp(x, &t22); l->push_back(t22); } c.headers = l->data(); c.headers_count = l->size(); }
     c.force_url = bool(v.forceUrl);
     if (!defaults && v.keySetId) { auto* l = kiln::capi::NewTransient<std::vector<uint8_t>>(); for (const auto& x : (*v.keySetId)) {  l->push_back(uint8_t(x)); } c.key_set_id = l->data(); c.key_set_id_count = l->size(); }
     c.multi_session = bool(v.multiSession);
@@ -914,7 +950,7 @@ void FromCpp(const kiln::foundation::playback::MediaItem& v, kiln_media_item* ou
     if (!defaults) { c.mime_type = kiln::capi::TransientString(std::string(v.mimeType)); }
     if (!defaults) { c.metadata = FromCppTransient(v.metadata); }
     if (!defaults) { c.clip = FromCppTransient(v.clip); }
-    if (!defaults && !v.subtitles.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_media_item_subtitle_configuration>>(); for (const auto& x : v.subtitles) { kiln_media_item_subtitle_configuration t21{}; t21.size = sizeof(t21); FromCpp(x, &t21); l->push_back(t21); } c.subtitles = l->data(); c.subtitles_count = l->size(); }
+    if (!defaults && !v.subtitles.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_media_item_subtitle_configuration>>(); for (const auto& x : v.subtitles) { kiln_media_item_subtitle_configuration t23{}; t23.size = sizeof(t23); FromCpp(x, &t23); l->push_back(t23); } c.subtitles = l->data(); c.subtitles_count = l->size(); }
     if (!defaults) { c.live = FromCppTransient(v.live); }
     if (!defaults) { c.license = ([&]() -> const kiln_license* { if (!(v.license)) return nullptr;  return FromCppTransient((*(v.license))); }()); }
     if (!defaults) { c.request_uri = kiln::capi::TransientString(std::string(v.requestUri)); }
@@ -1140,7 +1176,7 @@ void FromCpp(const kiln::media::TrackSelectionParameters& v, kiln_track_selectio
     c.select_text_by_default = bool(v.selectTextByDefault);
     c.use_preferred_text_languages_and_role_flags_from_captioning_manager = bool(v.usePreferredTextLanguagesAndRoleFlagsFromCaptioningManager);
     if (!defaults && !v.disabledTrackTypes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_track_type>>(); for (const auto& x : v.disabledTrackTypes) {  l->push_back(kiln_track_type(x)); } c.disabled_track_types = l->data(); c.disabled_track_types_count = l->size(); }
-    if (!defaults && !v.overrides.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_track_selection_override>>(); for (const auto& x : v.overrides) { kiln_track_selection_override t22{}; t22.size = sizeof(t22); FromCpp(x, &t22); l->push_back(t22); } c.overrides = l->data(); c.overrides_count = l->size(); }
+    if (!defaults && !v.overrides.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_track_selection_override>>(); for (const auto& x : v.overrides) { kiln_track_selection_override t24{}; t24.size = sizeof(t24); FromCpp(x, &t24); l->push_back(t24); } c.overrides = l->data(); c.overrides_count = l->size(); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_track_selection_parameters to write into needs kiln_track_selection_parameters_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -1510,6 +1546,14 @@ KILN_API kiln_player* kiln_remember_player(kiln_key key) {
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
+KILN_API kiln_player* kiln_player_open() {
+    KILN_CAPI_TRY {
+        std::remove_reference_t<decltype(kiln::foundation::playback::OpenPlayer())>* r = nullptr;
+        r = &kiln::foundation::playback::OpenPlayer();
+        auto* h0 = kiln::capi::HandleTo<kiln_player>((*r));
+        return h0;
+    } KILN_CAPI_CATCH({})
+}
 KILN_API void kiln_on_player_events(kiln_key key, kiln_player* player, const kiln_player_events* events) {
     KILN_CAPI_TRY {
         auto&& a0 = *player->ptr;
@@ -1590,13 +1634,23 @@ KILN_API kiln_media_session* kiln_remember_media_session(kiln_key key, kiln_play
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
+KILN_API kiln_media_session* kiln_media_session_open(kiln_player* player, const kiln_media_session_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *player->ptr;
+        auto&& a1 = ToCpp(options);
+        std::remove_reference_t<decltype(kiln::foundation::playback::OpenMediaSession(a0, a1))>* r = nullptr;
+        r = &kiln::foundation::playback::OpenMediaSession(a0, a1);
+        auto* h1 = kiln::capi::HandleTo<kiln_media_session>((*r));
+        return h1;
+    } KILN_CAPI_CATCH({})
+}
 KILN_API kiln_offline_licenses* kiln_offline_licenses_open(const kiln_license* license) {
     KILN_CAPI_TRY {
         auto&& a0 = ToCpp(license);
         std::remove_reference_t<decltype(kiln::foundation::playback::OpenOfflineLicenses(a0))>* r = nullptr;
         r = &kiln::foundation::playback::OpenOfflineLicenses(a0);
-        auto* h0 = kiln::capi::HandleTo<kiln_offline_licenses>((*r));
-        return h0;
+        auto* h2 = kiln::capi::HandleTo<kiln_offline_licenses>((*r));
+        return h2;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_player_play(kiln_player* self) {
@@ -1712,7 +1766,7 @@ KILN_API kiln_media_item_details* kiln_player_item_at(kiln_player* self, int32_t
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->ItemAt(a0))>> r;
         r.emplace(self->ptr->ItemAt(a0));
-        return ([&]() -> kiln_media_item_details* { if (!(std::move(*r))) return nullptr; auto* h1 = kiln::capi::HandleTo<kiln_media_item_details>((*(std::move(*r)))); return h1; }());
+        return ([&]() -> kiln_media_item_details* { if (!(std::move(*r))) return nullptr; auto* h3 = kiln::capi::HandleTo<kiln_media_item_details>((*(std::move(*r)))); return h3; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_media_item_details* kiln_player_item(kiln_player* self) {
@@ -1720,7 +1774,7 @@ KILN_API kiln_media_item_details* kiln_player_item(kiln_player* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->CurrentItem())>> r;
         r.emplace(self->ptr->CurrentItem());
-        return ([&]() -> kiln_media_item_details* { if (!(std::move(*r))) return nullptr; auto* h2 = kiln::capi::HandleTo<kiln_media_item_details>((*(std::move(*r)))); return h2; }());
+        return ([&]() -> kiln_media_item_details* { if (!(std::move(*r))) return nullptr; auto* h4 = kiln::capi::HandleTo<kiln_media_item_details>((*(std::move(*r)))); return h4; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_player_next_index(kiln_player* self) {
@@ -1751,8 +1805,8 @@ KILN_API kiln_media_details* kiln_player_playlist_details(kiln_player* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->PlaylistDetails())>> r;
         r.emplace(self->ptr->PlaylistDetails());
-        auto* h3 = kiln::capi::HandleTo<kiln_media_details>(std::move(*r));
-        return h3;
+        auto* h5 = kiln::capi::HandleTo<kiln_media_details>(std::move(*r));
+        return h5;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_media_details* kiln_player_details(kiln_player* self) {
@@ -1760,8 +1814,8 @@ KILN_API kiln_media_details* kiln_player_details(kiln_player* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Details())>> r;
         r.emplace(self->ptr->Details());
-        auto* h4 = kiln::capi::HandleTo<kiln_media_details>(std::move(*r));
-        return h4;
+        auto* h6 = kiln::capi::HandleTo<kiln_media_details>(std::move(*r));
+        return h6;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_player_seek_to(kiln_player* self, int64_t position_ms) {
@@ -1979,8 +2033,8 @@ KILN_API kiln_track_groups* kiln_player_tracks(kiln_player* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Tracks())>> r;
         r.emplace(self->ptr->Tracks());
-        auto* h5 = kiln::capi::HandleTo<kiln_track_groups>(std::move(*r));
-        return h5;
+        auto* h7 = kiln::capi::HandleTo<kiln_track_groups>(std::move(*r));
+        return h7;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_player_set_track_selection(kiln_player* self, const kiln_track_selection_parameters* parameters) {
@@ -2043,8 +2097,8 @@ KILN_API kiln_cue_list* kiln_player_cues(kiln_player* self) {
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->Cues())>> r;
         r.emplace(self->ptr->Cues());
-        auto* h6 = kiln::capi::HandleTo<kiln_cue_list>(std::move(*r));
-        return h6;
+        auto* h8 = kiln::capi::HandleTo<kiln_cue_list>(std::move(*r));
+        return h8;
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_player_add_listener(kiln_player* self, const kiln_player_events* events) {
@@ -2061,6 +2115,12 @@ KILN_API void kiln_player_remove_listener(kiln_player* self, int32_t listener) {
         if (!self) return;
         auto&& a0 = listener;
         self->ptr->RemoveListener(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_player_close(kiln_player* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Close();
     } KILN_CAPI_CATCH()
 }
 KILN_API const char* kiln_media_details_title(const kiln_media_details* self) {
@@ -2393,8 +2453,8 @@ KILN_API kiln_media_item_details* kiln_media_items_wanted_at(const kiln_media_it
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->At(a0))>> r;
         r.emplace(self->ptr->At(a0));
-        auto* h7 = kiln::capi::HandleTo<kiln_media_item_details>(std::move(*r));
-        return h7;
+        auto* h9 = kiln::capi::HandleTo<kiln_media_item_details>(std::move(*r));
+        return h9;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_media_items_wanted_answer(kiln_media_items_wanted* self, const kiln_media_item* item) {
@@ -2434,6 +2494,12 @@ KILN_API void kiln_media_session_set_activity(kiln_media_session* self, const ch
         self->ptr->SetActivity(a0);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_media_session_close(kiln_media_session* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Close();
+    } KILN_CAPI_CATCH()
+}
 KILN_API bool kiln_offline_licenses_is_ok(const kiln_offline_licenses* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -2459,8 +2525,8 @@ KILN_API kiln_offline_license_answer* kiln_offline_licenses_acquire(kiln_offline
         auto&& a2 = kiln::capi::ToString(license_url);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Acquire(std::move(a0), a1, a2))>> r;
         r.emplace(self->ptr->Acquire(std::move(a0), a1, a2));
-        auto* h8 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
-        return h8;
+        auto* h10 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
+        return h10;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_offline_license_answer* kiln_offline_licenses_renew(kiln_offline_licenses* self, const uint8_t* key_set_id, size_t key_set_id_count) {
@@ -2470,8 +2536,8 @@ KILN_API kiln_offline_license_answer* kiln_offline_licenses_renew(kiln_offline_l
         for (size_t i = 0; key_set_id && i < key_set_id_count; ++i) a0.push_back(key_set_id[i]);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Renew(std::move(a0)))>> r;
         r.emplace(self->ptr->Renew(std::move(a0)));
-        auto* h9 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
-        return h9;
+        auto* h11 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
+        return h11;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_offline_license_answer* kiln_offline_licenses_release(kiln_offline_licenses* self, const uint8_t* key_set_id, size_t key_set_id_count) {
@@ -2481,8 +2547,8 @@ KILN_API kiln_offline_license_answer* kiln_offline_licenses_release(kiln_offline
         for (size_t i = 0; key_set_id && i < key_set_id_count; ++i) a0.push_back(key_set_id[i]);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Release(std::move(a0)))>> r;
         r.emplace(self->ptr->Release(std::move(a0)));
-        auto* h10 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
-        return h10;
+        auto* h12 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
+        return h12;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_offline_license_answer* kiln_offline_licenses_query(kiln_offline_licenses* self, const uint8_t* key_set_id, size_t key_set_id_count) {
@@ -2492,8 +2558,8 @@ KILN_API kiln_offline_license_answer* kiln_offline_licenses_query(kiln_offline_l
         for (size_t i = 0; key_set_id && i < key_set_id_count; ++i) a0.push_back(key_set_id[i]);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Query(std::move(a0)))>> r;
         r.emplace(self->ptr->Query(std::move(a0)));
-        auto* h11 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
-        return h11;
+        auto* h13 = kiln::capi::HandleTo<kiln_offline_license_answer>(std::move(*r));
+        return h13;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_offline_licenses_cancel(kiln_offline_licenses* self) {
@@ -2577,8 +2643,8 @@ KILN_API kiln_media_details* kiln_media_item_details_about(const kiln_media_item
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->About())>> r;
         r.emplace(self->ptr->About());
-        auto* h12 = kiln::capi::HandleTo<kiln_media_details>(std::move(*r));
-        return h12;
+        auto* h14 = kiln::capi::HandleTo<kiln_media_details>(std::move(*r));
+        return h14;
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_track_groups_count(const kiln_track_groups* self) {
@@ -2623,8 +2689,8 @@ KILN_API kiln_track_format* kiln_track_groups_format(const kiln_track_groups* se
         auto&& a1 = track;
         std::optional<std::remove_cvref_t<decltype(self->ptr->Format(a0, a1))>> r;
         r.emplace(self->ptr->Format(a0, a1));
-        auto* h13 = kiln::capi::HandleTo<kiln_track_format>(std::move(*r));
-        return h13;
+        auto* h15 = kiln::capi::HandleTo<kiln_track_format>(std::move(*r));
+        return h15;
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_track_groups_is_selected(const kiln_track_groups* self, int32_t group) {

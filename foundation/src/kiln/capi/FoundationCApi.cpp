@@ -5,6 +5,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/App.h"
+#include "kiln/runtime/TaskDispatchers.h"
 #include "kiln/Assets.h"
 #include "kiln/foundation/CallbackDrawing.h"
 #include "kiln/text/CaseMapping.h"
@@ -2520,6 +2521,56 @@ KILN_API void kiln_trace_async_end(const char* name, int32_t cookie) { if (name)
 KILN_API void kiln_post(kiln_fn fn) {
     if (fn.call) kiln::rt::Dispatcher::Ui().PostFromAnyThread([o = Own(fn)] { o->f.call(o->f.user); });
 }
+
+namespace {
+    // What waits for its work, by number; touched on the main thread alone, so that a callback which
+    // holds what belongs there (a state, an Rc) never leaves it.
+    std::unordered_map<std::int64_t, std::shared_ptr<Owned<kiln_fn>>>& BackgroundDone() {
+        static std::unordered_map<std::int64_t, std::shared_ptr<Owned<kiln_fn>>> all;
+        return all;
+    }
+}
+KILN_API int64_t kiln_background_start(kiln_fn work, kiln_fn done) {
+    static std::int64_t last = 0;
+    auto run = Own(work);
+    const std::int64_t id = ++last;
+    BackgroundDone()[id] = Own(done);
+    TRY {
+        kiln::rt::TaskDispatchers::Platform().IO().Execute([run = std::move(run), id]() mutable {
+            if (run) run->f.call(run->f.user);
+            run.reset();
+            kiln::rt::Dispatcher::Ui().PostFromAnyThread([id] {
+                const auto done = BackgroundDone().extract(id);
+                if (done && done.mapped()) done.mapped()->f.call(done.mapped()->f.user);
+            });
+        });
+        return id;
+    } CATCH((BackgroundDone().erase(id), 0))
+}
+KILN_API void kiln_background_stop(int64_t id) { const auto dropped = BackgroundDone().extract(id); }
+
+namespace {
+    std::unordered_map<std::int64_t, rt::Job>& AppTasks() {
+        static std::unordered_map<std::int64_t, rt::Job> all;
+        return all;
+    }
+}
+KILN_API int64_t kiln_task_start(kiln_fn_task start) {
+    static std::int64_t last = 0;
+    auto step = Own(start);
+    TRY {
+        auto& all = AppTasks();
+        std::erase_if(all, [](const auto& t) { return t.second.Done(); });
+        const std::int64_t id = ++last;
+        // Its first step runs once it has its number, so that it can stop itself.
+        all[id] = rt::Launch(rt::Dispatcher::Main(), [](std::shared_ptr<Owned<kiln_fn_task>> step) -> rt::Task<> {
+            co_await rt::Yield();
+            co_await RunTask(std::move(step));
+        }(std::move(step)));
+        return id;
+    } CATCH(0)
+}
+KILN_API void kiln_task_stop(int64_t id) { const auto stopped = AppTasks().extract(id); }
 
 KILN_API void kiln_log(kiln_log_level level, const char* tag, const char* message) {
     TRY { kiln::log::Write(kiln::log::Level(level), tag ? tag : "kiln", message ? message : ""); } CATCH_VOID

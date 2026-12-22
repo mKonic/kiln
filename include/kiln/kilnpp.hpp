@@ -518,6 +518,10 @@ namespace kpp {
         auto a = [s = std::forward<F>(start)](kiln_task* t) mutable { s(Task(t)); };
         kiln_launched_effect(key, keys.begin(), keys.size(), fn<kiln_fn_task>(std::move(a)));
     }
+    // A task of the app's own, from outside content or to outlive it; see kiln_task_start.
+    template<typename F>
+    std::int64_t task_start(F&& start) { return kiln_task_start(fn<kiln_fn_task>([s = std::forward<F>(start)](kiln_task* t) mutable { s(Task(t)); })); }
+    inline void task_stop(std::int64_t id) { kiln_task_stop(id); }
 
     inline bool permission_is_granted(const char* permission) { return kiln_permission_is_granted(permission); }
 
@@ -762,8 +766,31 @@ namespace kpp {
     // See kiln_splash_screen_keep.
     inline void splash_screen_keep(bool keep) { kiln_splash_screen_keep(keep); }
 
+    // What read() gives, without the content running again when the states it reads change.
+    template<typename F> auto untracked(F read) {
+        using T = std::invoke_result_t<F&>;
+        if constexpr (std::is_void_v<T>) kiln_untracked(fn<kiln_fn>(std::move(read)));
+        else {
+            auto given = std::make_shared<std::optional<T>>();
+            kiln_untracked(fn<kiln_fn>([given, read = std::move(read)]() mutable { given->emplace(read()); }));
+            return std::move(**given);
+        }
+    }
+
     // Runs f once on the main thread, from any thread; see kiln_post.
     template<typename F> void post(F&& f) { kiln_post(fn<kiln_fn>(std::forward<F>(f))); }
+    // Runs work() on a background thread, then done(what it gave) on the main thread; see
+    // kiln_background_start.
+    template<typename Work, typename Done> int64_t background_start(Work work, Done done) {
+        using T = std::invoke_result_t<Work&>;
+        if constexpr (std::is_void_v<T>) return kiln_background_start(fn<kiln_fn>(std::move(work)), fn<kiln_fn>(std::move(done)));
+        else {
+            auto made = std::make_shared<std::optional<T>>();
+            return kiln_background_start(fn<kiln_fn>([made, work = std::move(work)]() mutable { made->emplace(work()); }),
+                                         fn<kiln_fn>([made, done = std::move(done)]() mutable { done(std::move(**made)); }));
+        }
+    }
+    inline void background_stop(int64_t id) { kiln_background_stop(id); }
 
     // Logging; see kiln_log. Messages below info are kept only for enabled tags.
     inline void log(kiln_log_level level, const char* tag, const std::string& message) {

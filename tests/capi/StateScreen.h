@@ -2,6 +2,9 @@
 // both: state of any type, values made from states, locals, and content that is moved or saved.
 #pragma once
 
+#include <chrono>
+#include <thread>
+
 #include "PlatformScreen.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/runtime/Saveable.h"
@@ -21,7 +24,7 @@ inline void CheckStateScreen(void (*content)()) {
             saved = registry.PerformSave();
         }
     };
-    show([](auto&, const auto& click, const auto& text) {
+    show([](auto& rule, const auto& click, const auto& text) {
         // A list; what is made from it; and what hears of it.
         CHECK_EQ(text("list"), string("0:"));
         CHECK_EQ(text("many"), string("few, run 1"));
@@ -60,6 +63,12 @@ inline void CheckStateScreen(void (*content)()) {
         click("point");
         CHECK_EQ(text("point"), string("4, 2"));
         click("app");
+
+        // Away from the main thread, and back; what was stopped says nothing.
+        click("work");
+        for (int i = 0; i < 1000 && text("worked") != "6 elsewhere, then here"; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(2)); rule.WaitForIdle(); }
+        CHECK_EQ(text("worked"), string("6 elsewhere, then here"));
+        CHECK_EQ(text("at first"), string("at first nothing"));      // read without following it
     });
     show([](auto&, const auto&, const auto& text) {
         CHECK_EQ(text("list"), string("0:"));

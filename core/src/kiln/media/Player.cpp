@@ -418,11 +418,14 @@ namespace kiln::media {
 
         template<typename F>
         void Notify(F&& f) {
-            // A listener may add or remove listeners: notify a snapshot of the ids.
+            // A listener may add or remove listeners, itself too: notify a snapshot of the ids, and a copy.
             std::vector<int> ids;
             for (auto& [id, l] : listeners) ids.push_back(id);
             for (int id : ids)
-                if (auto it = listeners.find(id); it != listeners.end()) f(it->second);
+                if (auto it = listeners.find(id); it != listeners.end()) {
+                    PlayerListener l = it->second;
+                    f(l);
+                }
         }
         void Transition(MediaItemTransitionReason why) {
             std::optional<MediaItem> item;
@@ -497,6 +500,8 @@ namespace kiln::media {
             Transition(MediaItemTransitionReason::Repeat);
         }
 
+        PlaybackState toldState = PlaybackState::Idle;
+        bool toldPlaying = false;
         void Publish() {
             PlayerState s = engineState;
             s.state = CurrentPlaybackState();
@@ -571,6 +576,9 @@ namespace kiln::media {
             UpdateLocks(s);
             UpdateStuck(s);
             state.SetValue(s);
+            // Each is noted before it is told, for a listener may change the player.
+            if (std::exchange(toldState, s.state) != s.state) Notify([&](PlayerListener& l) { if (l.onPlaybackStateChanged) l.onPlaybackStateChanged(s.state); });
+            if (std::exchange(toldPlaying, s.isPlaying) != s.isPlaying) Notify([&](PlayerListener& l) { if (l.onIsPlayingChanged) l.onIsPlayingChanged(s.isPlaying); });
             if (std::exchange(stuckDetected, false)) {
                 // onStuckPlayerDetected: stopInternal with a timeout error.
                 prepared = false;

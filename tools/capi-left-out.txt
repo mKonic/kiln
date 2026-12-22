@@ -230,7 +230,7 @@ callbacks, and kiln_launched_effect and its like.
     core/runtime/Flow.h: FlowOf EmptyFlow Map Filter MapNotNull OnEach OnCompletion Catch DistinctUntilChanged Scan Zip FlatMapLatest Debounce Conflate FirstOrNull CollectLatest StateIn ShareIn MutableStateFlow MutableSharedFlow SharingStarted SharedUpstream SharedStateFlow
     core/runtime/Saveable.h: ListSaver MapSaver SavedNumber SavedInteger SaveableStateRegistry
     core/runtime/State.h: Subscriber StateObject StructuralEquality DerivedBase StateList StateMap StateSet
-    core/runtime/Task.h: JobState ResumeJob CancelJob NextFrameMillis UiDispatcherTracer FrameGateScope ThisJob GateOpen Yield
+    core/runtime/Task.h: JobState ResumeJob CancelJob NextFrameMillis UiDispatcherTracer FrameGateScope ThisJob GateOpen
     core/runtime/TaskDispatchers.h: BackgroundDispatcher WithContextAwaitable
 
 Owners, stores and factories that C++ classes are made by. Other languages have kiln_remember_view_model,

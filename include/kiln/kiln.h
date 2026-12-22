@@ -583,6 +583,17 @@ KILN_API void kiln_splash_screen_keep(bool keep);
  * frame, a sound or work of the app's own sets a state. A remembered state goes away with its
  * content: use one of kiln_state_*_new where fn may run after that. */
 KILN_API void kiln_post(kiln_fn fn);
+/* Runs `work` on one of kiln's background threads, as for reading a file or a long text, then `done` on
+ * the main thread. Call it from the main thread. The number is for kiln_background_stop: `done` does not
+ * run any more, as when the content whose states it sets goes; `work` that has started still ends.
+ * `done` is dropped on the main thread, `work` on either. */
+KILN_API int64_t kiln_background_start(kiln_fn work, kiln_fn done);
+KILN_API void kiln_background_stop(int64_t id);
+/* A task of the app's own, from outside content or to outlive it: like kiln_launched_effect's, it goes on
+ * for as long as each step asks for a next one, also with no screen up. The number is for kiln_task_stop,
+ * which ends it, also from a step. On the main thread. */
+KILN_API int64_t kiln_task_start(kiln_fn_task start);
+KILN_API void kiln_task_stop(int64_t id);
 
 /* Logging: logcat on Android (android.util.Log priorities: 2 verbose, 3 debug, 4 info, 5 warn,
  * 6 error; below info only for tags enabled with setprop log.tag.<tag>), stderr elsewhere. */

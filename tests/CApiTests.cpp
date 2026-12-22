@@ -1253,6 +1253,51 @@ TEST(CApiAsyncImageReportsItsStates) {
     kiln::gfx::SetImageDecoder({});
 }
 
+TEST(CApiPlayerOfTheAppsOwn) {
+    std::map<int, media::MediaSessionSnapshot> shown;
+    media::SetMediaSessionHost({ .update = [&](int id, const media::MediaSessionSnapshot& s) { shown[id] = s; }, .release = [&](int id) { shown.erase(id); } });
+    // No content at all.
+    kiln_player* player = kiln_player_open();
+    kiln_media_item item;
+    kiln_media_item_init(&item);
+    item.uri = "asset:///a.mp3";
+    kiln_media_metadata about;
+    kiln_media_metadata_init(&about);
+    about.title = "Alone";
+    item.metadata = &about;
+    kiln_player_set_items(player, &item, 1, -1, -1);
+    kiln_media_session* session = kiln_media_session_open(player, nullptr);
+    CHECK(shown.size() == 1 && shown.begin()->second.metadata.title == "Alone");
+    CHECK(kiln_player_item_count(player) == 1);
+    kiln_media_session_close(session);
+    CHECK(shown.empty());
+    kiln_player_close(player);
+    // A listener that takes itself away while it is told.
+    struct Engine final : media::PlayerEngine {
+        void Load(media::EngineLoad) override {}
+        void SetPlayWhenReady(bool) override {}
+        void SeekTo(std::int64_t) override {}
+        void SetRepeat(bool) override {}
+        void SetVolume(float) override {}
+        void SetSurface(ui::PlatformSurface) override {}
+    };
+    media::SetPlayerEngineFactory([] { return std::make_unique<Engine>(); });
+    player = kiln_player_open();
+    kiln_player_set_items(player, &item, 1, -1, -1);
+    struct Once { kiln_player* player; int32_t listener; int told; } once{ player, 0, 0 };
+    kiln_player_events events;
+    kiln_player_events_init(&events);
+    events.on_state.user = &once;
+    events.on_state.call = [](void* user, kiln_playback_state) { auto& o = *static_cast<Once*>(user); ++o.told; kiln_player_remove_listener(o.player, o.listener); };
+    once.listener = kiln_player_add_listener(player, &events);
+    kiln_player_prepare(player);
+    kiln_player_stop(player);
+    CHECK_EQ(once.told, 1);
+    kiln_player_close(player);
+    media::SetPlayerEngineFactory({});
+    media::SetMediaSessionHost({});
+}
+
 TEST(CApiMediaSessionAndAudioFocus) {
     capi_live_callbacks = capi_media_next = 0;
     capi_media_log[0] = 0;

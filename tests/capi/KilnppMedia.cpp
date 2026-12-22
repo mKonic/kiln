@@ -190,11 +190,46 @@ namespace {
     }
 }
 
+namespace {
+    struct Own {
+        kpp::Player player = nullptr;
+        kpp::MediaSession session = nullptr;
+        std::string heard;
+        std::int64_t task = 0;
+        int ticks = 0;
+    } own;
+    void own_tick(kpp::Task task) {
+        task.delay(1000, [](kpp::Task next) {
+            own.heard += std::to_string(++own.ticks) + ", ";
+            if (own.ticks == 3) kpp::task_stop(own.task);
+            own_tick(next);
+        });
+    }
+    void app_player() {
+        if (!own.player) {
+            own.player = kpp::player_open();
+            own.session = kpp::media_session_open(own.player);
+            own.player.add_listener(kpp::PlayerEvents()
+                .on_state([](kiln_playback_state s) { own.heard += s == KILN_PLAYBACK_STATE_READY ? "ready, " : s == KILN_PLAYBACK_STATE_BUFFERING ? "loads, " : "other, "; })
+                .on_playing([](bool playing) { own.heard += playing ? "plays, " : "stands still, "; }));
+            own.player.set_items({ kpp::MediaItem().uri("https://a.test/own").id("own").metadata(kpp::MediaMetadata().title("Mine")) });
+            own.task = kpp::task_start([](kpp::Task task) { own_tick(task); });
+        }
+        kpp::column().content([] {
+            label(own.player.item() ? own.player.item().id() : "closed", "own");
+            label(own.heard, "heard");
+            button("close", [] { own.session.close(); own.player.close(); own = {}; });
+        });
+        if (!own.ticks) kpp::side_effect([] { own.player.prepare(); own.player.play(); });
+    }
+}
+
 void kpp_media_screens(int part) {
     switch (part) {
         case 0: return player_screen();
         case 1: return pictures();
         case 2: return surfaces();
         case 3: return stored();
+        case 4: return app_player();
     }
 }
