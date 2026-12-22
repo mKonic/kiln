@@ -29,6 +29,14 @@ namespace kiln::media {
             std::shared_ptr<void> lease;
         };
         ProtectedVideoBinding BindProtectedVideoView(Player& player);
+
+        // Where an ordinary view sends its window: nowhere once the player is gone. No two players
+        // have the same id, also when one takes the other's address.
+        struct VideoOutput {
+            std::uint64_t id = 0;
+            kiln::Function<void(ui::PlatformSurface)> setSurface;
+        };
+        VideoOutput VideoOutputOf(Player& player);
         bool DeliverProtectedVideoWindow(std::uint64_t token, std::optional<ProtectedVideoWindow> surface);
 
         enum class VideoOutputKind { None, Ordinary, Protected };

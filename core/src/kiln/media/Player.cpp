@@ -89,6 +89,9 @@ namespace kiln::media {
         rt::MutableStateFlow<PlayerState> state{ PlayerState{} };
         std::unique_ptr<PlayerEngine> engine;
         std::uint64_t activeProtectedView = 0, newestProtectedView = 0;
+        const std::uint64_t outputId = [] { static std::uint64_t next = 0; return ++next; }();   // never another player's, unlike an address
+
+        void SetSurface(ui::PlatformSurface surface);
 
         // The playlist.
         std::vector<MediaItem> items;
@@ -1137,13 +1140,18 @@ namespace kiln::media {
     }
     void Player::RemoveListener(int id) { m_Shared->listeners.erase(id); }
 
-    void Player::SetSurface(ui::PlatformSurface surface) {
+    void Player::Shared::SetSurface(ui::PlatformSurface surface) {
         // An ordinary view being destroyed may not withdraw a newer protected view.
-        if (!surface.nativeWindow && m_Shared->activeProtectedView) return;
-        if (m_Shared->activeProtectedView)
-            m_Shared->newestProtectedView = m_Shared->activeProtectedView + 1;
-        m_Shared->activeProtectedView = 0;
-        if (m_Shared->engine) m_Shared->engine->SetSurface(surface);
+        if (!surface.nativeWindow && activeProtectedView) return;
+        if (activeProtectedView) newestProtectedView = activeProtectedView + 1;
+        activeProtectedView = 0;
+        if (engine) engine->SetSurface(surface);
+    }
+    void Player::SetSurface(ui::PlatformSurface surface) { m_Shared->SetSurface(surface); }
+    detail::VideoOutput detail::VideoOutputOf(Player& player) {
+        return { player.m_Shared->outputId, [weak = std::weak_ptr(player.m_Shared)](ui::PlatformSurface surface) {
+            if (const auto p = weak.lock()) p->SetSurface(surface);
+        } };
     }
 
     namespace {

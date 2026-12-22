@@ -349,6 +349,7 @@ namespace kiln::media {
 
     private:
         friend detail::ProtectedVideoBinding detail::BindProtectedVideoView(Player&);
+        friend detail::VideoOutput detail::VideoOutputOf(Player&);
         struct Shared;
         std::shared_ptr<Shared> m_Shared;
     };

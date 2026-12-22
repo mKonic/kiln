@@ -33,6 +33,21 @@ namespace kiln::foundation {
         media::Player* p = &player;
         // PlayerView: the subtitles over the picture, in the same frame.
         Box(m, Alignment::TopStart(), false, [p, options = std::move(options)] {
+            // One window for as long as the element is there: another player takes it over from the
+            // one before (which may be gone already), as Media3's PlayerSurface does.
+            struct Output {
+                media::detail::VideoOutput player;
+                Surface window;
+            };
+            auto& comp = *rt::Composition::Current();
+            auto output = comp.Remember<std::shared_ptr<Output>>([p] { return std::make_shared<Output>(media::detail::VideoOutputOf(*p)); });
+            comp.SideEffect([output, now = media::detail::VideoOutputOf(*p)] {
+                if (output->player.id == now.id) return;
+                const auto before = std::exchange(output->player, now);
+                if (!output->window.nativeWindow) return;
+                before.setSurface({});
+                now.setSurface(output->window);
+            });
             if (options.protectedPlayback) {
 #if defined(__ANDROID__)
                 auto& c = *rt::Composition::Current();
@@ -55,11 +70,15 @@ namespace kiln::foundation {
                     .acceptsPointerInput = false,
                 });
 #endif
-            } else AndroidExternalSurface(MatchParentSize(Modifier{}), true, {}, AndroidExternalSurfaceZOrder::Behind, false, [p](AndroidExternalSurfaceScope& scope) {
-                scope.OnSurface([p](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
-                    p->SetSurface(window);
+            } else AndroidExternalSurface(MatchParentSize(Modifier{}), true, {}, AndroidExternalSurfaceZOrder::Behind, false, [output](AndroidExternalSurfaceScope& scope) {
+                scope.OnSurface([output](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
+                    output->window = window;
+                    output->player.setSurface(window);
                     // The decoder lets go of the window before it goes.
-                    surface.OnDestroyed([p](Surface) { p->SetSurface({}); });
+                    surface.OnDestroyed([output](Surface) {
+                        output->window = {};
+                        output->player.setSurface({});
+                    });
                     co_return;
                 });
             });
