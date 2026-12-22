@@ -248,8 +248,8 @@ namespace kiln::foundation {
                 return Owner() && Owner()->GetOwner() ? Owner()->GetOwner()->Text() : nullptr;
             }
 
-            // The layout for the constraints (a few are cached: intrinsics ask several).
-            std::shared_ptr<TextLayoutResult> Layout(const ui::Density& d, ui::LayoutDirection dir, const ui::Constraints& c) {
+            // Forgets what was measured for another density, direction or set of fonts.
+            void MeasureFor(const ui::Density& d, ui::LayoutDirection dir) {
                 const int generation = Owner() && Owner()->GetOwner() ? Owner()->GetOwner()->FontGeneration() : 0;
                 if (!(m_Density == d) || m_Direction != dir || generation != m_FontGeneration) {
                     m_FontGeneration = generation;
@@ -259,6 +259,11 @@ namespace kiln::foundation {
                     m_Density = d;
                     m_Direction = dir;
                 }
+            }
+
+            // The layout for the constraints (a few are cached: intrinsics ask several).
+            std::shared_ptr<TextLayoutResult> Layout(const ui::Density& d, ui::LayoutDirection dir, const ui::Constraints& c) {
+                MeasureFor(d, dir);
                 for (auto& [key, result] : m_Layouts)
                     if (key.minWidth == c.minWidth && key.maxWidth == c.maxWidth && key.minHeight == c.minHeight && key.maxHeight == c.maxHeight)
                         return result;
@@ -318,6 +323,7 @@ namespace kiln::foundation {
 
             // HeightInLinesModifier: the heights of one and two lines of "H" in this style.
             std::pair<float, float> LineHeights(const ui::Density& d, ui::LayoutDirection dir) {
+                MeasureFor(d, dir);
                 if (!m_LineHeights) {
                     auto measure = [&](const char* s) {
                         text::MultiParagraph mp(Backend(), AnnotatedString(s), Style(), d, dir, {});

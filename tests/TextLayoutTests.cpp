@@ -1199,3 +1199,30 @@ TEST(TextLayoutInALooseBoxDoesNotReportOverflow) {
         CHECK(result && result->Size().width == 50 && !result->HasVisualOverflow());
     }
 }
+
+// A limit of lines is as high as they are now, not as they were before the density or the text size changed.
+TEST(LineLimitFollowsTheDensityAndTheTextSize) {
+    FakeText backend;
+    ui::Owner owner;
+    owner.SetText(&backend);
+    rt::Composition c(owner.Root(), rt::Dispatcher::Main());
+    c.SetContent([] {
+        foundation::Column(ui::Modifier{}, [] {
+            for (const int most : { 1, INT_MAX }) {
+                foundation::BasicTextOptions o;
+                o.maxLines = most;
+                foundation::BasicText("one", ui::Modifier{}, TextStyle(Sp(20)), o, rt::Key(most));
+            }
+        });
+    });
+    for (const ui::Density d : { ui::Density{ 1, 1 }, ui::Density{ 1, 2 }, ui::Density{ 2, 2 }, ui::Density{ 1, 1 } }) {
+        owner.SetDensity(d);
+        c.Recompose();
+        // Measured again at the same density, it keeps what it knows of its lines.
+        for (const int width : { 300, 280 }) {
+            owner.MeasureAndLayout({ width, 300 });
+            const auto& texts = owner.Root().Children()[0]->Children();
+            CHECK_EQ(texts[0]->Size().height, texts[1]->Size().height);
+        }
+    }
+}
