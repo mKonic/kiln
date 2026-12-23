@@ -474,7 +474,7 @@ final class KilnMedia {
         Intent i = new Intent(KilnApp.context(), KilnMediaService.class).setAction(ACTION_COMMAND)
                 .putExtra("id", id).putExtra("command", command);
         int code = id * 16 + command;
-        return command == PLAY
+        return command == PLAY && KilnMediaService.allowed(KilnApp.context())
                 ? PendingIntent.getForegroundService(KilnApp.context(), code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
                 : PendingIntent.getService(KilnApp.context(), code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
@@ -491,7 +491,7 @@ final class KilnMedia {
         }
         int code = 65536 + id * 64 + index;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        return play ? PendingIntent.getForegroundService(KilnApp.context(), code, i, flags) : PendingIntent.getService(KilnApp.context(), code, i, flags);
+        return play && KilnMediaService.allowed(KilnApp.context()) ? PendingIntent.getForegroundService(KilnApp.context(), code, i, flags) : PendingIntent.getService(KilnApp.context(), code, i, flags);
     }
 
     /** A media3_icon_* drawable (kiln's res) or the app's own, by name. */
@@ -500,12 +500,19 @@ final class KilnMedia {
         return id != 0 ? id : android.R.drawable.ic_menu_more;
     }
 
-    /** DefaultMediaNotificationProvider: getMediaButtons' buttons, the compact view from their slots. */
-    private static Notification buildNotification(Session x, String[] s) {
-        NotificationManager nm = KilnApp.context().getSystemService(NotificationManager.class);
+    private static Notification.Builder builder(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm != null && nm.getNotificationChannel(CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Now playing", NotificationManager.IMPORTANCE_LOW));
-        Notification.Builder b = new Notification.Builder(KilnApp.context(), CHANNEL);
+        return new Notification.Builder(c, CHANNEL);
+    }
+
+    /** What the service shows of itself when nothing plays any more, taken away at once. */
+    static Notification emptyNotification(Context c) { return builder(c).setSmallIcon(smallIcon()).build(); }
+
+    /** DefaultMediaNotificationProvider: getMediaButtons' buttons, the compact view from their slots. */
+    private static Notification buildNotification(Session x, String[] s) {
+        Notification.Builder b = builder(KilnApp.context());
         for (int i = 0, j = 0; i + 3 < x.buttons.length; i += 4, j++) {
             int command = Integer.parseInt(x.buttons[i + 3]);
             boolean play = command == PLAY_PAUSE && j < x.buttonIcons.length && x.buttonIcons[j] == ICON_PLAY;

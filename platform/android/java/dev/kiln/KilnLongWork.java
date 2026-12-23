@@ -125,7 +125,8 @@ public class KilnLongWork extends Service {
             if (sLock != null) sLock.release();
             sLock = null;
             unwatch(context);
-            if (sService != null) sService.end();
+            // Until its first command it has not shown itself: it ends there.
+            if (sService != null && !sStarting) sService.end();
         }
         Run owner = sOwner == null ? null : sRuns.get(sOwner);
         if (owner == null || owner.notificationId != run.notificationId) manager(context).cancel(null, run.notificationId);

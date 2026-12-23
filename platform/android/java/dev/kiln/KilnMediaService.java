@@ -1,12 +1,15 @@
 package dev.kiln;
 
+import android.Manifest;
 import android.app.ForegroundServiceStartNotAllowedException;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
@@ -15,11 +18,18 @@ import android.util.Log;
  * mediaPlayback foreground service) while the user listens and for the timeout after, so the
  * process keeps playing with the app in the background; runs the notification's buttons.
  * Manifests declare it with android:foregroundServiceType="mediaPlayback"; the app declares
- * android.permission.FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK.
+ * android.permission.FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK. Without them the
+ * notifications are posted without the service.
+ *
+ * A service asked for with startForegroundService has to show itself before it stops, or the system
+ * ends the app: until its first command it is not stopped, and after it by the command's id only,
+ * which leaves it running when another one is on its way.
  */
 public class KilnMediaService extends Service {
     private static KilnMediaService current;
     private static boolean starting;
+    private static boolean refused;   // told in the log
+    private int lastCommand;          // 0: none yet
     private boolean inForeground;
 
     @Override
@@ -32,19 +42,21 @@ public class KilnMediaService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         starting = false;
+        lastCommand = startId;
         apply();
-        // startForegroundService needs startForeground, even when playback paused meanwhile.
-        if (!inForeground) {
-            for (int i = 0; i < KilnMedia.sessionCount(); i++) {
-                Notification n = KilnMedia.notification(i);
-                if (n == null) continue;
-                try {
-                    startForeground(KilnMedia.NOTIFICATION_ID + KilnMedia.sessionId(i), n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
-                    stopForeground(STOP_FOREGROUND_DETACH);
-                } catch (ForegroundServiceStartNotAllowedException | SecurityException e) {
-                    Log.w("kiln", "media session: cannot run in the foreground: " + e);
-                }
-                break;
+        if (!inForeground && allowed(this)) {
+            // Playback paused or the session closed meanwhile, or the process is a new one.
+            Notification n = null;
+            int id = KilnMedia.NOTIFICATION_ID;
+            for (int i = 0; i < KilnMedia.sessionCount() && n == null; i++) {
+                n = KilnMedia.notification(i);
+                if (n != null) id += KilnMedia.sessionId(i);
+            }
+            try {
+                startForeground(id, n != null ? n : KilnMedia.emptyNotification(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                stopForeground(n != null ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
+            } catch (ForegroundServiceStartNotAllowedException | SecurityException e) {
+                Log.w("kiln", "media session: cannot run in the foreground: " + e);
             }
         }
         if (intent != null && KilnMedia.ACTION_COMMAND.equals(intent.getAction())) {
@@ -55,14 +67,14 @@ public class KilnMediaService extends Service {
                 else KilnMedia.sessionCommand(id, command, intent.getLongExtra("position", 0), 0);
             }
         }
-        if (KilnMedia.sessionCount() == 0) stopSelf();   // the process was restarted: nothing plays
+        stopWhenDone();
         return START_NOT_STICKY;
     }
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         // MediaSessionService.onTaskRemoved: swiped away while not playing, the service goes.
-        if (!anyForeground()) stopSelf();
+        if (!anyForeground() && lastCommand != 0) stopSelf(lastCommand);
     }
 
     @Override
@@ -85,18 +97,31 @@ public class KilnMediaService extends Service {
         return false;
     }
 
+    /** Whether the app may run this service in the foreground. */
+    static boolean allowed(Context c) {
+        String missing = lacks(c, Manifest.permission.FOREGROUND_SERVICE) ? Manifest.permission.FOREGROUND_SERVICE
+                : Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && lacks(c, Manifest.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK)
+                ? Manifest.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK : null;
+        if (missing == null) return true;
+        if (!refused) Log.e("kiln", "media session: playback stops in the background without " + missing + " (permissions in kiln.toml)");
+        refused = true;
+        return false;
+    }
+    private static boolean lacks(Context c, String permission) { return c.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED; }
+
     /** After a session changed: start, update or stop the service (MediaNotificationManager.updateNotificationInternal). */
     static void sync() {
         if (current != null) {
             current.apply();
-            return;
-        }
-        if (!anyForeground() || starting) {
-            postWithoutService();
+            current.stopWhenDone();
             return;
         }
         Context c = KilnApp.context();
         if (c == null) return;
+        if (!anyForeground() || starting || !allowed(c)) {
+            postWithoutService();
+            return;
+        }
         try {
             starting = true;
             c.startForegroundService(new Intent(c, KilnMediaService.class));
@@ -137,7 +162,9 @@ public class KilnMediaService extends Service {
                 nm.cancel(id);
             }
         }
-        if (foreground != null) {
+        if (foreground != null && !allowed(this)) {
+            nm.notify(foregroundId, foreground);
+        } else if (foreground != null) {
             try {
                 startForeground(foregroundId, foreground, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
                 inForeground = true;
@@ -150,6 +177,9 @@ public class KilnMediaService extends Service {
             stopForeground(anyShown() ? STOP_FOREGROUND_DETACH : STOP_FOREGROUND_REMOVE);
             inForeground = false;
         }
-        if (!anyShown()) stopSelf();
+    }
+
+    private void stopWhenDone() {
+        if (!anyShown() && lastCommand != 0) stopSelf(lastCommand);
     }
 }
