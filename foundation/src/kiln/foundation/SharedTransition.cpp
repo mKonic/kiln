@@ -463,6 +463,7 @@ namespace kiln::foundation {
             for (SharedElementEntry* e : m_All) e->UpdateTransitionActiveness();
         }
         void SharedElement::UpdateExitVelocity(Offset velocity) {
+            m_AnimationSpecFinalized = false;
             m_MomentumJob = rt::Launch(rt::Dispatcher::Main(), [](SharedElement* self, Offset v) -> rt::Task<> {
                 co_await self->m_Momentum.AnimateTo(anim::Vec{ 0, 0, 0, 0 }, DefaultMomentumSpring(), anim::Vec{ v.x, v.y, 0, 0 });
                 self->m_AnimationSpecFinalized = true;
@@ -472,6 +473,8 @@ namespace kiln::foundation {
             if (!m_AnimationSpecFinalized && scope.IsTransitionActive() && m_Momentum.IsRunning()) {
                 for (SharedElementEntry* e : EnabledEntries()) {
                     if (!e->Target()) continue;
+                    // Its bounds transform has not said yet: the leaving content may be placed first.
+                    if (!e->boundsAnimation->HasAnimationState()) break;
                     // The target's spring, with an offset threshold, takes over the momentum.
                     const anim::SpecPtr spec = e->boundsAnimation->Spec();
                     const anim::SpecPtr spring = anim::WithSpringVisibilityThreshold(spec, 1.0f);

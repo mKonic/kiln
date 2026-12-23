@@ -392,3 +392,36 @@ TEST(SharedTransitionInitialVelocityForDisabledElement) {
     // The disabled box stays still, so it may receive just one position callback.
     CHECK(!c.actual[0].empty() && c.actual[0].size() <= c.control[0].size() && std::ranges::equal(c.actual[0], std::span(c.control[0]).first(c.actual[0].size())));
 }
+
+// prepareTransitionWithInitialVelocity: the momentum goes by the spring of the incoming content's
+// bounds transform, whichever of the two is placed first, and each time.
+TEST(SharedTransitionInitialVelocityFollowsTheIncomingSpring) {
+    rt::State<int> shown(0);
+    SharedContentState* states[2]{};
+    Rule rule;
+    rule.SetContent([&] {
+        SharedTransitionLayout({}, [&](SharedTransitionScope& s) {
+            for (int i = 0; i < 2; ++i)
+                AnimatedVisibility(shown.Get() == i, {}, [&, i] {
+                    states[i] = &s.RememberSharedContentState(rt::Key("box"));
+                    Box(SizeMod(s.SharedBounds({}, *states[i], AvScope(), EnterTransition::None(), ExitTransition::None(),
+                                               [](const ui::Rect&, const ui::Rect&) { return anim::Spring(1.0f, 50.0f, 1.0f); }), Dp(100), Dp(100)));
+                });
+        });
+    });
+    for (int target : { 1, 0, 1, 0 }) {
+        rule.MainClock().autoAdvance = false;
+        auto* element = states[1 - target]->InternalState()->sharedElement;
+        states[1 - target]->PrepareTransitionWithInitialVelocity({ 0, 2000 });
+        shown.Set(target);
+        float most = 0;
+        for (int frame = 0; frame < 30; ++frame) {
+            rule.Frame();
+            most = std::max(most, element->MomentumAnimationOffset().y);
+        }
+        // v / (e * sqrt(stiffness)): 104 for this spring, 37 for the default one.
+        CHECK(most > 85 && most < 110);
+        rule.MainClock().autoAdvance = true;
+        rule.WaitForIdle();
+    }
+}
