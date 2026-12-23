@@ -7,7 +7,7 @@ use clap::ValueEnum;
 
 use crate::env::{self, Android};
 use crate::project::Project;
-use crate::ui;
+use crate::{ready, ui};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
 pub enum Abi {
@@ -54,6 +54,31 @@ fn jobs() -> String {
 impl Tree {
     /// The build tree for target, configured with app (an app outside kiln's folder joins it).
     pub fn open(target: Target, app: Option<&Project>) -> Result<Tree> {
+        let (dir, mut args) = Tree::target(target)?;
+        let external = app.filter(|a| !a.is_sample()).map(|a| a.dir.display().to_string()).unwrap_or_default();
+        args.push(format!("-DKILN_APPS={external}"));
+        // Work on kiln itself compiles it.
+        args.push(ready::argument(app.and_then(|_| ready::find(target, &dir)).as_deref()));
+        Tree::configure(target, dir, args)
+    }
+
+    /// The tree without apps, with kiln's ready-made parts where there are any.
+    pub fn without_apps(target: Target) -> Result<Tree> {
+        let (dir, mut args) = Tree::target(target)?;
+        args.extend(["-DKILN_APPS=".into(), ready::argument(ready::find(target, &dir).as_deref())]);
+        Tree::configure(target, dir, args)
+    }
+
+    /// A tree of its own in dir, with more arguments, without apps.
+    pub fn own(target: Target, dir: &Path, more: &[String]) -> Result<Tree> {
+        let (_, mut args) = Tree::target(target)?;
+        args.extend(["-DKILN_APPS=".into(), ready::argument(None)]);
+        args.extend_from_slice(more);
+        Tree::configure(target, dir.into(), args)
+    }
+
+    /// target's folder, and what CMake is told about it.
+    fn target(target: Target) -> Result<(PathBuf, Vec<String>)> {
         let root = env::root();
         let mut args: Vec<String> = vec!["-G".into(), "Ninja".into()];
         let config = std::env::var("KILN_CONFIG").unwrap_or_else(|_| "RelWithDebInfo".into());
@@ -77,8 +102,11 @@ impl Tree {
                 root.join(if lto { "build/android-lto" } else { "build/android" }).join(abi.name())
             }
         };
-        let external = app.filter(|a| !a.is_sample()).map(|a| a.dir.display().to_string()).unwrap_or_default();
-        args.push(format!("-DKILN_APPS={external}"));
+        Ok((dir, args))
+    }
+
+    fn configure(target: Target, dir: PathBuf, mut args: Vec<String>) -> Result<Tree> {
+        let root = env::root();
         args.push(format!("-DKILN_COMPILE={}", std::env::current_exe()?.display()));
 
         std::fs::create_dir_all(&dir)?;

@@ -1,0 +1,137 @@
+name: Release
+
+# A v* tag: the kiln program and kiln's compiled parts, as the release's downloads. By hand: the same
+# files, kept with the run only, to try them.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parts:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Android arm64, id: arm64, image: 'archlinux:latest', what: --abi arm64-v8a }
+          - { name: Android x86_64, id: x86_64, image: 'archlinux:latest', what: --abi x86_64 }
+          - { name: Arch Linux, id: arch, image: 'archlinux:latest', what: --desktop }
+          - { name: Fedora, id: fedora, image: 'fedora:latest', what: --desktop }
+          - { name: Ubuntu, id: ubuntu, image: 'ubuntu:26.04', what: --desktop }
+    container:
+      image: ${{ matrix.image }}
+      volumes: ['/usr/local/lib/android:/usr/local/lib/android']
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+    steps:
+      - name: Install what Kiln is built with
+        run: |
+          case "${{ matrix.image }}" in
+            archlinux*) pacman -Syu --noconfirm --needed base-devel git cmake ninja clang lld llvm python rust shaderc zstd unzip \
+              vulkan-headers vulkan-icd-loader glfw harfbuzz freetype2 libpng libjpeg-turbo curl zlib ;;
+            fedora*) dnf install -y git cmake ninja-build clang lld llvm python3 cargo glslc zstd gcc-c++ libstdc++-devel libstdc++-static \
+              vulkan-headers vulkan-loader-devel glfw-devel harfbuzz-devel freetype-devel libpng-devel libjpeg-turbo-devel libcurl-devel zlib-devel ;;
+            ubuntu*) apt-get update && apt-get install -y git cmake ninja-build clang lld llvm python3 cargo glslc zstd g++ pkg-config \
+              libvulkan-dev libglfw3-dev libharfbuzz-dev libfreetype-dev libpng-dev libjpeg-dev libcurl4-openssl-dev zlib1g-dev ;;
+          esac
+
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Get the NDK that the docs name
+        if: startsWith(matrix.what, '--abi')
+        run: curl --fail --silent --show-error --location -o ../ndk.zip https://dl.google.com/android/repository/android-ndk-r30-linux.zip && unzip -q ../ndk.zip -d .. && rm ../ndk.zip
+
+      - name: Compile
+        run: |
+          git config --global --add safe.directory '*'
+          export KILN_SDK=/usr/local/lib/android/sdk
+          export KILN_NDK=$PWD/../android-ndk-r30
+          cargo run --quiet --release --locked --manifest-path toolkit/Cargo.toml --target-dir build/toolkit -- dev ready ${{ matrix.what }} --out downloads
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parts-${{ matrix.id }}
+          path: downloads/
+          compression-level: 0
+
+  aar:
+    name: The Android library
+    needs: parts
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      volumes: ['/usr/local/lib/android:/usr/local/lib/android']
+    steps:
+      - name: Install what it is packed with
+        run: pacman -Syu --noconfirm --needed base-devel git cmake ninja clang lld llvm python rust shaderc jdk21-openjdk zip unzip
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v5
+        with:
+          path: parts
+          merge-multiple: true
+      - name: Get the NDK that the docs name
+        run: curl --fail --silent --show-error --location -o ../ndk.zip https://dl.google.com/android/repository/android-ndk-r30-linux.zip && unzip -q ../ndk.zip -d .. && rm ../ndk.zip
+
+      - name: Pack
+        run: |
+          git config --global --add safe.directory '*'
+          export PATH=$PATH:/usr/lib/jvm/default/bin
+          export KILN_SDK=/usr/local/lib/android/sdk
+          export KILN_NDK=$PWD/../android-ndk-r30
+          export KILN_READY=$PWD/parts
+          mkdir downloads
+          cargo run --quiet --release --locked --manifest-path toolkit/Cargo.toml --target-dir build/toolkit -- dev aar --out downloads/kiln.aar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aar
+          path: downloads/
+          compression-level: 0
+
+  program:
+    name: The kiln program
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release --locked --manifest-path toolkit/Cargo.toml --target x86_64-unknown-linux-musl --target-dir build/toolkit
+          mkdir downloads
+          cp build/toolkit/x86_64-unknown-linux-musl/release/kiln downloads/kiln-linux-x86_64
+          downloads/kiln-linux-x86_64 --help > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program
+          path: downloads/
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: [parts, aar, program]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v5
+        with:
+          path: downloads
+          merge-multiple: true
+      # The tag's own message is what the release says.
+      - run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag downloads/*
+        env:
+          GH_TOKEN: ${{ github.token }}

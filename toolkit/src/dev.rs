@@ -15,7 +15,7 @@ use crate::cmake::{Abi, Target, Tree};
 use crate::env::{self, Android};
 use crate::project::Project;
 use crate::template::{self, fill};
-use crate::{device, java, ui};
+use crate::{device, java, ready, ui};
 
 /// What kiln dev check does.
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -54,6 +54,17 @@ pub enum Dev {
         #[arg(long, value_delimiter = ',')]
         abi: Vec<Abi>,
         #[arg(long, value_name = "FILE")]
+        out: Option<PathBuf>,
+    },
+    /// Compile kiln's libraries for a release's downloads, which builds take in place of compiling kiln
+    Ready {
+        /// For this computer's distribution and compiler [default: this and Android]
+        #[arg(long)]
+        desktop: bool,
+        #[arg(long, value_delimiter = ',')]
+        abi: Vec<Abi>,
+        /// The folder to write them to [default: build/downloads]
+        #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
     },
     /// Android lint over kiln's Java
@@ -136,6 +147,13 @@ impl Dev {
             Dev::Check { parts, abi } => check(&parts, &abi),
             Dev::Android { abi } => android(&abi),
             Dev::Aar { abi, out } => aar(&abi, &out.unwrap_or_else(|| env::root().join("build/kiln.aar"))),
+            Dev::Ready { desktop, abi, out } => {
+                let out = out.unwrap_or_else(|| env::root().join("build/downloads"));
+                for target in ready::targets(desktop, &abi) {
+                    crate::build::built(&ready::make(target, &out)?)?;
+                }
+                Ok(())
+            }
             Dev::Lint => lint(),
             Dev::BridgeTest { device } => bridge_test(&device::choose_device(device.as_deref())?),
             Dev::Probe { steps, shots, device } => crate::probe::run(&device::choose_device(device.as_deref())?, &steps, shots),
@@ -375,7 +393,7 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     let ndk = env::ndk_major(&android.ndk).context("the NDK has no source.properties")?;
     for abi in all_or(abis) {
         ui::status(format!("Building kiln for {}", abi.name()));
-        let tree = Tree::open(Target::Android { abi, lto: false }, None)?;
+        let tree = Tree::without_apps(Target::Android { abi, lto: false })?;
         tree.build(&[&ARCHIVES[..], &["kiln_volition", "kiln_sqlite", "kiln_sqlite3"]].concat())?;
         let library = |name: &str| tree.dir.join(format!("lib{name}.a"));
         let folder = |module: &str| modules.join(module).join("libs").join(format!("android.{}", abi.name()));

@@ -18,6 +18,7 @@ mod live;
 mod pack;
 mod probe;
 mod project;
+mod ready;
 mod run;
 mod shrink;
 mod template;

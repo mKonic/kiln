@@ -1,14 +1,29 @@
 #!/bin/sh
-# Starts the kiln program (toolkit/), building it first when its sources changed.
+# Starts the kiln program (toolkit/). When its sources changed it is taken from the release they belong to, or built.
 self=$(readlink -f "$0")
 KILN_ROOT=$(dirname "$(dirname "$self")")
 export KILN_ROOT
 out=$KILN_ROOT/build/toolkit
 program=$out/release/kiln
+
+# The release's program, when toolkit/ is as it was there. KILN_READY=off compiles instead, and may name another place.
+take() {
+    [ "$(uname -sm)" = "Linux x86_64" ] && [ "$KILN_READY" != off ] || return 1
+    tag=$(git -C "$KILN_ROOT" describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null) || return 1
+    [ -z "$(git -C "$KILN_ROOT" status --porcelain -- toolkit)" ] && git -C "$KILN_ROOT" diff --quiet "$tag" -- toolkit || return 1
+    place=${KILN_READY:-https://github.com/mKonic/kiln/releases/download/$tag}
+    case $place in /*) place=file://$place ;; esac
+    mkdir -p "$out/release"
+    curl --fail --silent --location --connect-timeout 10 --output "$program.part" "$place/kiln-linux-x86_64" || { rm -f "$program.part"; return 1; }
+    chmod +x "$program.part" && mv -f "$program.part" "$program"
+}
+
 if [ ! -x "$program" ] || [ -n "$(find "$KILN_ROOT/toolkit" -newer "$program" -type f -not -path '*/vscode/*' -print -quit)" ]; then
-    command -v cargo >/dev/null || { echo "kiln: install Rust (https://rustup.rs) to build the kiln program" >&2; exit 1; }
-    [ -x "$program" ] || echo "kiln: building the kiln program (first run)" >&2
-    cargo build --quiet --release --locked --manifest-path "$KILN_ROOT/toolkit/Cargo.toml" --target-dir "$out" || exit 1
+    if ! take; then
+        command -v cargo >/dev/null || { echo "kiln: install Rust (https://rustup.rs) to build the kiln program" >&2; exit 1; }
+        [ -x "$program" ] || echo "kiln: building the kiln program (first run)" >&2
+        cargo build --quiet --release --locked --manifest-path "$KILN_ROOT/toolkit/Cargo.toml" --target-dir "$out" || exit 1
+    fi
     touch "$program"
 fi
 exec "$program" "$@"

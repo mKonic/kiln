@@ -177,6 +177,19 @@ else()
     target_link_libraries(kiln_hostdev PUBLIC kiln_foundation glfw PkgConfig::HB)
 endif()
 
+# The kiln program names a folder with these libraries' objects when it has them ready-made: they are
+# taken in place of the sources (toolkit/src/ready.rs).
+set(KILN_READY "" CACHE PATH "Objects of kiln's libraries, ready-made")
+if(KILN_READY)
+    file(GLOB libraries LIST_DIRECTORIES true RELATIVE ${KILN_READY} ${KILN_READY}/*)
+    foreach(library ${libraries})
+        file(GLOB objects ${KILN_READY}/${library}/*.o)
+        if(objects)
+            set_target_properties(${library} PROPERTIES SOURCES "${objects}" LINKER_LANGUAGE CXX)
+        endif()
+    endforeach()
+endif()
+
 include(cmake/KilnApp.cmake)
 # An app elsewhere (the kiln program sets this to the one it builds) takes the samples' place, whose
 # names it may use. kiln's libraries are built once for all of them.
