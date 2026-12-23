@@ -32,7 +32,7 @@ TEST(GraphicsLayerReplaysItsRecordingWithItsProperties) {
         m.Mark(s);
         s.Restore();
     });
-    CHECK_EQ(int(a->DisplayList().size()), 5);   // rect, save, translate, mark, restore
+    CHECK_EQ(int(a->DisplayList().size()), 7);   // the size, rect, save, translate, mark, the size again, restore
     CHECK_EQ(m.hits, 0);                          // recorded, not run
     a->topLeft = { 10, 20 };
     a->scaleX = 2;
@@ -47,6 +47,26 @@ TEST(GraphicsLayerReplaysItsRecordingWithItsProperties) {
     a->alpha = 0;
     DrawLayer(top, *a);
     CHECK_EQ(m.hits, 1);
+}
+
+TEST(ARecordingIsReplayedWithTheSizeItWasMadeWith) {
+    // Brushes that follow the size are resolved as the commands run.
+    std::vector<ui::Size> seen;
+    auto see = [&](ui::DrawScope& s) { s.Record([&](ui::DrawScope& d) { seen.push_back(d.GetSize()); }); };
+    auto scope = Headless();
+    ui::DisplayList list;
+    scope.BeginRecording(list);
+    scope.SetSize({ 100, 50 });
+    scope.DrawRect(ui::Color::Red(), {}, { 10, 10 });
+    see(scope);
+    scope.SetSize({ 30, 20 });
+    scope.DrawRect(ui::Color::Red(), {}, { 10, 10 });
+    see(scope);
+    scope.EndRecording();
+    scope.SetSize({ 7, 7 });
+    scope.Replay(list);
+    CHECK(seen == (std::vector<ui::Size>{ { 100, 50 }, { 30, 20 } }));
+    CHECK(scope.GetSize() == (ui::Size{ 7, 7 }));
 }
 
 TEST(GraphicsLayerInsideARecordingIsDrawnByReference) {

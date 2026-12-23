@@ -56,8 +56,9 @@ namespace kiln::ui {
     }
 
     void DrawScope::BeginRecording(DisplayList& list) {
-        m_Recordings.push_back({ m_Recording, m_State, std::move(m_Stack) });
+        m_Recordings.push_back({ m_Recording, m_State, std::move(m_Stack), m_RecordedSize });
         m_Recording = &list;
+        m_RecordedSize.reset();
         m_State = State{};
         m_Stack.clear();
     }
@@ -69,11 +70,14 @@ namespace kiln::ui {
         m_Recording = r.list;
         m_State = r.state;
         m_Stack = std::move(r.stack);
+        m_RecordedSize = r.size;
     }
 
     void DrawScope::Record(kiln::Function<void(DrawScope&)> op) {
-        if (m_Recording) m_Recording->push_back(std::move(op));
-        else op(*this);
+        if (m_Recording) {
+            m_Recording->push_back(std::move(op));
+            m_RecordedSize.reset();   // it may draw content, which sets its own
+        } else op(*this);
     }
 
     void DrawScope::CaptureFrame(const DisplayList& live, DisplayList& frame) {
@@ -94,9 +98,11 @@ namespace kiln::ui {
             m_Recording->push_back([copy](DrawScope& d) { d.Replay(*copy); });
             return;
         }
+        const Size size = m_Size;
         Save();
         for (const auto& op : list) op(*this);
         Restore();
+        m_Size = size;
     }
     std::optional<Rect> DrawScope::MeasureInk(const DisplayList& list) {
         if (!m_Target.quads || m_Recording) return std::nullopt;

@@ -440,6 +440,11 @@ namespace kiln::ui {
         };
         DrawCommand RecordDrawCommand(auto make) {
             if (m_Recording) {
+                // What it draws may follow the size, as a brush does: the replay has the recording's.
+                if (m_RecordedSize != m_Size) {
+                    m_RecordedSize = m_Size;
+                    m_Recording->push_back([size = m_Size](DrawScope& d) { d.m_Size = size; });
+                }
                 m_Recording->push_back(make());
                 return { true };
             }
@@ -468,11 +473,12 @@ namespace kiln::ui {
         bool GaussianBlur(const AtlasPage*& image, int x, int y, int& cw, int& ch, float sigmaX, float sigmaY, bool decal, float maxSigma = 4);
         const AtlasPage* ProgressiveBlur(const AtlasPage* image, Rect device, const LayerBlur& blur, float grain);
         Size m_Size;
+        std::optional<Size> m_RecordedSize;   // what the recording's last command leaves; unset: unknown
         DisplayList* m_Recording = nullptr;
         DisplayList* m_Capture = nullptr;
         DisplayList* m_LiveCollector = nullptr;
         bool m_RecordOnly = false;
-        struct Recording { DisplayList* list; State state; std::vector<State> stack; };
+        struct Recording { DisplayList* list; State state; std::vector<State> stack; std::optional<Size> size; };
         std::vector<Recording> m_Recordings;
     };
 

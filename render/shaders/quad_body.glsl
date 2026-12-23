@@ -388,6 +388,8 @@ vec4 progressiveBlurPass() {
     float unbounded = vParams.x > 0.5 ? 1.0 : 0.0;
     vec2 axis = abs(dir.x) > abs(dir.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
     float lo = dot(vUvMin, axis), hi = dot(vUvMax, axis);
+    // A tap between two texels must not mix in the empty one beyond the layer's edge (upstream's does).
+    vec2 inside = unbounded > 0.5 ? vec2(0.0) : 0.5 * abs(dir);
     vec4 result = texture(uAtlas, vUv);
     float r = floor(radius);
     if (r < 1.0) return result;
@@ -403,7 +405,7 @@ vec4 progressiveBlurPass() {
             float a = dot(uv, axis);
             float m = step(lo, a) * (1.0 - step(hi, a));
             weightSum += w * max(m, unbounded);
-            if (m > 0.0) result += w * texture(uAtlas, uv);
+            if (m > 0.0) result += w * texture(uAtlas, clamp(uv, vUvMin + inside, vUvMax - inside));
         }
     }
     float ow = gaussian(r, sigma) * mod(r, 2.0) * (1.0 - step(150.0, r));
@@ -412,7 +414,7 @@ vec4 progressiveBlurPass() {
         float a = dot(uv, axis);
         float m = step(lo, a) * (1.0 - step(hi, a));
         weightSum += ow * max(m, unbounded);
-        if (m > 0.0) result += ow * texture(uAtlas, uv);
+        if (m > 0.0) result += ow * texture(uAtlas, clamp(uv, vUvMin + inside, vUvMax - inside));
     }
     return applyGrain(result / weightSum, vColor.w, grainHere);
 }
