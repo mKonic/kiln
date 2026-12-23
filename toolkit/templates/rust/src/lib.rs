@@ -19,5 +19,5 @@ pub fn counter() {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn kiln_main(app: *mut sys::kiln_app) {
-    set_content(app, || m3::theme().content(counter));
+    set_content(app, || m3::theme().dark(system_is_in_dark_theme()).content(counter));
 }

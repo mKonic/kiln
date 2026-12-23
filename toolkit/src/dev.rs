@@ -319,18 +319,24 @@ fn lint() -> Result<()> {
 
 /// The bridge's checks from C++, C and Rust: three samples with the same Kotlin.
 fn bridge_test(device: &device::Device) -> Result<()> {
+    let mut failed = false;
     for sample in ["bridge", "bridge-c", "bridge-rust"] {
         println!("{sample}");
-        bridge_test_of(device, &Project::load(&env::root().join("samples").join(sample))?)?;
+        failed |= !bridge_test_of(device, &Project::load(&env::root().join("samples").join(sample))?)?;
+    }
+    if failed {
+        bail!("the bridge's checks failed");
     }
     Ok(())
 }
 
-fn bridge_test_of(device: &device::Device, sample: &Project) -> Result<()> {
+fn bridge_test_of(device: &device::Device, sample: &Project) -> Result<bool> {
     let apk = crate::build::apk(sample, &crate::build::Options { debug: false, ..Default::default() }, &[device.abi()?], None)?;
     ui::output(device.adb().arg("install").arg("-r").arg(&apk))?;
     let package = &sample.app.package;
     device.shell(&format!("am force-stop {package}"))?;
+    // Its answers come through the log, which some phones silence.
+    device.shell("setprop log.tag.kiln-bridge I")?;
     let mut failed = false;
     let mut run = |name: &str| -> Result<()> {
         ui::output(device.adb().args(["logcat", "-c"]))?;
@@ -358,10 +364,7 @@ fn bridge_test_of(device: &device::Device, sample: &Project) -> Result<()> {
     std::thread::sleep(Duration::from_secs(2));
     run("after the activity")?;
     device.shell(&format!("am force-stop {package}"))?;
-    if failed {
-        bail!("the bridge's checks failed");
-    }
-    Ok(())
+    Ok(!failed)
 }
 
 /// Every value of prefix<value>" in text, sorted, once each.

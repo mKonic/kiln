@@ -31,6 +31,12 @@ impl Device {
     pub fn property(&self, name: &str) -> String {
         self.shell(&format!("getprop {name}")).unwrap_or_default().trim().into()
     }
+    /// Some phones log nothing of apps until told to.
+    pub fn say_if_silent(&self) {
+        if self.property("log.tag") == "S" {
+            crate::ui::status("This device hides what apps log. To see it, until the device restarts: adb shell setprop log.tag V");
+        }
+    }
     pub fn abi(&self) -> Result<Abi> {
         let name = self.property("ro.product.cpu.abi");
         match Abi::parse(&name) {

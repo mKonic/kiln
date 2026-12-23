@@ -345,6 +345,7 @@ impl Drop for Live {
 fn follow_log(app: &Project, device: &Device) -> Result<Child> {
     let package = &app.app.package;
     let pid = device.pid(package).with_context(|| format!("{} ended at once", app.app.name))?;
+    device.say_if_silent();
     // One adb for both: the log stops when the process is gone, with its last lines out.
     let script = format!("logcat -v tag --pid {pid} & log=$!; while [ \"$(pidof -s {package})\" = {pid} ]; do sleep 0.5; done; sleep 0.3; kill $log");
     let mut child = device.adb().args(["shell", &script]).stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;

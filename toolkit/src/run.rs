@@ -88,6 +88,7 @@ pub fn install(device: &Device, apk: &Path, package: &str) -> Result<()> {
 /// Follows the app's log until it ends or Ctrl-C.
 pub fn logs(app: &Project, device: &Device) -> Result<()> {
     let Some(pid) = device.pid(&app.app.package) else { bail!("{} is not running on {}", app.app.name, device.serial) };
+    device.say_if_silent();
     ui::status("Its log (Ctrl-C to stop; the app keeps running):");
     let mut child = device.adb().args(["logcat", "-v", "tag", "--pid", &pid.to_string()]).spawn()?;
     loop {

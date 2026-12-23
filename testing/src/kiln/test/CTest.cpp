@@ -69,16 +69,23 @@ struct kiln_test {
     std::shared_ptr<Answers> answers;
     test::SilentPlayers sounds;
     std::string lent;
-#if !defined(__ANDROID__)
-    // Not the app's own files on this computer.
+    // Not the app's own files, nor those of the test before.
     struct Folder {
-        std::string path = (std::filesystem::temp_directory_path() / "kiln-test-XXXXXX").string();
+        static std::string Temporary() {
+#if defined(__ANDROID__)
+            const char* own = std::getenv("TMPDIR");
+            return own && *own ? own : "/data/local/tmp";
+#else
+            return std::filesystem::temp_directory_path().string();
+#endif
+        }
+        std::string path = Temporary() + "/kiln-test-XXXXXX";
         Folder() {
             if (!::mkdtemp(path.data())) throw std::runtime_error("cannot make a folder for the test in " + path);
             ui::SetAppDirectories(path + "/files", path + "/cache", path + "/no_backup");
         }
         ~Folder() {
-            // On the desktop work is in memory: the next test starts without this one's.
+            // The next test starts without this one's work.
             work::CancelAllWork();
             work::SetWorkHost({});
             ui::SetAppDirectories("", "", "");
@@ -86,7 +93,6 @@ struct kiln_test {
             std::filesystem::remove_all(path, ignored);
         }
     } folder;
-#endif
 
     kiln_test_node* Node(SemanticsMatcher what, bool unmerged, int index = -1) { return &nodes.emplace_back(kiln_test_node{ this, std::move(what), unmerged, index }); }
 
