@@ -49,9 +49,14 @@ namespace kiln::ui {
         virtual ~Clipboard() = default;
         virtual rt::Task<std::optional<ClipEntry>> GetClipEntry() = 0;
         virtual rt::Task<> SetClipEntry(std::optional<ClipEntry> entry) = 0;
+        // What it holds, null for nothing. Asked to offer Paste: the window's answers without reading the clip,
+        // which Android tells the user about.
+        virtual rt::Task<std::optional<ClipMetadata>> GetClipMetadata();
     };
     inline rt::Local<std::shared_ptr<Clipboard>> LocalClipboard{ nullptr };
     std::shared_ptr<Clipboard> CurrentClipboard();
+    // SetClipEntry from code that is no task; it runs on where the clipboard takes its time.
+    void LaunchSetClipEntry(std::shared_ptr<Clipboard> clipboard, std::optional<ClipEntry> entry);
 
     // UriHandler: opens a URI with the platform.
     class UriHandler {

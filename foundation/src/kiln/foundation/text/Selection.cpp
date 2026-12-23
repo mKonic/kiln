@@ -17,6 +17,7 @@
 #include "kiln/foundation/text/input/TextFieldBuffer.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/text/Savers.h"
+#include "kiln/ui/PlatformServices.h"
 
 #include <algorithm>
 #include <cmath>
@@ -345,6 +346,7 @@ namespace kiln::foundation {
             rt::State<std::optional<Handle>> draggingHandle;
             kiln::Function<void(std::optional<Selection>)> onSelectionChangeUser;
             ui::Owner* owner = nullptr;
+            std::shared_ptr<ui::Clipboard> clipboard;   // the app's own (LocalClipboard) instead of the owner's
             FocusRequester focusRequester;
             std::optional<Coordinates> container;
             std::optional<SelectionLayout> previousSelectionLayout;
@@ -777,7 +779,9 @@ namespace kiln::foundation {
 
             void Copy() {
                 const auto t = GetSelectedText();
-                if (t && !t->Empty() && owner) owner->SetClipboardAnnotatedText(*t);
+                if (!t || t->Empty()) return;
+                if (clipboard) ui::LaunchSetClipEntry(clipboard, ui::ClipEntry::WithText(t->Text()));
+                else if (owner) owner->SetClipboardAnnotatedText(*t);
             }
 
             void ShowSelectionToolbar() {
@@ -1385,6 +1389,7 @@ namespace kiln::foundation {
         auto manager = c->Remember<std::shared_ptr<SelectionManager>>([&] { return std::make_shared<SelectionManager>(registrar); });
         SelectionManager* m = manager.get();
         m->toolbar.toolbarProvider = rt::Composition::Current()->Read(LocalTextContextMenuToolbarProvider);
+        m->clipboard = rt::Composition::Current()->Read(ui::LocalClipboard);
         m->onSelectionChangeUser = [&state, m](std::optional<Selection> s) {
             state.m_Selection.Set(s);
             state.m_SelectedTexts.Set(m->GetSelectedTexts());

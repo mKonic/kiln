@@ -76,7 +76,7 @@ fn services() {
                             screen.feel(KILN_HAPTIC_FEEDBACK_TYPE_CONFIRM);
                             screen.play_click_sound();
                             screen.copy("hello");
-                            add(format!("has {}", screen.paste().and_then(|c| c.text()).unwrap_or("nothing".into())));
+                            add(format!("{} {}", if screen.can_paste() { "has" } else { "no" }, screen.paste().and_then(|c| c.text()).unwrap_or("nothing".into())));
                             let done = add.clone();
                             screen.show_text_toolbar((1, 2, 3, 4), TextToolbarEntries::new().on_copy(move || done("did copy".into())));
                             screen.hide_text_toolbar();

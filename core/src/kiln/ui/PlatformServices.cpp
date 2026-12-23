@@ -47,6 +47,7 @@ namespace kiln::ui {
                 owner->SetClipboardClip(entry);
                 co_return;
             }
+            rt::Task<std::optional<ClipMetadata>> GetClipMetadata() override { co_return owner->ClipboardMetadata(); }
         };
         struct OwnerUriHandler final : UriHandler {
             Owner* owner;
@@ -116,6 +117,19 @@ namespace kiln::ui {
         if (auto p = Provided(LocalClipboard)) return p;
         Owner* o = CurrentOwner();
         return o ? OwnerService<Clipboard, OwnerClipboard>(o, "clipboard") : nullptr;
+    }
+    rt::Task<std::optional<ClipMetadata>> Clipboard::GetClipMetadata() {
+        auto entry = co_await GetClipEntry();
+        co_return entry ? std::optional(std::move(entry->clipMetadata)) : std::nullopt;
+    }
+    void LaunchSetClipEntry(std::shared_ptr<Clipboard> clipboard, std::optional<ClipEntry> entry) {
+        if (!clipboard) return;
+        // A dropped job is cancelled: kept until it is done.
+        static auto* jobs = new std::vector<rt::Job>;
+        std::erase_if(*jobs, [](const rt::Job& j) { return j.Done(); });
+        jobs->push_back(rt::Launch(rt::Dispatcher::Main(), [](std::shared_ptr<Clipboard> c, std::optional<ClipEntry> e) -> rt::Task<> {
+            co_await c->SetClipEntry(std::move(e));
+        }(std::move(clipboard), std::move(entry))));
     }
     std::shared_ptr<UriHandler> CurrentUriHandler() {
         if (auto p = Provided(LocalUriHandler)) return p;

@@ -73,7 +73,7 @@ namespace {
                                 screen.feel(KILN_HAPTIC_FEEDBACK_TYPE_CONFIRM);
                                 screen.play_click_sound();
                                 screen.copy("hello");
-                                add("has " + screen.paste().text().value_or("nothing"));
+                                add((screen.can_paste() ? "has " : "no ") + screen.paste().text().value_or("nothing"));
                                 screen.show_text_toolbar({ 1, 2, 3, 4 }, kpp::TextToolbarEntries().on_copy([=] { add("did copy"); }));
                                 screen.hide_text_toolbar();
                                 said.set(*log);

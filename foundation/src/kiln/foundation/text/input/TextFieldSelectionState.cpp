@@ -146,32 +146,47 @@ namespace kiln::foundation {
         if (!IsCutAllowed()) return;
         const std::u16string selected(textFieldState.VisualText().SelectedText());
         textFieldState.DeleteSelectedText();
-        if (owner) owner->SetClipboardText(ToUtf8(selected));
+        SetClipboard(selected);
     }
 
     void TextFieldSelectionState::Copy(bool cancelSelection) {
         if (!IsCopyAllowed()) return;
         const std::u16string selected(textFieldState.VisualText().SelectedText());
         if (cancelSelection) textFieldState.CollapseSelectionToMax();
-        if (owner) owner->SetClipboardText(ToUtf8(selected));
+        SetClipboard(selected);
+    }
+
+    void TextFieldSelectionState::SetClipboard(const std::u16string& text) {
+        if (clipboard) ui::LaunchSetClipEntry(clipboard, ui::ClipEntry::WithText(ToUtf8(text)));
+        else if (owner) owner->SetClipboardText(ToUtf8(text));
     }
 
     void TextFieldSelectionState::Paste(bool isFromHardwareSource) {
         if (!IsPasteAllowed() || !owner) return;
-        ReceiveContentConfiguration* config = receiveContentConfiguration ? receiveContentConfiguration() : nullptr;
-        auto clip = config ? owner->ClipboardClip() : std::nullopt;
-        if (!config || !clip) {
-            // pasteAsPlainText
-            const auto text = owner->ClipboardText();
-            if (!text) return;
-            textFieldState.ReplaceSelectedText(ToUtf16(*text), false, TextFieldEditUndoBehavior::NeverMerge, true, isFromHardwareSource);
+        if (clipboard) {
+            m_Paste = rt::Launch(rt::Dispatcher::Main(), [](TextFieldSelectionState& s, std::shared_ptr<ui::Clipboard> from, bool hardware) -> rt::Task<> {
+                auto entry = co_await from->GetClipEntry();
+                if (!entry || !s.IsPasteAllowed()) co_return;
+                if (auto* config = s.receiveContentConfiguration ? s.receiveContentConfiguration() : nullptr) {
+                    auto metadata = entry->clipMetadata;
+                    s.PasteClip(*config, std::move(*entry), std::move(metadata), hardware);
+                } else if (const auto text = entry->ReadPlainText()) s.PasteText(*text, hardware);
+            }(*this, clipboard, isFromHardwareSource));
             return;
         }
-        auto content = std::make_shared<TransferableContent>(std::move(clip->first), std::move(clip->second), TransferableContent::Source::Clipboard);
-        const TransferableContentPtr remaining = config->Listener().OnReceive(content);
+        ReceiveContentConfiguration* config = receiveContentConfiguration ? receiveContentConfiguration() : nullptr;
+        auto clip = config ? owner->ClipboardClip() : std::nullopt;
+        if (config && clip) PasteClip(*config, std::move(clip->first), std::move(clip->second), isFromHardwareSource);
+        else if (const auto text = owner->ClipboardText()) PasteText(*text, isFromHardwareSource);   // pasteAsPlainText
+    }
+    void TextFieldSelectionState::PasteText(const std::string& text, bool isFromHardwareSource) {
+        textFieldState.ReplaceSelectedText(ToUtf16(text), false, TextFieldEditUndoBehavior::NeverMerge, true, isFromHardwareSource);
+    }
+    void TextFieldSelectionState::PasteClip(ReceiveContentConfiguration& config, ui::ClipEntry entry, ui::ClipMetadata metadata, bool isFromHardwareSource) {
+        auto content = std::make_shared<TransferableContent>(std::move(entry), std::move(metadata), TransferableContent::Source::Clipboard);
+        const TransferableContentPtr remaining = config.Listener().OnReceive(content);
         if (!remaining) return;
-        if (const auto text = remaining->ReadPlainText())
-            textFieldState.ReplaceSelectedText(ToUtf16(*text), false, TextFieldEditUndoBehavior::NeverMerge, true, isFromHardwareSource);
+        if (const auto text = remaining->ReadPlainText()) PasteText(*text, isFromHardwareSource);
     }
 
     bool TextFieldSelectionState::CanShowSelectAllMenuItem() const {
@@ -805,14 +820,14 @@ namespace kiln::foundation {
     }
 
     void TextFieldSelectionState::UpdateClipboardEntry() {
-        bool hasClip = false, hasText = false;
-        if (owner) {
-            const auto meta = owner->ClipboardMetadata();
-            hasClip = meta.has_value();
-            hasText = hasClip && meta->HasMimeType("text/*");
-        }
-        m_PasteHasClip.Set(hasClip);
-        m_PasteHasText.Set(hasText);
+        const auto set = [this](const std::optional<ui::ClipMetadata>& meta) {
+            m_PasteHasClip.Set(meta.has_value());
+            m_PasteHasText.Set(meta && meta->HasMimeType("text/*"));
+        };
+        if (!clipboard) { set(owner ? owner->ClipboardMetadata() : std::nullopt); return; }
+        m_ClipboardEntry = rt::Launch(rt::Dispatcher::Main(), [](auto then, std::shared_ptr<ui::Clipboard> from) -> rt::Task<> {
+            then(co_await from->GetClipMetadata());
+        }(set, clipboard));
     }
 
     bool TextFieldSelectionState::CanShowPasteMenuItem() const {

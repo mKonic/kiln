@@ -132,15 +132,9 @@ namespace kiln::foundation::platform {
         return m ? m->CalculateRecommendedTimeoutMillis(millis, icons, text, controls) : millis;
     }
 
-    namespace {
-        // Clipboard's functions are tasks that kiln's own finish at once; one an app gives may take longer,
-        // and a dropped job is cancelled.
-        void Put(const std::shared_ptr<void>& clipboard, std::optional<ui::ClipEntry> entry) {
-            if (!clipboard) return;
-            static auto* jobs = new std::vector<rt::Job>;
-            std::erase_if(*jobs, [](const rt::Job& j) { return j.Done(); });
-            jobs->push_back(rt::Launch(rt::Dispatcher::Main(), As<ui::Clipboard>(clipboard)->SetClipEntry(std::move(entry))));
-        }
+    // Clipboard's functions are tasks that kiln's own finish at once; one an app gives may take longer.
+    static void Put(const std::shared_ptr<void>& clipboard, std::optional<ui::ClipEntry> entry) {
+        ui::LaunchSetClipEntry(std::static_pointer_cast<ui::Clipboard>(clipboard), std::move(entry));
     }
     void Screen::Copy(const std::string& text, const std::string& label) {
         auto e = ui::ClipEntry::WithText(text);
@@ -152,7 +146,12 @@ namespace kiln::foundation::platform {
         Put(clipboard, ui::ClipEntry::WithUrl(uri, text.empty() ? std::nullopt : std::optional(text)));
     }
     void Screen::ClearClipboard() { Put(clipboard, std::nullopt); }
-    bool Screen::CanPaste() const { return owner && owner->ClipboardMetadata().has_value(); }
+    bool Screen::CanPaste() const {
+        if (!clipboard) return false;
+        bool can = false;
+        const rt::Job job = rt::Launch(rt::Dispatcher::Main(), [](ui::Clipboard& c, bool& out) -> rt::Task<> { out = (co_await c.GetClipMetadata()).has_value(); }(*As<ui::Clipboard>(clipboard), can));
+        return can;
+    }
     std::optional<Clip> Screen::Paste() const {
         if (!clipboard) return std::nullopt;
         std::optional<ui::ClipEntry> entry;

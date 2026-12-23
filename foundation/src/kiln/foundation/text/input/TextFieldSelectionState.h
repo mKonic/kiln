@@ -10,6 +10,7 @@
 #include "kiln/foundation/Interaction.h"
 #include "kiln/foundation/text/Selection.h"
 #include "kiln/foundation/text/input/TextLayoutState.h"
+#include "kiln/ui/PlatformServices.h"
 #include "kiln/ui/SpellCheck.h"
 
 #include <cmath>
@@ -53,6 +54,7 @@ namespace kiln::foundation {
         TransformedTextFieldState& textFieldState;
         TextLayoutState& textLayoutState;
         ui::Owner* owner = nullptr;   // clipboard, haptics and the text toolbar
+        std::shared_ptr<ui::Clipboard> clipboard;   // the app's own (LocalClipboard) instead of the owner's
         float density = 1;
 
         bool isWindowAndTextFieldFocused = false;
@@ -103,6 +105,9 @@ namespace kiln::foundation {
         bool IsPasteAllowed() const { return Editable(); }
         // ClipboardPasteState: what the clipboard held when the toolbar last showed.
         void UpdateClipboardEntry();
+        void SetClipboard(const std::u16string& text);
+        void PasteText(const std::string& text, bool isFromHardwareSource);
+        void PasteClip(ReceiveContentConfiguration& config, ui::ClipEntry entry, ui::ClipMetadata metadata, bool isFromHardwareSource);
         // CommonContextMenuArea's onPreShowContextMenu: the clipboard entry, then classification.
         rt::Task<> OnPreShowContextMenu();
         bool CanShowPasteMenuItem() const;
@@ -204,6 +209,7 @@ namespace kiln::foundation {
         std::optional<std::u16string> m_ObservedText;
         rt::State<bool> m_TextToolbarShown{ false };
         rt::State<bool> m_PasteHasText{ false }, m_PasteHasClip{ false };
+        rt::Job m_ClipboardEntry, m_Paste;   // with an app's clipboard, which may take its time
         rt::Job m_SuggestJob;
         std::shared_ptr<char> m_Alive = std::make_shared<char>(0);
     };

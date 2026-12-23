@@ -1,5 +1,10 @@
 // AndroidClipboardTest, including an in-process clipboard and a host returning ClipData.
 #include "Check.h"
+#include "kiln/foundation/Compose.h"
+#include "kiln/foundation/platform/Screen.h"
+#include "kiln/foundation/text/BasicTextField.h"
+#include "kiln/foundation/Semantics.h"
+#include "kiln/test/ComposeUiTest.h"
 #include "kiln/ui/Clip.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/ui/Locals.h"
@@ -88,4 +93,55 @@ TEST(ClipboardServiceKeepsHostMimeTypesAndLabelOnRead) {
     auto second = rt::Launch(rt::Dispatcher::Main(), read());
     CHECK(first.Done() && second.Done());
     CHECK(!metadata.HasPlainText() && metadata.HasText());
+}
+
+// LocalClipboard: a field's and selected text's copies, cuts and pastes go to the clipboard an app provides, which
+// may take its time, and not to the window's.
+TEST(TextUsesTheClipboardAnAppProvides) {
+    struct Own final : Clipboard {
+        std::optional<ClipEntry> held;
+        int wait = 0;
+        rt::Task<std::optional<ClipEntry>> GetClipEntry() override {
+            if (wait) co_await rt::Delay(wait);
+            co_return held;
+        }
+        rt::Task<> SetClipEntry(std::optional<ClipEntry> entry) override {
+            held = std::move(entry);
+            co_return;
+        }
+    };
+    const auto own = std::make_shared<Own>();
+    test::ComposeUiTest t;
+    foundation::TextFieldState state("one two");
+    foundation::platform::Screen* screen = nullptr;
+    Owner* owner = nullptr;
+    t.SetContent([&] {
+        rt::Composition::Current()->Provide(LocalClipboard, std::shared_ptr<Clipboard>(own), [&] {
+            owner = rt::Composition::Current()->Read(LocalOwner);
+            screen = &foundation::platform::RememberScreen();
+            foundation::BasicTextField(state, foundation::TestTag({}, "field"));
+        });
+    });
+    const auto action = [&](const char* name, auto member) {
+        t.OnNodeWithTag("field").PerformSemanticsAction(name, [&](const SemanticsConfiguration& c) { const auto f = c.*member; return f && f(); });
+        t.WaitForIdle();
+    };
+    CHECK(!screen->CanPaste());
+    t.OnNodeWithTag("field").PerformClick();
+    state.Edit([](foundation::TextFieldBuffer& b) { b.SetSelection({ 0, 3 }); });
+    action("copy", &SemanticsConfiguration::copyText);
+    CHECK(own->held && own->held->ReadPlainText() == "one");
+    CHECK(screen->CanPaste());
+    state.Edit([](foundation::TextFieldBuffer& b) { b.SetSelection({ 0, 4 }); });
+    action("cut", &SemanticsConfiguration::cutText);
+    CHECK(own->held->ReadPlainText() == "one ");
+    CHECK(state.Text() == u"two");
+    own->held = ClipEntry::WithText("three ");
+    action("paste", &SemanticsConfiguration::pasteText);
+    CHECK(state.Text() == u"three two");
+    own->wait = 200;
+    action("paste", &SemanticsConfiguration::pasteText);
+    t.MainClock().AdvanceTimeBy(300);
+    CHECK(state.Text() == u"three three two");
+    CHECK(owner && !owner->ClipboardText());
 }

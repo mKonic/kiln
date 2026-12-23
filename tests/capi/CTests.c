@@ -501,3 +501,26 @@ KILN_TEST(CTest_keepsViewModels) {
     KILN_CHECK(kiln_test_node_is_shown(kiln_test_text(t, "Made")));
     kiln_test_close(t);
 }
+
+/* Content's own clipboard answers for all: what is copied, whether there is something to paste, and what. */
+static char own_clip[32];
+static bool own_clip_used;
+static void own_copy(void* user, const char* text) { (void)user; own_clip_used = true; snprintf(own_clip, sizeof own_clip, "%s", text); }
+static const char* own_paste(void* user) { (void)user; return own_clip_used ? own_clip : NULL; }
+static kiln_screen* clip_screen;
+static void clip_content(void* user) { (void)user; clip_screen = kiln_remember_screen(KILN_HERE); }
+static void clip_root(void* user) {
+    (void)user;
+    kiln_with_clipboard_by(KILN_HERE, (kiln_fn_text){ .call = own_copy }, (kiln_fn_to_opt_text){ .call = own_paste }, (kiln_fn){ .call = clip_content });
+}
+
+KILN_TEST(CTest_asksTheContentsClipboard) {
+    own_clip_used = false;
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_set_content(t, (kiln_fn){ .call = clip_root });
+    KILN_CHECK(!kiln_screen_can_paste(clip_screen));
+    kiln_screen_copy(clip_screen, "mine", NULL);
+    KILN_CHECK(kiln_screen_can_paste(clip_screen));
+    KILN_CHECK(!strcmp(kiln_clip_text(kiln_screen_paste(clip_screen)), "mine"));
+    kiln_test_close(t);
+}
