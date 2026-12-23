@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <string>
 #include <tuple>
@@ -44,9 +46,15 @@ namespace kiln::hostdev {
         public:
             HostTextBackend(float density, float fontScale) : m_Density(density), m_FontScale(fontScale) {
                 FT_Init_FreeType(&m_Lib);
-                for (const char* family : { "/usr/share/fonts/TTF/Roboto-", "/usr/share/fonts/noto/NotoSans-" })
-                    if (Open(m_Main, std::string(family) + "Regular.ttf")) { m_Family = family; break; }
-                Open(m_Emoji, "/usr/share/fonts/noto/NotoColorEmoji.ttf");
+                FindFonts();
+                for (const char* family : { "Roboto-", "NotoSans-", "OpenSans-", "Ubuntu-", "LiberationSans-", "DejaVuSans-" })
+                    if (OpenNamed(m_Main, std::string(family) + "Regular")) { m_Family = family; break; }
+                if (!m_Main.ft && OpenNamed(m_Main, "DejaVuSans")) m_Family = "DejaVuSans-";
+                for (auto it = m_Installed.begin(); !m_Main.ft && it != m_Installed.end(); ++it)
+                    if (it->first.ends_with("Sans-Regular") || it->first.ends_with("Sans")) Open(m_Main, it->second);
+                if (!m_Main.ft)
+                    std::fprintf(stderr, "kiln: no font to write with: install Noto Sans (noto-fonts, or fonts-noto-core on Ubuntu)\n");
+                OpenNamed(m_Emoji, "NotoColorEmoji");
             }
 
             // Approximate: each run shaped on its own at its size, greedy wrap at spaces, line
@@ -393,6 +401,25 @@ namespace kiln::hostdev {
                 return true;
             }
 
+            // The fonts of the system and the user, by the name of their file.
+            void FindFonts() {
+                const char* home = std::getenv("HOME");
+                const char* data = std::getenv("XDG_DATA_HOME");
+                std::vector<std::filesystem::path> folders{ "/usr/share/fonts", "/usr/local/share/fonts" };
+                if (data && *data) folders.push_back(std::filesystem::path(data) / "fonts");
+                else if (home) folders.push_back(std::filesystem::path(home) / ".local/share/fonts");
+                for (const auto& folder : folders) {
+                    std::error_code error;
+                    std::filesystem::recursive_directory_iterator it(folder, std::filesystem::directory_options::skip_permission_denied, error), end;
+                    for (; !error && it != end; it.increment(error))
+                        if (it->path().extension() == ".ttf") m_Installed.try_emplace(it->path().stem().string(), it->path().string());
+                }
+            }
+            bool OpenNamed(Face& f, const std::string& name) {
+                const auto it = m_Installed.find(name);
+                return it != m_Installed.end() && Open(f, it->second);
+            }
+
             // The system font in the installed weight nearest to the one asked for. Line heights
             // stay those of the regular one.
             Face& FaceFor(int weight, bool italic) {
@@ -405,9 +432,10 @@ namespace kiln::hostdev {
                 std::stable_sort(names.begin(), names.end(), [&](const auto& a, const auto& b) { return std::abs(a.first - weight) < std::abs(b.first - weight); });
                 for (const auto& [w, name] : names) {
                     if (w == 400 && !italic) return m_Main;
-                    const std::string file = m_Family + (italic ? (w == 400 ? "Italic" : std::string(name) + "Italic") : name) + ".ttf";
+                    if (m_Family.empty()) break;
+                    const std::string file = m_Family + (italic ? (w == 400 ? "Italic" : std::string(name) + "Italic") : name);
                     auto [face, unopened] = m_Files.try_emplace(file);
-                    if (unopened) Open(face->second, file);
+                    if (unopened) OpenNamed(face->second, file);
                     if (face->second.ft) return *(it->second = &face->second);
                 }
                 return m_Main;
@@ -528,7 +556,8 @@ namespace kiln::hostdev {
             std::int64_t m_NextHandle = 0;
             FT_Library m_Lib = nullptr;
             Face m_Main, m_Emoji;
-            std::string m_Family;
+            std::string m_Family;   // the start of its files' names
+            std::map<std::string, std::string> m_Installed;
             std::map<std::string, Face> m_Files;   // the other weights, by file; ft null: not there
             std::map<std::pair<int, bool>, Face*> m_Styles;
             float m_Density, m_FontScale;
