@@ -39,7 +39,7 @@ namespace kiln::material3 {
         void ScaffoldLayout(FabPosition fabPosition, kiln::Function<void()> topBar, kiln::Function<void(const PaddingValues&)> content,
                             kiln::Function<void()> snackbar, kiln::Function<void()> fab, WindowInsets contentWindowInsets,
                             kiln::Function<void()> bottomBar) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             // The content padding, updated while measuring before the body is subcomposed: the
             // body reads it, so it recomposes when the padding changes and not on every measure.
             const auto padding = c.Remember<std::shared_ptr<rt::State<PaddingValues>>>([] {
@@ -131,7 +131,7 @@ namespace kiln::material3 {
     }
 
     void Scaffold(const ui::Modifier& modifier, const ScaffoldOptions& options, kiln::Function<void(const PaddingValues&)> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const WindowInsets contentWindowInsets = options.contentWindowInsets.value_or(ScaffoldDefaults::contentWindowInsets());
         // MutableWindowInsets remembered with the given insets; consumed insets are excluded.
         struct Safe {

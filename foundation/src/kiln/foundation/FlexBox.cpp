@@ -611,7 +611,7 @@ namespace kiln::foundation {
     }
 
     void FlexBox(const Modifier& modifier, FlexBoxConfig config, kiln::Function<void()> content) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         c->Node<LayoutNode>([] { return std::make_unique<LayoutNode>(); },
                             [&](LayoutNode& n) {
                                 n.SetModifier(modifier);

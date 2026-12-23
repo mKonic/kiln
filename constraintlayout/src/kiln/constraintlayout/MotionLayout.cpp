@@ -371,7 +371,7 @@ namespace kiln::constraintlayout {
         // animates it by the transition's touch-up rule.
         Modifier MotionPointerInput(Modifier modifier, const std::shared_ptr<Transition>& key, rt::State<float>* motionProgress, MotionMeasurer* measurer) {
             if (!measurer->transition.hasOnSwipe()) return modifier;
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             struct Swipe {
                 TransitionHandler handler;
                 std::shared_ptr<rt::Channel<MotionDragState>> channel = rt::Channel<MotionDragState>::Conflated();
@@ -471,7 +471,7 @@ namespace kiln::constraintlayout {
                               float progress, const DebugFlags& debugFlags, int optimizationLevel, const Modifier& modifier,
                               const std::shared_ptr<ContentState>& content, const std::shared_ptr<InvalidationStrategy>& invalidationStrategy,
                               kiln::Function<void(MotionLayoutScope&)> scopedContent, rt::Key key) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             rt::State<float>* motionProgress = CreateAndUpdateMotionProgress(c, progress);
             std::shared_ptr<TransitionImpl> transitionImpl = std::dynamic_pointer_cast<TransitionImpl>(transition);
             if (!transitionImpl) transitionImpl = TransitionImpl::Empty();
@@ -556,7 +556,7 @@ namespace kiln::constraintlayout {
 
     void MotionLayout(std::shared_ptr<ConstraintSet> start, std::shared_ptr<ConstraintSet> end, float progress, const Modifier& modifier,
                       kiln::Function<void(MotionLayoutScope&)> content, std::shared_ptr<Transition> transition, const MotionLayoutOptions& options, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         std::shared_ptr<ContentState> contentState = RememberContentState(c);
         MotionLayoutCore(std::move(start), std::move(end), transition, progress, options.debugFlags, options.optimizationLevel, modifier, contentState,
                          options.invalidationStrategy, ContentDelegate(contentState, options.invalidationStrategy, std::move(content)), key);
@@ -564,7 +564,7 @@ namespace kiln::constraintlayout {
 
     void MotionLayout(std::shared_ptr<MotionScene> motionScene, float progress, const Modifier& modifier, kiln::Function<void(MotionLayoutScope&)> content,
                       const std::string& transitionName, const MotionLayoutOptions& options, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         std::shared_ptr<ContentState> contentState = RememberContentState(c);
         const std::shared_ptr<Transition>& transition =
             c->Remember<std::shared_ptr<Transition>>([&] { return motionScene->GetTransitionInstance(transitionName); }, rt::Keys(motionScene, transitionName));
@@ -581,7 +581,7 @@ namespace kiln::constraintlayout {
     void MotionLayout(std::shared_ptr<MotionScene> motionScene, std::optional<std::string> constraintSetName, anim::SpecPtr animationSpec,
                       const Modifier& modifier, kiln::Function<void(MotionLayoutScope&)> content, kiln::Function<void()> finishedAnimationListener,
                       const MotionLayoutOptions& options, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         std::shared_ptr<ContentState> contentState = RememberContentState(c);
         const std::shared_ptr<Transition>& transition =
             c->Remember<std::shared_ptr<Transition>>([&] { return motionScene->GetTransitionInstance("default"); }, rt::Keys(motionScene));

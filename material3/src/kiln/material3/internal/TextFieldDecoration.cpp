@@ -29,7 +29,7 @@ namespace kiln::material3::internal {
 
         // Decoration: the content colour and the text style merged over the current one.
         void Decoration(Color contentColor, const text::TextStyle* style, const kiln::Function<void()>& content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             c.Provide(LocalContentColor, contentColor, [style = style ? std::optional(*style) : std::nullopt, content] {
                 if (style) ProvideTextStyle(*style, content);
                 else content();
@@ -59,7 +59,7 @@ namespace kiln::material3::internal {
     }
 
     Dp TextFieldHorizontalIconPadding() {
-        const Dp interactive = rt::Composition::Current()->Read(LocalMinimumInteractiveComponentSize);
+        const Dp interactive = rt::Composition::Here().Read(LocalMinimumInteractiveComponentSize);
         const float size = interactive.Specified() ? interactive.value : 0.0f;
         return Dp(std::max((size - 24.0f) / 2, 0.0f));   // SmallIconButtonTokens.IconSize
     }
@@ -67,7 +67,7 @@ namespace kiln::material3::internal {
     Dp MinimizedLabelHalfHeight() {
         const text::TextUnit lineHeight = MaterialTheme::typography().bodySmall.paragraph.lineHeight;
         const float sp = lineHeight.IsSp() ? lineHeight.value : tokens::TypeScaleTokens::BodySmallLineHeight.value;
-        const ui::Density d = rt::Composition::Current()->Read(ui::LocalDensity);
+        const ui::Density d = rt::Composition::Here().Read(ui::LocalDensity);
         return Dp(ui::FontScaleSpToDp(d.fontScale, sp) / 2);
     }
 
@@ -87,7 +87,7 @@ namespace kiln::material3::internal {
                              const DecorationBoxSlots& slots, bool singleLine, bool enabled, bool isError,
                              std::shared_ptr<MutableInteractionSource> source, const PaddingValues& contentPadding, const TextFieldColors& colors,
                              const kiln::Function<void()>& container) {
-        auto& comp = *rt::Composition::Current();
+        auto& comp = rt::Composition::Here();
         const bool isFocused = source && source->IsFocused();
         const InputPhase inputState = isFocused ? InputPhase::Focused : visualText.empty() ? InputPhase::UnfocusedEmpty : InputPhase::UnfocusedNotEmpty;
 
@@ -134,7 +134,7 @@ namespace kiln::material3::internal {
             const auto label = slots.label;
             Transition<InputPhase>* t = &transition;
             decoratedLabel = [t, label, labelColor, overrideLabelTextStyleColor, bodyLarge, bodySmall, fastEffects, labelProgress] {
-                rt::Composition::Current()->Child([t, label, labelColor, overrideLabelTextStyleColor, bodyLarge, bodySmall, fastEffects, labelProgress] {
+                rt::Composition::Here().Child([t, label, labelColor, overrideLabelTextStyleColor, bodyLarge, bodySmall, fastEffects, labelProgress] {
                     std::optional<Color> labelTextStyleColor;
                     if (overrideLabelTextStyleColor) {
                         const Color focusedColor = bodySmall.span.color.Specified() ? bodySmall.span.color : labelColor;

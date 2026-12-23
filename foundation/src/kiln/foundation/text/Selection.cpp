@@ -1132,7 +1132,7 @@ namespace kiln::foundation {
 
             // The handle: 25 dp, its point at the selection position (left handles mirrored).
             void SelectionHandle(SelectionManager& manager, bool isStart, std::shared_ptr<TextDragObserver> observer) {
-                auto* c = rt::Composition::Current();
+                auto* c = &rt::Composition::Here();
                 const Color color = c->Read(LocalTextSelectionColors).handleColor;
                 const auto sel = manager.selection.Get();
                 if (!sel) return;
@@ -1376,7 +1376,7 @@ namespace kiln::foundation {
     }
 
     void SelectionContainer(SelectionState& state, const Modifier& modifier, kiln::Function<void()> content) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         // The registrar's next id survives re-creation (SelectionRegistrarImpl.Saver).
         auto& registrar = rt::RememberSaveable<std::shared_ptr<SelectionRegistrar>>(
             [] { return std::make_shared<SelectionRegistrar>(); },
@@ -1388,8 +1388,8 @@ namespace kiln::foundation {
                 } });
         auto manager = c->Remember<std::shared_ptr<SelectionManager>>([&] { return std::make_shared<SelectionManager>(registrar); });
         SelectionManager* m = manager.get();
-        m->toolbar.toolbarProvider = rt::Composition::Current()->Read(LocalTextContextMenuToolbarProvider);
-        m->clipboard = rt::Composition::Current()->Read(ui::LocalClipboard);
+        m->toolbar.toolbarProvider = rt::Composition::Here().Read(LocalTextContextMenuToolbarProvider);
+        m->clipboard = rt::Composition::Here().Read(ui::LocalClipboard);
         m->onSelectionChangeUser = [&state, m](std::optional<Selection> s) {
             state.m_Selection.Set(s);
             state.m_SelectedTexts.Set(m->GetSelectedTexts());
@@ -1446,11 +1446,11 @@ namespace kiln::foundation {
                   if (const auto ts = m->GetContextTextAndSelection()) co_await m->behaviors->OnShowContextMenu(ts->first, ts->second);
               });
           }, [content, m, registrarPtr, handleObservers] {
-            rt::Composition::Current()->Provide(LocalSelectionRegistrar, registrarPtr, content);
+            rt::Composition::Here().Provide(LocalSelectionRegistrar, registrarPtr, content);
             // The handles (touch mode, focused, a selection that is not trivially collapsed), each
             // in its own popup at its position in the container. A scope of their own: selection
             // changes do not recompose the content.
-            rt::Composition::Current()->Child([m, handleObservers] {
+            rt::Composition::Here().Child([m, handleObservers] {
             const bool show = m->touchMode.Get() && m->hasFocus.Get() && m->selection.Get() && !m->IsTriviallyCollapsedSelection();
             if (!show) return;
             const auto sel = m->selection.Get();
@@ -1485,7 +1485,7 @@ namespace kiln::foundation {
     }
 
     void DisableSelection(kiln::Function<void()> content) {
-        rt::Composition::Current()->Provide(selection::LocalSelectionRegistrar, std::shared_ptr<selection::SelectionRegistrar>{}, std::move(content));
+        rt::Composition::Here().Provide(selection::LocalSelectionRegistrar, std::shared_ptr<selection::SelectionRegistrar>{}, std::move(content));
     }
 
 }

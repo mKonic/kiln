@@ -49,7 +49,7 @@ namespace devtools {
         // Follows the newest line while the end is in view.
         const int count = int(shown.size());
         const bool atEnd = !list.CanScrollForward();
-        kiln::rt::Composition::Current()->SideEffect(kiln::rt::Keys(count), [&list, atEnd, count] {
+        kiln::rt::Composition::Here().SideEffect(kiln::rt::Keys(count), [&list, atEnd, count] {
             if (atEnd && count > 0) list.RequestScrollToItem(count - 1);
         });
         Column(FillMax(Modifier{}, Axis::Both), [&] {

@@ -69,7 +69,7 @@ namespace kiln::material3 {
 
         // The collapsed bar records where it sits (collapsedCoords).
         ui::Modifier RecordCollapsedBounds(ui::Modifier m, const std::shared_ptr<SearchBarState>& state) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(state.get())), [state]() -> kiln::Function<void()> {
                 return [state] { state->collapsedPlaced.Set(false); };
             });
@@ -142,7 +142,7 @@ namespace kiln::material3 {
             internal::Surface([appBarColor] { return appBarColor; }, m, transparent ? Dp(0) : tonal, transparent ? Dp(0) : shadow, [=] {
                 Layout(insets, policy, [=] {
                     Row(Padding(contentScroll, contentPadding), Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
-                        auto& c = *rt::Composition::Current();
+                        auto& c = rt::Composition::Here();
                         if (navigationIcon)
                             Box(Padding({}, PaddingValues{ internal::AppBarWithSearchHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
                                 [&c, color = colors.appBarNavigationIconColor, navigationIcon] { c.Provide(LocalContentColor, color, navigationIcon); });
@@ -218,7 +218,7 @@ namespace kiln::material3 {
         // ExpandedFullScreenSearchBarImpl: while expanded, an edge to edge window with the bar.
         void ExpandedFullScreenImpl(const std::shared_ptr<SearchBarState>& state, DialogProperties properties, ExpandedContent content) {
             if (!state->IsExpanded()) return;
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto scope = internal::RememberCoroutineScope();
             const auto back = c.Remember<std::shared_ptr<BackState>>([] { return std::make_shared<BackState>(BackInfo{}); });
             const auto onDismiss = [scope, state] { scope->Launch(Collapse(state)); };
@@ -233,7 +233,7 @@ namespace kiln::material3 {
             // BasicEdgeToEdgeDialog's lightStatusBars / lightNavigationBars: from the content colour here.
             const bool lightBars = Luminance(c.Read(LocalContentColor)) < 0.5f;
             Dialog(onDismiss, properties, onBack, [=] {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 if (ui::Owner* window = cc.Read(ui::LocalOwner))
                     cc.SideEffect([window, lightBars] { window->SetSystemBarsAppearance(lightBars, lightBars); });
                 const auto focus = cc.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
@@ -369,7 +369,7 @@ namespace kiln::material3 {
         };
 
         void FullScreenSearchBarLayout(const FullScreenParams& p) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto state = p.state;
             const auto events = c.Remember<std::shared_ptr<BackEvents>>([] { return std::make_shared<BackEvents>(); });
             events->Track(p.back->Get());
@@ -393,7 +393,7 @@ namespace kiln::material3 {
             policy->isContained = p.isContained;
             const FullScreenParams params = p;
             Layout(m, policy, [=] {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 // The surface: its corners round off as it shrinks back into the collapsed bar.
                 cc.Child([=] {
                     const ShapePtr fullScreen = SearchBarDefaults::fullScreenShape();
@@ -526,7 +526,7 @@ namespace kiln::material3 {
         // collapsed bar's height to its maximum with the progress; Back collapses it.
         void DockedSearchBarLayoutImpl(const std::shared_ptr<SearchBarState>& state, ShapePtr shape, kiln::Function<void()> inputField, const ui::Modifier& modifier,
                                        Color containerColor, Dp tonal, Dp shadow, bool hasGap, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto scope = internal::RememberCoroutineScope();
             BackHandler(state->IsExpanded(), [scope, state] { scope->Launch(Collapse(state)); });
             SurfaceOptions o;
@@ -585,7 +585,7 @@ namespace kiln::material3 {
         void DockedBar(const std::shared_ptr<SearchBarState>& state, kiln::Function<void()> inputField, const ui::Modifier& modifier, const ExpandedDockedSearchBarOptions& o,
                        kiln::Function<void()> content, bool withGap) {
             if (!state->IsExpanded()) return;
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const Color scrimColor = withGap ? o.dropdownScrimColor.value_or(SearchBarDefaults::dockedDropdownScrimColor()) : Color::Unspecified();
             const bool hasScrim = scrimColor.Specified() && scrimColor != Color::Transparent();
             const auto scope = internal::RememberCoroutineScope();
@@ -598,7 +598,7 @@ namespace kiln::material3 {
             const std::optional<Dp> gap = withGap ? std::optional<Dp>(o.dropdownGapSize.value_or(SearchBarDefaults::dockedDropdownGapSize)) : std::nullopt;
             const Dp tonal = o.tonalElevation.value_or(SearchBarDefaults::TonalElevation), shadow = o.shadowElevation.value_or(SearchBarDefaults::ShadowElevation);
             Popup(position, onDismiss, o.properties, [=] {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 const auto focus = cc.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
                 const auto layout = [=] {
                     DockedSearchBarLayout(state, [focus, inputField] { Box(FocusRequesterModifier({}, *focus), Alignment::TopStart(), true, inputField); },
@@ -761,7 +761,7 @@ namespace kiln::material3 {
 
     void SearchBar(kiln::Function<void()> inputField, bool expanded, kiln::Function<void(bool)> onExpandedChange, const ui::Modifier& modifier,
                    const ExpandableSearchBarOptions& o, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto scope = internal::RememberCoroutineScope();
         const auto back = c.Remember<std::shared_ptr<LegacyBack>>([expanded] {
             auto b = std::make_shared<LegacyBack>();
@@ -814,7 +814,7 @@ namespace kiln::material3 {
                     Column(GraphicsLayer({}, [back](GraphicsLayerParams& l) { l.alpha = back->progress->Float(); }), Arrangement::Top(), ui::AlignmentH::Start(),
                            [=] {
                                HorizontalDivider({}, DividerDefaults::Thickness, colors.dividerColor);
-                               rt::Composition::Current()->Provide(LocalContentColor, ContentColorFor(colors.containerColor), content);
+                               rt::Composition::Here().Provide(LocalContentColor, ContentColorFor(colors.containerColor), content);
                            });
                 });
         });

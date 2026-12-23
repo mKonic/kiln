@@ -167,11 +167,11 @@ namespace kiln::material3 {
     }
 
     std::optional<ColorScheme> DynamicLightColorScheme() {
-        return DynamicLightColorScheme(rt::Composition::Current()->Read(ui::LocalConfiguration));
+        return DynamicLightColorScheme(rt::Composition::Here().Read(ui::LocalConfiguration));
     }
 
     std::optional<ColorScheme> DynamicDarkColorScheme() {
-        return DynamicDarkColorScheme(rt::Composition::Current()->Read(ui::LocalConfiguration));
+        return DynamicDarkColorScheme(rt::Composition::Here().Read(ui::LocalConfiguration));
     }
 
 }

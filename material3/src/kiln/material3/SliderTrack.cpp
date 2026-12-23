@@ -96,7 +96,7 @@ namespace kiln::material3 {
         void Track(const Modifier& modifier, const SliderTrackOptions& o, kiln::Function<TrackValues()> values) {
             const auto initial = values();
             const auto colors = o.colors.value_or(SliderDefaults::colors());
-            const bool inset = rt::Composition::Current()->Read(LocalRippleThemeConfiguration).focus.has_value();
+            const bool inset = rt::Composition::Here().Read(LocalRippleThemeConfiguration).focus.has_value();
             auto m = initial.vertical ? FillMax(Width(modifier, SliderDefaults::TrackHeight), Axis::Vertical) : Height(FillMax(modifier, Axis::Horizontal), SliderDefaults::TrackHeight);
             m = m.With<CornerNode>(CornerParams{ initial.range ? std::nullopt : o.trackCornerSize, initial.vertical });
             Canvas(m, [=](DrawScope& s) {

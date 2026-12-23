@@ -10,15 +10,15 @@
 namespace kiln::foundation {
 
     void TakeLocalLayoutDirection(ui::LayoutNode& n) {
-        const auto* provided = rt::Composition::Current()->ReadIfProvided(ui::LocalLayoutDirection);
+        const auto* provided = rt::Composition::Here().ReadIfProvided(ui::LocalLayoutDirection);
         n.SetLayoutDirection(provided ? std::optional<ui::LayoutDirection>(*provided) : std::nullopt);
         // The density too (a subtree given its own LocalDensity measures and draws with it).
-        const auto* density = rt::Composition::Current()->ReadIfProvided(ui::LocalDensity);
+        const auto* density = rt::Composition::Here().ReadIfProvided(ui::LocalDensity);
         n.SetLocalDensity(density ? std::optional<ui::Density>(*density) : std::nullopt);
     }
 
     LayoutNode& Layout(const Modifier& modifier, std::shared_ptr<MeasurePolicy> policy, kiln::Function<void()> content, Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         return c->Node<LayoutNode>([] { return std::make_unique<LayoutNode>(); },
                                    [&](LayoutNode& n) { n.SetModifier(modifier); TakeLocalLayoutDirection(n); n.SetMeasurePolicy(policy); },
                                    std::move(content), key);
@@ -38,7 +38,7 @@ namespace kiln::foundation {
     }
 
     void LookaheadScope(kiln::Function<void(ui::LookaheadScope&)> content, Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         auto& scope = c->Remember<std::shared_ptr<LookaheadScopeImpl>>([] { return std::make_shared<LookaheadScopeImpl>(); }, {}, key);
         auto impl = scope;
         c->Node<LayoutNode>([] {
@@ -55,7 +55,7 @@ namespace kiln::foundation {
         // A layout whose policy is a value type: keep the node's current policy if equal.
         template<typename P, typename... A>
         void ValueLayout(const Modifier& modifier, kiln::Function<void()> content, Key key, A&&... args) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             P next(std::forward<A>(args)...);
             c->Node<LayoutNode>([] { return std::make_unique<LayoutNode>(); },
                                 [&](LayoutNode& n) {

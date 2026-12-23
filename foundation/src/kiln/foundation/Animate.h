@@ -91,7 +91,7 @@ namespace kiln::foundation {
     template<typename T>
     const AnimatedState<T>& AnimateValueAsStateRef(const T& target, const VectorConverter<T>& converter, anim::SpecPtr spec = anim::Spring(),
                                                    kiln::Function<void(T)> finishedListener = {}, rt::Key key = {}, std::string_view label = "ValueAnimation") {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& state = c.Remember<std::shared_ptr<AnimatedState<T>>>([&] { return std::make_shared<AnimatedState<T>>(target, converter, label); }, {}, key);
         c.SideEffect([weak = std::weak_ptr(state), dispatcher = &c.GetDispatcher(), target, converter, label = std::string(label),
                       spec = std::move(spec), listener = std::move(finishedListener)]() mutable {

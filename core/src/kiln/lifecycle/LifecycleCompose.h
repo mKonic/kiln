@@ -103,7 +103,7 @@ namespace kiln::lifecycle {
     template<typename T, typename Flow>
     rt::State<T>& CollectAsStateWithLifecycle(Flow flow, T initialValue, Lifecycle& lifecycle, State minActiveState = State::Started,
                                               rt::Keys flowKeys = {}, rt::Key key = {}) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         rt::State<T>& state = c->RememberState(std::move(initialValue), key);
         rt::State<T>* out = &state;
         Lifecycle* l = &lifecycle;

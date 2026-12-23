@@ -171,7 +171,7 @@ namespace kiln::material3 {
         return TooltipState(std::make_shared<TooltipCore>(initialIsVisible, isPersistent, std::move(mutatorMutex), false));
     }
     TooltipState RememberTooltipState(bool initialIsVisible, bool isPersistent, std::shared_ptr<MutatorMutex> mutatorMutex, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (!isPersistent)
             return c.Remember<TooltipState>([&] { return MakeTooltipState(initialIsVisible, false, mutatorMutex); }, rt::Keys(mutatorMutex.get()), key);
         // A persistent tooltip keeps whether it was shown across re-creation; the restored state
@@ -198,7 +198,7 @@ namespace kiln::material3 {
             return TooltipState(core);
         }
         TooltipState RememberBasicTooltipState(bool initialIsVisible, bool isPersistent, std::shared_ptr<MutatorMutex> mutatorMutex, rt::Key key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             return c.Remember<TooltipState>([&] { return MakeBasicTooltipState(initialIsVisible, isPersistent, mutatorMutex); },
                                             rt::Keys(isPersistent, mutatorMutex.get()), key);
         }
@@ -297,7 +297,7 @@ namespace kiln::material3 {
         void BasicTooltipBox(std::shared_ptr<const PopupPositionProvider> positionProvider, kiln::Function<void()> tooltip,
                              const TooltipState& state, const Modifier& modifier, const TooltipBoxOptions& options,
                              kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto scope = internal::RememberCoroutineScope();
             auto& forceFocusableForKeyboardNav = c.Remember<std::shared_ptr<rt::State<bool>>>([] { return std::make_shared<rt::State<bool>>(false); });
             auto& receivedKeyboardFocus = c.Remember<std::shared_ptr<rt::State<bool>>>([] { return std::make_shared<rt::State<bool>>(false); });
@@ -478,15 +478,15 @@ namespace kiln::material3 {
         };
 
         int RoundToPx(Dp dp) {
-            return rt::Composition::Current()->Read(LocalDensity).RoundToPx(dp);
+            return rt::Composition::Here().Read(LocalDensity).RoundToPx(dp);
         }
         IntSize WindowContainerSize() {
-            const Owner* owner = rt::Composition::Current()->Read(LocalOwner);
+            const Owner* owner = rt::Composition::Here().Read(LocalOwner);
             return owner ? owner->ObservedWindowSize() : IntSize{};
         }
         std::shared_ptr<const PopupPositionProvider> RememberLegacy(LegacyTooltipPositionProvider::Kind kind, Dp spacing) {
             const int px = RoundToPx(spacing);
-            return rt::Composition::Current()->Remember<std::shared_ptr<const PopupPositionProvider>>(
+            return rt::Composition::Here().Remember<std::shared_ptr<const PopupPositionProvider>>(
                 [&] { return std::make_shared<LegacyTooltipPositionProvider>(kind, px); }, rt::Keys(px));
         }
     }
@@ -511,7 +511,7 @@ namespace kiln::material3 {
         std::shared_ptr<const PopupPositionProvider> rememberTooltipPositionProvider(TooltipAnchorPosition positioning, Dp spacing) {
             const int px = RoundToPx(spacing);
             const IntSize window = WindowContainerSize();
-            return rt::Composition::Current()->Remember<std::shared_ptr<const PopupPositionProvider>>(
+            return rt::Composition::Here().Remember<std::shared_ptr<const PopupPositionProvider>>(
                 [&] { return std::make_shared<TooltipPositionProviderImpl>(positioning, px, window); },
                 rt::Keys(px, int(positioning), window.width, window.height));
         }
@@ -655,7 +655,7 @@ namespace kiln::material3 {
         // The caret modifier and shape when `caretShape` is set.
         std::pair<Modifier, ShapePtr> WithCaret(const TooltipScope& scope, const Modifier& modifier, ShapePtr shape, ShapePtr caretShape) {
             if (!caretShape) return { modifier, shape };
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& matrix = c.Remember<std::shared_ptr<rt::State<gfx::Matrix, rt::NeverEqual>>>([] { return std::make_shared<rt::State<gfx::Matrix, rt::NeverEqual>>(gfx::Matrix{}); });
             const LayoutDirection dir = c.Read(LocalLayoutDirection);
             const auto provider = scope.ObtainPositionProvider();
@@ -672,7 +672,7 @@ namespace kiln::material3 {
         }
 
         void ProvideColorAndStyle(Color color, const text::TextStyle& style, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             c.Provide(LocalContentColor, color, [&c, style, content = std::move(content)] { c.Provide(LocalTextStyle(), style, content); });
         }
 
@@ -691,7 +691,7 @@ namespace kiln::material3 {
 
     void TooltipBox(std::shared_ptr<const PopupPositionProvider> positionProvider, kiln::Function<void(const TooltipScope&)> tooltip,
                     const TooltipState& state, const Modifier& modifier, const TooltipBoxOptions& options, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& transition = UpdateTransition(state.Transition());
         auto& anchorBounds = c.Remember<std::shared_ptr<rt::State<std::optional<LayoutCoordinates>>>>(
             [] { return std::make_shared<rt::State<std::optional<LayoutCoordinates>>>(std::nullopt); });

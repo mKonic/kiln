@@ -1190,7 +1190,7 @@ namespace kiln::foundation {
     }
 
     SharedContentState& SharedTransitionScope::RememberSharedContentState(rt::Key key, std::optional<SharedContentConfig> config) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         SharedContentConfig cfg = config ? std::move(*config) : MakeSharedContentConfig();
         auto& state = c.Remember<std::shared_ptr<SharedContentState>>([&] { return std::make_shared<SharedContentState>(key, cfg); }, rt::Keys(key.value));
         state->SetConfig(std::move(cfg));
@@ -1274,7 +1274,7 @@ namespace kiln::foundation {
     Modifier SharedTransitionScope::SharedBoundsImpl(Modifier m, SharedContentState& state, Transition<EnterExitState>* parent, bool callerVisible,
                                                      BoundsTransform transform, PlaceholderSize placeholder, bool renderOnlyWhenVisible, bool renderInOverlay,
                                                      float zIndex, OverlayClipPtr clip) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (!transform) transform = SharedTransitionDefaults::BoundsTransform();
         if (!clip) clip = DefaultParentClip();
         std::shared_ptr<SharedElementEntry> entry;
@@ -1331,7 +1331,7 @@ namespace kiln::foundation {
 
     void WithSharedTransitionScope(kiln::Function<void(SharedTransitionScope&, const Modifier&)> content, rt::Key key) {
         LookaheadScope([content = std::move(content)](ui::LookaheadScope& lookahead) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& scope = c.Remember<std::shared_ptr<SharedTransitionScope>>([&] { return std::make_shared<SharedTransitionScope>(lookahead); });
             const Modifier root = Modifier{}.With<RootNode>(RootParams{ &scope->Root() });
             content(*scope, root);

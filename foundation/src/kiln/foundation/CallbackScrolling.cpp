@@ -72,7 +72,7 @@ namespace kiln::foundation {
         return f;
     }
     std::shared_ptr<const OverscrollFactory> StretchOverscrollFactoryOf() { return std::make_shared<StretchOverscrollFactory>(); }
-    EdgeEffect& RememberEdgeEffect(rt::Key key) { return rt::Composition::Current()->RememberNew<EdgeEffect>({}, key); }
+    EdgeEffect& RememberEdgeEffect(rt::Key key) { return rt::Composition::Here().RememberNew<EdgeEffect>({}, key); }
 
     // --- Bringing into view --------------------------------------------------------------------------------
 
@@ -111,7 +111,7 @@ namespace kiln::foundation {
         s->distance = std::move(distance);
         return s;
     }
-    BringIntoViewRequester& RememberBringIntoViewRequester(rt::Key key) { return rt::Composition::Current()->RememberNew<BringIntoViewRequester>({}, key); }
+    BringIntoViewRequester& RememberBringIntoViewRequester(rt::Key key) { return rt::Composition::Here().RememberNew<BringIntoViewRequester>({}, key); }
     Modifier BringsIntoView(Modifier m, kiln::Function<void(ui::Rect)> bring, kiln::Function<ui::Rect(ui::Rect)> placeAfter) {
         return m.With<ResponderNode>(ResponderParams{ std::move(bring), std::move(placeAfter) });
     }

@@ -277,7 +277,7 @@ namespace kiln::foundation {
     }
 
     void AndroidView(ui::InteropViewFactory factory, const Modifier& modifier, AndroidViewOptions options, rt::Key key) {
-        rt::Composition& c = *rt::Composition::Current();
+        rt::Composition& c = rt::Composition::Here();
         auto& callbacks = c.Remember<CallbacksPtr>([] { return std::make_shared<Callbacks>(); }, {}, key);
         callbacks->factory = std::move(factory);
         callbacks->options = std::move(options);

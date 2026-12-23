@@ -138,8 +138,8 @@ namespace kiln::material3 {
             const auto colors = options.colors.value_or(SwitchDefaults::colors());
             const auto thumbShape = Value(SwitchTokens::HandleShape), trackShape = Value(SwitchTokens::TrackShape);
             const auto iconColor = colors.IconColor(options.enabled, checked);
-            const bool inset = bool(rt::Composition::Current()->Read(LocalRippleThemeConfiguration).focus);
-            auto& c = *rt::Composition::Current();
+            const bool inset = bool(rt::Composition::Here().Read(LocalRippleThemeConfiguration).focus);
+            auto& c = rt::Composition::Here();
             // Dragging the thumb (AnchoredDraggableState between unchecked at 0 and checked at the
             // track's travel); the settled value reports a change, and a new `checked` animates there.
             const anim::SpecPtr spec = Value(MotionSchemeKeyTokens::FastSpatial);
@@ -196,7 +196,7 @@ namespace kiln::material3 {
                 ripple.enableFocusIndication = !inset;
                 thumb = Background(Ripple(ripple)->Create(thumb, source), colors.ThumbColor(options.enabled, checked), thumbShape);
                 Box(thumb, ui::Alignment::Center(), false, [=] {
-                    if (options.thumbContent) rt::Composition::Current()->Provide(LocalContentColor, iconColor, options.thumbContent);
+                    if (options.thumbContent) rt::Composition::Here().Provide(LocalContentColor, iconColor, options.thumbContent);
                 });
             });
         });

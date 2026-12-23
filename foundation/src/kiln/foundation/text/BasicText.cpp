@@ -774,7 +774,7 @@ namespace kiln::foundation {
 
     void BasicText(const AnnotatedString& text, const Modifier& modifier, TextStyle style, BasicTextOptions options, rt::Key key) {
         // Inside a SelectionContainer: a selectable with an id that survives re-creation.
-        auto* comp = rt::Composition::Current();
+        auto* comp = &rt::Composition::Here();
         const auto registrar = comp->Read(selection::LocalSelectionRegistrar);
         const std::int64_t selectableId = rt::RememberSaveable<std::int64_t>(
             [&] { return registrar ? registrar->NextSelectableId() : selection::kInvalidSelectableId; }, rt::AutoSaver<std::int64_t>(),
@@ -831,9 +831,9 @@ namespace kiln::foundation {
         }
 
         // A child scope: hover / press / focus changes recompose only it.
-        rt::Composition::Current()->Child([text, m, selectionController, style = std::move(style), options = std::move(options), links = std::move(links),
+        rt::Composition::Here().Child([text, m, selectionController, style = std::move(style), options = std::move(options), links = std::move(links),
                                            placeholders = std::move(placeholders), inlines = std::move(inlines)]() mutable {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             // TextLinkScope: each link's style, merged with its focused / hovered / pressed
             // styles while those hold, goes in right after the link (so later spans still win).
             std::vector<std::shared_ptr<MutableInteractionSource>> sources;

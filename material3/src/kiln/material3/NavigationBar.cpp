@@ -147,7 +147,7 @@ namespace kiln::material3 {
 
     void NavigationBarItem(bool selected, kiln::Function<void()> onClick, kiln::Function<void()> icon, const ui::Modifier& modifier,
                            const NavigationBarItemOptions& o) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
         const NavigationBarItemColors colors = o.colors.value_or(NavigationBarItemDefaults::colors());
         const bool enabled = o.enabled, hasLabel = bool(o.label), alwaysShowLabel = o.alwaysShowLabel;
@@ -158,7 +158,7 @@ namespace kiln::material3 {
             // With a label shown, accessibility services need not repeat the icon's description.
             const bool clearSemantics = hasLabel && (alwaysShowLabel || selected);
             Box(clearSemantics ? ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}) : ui::Modifier{}, Alignment::TopStart(), false,
-                [=] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); });
+                [=] { rt::Composition::Here().Provide(LocalContentColor, iconColor, icon); });
         };
         const auto label = o.label;
         const auto styledLabel = [=] {
@@ -179,7 +179,7 @@ namespace kiln::material3 {
         m = Weight(std::move(m), 1);
         m = OnSizeChanged(std::move(m), [width](ui::IntSize size) { width->Set(size.width); });
         Box(m, Alignment::Center(), true, [=] {
-            auto& cc = *rt::Composition::Current();
+            auto& cc = rt::Composition::Here();
             const auto alpha = internal::AnimatedProgress(selected, Value(MotionSchemeKeyTokens::DefaultEffects), rt::Key(1));
             const auto size = internal::AnimatedProgress(selected, Value(MotionSchemeKeyTokens::FastSpatial), rt::Key(2));
             // The whole item is selectable, but only the pill shows the ripple: presses are

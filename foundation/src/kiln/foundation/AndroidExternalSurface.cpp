@@ -318,7 +318,7 @@ namespace kiln::foundation {
 
         Modifier SurfaceModifier(const Modifier& modifier, ui::ExternalSurfaceConfig config, const kiln::Function<void(AndroidExternalSurfaceHostScope&)>& onInit,
                                  rt::Key key) {
-            rt::Composition* c = rt::Composition::Current();
+            rt::Composition* c = &rt::Composition::Here();
             const bool embedded = config.embedded;
             auto& state = c->Remember<std::shared_ptr<SurfaceState>>([&] { return std::make_shared<SurfaceState>(embedded); }, {}, key);
             if (!state->initialized) {

@@ -65,7 +65,7 @@ namespace kiln::foundation {
     // rememberNavigationEventState(currentInfo, backInfo, forwardInfo).
     template<typename I>
     NavigationEventState<I>& RememberNavigationEventState(I current, std::vector<I> back = {}, std::vector<I> forward = {}, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& state = c.Remember<std::shared_ptr<NavigationEventState<I>>>([&] { return std::make_shared<NavigationEventState<I>>(current, back, forward); }, {}, key);
         auto* s = state.get();
         c.SideEffect([s, current = std::move(current), back = std::move(back), forward = std::move(forward)] {

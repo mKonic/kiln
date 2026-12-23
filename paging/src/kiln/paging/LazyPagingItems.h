@@ -79,7 +79,7 @@ namespace kiln::paging {
     // collectAsLazyPagingItems(): presents the flow's paged data while the caller is composed.
     template<typename T>
     LazyPagingItems<T>& CollectAsLazyPagingItems(const PagingDataFlow<T>& flow, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const rt::Keys keys(reinterpret_cast<std::uintptr_t>(flow.Identity()));
         auto& items = c.Remember<std::shared_ptr<LazyPagingItems<T>>>([&] { return std::make_shared<LazyPagingItems<T>>(flow); }, keys, key);
         std::shared_ptr<LazyPagingItems<T>> held = items;

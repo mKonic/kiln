@@ -278,10 +278,10 @@ namespace kiln {
         auto hostOwner = m_Lifecycle;
         ui::FullyDrawnReporter* fullyDrawn = m_FullyDrawn.get();
         content = [fullyDrawn, content = std::move(content)] {
-            rt::Composition::Current()->Provide(ui::LocalFullyDrawnReporter, fullyDrawn, content);
+            rt::Composition::Here().Provide(ui::LocalFullyDrawnReporter, fullyDrawn, content);
         };
         content = [config, is24Hour, window, owner, hostOwner, content = std::move(content)] {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             c->Provide(lifecycle::LocalViewModelStoreOwner, lifecycle::ViewModelStoreOwnerPtr(hostOwner), [c, hostOwner, config, is24Hour, window, owner, content] {
             c->Provide(lifecycle::LocalSavedStateRegistryOwner, lifecycle::SavedStateRegistryOwnerPtr(hostOwner), [c, hostOwner, config, is24Hour, window, owner, content] {
             c->Provide(lifecycle::LocalLifecycleOwner, lifecycle::LifecycleOwnerPtr(hostOwner), [c, config, is24Hour, window, owner, content] {
@@ -299,7 +299,7 @@ namespace kiln {
             });
         };
         m_Composition->SetContent([registry, dir, nested, tv, sound, insets, windowInfo, haptics, owner, a11yManager, content = std::move(content)] {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             c->Provide(ui::LocalActivityResultRegistry, &owner->ActivityResults(), [c, registry, dir, nested, tv, sound, insets, windowInfo, haptics, owner, a11yManager, content] {
             c->Provide(ui::LocalAccessibilityManager, a11yManager, [c, registry, dir, nested, tv, sound, insets, windowInfo, haptics, owner, content] {
             c->Provide(ui::LocalHapticFeedback, haptics, [c, registry, dir, nested, tv, sound, insets, windowInfo, owner, content] {

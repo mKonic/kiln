@@ -102,7 +102,7 @@ namespace kiln::material3::adaptive::navigation3 {
         std::shared_ptr<const S> RememberStrategy(BackNavigationBehavior behavior, const std::optional<PaneScaffoldDirective>& directive,
                                                   const ThreePaneScaffoldAdaptStrategies& adaptStrategies, const ThreePaneSceneStrategyOptions& options,
                                                   rt::Key key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const PaneScaffoldDirective d = directive ? *directive : CalculatePaneScaffoldDirective(CurrentWindowAdaptiveInfoV2());
             struct Cache { std::shared_ptr<const S> strategy; };
             auto& cache = c.Remember<std::shared_ptr<Cache>>([] { return std::make_shared<Cache>(); }, {}, key);

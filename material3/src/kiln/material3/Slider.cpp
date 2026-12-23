@@ -73,7 +73,7 @@ namespace kiln::material3 {
             return steps > 0 && !extreme ? RoundJava(float(length - corner * 2) * fraction) + corner : RoundJava(float(length) * fraction);
         }
         void Single(SliderState& state, kiln::Function<void(float)> onChange, const Modifier& modifier, const SliderOptions& o, bool vertical, bool topToBottom) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const bool rtl = c.Read(LocalLayoutDirection) == LayoutDirection::Rtl;
             state.Configure(vertical ? Orientation::Vertical : Orientation::Horizontal, rtl, vertical && !topToBottom);
             const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
@@ -138,7 +138,7 @@ namespace kiln::material3 {
     void VerticalSlider(SliderState& state, kiln::Function<void(float)> onChange, const Modifier& modifier, const SliderOptions& options, bool topToBottom) { Single(state, std::move(onChange), modifier, options, true, topToBottom); }
 
     void RangeSlider(RangeSliderState& state, kiln::Function<void(SliderRange)> onChange, const Modifier& modifier, const RangeSliderOptions& o) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         state.Configure(c.Read(LocalLayoutDirection) == LayoutDirection::Rtl);
         const auto startSource = o.startThumbInteractionSource ? o.startThumbInteractionSource : RememberInteractionSource();
         const auto endSource = o.endThumbInteractionSource ? o.endThumbInteractionSource : RememberInteractionSource();

@@ -52,7 +52,7 @@ namespace kiln::material3 {
     rt::Task<> ScrollFieldState::AnimateScrollToOption(int option) { co_await m_Pager->AnimateScrollToPage(TargetPage(option)); }
 
     std::shared_ptr<ScrollFieldState> RememberScrollFieldState(int itemCount, int index, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const int count = std::max(1, itemCount);
         // Around the middle of a long run of pages, on a page of `index`.
         const int initial = InfinitePageCount / 2 - (InfinitePageCount / 2 % count) + std::clamp(index, 0, count - 1);
@@ -84,7 +84,7 @@ namespace kiln::material3 {
                 const Color target = enabled ? (selected ? c.selectedContentColor : c.contentColor)
                                              : (selected ? c.disabledSelectedContentColor : c.disabledContentColor);
                 anim::SpecPtr spec = selectionAnimationSpec;
-                if (!spec) spec = rt::Composition::Current()->Read(internal::LocalSelectionAnimationSpec());
+                if (!spec) spec = rt::Composition::Here().Read(internal::LocalSelectionAnimationSpec());
                 if (!spec) spec = ScrollFieldDefaults::selectionAnimationSpec();
                 const float fraction = AnimateFloatAsState(selected ? 1.0f : 0.0f, spec);
                 const Color color = AnimateColorAsState(target, spec);
@@ -158,7 +158,7 @@ namespace kiln::material3 {
         po.userScrollEnabled = enabled;
         po.flingBehavior = foundation::AsFlingBehavior(options.flingBehavior ? options.flingBehavior : ScrollFieldDefaults::flingBehavior(state));
         const anim::SpecPtr selectionSpec = options.selectionAnimationSpec ? options.selectionAnimationSpec : ScrollFieldDefaults::selectionAnimationSpec();
-        rt::Composition::Current()->Provide(internal::LocalSelectionAnimationSpec(), selectionSpec, [=] {
+        rt::Composition::Here().Provide(internal::LocalSelectionAnimationSpec(), selectionSpec, [=] {
             VerticalPager(m, *pager, [=](int page) {
                 const int index = page % st->ItemCount();
                 const bool selected = pager->CurrentPage() == page;

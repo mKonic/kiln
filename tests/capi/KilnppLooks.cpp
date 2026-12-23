@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace {
     kpp::StyleProperty size() { return kpp::style_float_property("looks/size"); }
@@ -56,6 +57,11 @@ void kpp_looks_screen() {
         const auto snap = kpp::remember_state(std::string());
         kpp::lazy_column([](kpp::Lazy s) { s.items(5, [](int32_t) { kpp::spacer().size(10, 20); }); }).state(list).size(20, 60);
         kpp::text("Snap " + snap.get()).test_tag("snap").on_click([=] {
+            // For content only: refused here, and nothing falls over.
+            kpp::remember<int>([] { return 5; }) += 1;
+            auto own = kpp::remember_state(std::vector<int>{ 1 });
+            own.set({ 1, 2 });
+            kpp::text("nowhere " + std::to_string(own.get().size()));
             const auto to = kpp::snap_layout_provider_of(list, kpp::snap_position_custom([](const kiln_snap_position_item* i) {
                 return i->index == 2 && i->count == 5 ? i->item_size * 2 - 10 : 100000;
             }));

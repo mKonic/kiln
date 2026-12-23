@@ -14,7 +14,7 @@ namespace kiln::foundation::platform {
         // Remembers a T whose events are always those of the last run.
         template<typename T, typename Events, typename Made>
         T& WithEvents(const Events& events, Made made, rt::Key key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             T* out = nullptr;
             c.Section([&] {
                 out = &c.RememberNew<T>({}, {}, made);

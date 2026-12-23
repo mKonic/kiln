@@ -16,13 +16,13 @@ namespace kiln::foundation {
     using namespace ui;
 
     LambdaScrollableState& RememberScrollableState(kiln::Function<float(float)> consume, rt::Key key) {
-        auto& s = rt::Composition::Current()->RememberNew<LambdaScrollableState>({}, key, consume);
+        auto& s = rt::Composition::Here().RememberNew<LambdaScrollableState>({}, key, consume);
         s.SetConsume(std::move(consume));
         return s;
     }
 
     Scrollable2DState& RememberScrollable2DState(kiln::Function<Offset(Offset)> consume, rt::Key key) {
-        auto& s = rt::Composition::Current()->RememberNew<Scrollable2DState>({}, key, consume);
+        auto& s = rt::Composition::Here().RememberNew<Scrollable2DState>({}, key, consume);
         s.SetConsume(std::move(consume));
         return s;
     }

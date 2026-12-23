@@ -20,7 +20,7 @@ namespace kiln::material3::IconButtonDefaults {
     using foundation::ShapePtr;
 
     namespace {
-        Color LocalColor() { return rt::Composition::Current()->Read(LocalContentColor); }
+        Color LocalColor() { return rt::Composition::Here().Read(LocalContentColor); }
         IconButtonColors Transparent(Color content, Color disabled, float alpha) {
             return { Color::Transparent(), content, Color::Transparent(), disabled.WithAlpha(alpha) };
         }

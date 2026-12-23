@@ -152,13 +152,13 @@ namespace kiln::material3::internal {
     }
 
     std::shared_ptr<const ShapeWithHorizontalCenterOptically> RememberAnimatedShape(const std::shared_ptr<AnimatedShapeState>& state) {
-        return rt::Composition::Current()->Remember<std::shared_ptr<const ShapeWithHorizontalCenterOptically>>(
+        return rt::Composition::Here().Remember<std::shared_ptr<const ShapeWithHorizontalCenterOptically>>(
             [&] { return std::make_shared<AnimatedShape>(state); }, rt::Keys(std::hash<const void*>{}(state.get())));
     }
 
     std::shared_ptr<const ShapeWithHorizontalCenterOptically> RememberAnimatedShape(std::shared_ptr<const CornerBasedShape> currentShape, anim::SpecPtr spec,
                                                                                     std::size_t key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& state = c.Remember<std::shared_ptr<AnimatedShapeState>>([&] { return std::make_shared<AnimatedShapeState>(currentShape, spec); },
                                                                      rt::Keys(std::hash<const void*>{}(spec.get()), key));
         // LaunchedEffect(currentShape, state): keyed by the shape's value, as Kotlin's equality.

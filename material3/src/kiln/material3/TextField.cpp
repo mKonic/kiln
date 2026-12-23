@@ -43,7 +43,7 @@ namespace kiln::material3 {
 
         void MaterialTextField(bool outlined, TextFieldState& state, const ui::Modifier& modifier, const TextFieldOptions& o) {
             internal::Restartable([=, &state] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 auto source = o.interactionSource ? o.interactionSource
                                                   : c.Remember<std::shared_ptr<MutableInteractionSource>>([] { return std::make_shared<MutableInteractionSource>(); });
                 const TextFieldColors colors = o.colors ? *o.colors : outlined ? OutlinedTextFieldDefaults::colors() : TextFieldDefaults::colors();
@@ -100,7 +100,7 @@ namespace kiln::material3 {
     namespace {
         void MaterialSecureTextField(bool outlined, TextFieldState& state, const ui::Modifier& modifier, const SecureTextFieldOptions& o) {
             internal::Restartable([=, &state] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 auto source = o.interactionSource ? o.interactionSource
                                                   : c.Remember<std::shared_ptr<MutableInteractionSource>>([] { return std::make_shared<MutableInteractionSource>(); });
                 const TextFieldColors colors = o.colors ? *o.colors : outlined ? OutlinedTextFieldDefaults::colors() : TextFieldDefaults::colors();

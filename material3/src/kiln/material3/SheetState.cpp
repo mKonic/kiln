@@ -118,7 +118,7 @@ namespace kiln::material3 {
         std::shared_ptr<SheetState> RememberSheetState(SheetValues enabledValues, kiln::Function<bool(SheetValue)> confirmValueChange,
                                                        SheetValue initialValue, Dp positionalThreshold, Dp velocityThreshold,
                                                        std::optional<bool> partiallyExpandedDeterministic, rt::Key key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const ui::Density density = c.Read(ui::LocalDensity);
             const bool deterministic =
                 partiallyExpandedDeterministic.value_or(ComposeMaterial3Flags::isBottomSheetPartiallyExpandedDeterministicEnabled);
@@ -261,7 +261,7 @@ namespace kiln::material3 {
         }
 
         ui::Modifier SheetPredictiveBackScaling(ui::Modifier m, std::shared_ptr<SheetState> state, kiln::Function<float()> progress) {
-            const ui::Density d = rt::Composition::Current()->Read(ui::LocalDensity);
+            const ui::Density d = rt::Composition::Here().Read(ui::LocalDensity);
             return GraphicsLayer(std::move(m), [state, progress, d](GraphicsLayerParams& l) {
                 const float offset = state->Anchored().Offset();
                 const float h = l.size.height;
@@ -275,7 +275,7 @@ namespace kiln::material3 {
         }
 
         ui::Modifier ContentPredictiveBackScaling(ui::Modifier m, kiln::Function<float()> progress) {
-            const ui::Density d = rt::Composition::Current()->Read(ui::LocalDensity);
+            const ui::Density d = rt::Composition::Here().Read(ui::LocalDensity);
             return GraphicsLayer(std::move(m), [progress, d](GraphicsLayerParams& l) {
                 const float p = progress();
                 const float sx = SheetPredictiveBackScaleX(p, l.size.width, d), sy = SheetPredictiveBackScaleY(p, l.size.height, d);

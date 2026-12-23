@@ -306,7 +306,7 @@ namespace kiln::foundation {
     template<typename I, typename O>
     ActivityResultLauncher<I, O> RememberLauncherForActivityResult(std::shared_ptr<const ActivityResultContract<I, O>> contract,
                                                                    kiln::Function<void(const O&)> onResult, rt::Key key = {}) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         // rememberSaveable { UUID.randomUUID().toString() }
         const std::string& launcherKey = rt::RememberSaveable<std::string>([] {
             std::random_device rd;

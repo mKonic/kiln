@@ -69,7 +69,7 @@ namespace kiln::material3 {
 
     void ModalBottomSheet(kiln::Function<void()> onDismissRequest, const ui::Modifier& modifier, const ModalBottomSheetOptions& o,
                           kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto state = o.sheetState ? o.sheetState : RememberBottomSheetState(SheetValue::Hidden);
         const auto scope = internal::RememberCoroutineScope();
         const ModalBottomSheetProperties properties = o.properties;
@@ -114,19 +114,19 @@ namespace kiln::material3 {
         const auto shown = c.Remember<std::shared_ptr<rt::FrameGate>>([] { return std::make_shared<rt::FrameGate>(); });
         foundation::GatedDialog(settleToDismiss, dialog, [](BackProgress& events) { return HoldBack(events); }, [=] {
             // updateParameters: the sheet window's bar icons follow its content.
-            if (ui::Owner* window = rt::Composition::Current()->Read(ui::LocalOwner))
-                rt::Composition::Current()->SideEffect([window, lightStatusBars, lightNavigationBars] { window->SetSystemBarsAppearance(lightStatusBars, lightNavigationBars); });
+            if (ui::Owner* window = rt::Composition::Here().Read(ui::LocalOwner))
+                rt::Composition::Here().SideEffect([window, lightStatusBars, lightNavigationBars] { window->SetSystemBarsAppearance(lightStatusBars, lightNavigationBars); });
             ui::Modifier box = FillMax(ui::Modifier{}, Axis::Both);
             box = Semantics(std::move(box), [](ui::SemanticsConfiguration& s) { s.isTraversalGroup = true; });
             Box(box, ui::Alignment::TopStart(), false, [=] {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 const WindowInsets sheetInsets = cc.Remember<WindowInsets>([&] { return internal::SheetWindowInsets(state); }, rt::Keys(state.get()));
                 const auto alpha = cc.Remember<std::shared_ptr<anim::Animatable>>([] { return std::make_shared<anim::Animatable>(0.0f); });
                 const anim::SpecPtr effects = Value(MotionSchemeKeyTokens::DefaultEffects);
                 // isScrimVisible (derivedStateOf): read in its own scope, so a drag recomposes only this.
                 cc.Child([state, alpha, effects] {
                     const bool visible = state->TargetValue() != SheetValue::Hidden;
-                    rt::Composition::Current()->LaunchedEffect(rt::Keys(visible), [alpha, visible, effects]() -> rt::Task<> {
+                    rt::Composition::Here().LaunchedEffect(rt::Keys(visible), [alpha, visible, effects]() -> rt::Task<> {
                         return AnimateAlpha(alpha, visible ? 1.0f : 0.0f, effects);
                     });
                 });

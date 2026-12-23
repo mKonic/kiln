@@ -151,7 +151,7 @@ namespace kiln::foundation {
     }
 
     std::shared_ptr<AsyncImagePainter> RememberAsyncImagePainter(const image::ImageRequest& request, const AsyncImageOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         // A new painter (size and state) per request and loader, as Coil restarts on a new input.
         const rt::Keys keys(request.data, request.memoryCacheKey, request.diskCacheKey, request.width, request.height,
                             request.transformations.CacheKey(), reinterpret_cast<std::uintptr_t>(options.imageLoader), int(options.contentScale.kind));

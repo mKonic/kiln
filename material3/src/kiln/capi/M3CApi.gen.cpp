@@ -10073,8 +10073,7 @@ KILN_API kiln_m3_top_app_bar_state* kiln_m3_remember_top_app_bar_state(kiln_key 
         kiln_m3_top_app_bar_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberTopAppBarState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_top_app_bar_state>([] { return kiln_m3_top_app_bar_state{}; });
@@ -10249,8 +10248,7 @@ KILN_API kiln_m3_bottom_app_bar_state* kiln_m3_remember_bottom_app_bar_state(kil
         kiln_m3_bottom_app_bar_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberBottomAppBarState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_bottom_app_bar_state>([] { return kiln_m3_bottom_app_bar_state{}; });
@@ -10871,8 +10869,7 @@ KILN_API kiln_m3_sheet_state* kiln_m3_remember_bottom_sheet_state(kiln_key key, 
         kiln_m3_sheet_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberBottomSheetState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_sheet_state>([] { return kiln_m3_sheet_state{}; });
@@ -10946,8 +10943,7 @@ KILN_API kiln_m3_snackbar_host_state* kiln_m3_remember_snackbar_host_state(kiln_
         kiln_m3_snackbar_host_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::material3::RememberSnackbarHostState(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_snackbar_host_state>([] { return kiln_m3_snackbar_host_state{}; });
@@ -11042,8 +11038,7 @@ KILN_API kiln_m3_sheet_state* kiln_m3_remember_standard_bottom_sheet_state(kiln_
         kiln_m3_sheet_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberStandardBottomSheetState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_sheet_state>([] { return kiln_m3_sheet_state{}; });
@@ -11743,8 +11738,7 @@ KILN_API kiln_m3_carousel_state* kiln_m3_remember_carousel_state(kiln_key key, i
         kiln_m3_carousel_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberCarouselState(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_carousel_state>([] { return kiln_m3_carousel_state{}; });
@@ -12535,8 +12529,7 @@ KILN_API kiln_m3_date_picker_state* kiln_m3_remember_date_picker_state(kiln_key 
         kiln_m3_date_picker_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberDatePickerState(a0, a1, a2, a3, a4, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_date_picker_state>([] { return kiln_m3_date_picker_state{}; });
@@ -12632,8 +12625,7 @@ KILN_API kiln_m3_date_range_picker_state* kiln_m3_remember_date_range_picker_sta
         kiln_m3_date_range_picker_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberDateRangePickerState(a0, a1, a2, a3, a4, a5, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_date_range_picker_state>([] { return kiln_m3_date_range_picker_state{}; });
@@ -13237,8 +13229,7 @@ KILN_API kiln_m3_floating_toolbar_state* kiln_m3_remember_floating_toolbar_state
         kiln_m3_floating_toolbar_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberFloatingToolbarState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_floating_toolbar_state>([] { return kiln_m3_floating_toolbar_state{}; });
@@ -13409,8 +13400,7 @@ KILN_API kiln_m3_tooltip_state* kiln_m3_remember_tooltip_state(kiln_key key, boo
         kiln_m3_tooltip_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberTooltipState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_tooltip_state>([] { return kiln_m3_tooltip_state{}; });
@@ -14598,8 +14588,7 @@ KILN_API kiln_m3_sheet_state* kiln_m3_remember_modal_bottom_sheet_state(kiln_key
         kiln_m3_sheet_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberModalBottomSheetState(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_sheet_state>([] { return kiln_m3_sheet_state{}; });
@@ -14657,8 +14646,7 @@ KILN_API kiln_m3_drawer_state* kiln_m3_remember_drawer_state(kiln_key key, kiln_
         kiln_m3_drawer_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberDrawerState(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_drawer_state>([] { return kiln_m3_drawer_state{}; });
@@ -14946,8 +14934,7 @@ KILN_API kiln_m3_pull_to_refresh_state* kiln_m3_remember_pull_to_refresh_state(k
         kiln_m3_pull_to_refresh_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberPullToRefreshState(kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_pull_to_refresh_state>([] { return kiln_m3_pull_to_refresh_state{}; });
@@ -15134,8 +15121,7 @@ KILN_API kiln_m3_scroll_field_state* kiln_m3_remember_scroll_field_state(kiln_ke
         kiln_m3_scroll_field_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberScrollFieldState(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_scroll_field_state>([] { return kiln_m3_scroll_field_state{}; });
@@ -15252,8 +15238,7 @@ KILN_API kiln_m3_search_bar_state* kiln_m3_remember_search_bar_state(kiln_key ke
         kiln_m3_search_bar_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberSearchBarState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_search_bar_state>([] { return kiln_m3_search_bar_state{}; });
@@ -15275,8 +15260,7 @@ KILN_API kiln_m3_search_bar_state* kiln_m3_remember_contained_search_bar_state(k
         kiln_m3_search_bar_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberContainedSearchBarState(a0, a1, a2, a3, a4, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_search_bar_state>([] { return kiln_m3_search_bar_state{}; });
@@ -15298,8 +15282,7 @@ KILN_API kiln_m3_search_bar_state* kiln_m3_remember_search_bar_with_gap_state(ki
         kiln_m3_search_bar_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberSearchBarWithGapState(a0, a1, a2, a3, a4, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_search_bar_state>([] { return kiln_m3_search_bar_state{}; });
@@ -15319,8 +15302,7 @@ KILN_API kiln_m3_search_bar_scroll_state* kiln_m3_remember_search_bar_scroll_sta
         kiln_m3_search_bar_scroll_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberSearchBarScrollState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_search_bar_scroll_state>([] { return kiln_m3_search_bar_scroll_state{}; });
@@ -15701,8 +15683,7 @@ KILN_API kiln_m3_slider_state* kiln_m3_remember_slider_state(kiln_key key, float
         kiln_m3_slider_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::material3::RememberSliderState(a0, a1, a2, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_slider_state>([] { return kiln_m3_slider_state{}; });
@@ -15723,8 +15704,7 @@ KILN_API kiln_m3_range_slider_state* kiln_m3_remember_range_slider_state(kiln_ke
         kiln_m3_range_slider_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::material3::RememberRangeSliderState(a0, a1, a2, a3, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_range_slider_state>([] { return kiln_m3_range_slider_state{}; });
@@ -16019,8 +15999,7 @@ KILN_API kiln_m3_swipe_to_dismiss_state* kiln_m3_remember_swipe_to_dismiss_state
         kiln_m3_swipe_to_dismiss_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberSwipeToDismissBoxState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_swipe_to_dismiss_state>([] { return kiln_m3_swipe_to_dismiss_state{}; });
@@ -16264,8 +16243,7 @@ KILN_API kiln_m3_time_picker_state* kiln_m3_remember_time_picker_state(kiln_key 
         kiln_m3_time_picker_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberTimePickerState(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_time_picker_state>([] { return kiln_m3_time_picker_state{}; });
@@ -16286,8 +16264,7 @@ KILN_API kiln_m3_time_picker_state* kiln_m3_remember_time_picker_state_at(kiln_k
         kiln_m3_time_picker_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberTimePickerState(a0, a1, a2, a3, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_time_picker_state>([] { return kiln_m3_time_picker_state{}; });
@@ -16538,8 +16515,7 @@ KILN_API kiln_m3_wide_rail_state* kiln_m3_remember_wide_rail_state(kiln_key key,
         kiln_m3_wide_rail_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::RememberWideNavigationRailState(a0, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_m3_wide_rail_state>([] { return kiln_m3_wide_rail_state{}; });

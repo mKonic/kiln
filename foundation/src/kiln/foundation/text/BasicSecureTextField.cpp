@@ -122,7 +122,7 @@ namespace kiln::foundation {
     }
 
     void BasicSecureTextField(TextFieldState& state, const Modifier& modifier, BasicSecureTextFieldOptions options, rt::Key key) {
-        auto& comp = *rt::Composition::Current();
+        auto& comp = rt::Composition::Here();
         auto controller = comp.Remember<std::shared_ptr<SecureController>>([] { return std::make_shared<SecureController>(); }, {}, key);
         auto& tx = comp.Remember<std::shared_ptr<Transformations>>([controller] {
             auto t = std::make_shared<Transformations>();

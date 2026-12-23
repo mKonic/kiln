@@ -1573,8 +1573,7 @@ class Generator:
     def remember_handle(self, retm, ret):
         h = next(h for h in self.handles.values() if f'{h.c}*' == retm.c)
         shared = canon(strip_ref(ret)[0]).startswith('std::shared_ptr<')
-        lines = ['    auto* cp = kiln::rt::Composition::Current();',
-                 '    if (!cp) throw std::logic_error("a remember call outside content");',
+        lines = ['    auto* cp = &kiln::rt::Composition::Here();',
                  '    auto& c = *cp;',
                  '    auto scope = kiln::rt::RememberCoroutineScope();',
                  f'    auto& h = c.Remember<{h.c}>([] {{ return {h.c}{{}}; }});']

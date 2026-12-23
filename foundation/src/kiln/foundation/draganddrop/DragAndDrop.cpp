@@ -94,7 +94,7 @@ namespace kiln::foundation {
         }
 
         Modifier Source(Modifier m, std::shared_ptr<const kiln::Function<void(DrawScope&)>> draw, DragTransferData transferData) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             auto state = c->Remember<std::shared_ptr<SourceState>>([] { return std::make_shared<SourceState>(); });
             m = m.With<DragAndDropSourceNode>(SourceParams{ state, std::make_shared<const DragTransferData>(std::move(transferData)), std::move(draw) });
             return PointerInput(std::move(m), rt::Keys(state.get()), [state](PointerInputScope& s) { return DefaultStartDetector(s, state); });

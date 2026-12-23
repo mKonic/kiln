@@ -592,3 +592,29 @@ KILN_TEST(CTest_keysDialsDropsAndPads) {
     KILN_CHECK(strcmp(kiln_state_text_value(hears.pad), "down") == 0);
     kiln_test_close(t);
 }
+
+static int64_t wait_ms;
+static void ask_outside(void* user) {
+    (void)user;
+    wait_ms = kiln_recommended_timeout_ms(4000, true, true, true);
+    kiln_report_drawn();
+    kiln_m3_color_scheme colors;
+    kiln_m3_color_scheme_init(&colors);
+    kiln_m3_material_theme_color_scheme(KILN_HERE, &colors);
+    kiln_state_i64* count = kiln_remember_state_i64(KILN_HERE, 5);
+    kiln_state_i64_set(count, kiln_state_i64_value(count) + 1);
+    kiln_m3_text(KILN_HERE, "Nowhere", NULL, NULL);
+    ++*(int*)user;
+}
+static void asks_outside(void* user) { kiln_m3_button(KILN_HERE, (kiln_fn){ .call = ask_outside, .user = user }, NULL, NULL, (kiln_fn){ .call = add }); }
+
+/* What is for content only says so in a click, and nothing falls over. */
+KILN_TEST(CTest_contentCallsInAClickAreRefused) {
+    int clicks = 0;
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_set_content(t, (kiln_fn){ .call = asks_outside, .user = &clicks });
+    KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Add")));
+    KILN_CHECK(clicks == 1 && wait_ms == 0);
+    KILN_CHECK(!kiln_test_node_exists(kiln_test_text(t, "Nowhere")));
+    kiln_test_close(t);
+}

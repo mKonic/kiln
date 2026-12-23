@@ -136,7 +136,7 @@ namespace kiln::sqlite::plain {
         auto db = database.Get();
         std::string names;
         for (const auto& t : tables) names += t + '\n';
-        rt::Composition::Current()->LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(db.get()), input.value, names),
+        rt::Composition::Here().LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(db.get()), input.value, names),
             [db, tables, work = Over(work), done = std::move(done)] { return RunObserve(db, tables, work, done); }, key);
     }
 

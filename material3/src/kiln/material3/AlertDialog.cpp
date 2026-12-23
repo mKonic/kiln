@@ -29,7 +29,7 @@ namespace kiln::material3 {
 
         // ProvideContentColorTextStyle
         void ProvideColorAndStyle(Color color, const text::TextStyle& style, const kiln::Function<void()>& content) {
-            rt::Composition::Current()->Provide(LocalContentColor, color, [=] { ProvideTextStyle(style, content); });
+            rt::Composition::Here().Provide(LocalContentColor, color, [=] { ProvideTextStyle(style, content); });
         }
 
         ui::LayoutDirection Flip(ui::LayoutDirection d) { return d == ui::LayoutDirection::Ltr ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr; }
@@ -37,11 +37,11 @@ namespace kiln::material3 {
         // AlertDialogFlowRow: the confirm button comes after the dismiss one in a row, before it
         // once they wrap into a column (the row runs in the flipped direction).
         void AlertDialogFlowRow(Dp mainAxisSpacing, Dp crossAxisSpacing, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const ui::LayoutDirection original = c.Read(ui::LocalLayoutDirection);
             c.Provide(ui::LocalLayoutDirection, Flip(original), [=] {
                 FlowRow({}, Arrangement::SpacedBy(mainAxisSpacing), Arrangement::SpacedBy(crossAxisSpacing), ui::AlignmentV::Top(),
-                        [original, content] { rt::Composition::Current()->Provide(ui::LocalLayoutDirection, original, content); });
+                        [original, content] { rt::Composition::Here().Provide(ui::LocalLayoutDirection, original, content); });
             });
         }
 
@@ -60,7 +60,7 @@ namespace kiln::material3 {
             so.tonalElevation = p.tonalElevation;
             Surface(modifier, so, [p] {
                 Column(Padding({}, DialogPadding()), Arrangement::Top(), ui::AlignmentH::Start(), [p] {
-                    auto& c = *rt::Composition::Current();
+                    auto& c = rt::Composition::Here();
                     if (p.icon) {
                         c.Provide(LocalContentColor, p.iconContentColor, [=] {
                             Box(AlignInColumn(Padding({}, PaddingValues{ Dp(0), Dp(0), Dp(0), Dp(16) }), ui::AlignmentH::CenterHorizontally()),
@@ -125,7 +125,7 @@ namespace kiln::material3 {
         p.iconContentColor = o.iconContentColor.value_or(AlertDialogDefaults::iconContentColor());
         p.titleContentColor = o.titleContentColor.value_or(AlertDialogDefaults::titleContentColor());
         p.textContentColor = o.textContentColor.value_or(AlertDialogDefaults::textContentColor());
-        const Dp mics = rt::Composition::Current()->Read(LocalMinimumInteractiveComponentSize);
+        const Dp mics = rt::Composition::Here().Read(LocalMinimumInteractiveComponentSize);
         const float fromMics = (mics.Specified() ? mics.value : 0.0f) - ButtonDefaults::MinHeight().value;
         const Dp crossSpacing(std::clamp(ButtonsCrossAxisSpacing.value - fromMics, 0.0f, ButtonsCrossAxisSpacing.value));
         const auto dismiss = o.dismissButton;

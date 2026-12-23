@@ -4086,8 +4086,7 @@ KILN_API kiln_activity_launcher* kiln_remember_activity_launcher(kiln_key key, k
         kiln_activity_launcher* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberActivityLauncher(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_activity_launcher>([] { return kiln_activity_launcher{}; });
@@ -4105,8 +4104,7 @@ KILN_API kiln_picker* kiln_remember_picker(kiln_key key, kiln_fn_picked on_picke
         kiln_picker* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberPicker(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_picker>([] { return kiln_picker{}; });
@@ -4124,8 +4122,7 @@ KILN_API kiln_camera_app* kiln_remember_camera_app(kiln_key key, kiln_fn_bool on
         kiln_camera_app* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberCameraApp(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_camera_app>([] { return kiln_camera_app{}; });
@@ -4143,8 +4140,7 @@ KILN_API kiln_permission_launcher* kiln_remember_permission_launcher(kiln_key ke
         kiln_permission_launcher* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberPermissionLauncher(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_permission_launcher>([] { return kiln_permission_launcher{}; });
@@ -4249,8 +4245,7 @@ KILN_API kiln_browser_session* kiln_remember_browser_session(kiln_key key, const
         kiln_browser_session* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberBrowserSession(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_browser_session>([] { return kiln_browser_session{}; });
@@ -4268,8 +4263,7 @@ KILN_API kiln_sign_in_page* kiln_remember_sign_in_page(kiln_key key, kiln_fn_sig
         kiln_sign_in_page* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberSignInPage(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_sign_in_page>([] { return kiln_sign_in_page{}; });
@@ -4286,8 +4280,7 @@ KILN_API kiln_credential_manager* kiln_remember_credential_manager(kiln_key key)
         kiln_credential_manager* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberCredentialManager(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_credential_manager>([] { return kiln_credential_manager{}; });
@@ -4689,8 +4682,7 @@ KILN_API kiln_path_area* kiln_remember_path_area(kiln_key key) {
         kiln_path_area* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberPathArea(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_path_area>([] { return kiln_path_area{}; });
@@ -4911,8 +4903,7 @@ KILN_API kiln_screen* kiln_remember_screen(kiln_key key) {
         kiln_screen* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberScreen(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_screen>([] { return kiln_screen{}; });
@@ -4959,8 +4950,7 @@ KILN_API kiln_typed_input* kiln_remember_typed_input(kiln_key key, const kiln_ty
         kiln_typed_input* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberTypedInput(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_typed_input>([] { return kiln_typed_input{}; });
@@ -4978,8 +4968,7 @@ KILN_API kiln_back_gesture* kiln_remember_back_gesture(kiln_key key, const kiln_
         kiln_back_gesture* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberBackGesture(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_back_gesture>([] { return kiln_back_gesture{}; });
@@ -5255,8 +5244,7 @@ KILN_API kiln_authenticator* kiln_remember_authenticator(kiln_key key, const kil
         kiln_authenticator* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberAuthenticator(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_authenticator>([] { return kiln_authenticator{}; });
@@ -5430,8 +5418,7 @@ KILN_API kiln_text_to_speech* kiln_remember_text_to_speech(kiln_key key, const k
         kiln_text_to_speech* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberTextToSpeech(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_text_to_speech>([] { return kiln_text_to_speech{}; });
@@ -5450,8 +5437,7 @@ KILN_API kiln_speech_recognizer* kiln_remember_speech_recognizer(kiln_key key, c
         kiln_speech_recognizer* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::platform::RememberSpeechRecognizer(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_speech_recognizer>([] { return kiln_speech_recognizer{}; });

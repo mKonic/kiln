@@ -185,7 +185,7 @@ namespace kiln::material3 {
     namespace WavyProgressIndicatorDefaults {
         Color indicatorColor() { return Value(tokens::ProgressIndicatorTokens::ActiveIndicatorColor); }
         Color trackColor() { return Value(tokens::ProgressIndicatorTokens::TrackColor); }
-        gfx::Stroke linearIndicatorStroke() { return { rt::Composition::Current()->Read(ui::LocalDensity).ToPx(Dp(4)), 4, gfx::StrokeCap::Round }; }
+        gfx::Stroke linearIndicatorStroke() { return { rt::Composition::Here().Read(ui::LocalDensity).ToPx(Dp(4)), 4, gfx::StrokeCap::Round }; }
         gfx::Stroke linearTrackStroke() { return linearIndicatorStroke(); }
         gfx::Stroke circularIndicatorStroke() { return linearIndicatorStroke(); }
         gfx::Stroke circularTrackStroke() { return linearIndicatorStroke(); }

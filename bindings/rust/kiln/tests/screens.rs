@@ -243,3 +243,29 @@ fn keys_dials_drops_and_pads() {
         said.assert_content("pad");
     });
 }
+
+#[test]
+fn content_calls_in_a_click_are_refused() {
+    run(|t| {
+        t.show(|| {
+            column().content(|| {
+                let said = remember_state(String::new());
+                text("Ask").on_click(move || {
+                    let _ = (recommended_timeout_ms(4000), current_network(), m3::colors(), remember_interaction_source());
+                    *remember(|| 5) += 1;
+                    let own = remember_state(vec![1, 2]);
+                    own.set(vec![3]);
+                    let count = remember_state(5);
+                    count.set(count.get() + 1);
+                    let _ = (remember_lazy_list_state(), remember_text_field_state(""));
+                    text("Nowhere");
+                    said.set("still here".into());
+                });
+                text(said.get()).test_tag("said");
+            });
+        });
+        t.text("Ask").click();
+        t.tag("said").assert_content("still here");
+        t.text("Nowhere").assert_gone();
+    });
+}

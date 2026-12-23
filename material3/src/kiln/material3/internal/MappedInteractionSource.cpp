@@ -18,7 +18,7 @@ namespace kiln::material3::internal {
 
     std::shared_ptr<MutableInteractionSource> RememberMappedInteractionSource(const std::shared_ptr<MutableInteractionSource>& source,
                                                                                kiln::Function<ui::Offset()> delta) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& mapping = c.Remember<std::shared_ptr<Mapping>>([] { return std::make_shared<Mapping>(); },
                                                              rt::Keys(std::uintptr_t(source.get())));
         mapping->delta = std::move(delta);

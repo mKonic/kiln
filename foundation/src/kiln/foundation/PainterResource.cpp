@@ -163,7 +163,7 @@ namespace kiln::foundation {
     namespace {
         // The remember key: the drawable and what picks its variant.
         std::string ResourceKey(const char* name) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             const ui::Configuration& config = c->Read(ui::LocalConfiguration);
             const ui::Density d = c->Read(ui::LocalDensity);
             return (std::string(name) + "|" + (config.IsNightModeActive() ? "n" : "d") + "|" + std::to_string(d.density) + "|" +
@@ -172,14 +172,14 @@ namespace kiln::foundation {
     }
 
     ImageVectorPtr VectorResource(ui::DrawableRes id) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         const std::string key = ResourceKey(id.name);
         const float density = c->Read(ui::LocalDensity).density;
         return c->Remember<ImageVectorPtr>([&] { return BuildVectorResource(ui::ReadDrawableResource(id).vector, density); }, rt::Keys(key));
     }
 
     gfx::ImageBitmap ImageResource(ui::DrawableRes id) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         const std::string key = ResourceKey(id.name);
         return c->Remember<gfx::ImageBitmap>([&] {
             const ui::DrawableResource d = ui::ReadDrawableResource(id);
@@ -189,7 +189,7 @@ namespace kiln::foundation {
     }
 
     std::shared_ptr<Painter> PainterResource(ui::DrawableRes id) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         const std::string key = ResourceKey(id.name);
         // Read once per key: a vector or a bitmap.
         auto& resource = c->Remember<std::shared_ptr<const ui::DrawableResource>>(

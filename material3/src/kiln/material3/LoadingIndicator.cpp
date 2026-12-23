@@ -90,7 +90,7 @@ namespace kiln::material3 {
             const auto sequence = MorphSequence(polygons, !progress);
             std::shared_ptr<AnimationState> state;
             if (!progress) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 state = c.Remember<std::shared_ptr<AnimationState>>([] { return std::make_shared<AnimationState>(); });
                 if (state->sequence != sequence) { state->index.Set(0); state->sequence = sequence; }
                 c.LaunchedEffect(rt::Keys(std::hash<const void*>{}(sequence.get())), [state, sequence] { return RunMorphs(state, sequence); });

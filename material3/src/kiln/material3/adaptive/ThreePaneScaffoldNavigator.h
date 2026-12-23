@@ -166,7 +166,7 @@ namespace kiln::material3::adaptive {
         ThreePaneScaffoldNavigator<T>& RememberThreePaneScaffoldNavigator(PaneScaffoldDirective directive, ThreePaneScaffoldAdaptStrategies strategies,
                                                                           bool historyAware, std::vector<ThreePaneScaffoldDestinationItem<T>> initialHistory,
                                                                           rt::Saver<T> keySaver, rt::Key key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             // The history is what is saved; the navigator is rebuilt around it.
             auto& history = rt::RememberSaveable<std::vector<ThreePaneScaffoldDestinationItem<T>>>([&] { return initialHistory; }, HistorySaver<T>(keySaver), {}, key);
             auto& navigator = c.RememberNew<ThreePaneScaffoldNavigator<T>>({}, key, history, directive, strategies, historyAware);
@@ -228,7 +228,7 @@ namespace kiln::material3::adaptive {
     // runs, then navigates back (or returns when cancelled).
     template<typename T>
     void ThreePaneScaffoldPredictiveBackHandler(ThreePaneScaffoldNavigator<T>& navigator, BackNavigationBehavior backBehavior) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto* np = &navigator;
         c.Child([np, backBehavior] {
             foundation::PredictiveBackHandler(np->CanNavigateBack(backBehavior),

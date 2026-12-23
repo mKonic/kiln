@@ -32,7 +32,7 @@ namespace kiln::foundation {
             return fresh;
         }
     }
-    NestedScroller& RememberNestedScroller(rt::Key key) { return rt::Composition::Current()->RememberNew<NestedScroller>({}, key); }
+    NestedScroller& RememberNestedScroller(rt::Key key) { return rt::Composition::Here().RememberNew<NestedScroller>({}, key); }
     Modifier NestedScrollBy(Modifier m, NestedScrolling scrolling) { return NestedScroll(std::move(m), ConnectionOf(std::move(scrolling))); }
     Modifier NestedScrollBy(Modifier m, NestedScrolling scrolling, NestedScroller& scroller) {
         return NestedScroll(std::move(m), ConnectionOf(std::move(scrolling)), scroller.Dispatcher());
@@ -86,7 +86,7 @@ namespace kiln::foundation {
     }
     void OnInteractions(std::shared_ptr<MutableInteractionSource> source, kiln::Function<void(Interaction::Kind, Interaction::Phase, Offset)> callback, rt::Key key) {
         struct Watch { kiln::Function<void(Interaction::Kind, Interaction::Phase, Offset)> run; };
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         c->Section([&] {
             auto box = Latest(Watch{ std::move(callback) });
             c->DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(source.get())), [box, source]() -> kiln::Function<void()> {
@@ -149,8 +149,8 @@ namespace kiln::foundation {
         return IndicationMod(std::move(m), std::move(source), std::move(indication));
     }
 
-    Turn& RememberTurn(rt::Key key) { return rt::Composition::Current()->RememberNew<Turn>({}, key); }
-    ScrollAnimator& RememberScrollAnimator(rt::Key key) { return rt::Composition::Current()->RememberNew<ScrollAnimator>({}, key); }
+    Turn& RememberTurn(rt::Key key) { return rt::Composition::Here().RememberNew<Turn>({}, key); }
+    ScrollAnimator& RememberScrollAnimator(rt::Key key) { return rt::Composition::Here().RememberNew<ScrollAnimator>({}, key); }
 
     // --- Touch pads that are not the screen --------------------------------------------------------------
 
@@ -218,7 +218,7 @@ namespace kiln::foundation {
         return m_Owner ? m_Owner->Devices().All() : *none;
     }
     AttachedDevices& RememberAttachedDevices(rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         return c.RememberNew<AttachedDevices>({}, key, c.Read(ui::LocalOwner));
     }
 

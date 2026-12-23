@@ -25,7 +25,7 @@ namespace kiln::material3 {
 
     std::shared_ptr<BottomSheetScaffoldState> RememberBottomSheetScaffoldState(std::shared_ptr<SheetState> bottomSheetState,
                                                                                std::shared_ptr<SnackbarHostState> snackbarHostState, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (!bottomSheetState)
             bottomSheetState = RememberBottomSheetState(SheetValue::PartiallyExpanded, SheetValues{ false, true }, {}, key);
         const auto ownHost = c.Remember<std::shared_ptr<SnackbarHostState>>([] { return std::make_shared<SnackbarHostState>(); }, {}, key);
@@ -67,7 +67,7 @@ namespace kiln::material3 {
         };
 
         void StandardBottomSheet(const StandardSheetParams& p) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto state = p.state;
             const anim::SpecPtr showMotion = Value(MotionSchemeKeyTokens::DefaultSpatial);
             const anim::SpecPtr hideMotion = Value(MotionSchemeKeyTokens::FastEffects);
@@ -261,7 +261,7 @@ namespace kiln::material3 {
 
     void BottomSheetScaffold(kiln::Function<void()> sheetContent, const ui::Modifier& modifier, const BottomSheetScaffoldOptions& o,
                              kiln::Function<void(const PaddingValues&)> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto scaffold = o.scaffoldState ? o.scaffoldState : RememberBottomSheetScaffoldState();
         const Color container = o.containerColor.value_or(MaterialTheme::colorScheme().surface);
         const Color contentColor = o.contentColor.value_or(ContentColorFor(container));
@@ -286,7 +286,7 @@ namespace kiln::material3 {
         const auto hostState = scaffold->snackbarHostState;
         Box(Background(FillMax(modifier, Axis::Both), container), ui::Alignment::TopStart(), false, [=] {
             // LocalContentColor rather than a Surface: a Surface clips, which takes touches in tests.
-            rt::Composition::Current()->Provide(LocalContentColor, contentColor, [=] {
+            rt::Composition::Here().Provide(LocalContentColor, contentColor, [=] {
                 Layout({},
                        { topBar ? topBar : [] {},
                          [content, peek] { content(PaddingValues{ Dp(0), Dp(0), Dp(0), peek }); },

@@ -294,7 +294,7 @@ namespace kiln::foundation::platform {
     WorkList FindWork(const WorkFilter& f) { return WorkList(work::GetWorkInfos(ToQuery(f))); }
     void OnWork(const WorkFilter& f, kiln::Function<void(const WorkList&)> callback, rt::Key key) {
         using Callback = kiln::Function<void(const WorkList&)>;
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto latest = c.Remember<std::shared_ptr<Callback>>([] { return std::make_shared<Callback>(); }, {}, key);
         *latest = std::move(callback);
         std::string what;

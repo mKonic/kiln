@@ -243,6 +243,8 @@ namespace kiln::rt {
         // same call site in this scope by their order.
         std::uint64_t NodeKeyHash(const Group& g) const;
         static Composition* Current();
+        // The same where there must be one: what is for content only throws std::logic_error elsewhere.
+        static Composition& Here();
         // Every live composition (the main content and measure-time ones such as lazy items);
         // the host recomposes all of them each frame.
         static bool RecomposeAll();
@@ -553,7 +555,7 @@ namespace kiln::rt {
     // effect can read it without restarting when a captured input changes.
     template<typename T>
     const State<T>& RememberUpdatedState(T value, Key key = {}) {
-        auto& state = Composition::Current()->RememberNew<State<T>>({}, key, value);
+        auto& state = Composition::Here().RememberNew<State<T>>({}, key, value);
         state.Set(std::move(value));
         return state;
     }
@@ -577,7 +579,7 @@ namespace kiln::rt {
     };
     template<typename T>
     State<T>& ProduceState(T initial, Keys keys, kiln::Function<Task<>(ProduceStateScope<T>)> producer, Key key = {}) {
-        Composition* c = Composition::Current();
+        Composition* c = &Composition::Here();
         State<T>& state = c->RememberState(std::move(initial), key);
         State<T>* ptr = &state;
         c->LaunchedEffect(std::move(keys), [ptr, producer = std::move(producer)]() -> Task<> { return producer(ProduceStateScope<T>{ *ptr }); }, key);
@@ -594,7 +596,7 @@ namespace kiln::rt {
             : m_Content(std::make_shared<kiln::Function<void(P...)>>(std::move(content))), m_Handle(std::make_shared<MovableHandle>()) {}
         void operator()(P... args) const {
             auto fn = m_Content;
-            Composition::Current()->Movable(m_Handle, [fn, args...] { (*fn)(args...); });
+            Composition::Here().Movable(m_Handle, [fn, args...] { (*fn)(args...); });
         }
         bool operator==(const MovableContent& o) const { return m_Handle == o.m_Handle; }
     private:

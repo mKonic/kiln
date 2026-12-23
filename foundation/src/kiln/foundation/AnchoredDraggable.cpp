@@ -45,7 +45,7 @@ namespace kiln::foundation {
     }
 
     Modifier AnchoredDraggable(Modifier m, AnchoredDragTarget& state, Orientation orientation, AnchoredDraggableOptions options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto box = c.Remember<std::shared_ptr<AnchoredBox>>([] { return std::make_shared<AnchoredBox>(); });
         box->state = &state;
         box->orientation = orientation;

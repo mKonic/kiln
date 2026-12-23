@@ -88,7 +88,11 @@ void kiln_main(kiln_app* a) {
 * **Strings** you pass are UTF-8 and copied.
 * **Callback objects.** What a callback receives (a draw scope, measurables and
   placeables, layout coordinates, a text layout result) is valid until it returns.
-* **Threads.** Composable calls work only inside content, on the main thread. States are set there too:
+* **Content only.** Composable calls work only inside content, on the main thread, and so do those that read
+  the theme, the window or the device: `kiln_current_*`, `kiln_window_size`, `kiln_recommended_timeout_ms`,
+  the colours and shapes of Material 3. For a click or a timer, read it in content and let the callback
+  keep it. Elsewhere they log "called outside content" and give zeros or `NULL`.
+* **Threads.** States are set on the main thread too:
   `kiln_post` runs a callback on it from any other thread, and `kiln_background_start` does work on a
   background thread and gives the result to the main one (`background_start` in kiln++ and Rust).
 * **Errors.** No C++ exception crosses the API. A call that fails logs and does nothing.

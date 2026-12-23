@@ -31,7 +31,7 @@ namespace kiln::material3 {
         ui::Modifier m = FillMax(modifier, Axis::Both);
         if (o.onClick) {
             // The latest onClick, for the gesture handler that outlives this composition.
-            auto& latest = rt::Composition::Current()->Remember<std::shared_ptr<kiln::Function<void()>>>([] { return std::make_shared<kiln::Function<void()>>(); });
+            auto& latest = rt::Composition::Here().Remember<std::shared_ptr<kiln::Function<void()>>>([] { return std::make_shared<kiln::Function<void()>>(); });
             *latest = o.onClick;
             const auto onClick = [latest] { if (*latest) (*latest)(); };
             m = PointerInput(std::move(m), rt::Keys(), [onClick](PointerInputScope& s) { return Taps(s, onClick); });

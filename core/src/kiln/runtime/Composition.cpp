@@ -2,6 +2,7 @@
 #include "kiln/runtime/EffectContext.h"
 #include "kiln/Trace.h"
 
+#include <stdexcept>
 #include <cstdlib>
 #include <optional>
 #include <kiln/Function.h>
@@ -336,6 +337,10 @@ namespace kiln::rt {
     }
 
     Composition* Composition::Current() { return t_Current; }
+    Composition& Composition::Here() {
+        if (!t_Current) throw std::logic_error("called outside content: it can only be used while content is composed, not in a click or a timer");
+        return *t_Current;
+    }
 
     void Composition::SetContent(kiln::Function<void()> content) {
         m_Deactivated = false;

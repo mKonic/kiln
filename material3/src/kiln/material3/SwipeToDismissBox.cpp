@@ -34,7 +34,7 @@ namespace kiln::material3 {
 
     namespace SwipeToDismissBoxDefaults {
         kiln::Function<float(float)> positionalThreshold() {
-            const ui::Density d = rt::Composition::Current()->Read(ui::LocalDensity);
+            const ui::Density d = rt::Composition::Here().Read(ui::LocalDensity);
             return [px = d.ToPx(ui::Dp(56))](float) { return px; };
         }
     }
@@ -65,7 +65,7 @@ namespace kiln::material3 {
 
     void SwipeToDismissBox(std::shared_ptr<SwipeToDismissBoxState> state, kiln::Function<void()> backgroundContent, const ui::Modifier& modifier,
                            const SwipeToDismissBoxOptions& o, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         AnchoredDraggableOptions drag;
         drag.enabled = o.gesturesEnabled && state->SettledValue() == SwipeToDismissBoxValue::Settled;
         // AnchoredDraggableDefaults.flingBehavior with the state's positional threshold.

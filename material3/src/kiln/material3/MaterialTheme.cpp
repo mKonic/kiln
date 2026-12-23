@@ -11,7 +11,7 @@
 namespace kiln::material3 {
 
     namespace {
-        rt::Composition& Comp() { return *rt::Composition::Current(); }
+        rt::Composition& Comp() { return rt::Composition::Here(); }
         // LocalUsingExpressiveTheme
         rt::Local<bool> LocalUsingExpressiveTheme{ false };
     }

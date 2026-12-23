@@ -453,8 +453,7 @@ KILN_API kiln_glass_ink* kiln_glass_remember_ink(kiln_key key, const kiln_glass_
         kiln_glass_ink* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::glass::RememberGlassInk(a0));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_glass_ink>([] { return kiln_glass_ink{}; });

@@ -196,7 +196,7 @@ namespace kiln::navigation {
     // LocalOwnersProvider: the entry as LocalLifecycleOwner, LocalViewModelStoreOwner and
     // LocalSavedStateRegistryOwner, and its saveable state, kept under its id.
     void LocalOwnersProvider(const EntryPtr& entry, rt::SaveableStateHolder& holder, kiln::Function<void()> content) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         c->Provide(lifecycle::LocalLifecycleOwner, lifecycle::LifecycleOwnerPtr(entry), [c, &holder, entry, content = std::move(content)] {
             c->Provide(lifecycle::LocalViewModelStoreOwner, lifecycle::ViewModelStoreOwnerPtr(entry), [c, &holder, entry, content] {
                 c->Provide(lifecycle::LocalSavedStateRegistryOwner, lifecycle::SavedStateRegistryOwnerPtr(entry),
@@ -264,7 +264,7 @@ namespace kiln::navigation {
     }
 
     void NavHost(NavHostController& navController, std::shared_ptr<NavGraph> graph, const Modifier& modifier, const NavHostOptions& options, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         NavHostController* nc = &navController;
         c.Child([&c, nc, graph, modifier, options] {
             // The entries follow the composition's lifecycle owner (the activity's, a scene's...).
@@ -453,14 +453,14 @@ namespace kiln::navigation {
 
     void NavHost(NavHostController& navController, const std::string& startDestination, const kiln::Function<void(NavGraphBuilder&)>& builder,
                  const Modifier& modifier, const NavHostOptions& options, std::optional<std::string> route, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& graph = c.Remember<std::shared_ptr<NavGraph>>([&] { return navController.CreateGraph(startDestination, route, builder); },
                                                             rt::Keys(startDestination, route.value_or(std::string())), key);
         NavHost(navController, graph, modifier, options, key);
     }
 
     void DialogHost(DialogNavigator& dialogNavigator, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         DialogNavigator* dn = &dialogNavigator;
         c.Child([&c, dn] {
             rt::SaveableStateHolder& holder = rt::RememberSaveableStateHolder();
@@ -475,7 +475,7 @@ namespace kiln::navigation {
                 auto list = toDispose;
                 c.Section([&c, dn, entry, destination, holderPtr, list] {
                     foundation::Dialog([dn, entry] { dn->Dismiss(entry); }, destination->dialogProperties, [&c, dn, entry, destination, holderPtr, list] {
-                        auto& cc = *rt::Composition::Current();
+                        auto& cc = rt::Composition::Here();
                         (void)c;
                         cc.DisposableEffect(rt::Keys(entry.get()), [dn, entry, list] {
                             list->Add(entry);

@@ -95,7 +95,7 @@ namespace kiln::material3 {
         }
 
         void ProvideContentColor(Color color, kiln::Function<void()> content) {
-            rt::Composition::Current()->Provide(LocalContentColor, color, std::move(content));
+            rt::Composition::Here().Provide(LocalContentColor, color, std::move(content));
         }
 
         // shapeByInteraction: morphs between corner-based shapes; others switch at once.
@@ -138,7 +138,7 @@ namespace kiln::material3 {
         void ExpressiveItemContent(bool selected, kiln::Function<void()> onClick, kiln::Function<void()> text, const Modifier& modifier,
                                    const MenuItemOptions& o, ItemColors colors, const MenuItemShapes& shapes) {
             internal::Restartable([=] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
                 const anim::SpecPtr expandAndShrinkSpec = Value(MotionSchemeKeyTokens::FastSpatial), fadeSpec = Value(MotionSchemeKeyTokens::FastEffects),
                                     morphSpec = Value(MotionSchemeKeyTokens::FastSpatial), colorSpec = Value(MotionSchemeKeyTokens::FastEffects);
@@ -408,7 +408,7 @@ namespace kiln::material3 {
 
         std::shared_ptr<const DropdownMenuPopupPositionProvider> rememberDropdownMenuPopupPositionProvider(const MenuAnchorPosition& anchorPosition,
                                                                                                          DpOffset offset) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const Density density = c.Read(LocalDensity);
             return c.Remember<std::shared_ptr<const DropdownMenuPopupPositionProvider>>(
                 [&] { return std::make_shared<DropdownMenuPopupPositionProvider>(offset, density, anchorPosition); },
@@ -436,7 +436,7 @@ void internal::DropdownMenuContent(const Modifier& modifier, MutableTransitionSt
 
     void DropdownMenu(bool expanded, kiln::Function<void()> onDismissRequest, const Modifier& modifier, const DropdownMenuOptions& o,
                       kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& expandedState = c.RememberNew<MutableTransitionState<bool>>({}, {}, false);
         expandedState.SetTargetState(expanded);
         ScrollState& scrollState = o.scrollState ? *o.scrollState : RememberScrollState();
@@ -466,7 +466,7 @@ void internal::DropdownMenuContent(const Modifier& modifier, MutableTransitionSt
     void DropdownMenuPopup(bool expanded, kiln::Function<void()> onDismissRequest, const Modifier& modifier,
                            std::shared_ptr<const DropdownMenuPopupPositionProvider> provider, kiln::Function<void()> content,
                            std::optional<PopupProperties> properties) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& expandedState = c.RememberNew<MutableTransitionState<bool>>({}, {}, false);
         expandedState.SetTargetState(expanded);
         if (!(expandedState.CurrentState() || expandedState.TargetState())) return;
@@ -480,7 +480,7 @@ void internal::DropdownMenuContent(const Modifier& modifier, MutableTransitionSt
     }
 
     void DropdownMenuGroup(const MenuGroupShapes& shapes, const Modifier& modifier, const DropdownMenuGroupOptions& o, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
         const bool hovered = source->IsHovered();
         auto& hasBeenHovered = c.RememberState(false);

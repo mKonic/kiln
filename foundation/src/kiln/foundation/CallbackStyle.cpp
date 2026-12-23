@@ -84,7 +84,7 @@ namespace kiln::foundation {
     }
     ElementStyleState& RememberElementStyleState(std::shared_ptr<MutableInteractionSource> source, rt::Key key) {
         const rt::Keys of(source.get());
-        return rt::Composition::Current()->RememberNew<ElementStyleState>(of, key, std::make_shared<MutableStyleState>(std::move(source)));
+        return rt::Composition::Here().RememberNew<ElementStyleState>(of, key, std::make_shared<MutableStyleState>(std::move(source)));
     }
 
     // --- Styles -----------------------------------------------------------------------------------
@@ -142,12 +142,12 @@ namespace kiln::foundation {
     }
 
     ResolvedStyle& RememberResolvedStyle(const StylePtr& style, rt::Key key) {
-        auto& kept = rt::Composition::Current()->RememberNew<ResolvedStyle>({}, key, std::make_shared<StyleResolver>(CommonStyle()));
+        auto& kept = rt::Composition::Here().RememberNew<ResolvedStyle>({}, key, std::make_shared<StyleResolver>(CommonStyle()));
         kept.Get()->SetStyle(style ? *style : CommonStyle());
         return kept;
     }
     ResolvedStyle& RememberResolvedStyle(const StylePtr& style, ElementStyleState& state, rt::Key key) {
-        auto& kept = rt::Composition::Current()->RememberNew<ResolvedStyle>(rt::Keys(&state), key, std::make_shared<StyleResolver>(CommonStyle(), state.Get()));
+        auto& kept = rt::Composition::Here().RememberNew<ResolvedStyle>(rt::Keys(&state), key, std::make_shared<StyleResolver>(CommonStyle(), state.Get()));
         kept.Get()->SetStyle(style ? *style : CommonStyle());
         return kept;
     }

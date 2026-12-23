@@ -228,7 +228,7 @@ namespace kiln::foundation {
     }
 
     std::shared_ptr<OverscrollEffect> RememberOverscrollEffect(rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto& factory = c.Read(LocalOverscrollFactory);
         return c.Remember<std::shared_ptr<OverscrollEffect>>([&] { return factory ? factory->CreateOverscrollEffect() : nullptr; },
                                                              rt::Keys(reinterpret_cast<std::uintptr_t>(factory.get())), key);

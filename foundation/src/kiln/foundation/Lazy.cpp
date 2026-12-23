@@ -401,13 +401,13 @@ namespace kiln::foundation {
     }
 
     kiln::Function<float()> LazyItemFadeReader() {
-        ItemAnim* a = rt::Composition::Current() ? rt::Composition::Current()->Read(LocalItemAnim) : nullptr;
+        ItemAnim* a = rt::Composition::Current() ? rt::Composition::Here().Read(LocalItemAnim) : nullptr;
         if (!a) return nullptr;
         return [a] { return a->has ? a->fade.Float() : 1.0f; };
     }
 
     Modifier AnimateItem(Modifier m, LazyItemAnimationSpecs specs) {
-        ItemAnim* a = rt::Composition::Current() ? rt::Composition::Current()->Read(LocalItemAnim) : nullptr;
+        ItemAnim* a = rt::Composition::Current() ? rt::Composition::Here().Read(LocalItemAnim) : nullptr;
         if (!a) return m;   // not in a lazy item
         a->specs = std::move(specs);
         a->has = true;
@@ -1104,7 +1104,7 @@ namespace kiln::foundation {
                 ItemAnim* anim = AnimFor(key.value).get();
                 std::shared_ptr<ui::PinnableContainer> pin = slot.pin;
                 slot.composition->SetContent([this, index, reg, anim, pin] {
-                    auto* c = rt::Composition::Current();
+                    auto* c = &rt::Composition::Here();
                     c->Provide(LocalItemParentSize, static_cast<const rt::State<IntSize>*>(&parentMaxSize), [this, index, reg, c, anim, pin] {
                         c->Provide(LocalItemAnim, anim, [this, index, reg, c, pin] {
                             c->Provide(ui::LocalPinnableContainer, pin, [this, index, reg, c] {
@@ -3086,7 +3086,7 @@ namespace kiln::foundation {
                         const kiln::Function<Modifier(Modifier)>& extra = {}, bool reverseLayout = false,
                         OverscrollParam overscroll = std::nullopt,
                         std::shared_ptr<const BringIntoViewSpec> bringIntoView = nullptr) {
-            auto& comp = *rt::Composition::Current();
+            auto& comp = rt::Composition::Here();
             auto& core = comp.Remember<std::shared_ptr<LazyCore>>([] { return std::make_shared<LazyCore>(); }, {}, key);
             core->vertical = vertical;
             core->context = comp.CurrentScope();
@@ -3455,7 +3455,7 @@ namespace kiln::foundation {
             }
         };
         Modifier ParentSize(Modifier m, float fraction, bool width, bool height) {
-            const rt::State<IntSize>* state = rt::Composition::Current() ? rt::Composition::Current()->Read(LocalItemParentSize) : nullptr;
+            const rt::State<IntSize>* state = rt::Composition::Current() ? rt::Composition::Here().Read(LocalItemParentSize) : nullptr;
             return m.With<ParentSizeNode>(ParentSizeParams{ state, fraction, width, height });
         }
     }

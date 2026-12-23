@@ -518,7 +518,7 @@ namespace kiln::material3 {
 
     void ButtonGroup(kiln::Function<void(ButtonGroupMenuState&)> overflowIndicator, const Modifier& modifier,
                      kiln::Function<void(ButtonGroupScope&)> content, const ButtonGroupOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto scope = std::make_shared<ButtonGroupScope>(Value(MotionSchemeKeyTokens::FastSpatial));
         if (content) content(*scope);
         auto menuState = rt::RememberSaveable<std::shared_ptr<ButtonGroupMenuState>>([] { return std::make_shared<ButtonGroupMenuState>(); },

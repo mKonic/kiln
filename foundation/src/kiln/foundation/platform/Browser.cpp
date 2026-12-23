@@ -97,7 +97,7 @@ namespace kiln::foundation::platform {
     bool BrowserSession::CheckRelation(int relation, const std::string& origin) { return session && session->ValidateRelationship(relation, origin); }
     bool BrowserSession::SetActionButton(const ui::CustomTabIcon& icon, const std::string& description) { return session && session->SetActionButton(icon, description); }
     BrowserSession& RememberBrowserSession(BrowserEvents events, const std::string& packageName, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         auto& b = c->RememberNew<BrowserSession>({}, key);
         *b.events = std::move(events);
         c->DisposableEffect(rt::Keys(std::hash<std::string>{}(packageName)), [&b, packageName]() -> kiln::Function<void()> {
@@ -133,7 +133,7 @@ namespace kiln::foundation::platform {
         return Start(*this, AuthTabRequest::ForHttps(AuthTabIntent(Colored(*this, options)), url, host, path));
     }
     SignInPage& RememberSignInPage(kiln::Function<void(int, const std::optional<std::string>&)> onResult, rt::Key key) {
-        auto& p = rt::Composition::Current()->RememberNew<SignInPage>({}, key);
+        auto& p = rt::Composition::Here().RememberNew<SignInPage>({}, key);
         static const std::shared_ptr<const ActivityResultContract<AuthTabRequest, AuthResult>> contract = std::make_shared<const contracts::AuthenticateUser>();
         p.launcher = RememberLauncherForActivityResult<AuthTabRequest, AuthResult>(contract, [onResult = std::move(onResult)](const AuthResult& r) {
             if (onResult) onResult(r.resultCode, r.resultUri);
@@ -202,6 +202,6 @@ namespace kiln::foundation::platform {
             // Nothing to clear.
         }
     }
-    CredentialManager& RememberCredentialManager(rt::Key key) { return rt::Composition::Current()->RememberNew<CredentialManager>({}, key); }
+    CredentialManager& RememberCredentialManager(rt::Key key) { return rt::Composition::Here().RememberNew<CredentialManager>({}, key); }
 
 }

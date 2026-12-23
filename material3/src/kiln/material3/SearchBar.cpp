@@ -72,7 +72,7 @@ namespace kiln::material3 {
 
         // getWindowContainerHeight (the screen height in dp).
         Dp WindowContainerHeight() {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const int fromConfig = c.Read(ui::LocalConfiguration).screenHeightDp;
             if (fromConfig > 0) return Dp(float(fromConfig));
             if (const ui::Owner* owner = c.Read(ui::LocalOwner)) {
@@ -353,7 +353,7 @@ namespace kiln::material3 {
 
         std::shared_ptr<SearchBarScrollBehavior> enterAlwaysSearchBarScrollBehavior(std::shared_ptr<SearchBarScrollState> scrollState, kiln::Function<bool()> canScroll,
                                                                                    anim::SpecPtr snap, std::shared_ptr<const anim::DecaySpec> fling, bool reverseLayout) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             if (!scrollState) scrollState = RememberSearchBarScrollState();
             if (!snap) snap = Value(MotionSchemeKeyTokens::DefaultEffects);
             if (!fling) {
@@ -455,7 +455,7 @@ namespace kiln::material3 {
 
         void SearchInputField(TextFieldState& state, const FieldParams& p, const SearchBarInputFieldOptions& o) {
             internal::Restartable([=, &state] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const bool focused = p.source->IsFocused();
                 const std::string searchSemantics = GetString(Strings::SearchBarSearch);
                 const std::string suggestionsAvailable = GetString(Strings::SuggestionsAvailable);
@@ -516,7 +516,7 @@ namespace kiln::material3 {
         void InputField(TextFieldState& textFieldState, std::shared_ptr<SearchBarState> bar, kiln::Function<void(std::string)> onSearch, const ui::Modifier& modifier,
                         const SearchBarInputFieldOptions& o) {
             internal::Restartable([=, &textFieldState] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
                 const bool focused = source->IsFocused();
                 ui::Owner* owner = c.Read(ui::LocalOwner);
@@ -578,7 +578,7 @@ namespace kiln::material3 {
         void InputField(TextFieldState& state, kiln::Function<void(std::string)> onSearch, bool expanded, kiln::Function<void(bool)> onExpandedChange,
                         const ui::Modifier& modifier, const SearchBarInputFieldOptions& o) {
             internal::Restartable([=, &state] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
                 const bool focused = source->IsFocused();
                 ui::Owner* owner = c.Read(ui::LocalOwner);

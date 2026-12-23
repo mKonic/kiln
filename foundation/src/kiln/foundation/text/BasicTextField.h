@@ -57,7 +57,7 @@ namespace kiln::foundation {
     // fields inside start no input session and show no keyboard (hardware keys still edit them).
     inline rt::Local<bool> LocalPlatformTextInputBlocked{ false };
     inline void BlockPlatformTextInput(kiln::Function<void()> content) {
-        rt::Composition::Current()->Provide(LocalPlatformTextInputBlocked, true, std::move(content));
+        rt::Composition::Here().Provide(LocalPlatformTextInputBlocked, true, std::move(content));
     }
 
 }

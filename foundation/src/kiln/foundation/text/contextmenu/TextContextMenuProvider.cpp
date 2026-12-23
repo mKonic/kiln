@@ -90,7 +90,7 @@ namespace kiln::foundation {
         // A host icon as a 24 dp painter box, tinted (standard and theme icons) or as drawn.
         void IconBox(const std::optional<ui::HostIcon>& icon, std::optional<Color> tint) {
             if (!icon || icon->width <= 0 || icon->height <= 0) return;
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& painter = c.Remember<std::shared_ptr<Painter>>([&] {
                 return std::make_shared<BitmapPainter>(gfx::ImageBitmap::FromPixels(icon->width, icon->height, icon->rgba, true));
             }, rt::Keys(reinterpret_cast<std::uintptr_t>(icon->rgba.data()), icon->width, icon->height));
@@ -103,7 +103,7 @@ namespace kiln::foundation {
         // DefaultTextContextMenuDropdown: the data's items (standard ones with the platform's
         // strings and action mode icons), classification items and separators.
         void DefaultTextContextMenuDropdown(TextContextMenuSession& session, const TextContextMenuData& data) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             ui::Owner* owner = c.Read(ui::LocalOwner);
             const ui::ContextMenuHost* host = owner ? &owner->ContextMenu() : nullptr;
             const int iconPx = int(std::lround(ContextMenuSpec::IconSizeDp * (owner ? owner->GetDensity().density : 1.0f)));
@@ -154,8 +154,8 @@ namespace kiln::foundation {
         }
 
         void OpenContextMenu(const std::shared_ptr<BasicTextContextMenuProvider::Session>& session) {
-            rt::Composition::Current()->Child([session] {
-                auto& c = *rt::Composition::Current();
+            rt::Composition::Here().Child([session] {
+                auto& c = rt::Composition::Here();
                 auto& provider = c.Remember<std::shared_ptr<const PopupPositionProvider>>([&] {
                     return std::make_shared<MaintainWindowPositionPopupPositionProvider>(std::make_shared<RootPointPositionProvider>(session->dataProvider));
                 }, rt::Keys(reinterpret_cast<std::uintptr_t>(session->dataProvider.get())));
@@ -169,7 +169,7 @@ namespace kiln::foundation {
     }
 
     void ProvideDefaultPlatformTextContextMenuProviders(kiln::Function<Modifier()> modifier, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (c.Read(LocalTextContextMenuDropdownProvider)) {
             Box(modifier ? modifier() : Modifier{}, Alignment::TopStart(), true, content);
             return;
@@ -182,7 +182,7 @@ namespace kiln::foundation {
         c.Provide(LocalTextContextMenuDropdownProvider, static_cast<TextContextMenuProvider*>(raw), [modifier, content, raw] {
             Box(modifier ? modifier() : Modifier{}, Alignment::TopStart(), true, [content, raw] {
                 content();
-                rt::Composition::Current()->Child([raw] { raw->ContextMenu(); }, rt::Key(0xd20c));
+                rt::Composition::Here().Child([raw] { raw->ContextMenu(); }, rt::Key(0xd20c));
             });
         });
     }
@@ -255,7 +255,7 @@ namespace kiln::foundation {
     }
 
     Modifier ShowTextContextMenuOnSecondaryClick(Modifier m, kiln::Function<rt::Task<>(Offset)> onPreShowContextMenu) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         TextContextMenuProvider* provider = c.Read(LocalTextContextMenuDropdownProvider);
         auto& anchor = c.Remember<std::shared_ptr<GestureAnchor>>([] { return std::make_shared<GestureAnchor>(); });
         auto pre = std::make_shared<kiln::Function<rt::Task<>(Offset)>>(std::move(onPreShowContextMenu));

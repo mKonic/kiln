@@ -285,7 +285,7 @@ namespace kiln::foundation {
 
     namespace {
         void SubcomposeLayoutWith(const std::shared_ptr<State>& state, const Modifier& modifier, SubcomposeMeasure measure, rt::Key key) {
-            auto& comp = *rt::Composition::Current();
+            auto& comp = rt::Composition::Here();
             state->measure = std::move(measure);
             state->context = comp.CurrentScope();
             auto st = state;
@@ -434,7 +434,7 @@ namespace kiln::foundation {
     }
 
     void SubcomposeLayout(const Modifier& modifier, SubcomposeMeasure measure, rt::Key key) {
-        auto& comp = *rt::Composition::Current();
+        auto& comp = rt::Composition::Here();
         auto& state = comp.Remember<std::shared_ptr<State>>([] { return std::make_shared<State>(); }, {}, key);
         SubcomposeLayoutWith(state, modifier, std::move(measure), key);
     }

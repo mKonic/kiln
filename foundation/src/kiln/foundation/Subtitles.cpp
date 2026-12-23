@@ -245,7 +245,7 @@ namespace kiln::foundation {
         TextMeasurer* m = &measurer;
 #if defined(__ANDROID__)
         if (options.output == SubtitleOutput::Web) {
-            const auto density = rt::Composition::Current()->Read(ui::LocalDensity).density;
+            const auto density = rt::Composition::Here().Read(ui::LocalDensity).density;
             auto html = detail::SubtitleHtml(cues, style, textSize, bottomPadding, density);
             std::erase_if(cues, [](const Cue& cue) { return !cue.bitmap; });
             Box(DrawBehind(modifier, [bitmaps = std::move(cues)](ui::DrawScope& d) {

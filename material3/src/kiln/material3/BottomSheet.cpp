@@ -78,7 +78,7 @@ namespace kiln::material3 {
     }
 
     void BottomSheet(const ui::Modifier& modifier, const BottomSheetOptions& o, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto state = o.state ? o.state : RememberBottomSheetState(SheetValue::Hidden);
         const anim::SpecPtr showMotion = Value(MotionSchemeKeyTokens::DefaultSpatial);
         const anim::SpecPtr hideMotion = Value(MotionSchemeKeyTokens::FastEffects);
@@ -101,7 +101,7 @@ namespace kiln::material3 {
 
         void BottomSheetImpl(kiln::Function<float()> predictiveBackProgress, const ui::Modifier& modifier, std::shared_ptr<SheetState> state,
                              const BottomSheetOptions& o, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const std::string paneTitle = GetString(Strings::BottomSheetPaneTitle);
             const ui::Density density = c.Read(ui::LocalDensity);
             const anim::SpecPtr spatialFlingSpec = Value(MotionSchemeKeyTokens::DefaultSpatial);

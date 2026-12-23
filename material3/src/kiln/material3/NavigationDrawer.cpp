@@ -86,7 +86,7 @@ namespace kiln::material3 {
         // Shared by the modal and dismissible drawers: the motion specs, density and the focus
         // request when the drawer opens.
         std::shared_ptr<ui::FocusRequester> DrawerCommon(const std::shared_ptr<DrawerState>& state, bool withDraggableSpec) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto focus = c.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
             const anim::SpecPtr openMotion = Value(MotionSchemeKeyTokens::DefaultSpatial);
             const anim::SpecPtr closeMotion = Value(MotionSchemeKeyTokens::FastEffects);
@@ -145,7 +145,7 @@ namespace kiln::material3 {
         }
 
         std::shared_ptr<DrawerPredictiveBackState> DrawerPredictiveBackHandler(const std::shared_ptr<DrawerState>& state) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto back = c.Remember<std::shared_ptr<DrawerPredictiveBackState>>([] { return std::make_shared<DrawerPredictiveBackState>(); });
             const auto scope = internal::RememberCoroutineScope();
             const bool rtl = c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
@@ -183,7 +183,7 @@ namespace kiln::material3 {
         };
 
         void DrawerSheet(const ui::Modifier& modifier, const DrawerSheetParams& p, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const ui::Density density = c.Read(ui::LocalDensity);
             const Dp maxWidth = NavigationDrawerTokens::ContainerWidth;
             const float maxWidthPx = density.ToPx(maxWidth);
@@ -353,7 +353,7 @@ namespace kiln::material3 {
 
     void ModalNavigationDrawer(kiln::Function<void()> drawerContent, const ui::Modifier& modifier, const ModalNavigationDrawerOptions& o,
                                kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto state = o.drawerState ? o.drawerState : RememberDrawerState(DrawerValue::Closed);
         const auto scope = internal::RememberCoroutineScope();
         const ui::Density density = c.Read(ui::LocalDensity);
@@ -395,7 +395,7 @@ namespace kiln::material3 {
 
     void DismissibleNavigationDrawer(kiln::Function<void()> drawerContent, const ui::Modifier& modifier, const DismissibleNavigationDrawerOptions& o,
                                      kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto state = o.drawerState ? o.drawerState : RememberDrawerState(DrawerValue::Closed);
         const auto scope = internal::RememberCoroutineScope();
         const auto anchorsInitialized = c.Remember<std::shared_ptr<bool>>([] { return std::make_shared<bool>(false); });
@@ -482,7 +482,7 @@ namespace kiln::material3 {
 
     void NavigationDrawerItem(kiln::Function<void()> label, bool selected, kiln::Function<void()> onClick, const ui::Modifier& modifier,
                               const NavigationDrawerItemOptions& o) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const NavigationDrawerItemColors colors = o.colors.value_or(NavigationDrawerItemDefaults::colors());
         ui::Modifier m = Semantics(modifier, [](ui::SemanticsConfiguration& s) { s.role = ui::Role::Tab; });
         m = SizeIn(std::move(m), Dp::Unspecified(), NavigationDrawerTokens::ActiveIndicatorHeight, Dp::Unspecified(), Dp::Unspecified());
@@ -494,13 +494,13 @@ namespace kiln::material3 {
         (void)c;
         Surface(selected, std::move(onClick), m, surface, [=] {
             Row(Padding({}, PaddingValues{ Dp(16), Dp(0), Dp(24), Dp(0) }), Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 if (icon) {
                     cc.Provide(LocalContentColor, colors.IconColor(selected), icon);
                     Spacer(Width({}, Dp(12)));
                 }
                 Box(Weight({}, 1), ui::Alignment::TopStart(), false, [=] {
-                    rt::Composition::Current()->Provide(LocalContentColor, colors.TextColor(selected), label);
+                    rt::Composition::Here().Provide(LocalContentColor, colors.TextColor(selected), label);
                 });
                 if (badge) {
                     Spacer(Width({}, Dp(12)));

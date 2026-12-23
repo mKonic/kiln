@@ -864,7 +864,7 @@ namespace kiln::foundation {
             opt.reverseDirection = !reverseScrolling;
             // ScrollableDefaults.reverseDirection: RTL flips horizontal scrolling again.
             if (!vertical && rt::Composition::Current() &&
-                rt::Composition::Current()->Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl)
+                rt::Composition::Here().Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl)
                 opt.reverseDirection = !opt.reverseDirection;
             // rememberOverscrollEffect(): Android's default is the stretch.
             opt.overscroll = overscroll ? *overscroll : RememberOverscrollEffect();
@@ -924,7 +924,7 @@ namespace kiln::foundation {
         // ScrollableDefaults.reverseDirection.
         opt.reverseDirection = !o.reverseScrolling;
         if (orientation == Orientation::Horizontal && rt::Composition::Current() &&
-            rt::Composition::Current()->Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl)
+            rt::Composition::Here().Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl)
             opt.reverseDirection = !opt.reverseDirection;
         opt.overscroll = o.overscroll ? *o.overscroll : RememberOverscrollEffect();
         m = ClipScrollableContainer(std::move(m), orientation);

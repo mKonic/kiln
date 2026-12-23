@@ -26,8 +26,8 @@ namespace kiln::foundation {
     }
 
     void HandlePopup(kiln::Function<Offset()> positionProvider, float referenceX, kiln::Function<void()> content, Key key) {
-        rt::Composition::Current()->Child([positionProvider, referenceX, content] {
-            auto& c = *rt::Composition::Current();
+        rt::Composition::Here().Child([positionProvider, referenceX, content] {
+            auto& c = rt::Composition::Here();
             auto& provider = c.Remember<std::shared_ptr<HandlePositionProvider>>(
                 [&] { auto p = std::make_shared<HandlePositionProvider>(); p->referenceX = referenceX; return p; },
                 rt::Keys(referenceX));

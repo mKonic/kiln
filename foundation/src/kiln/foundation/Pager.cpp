@@ -321,7 +321,7 @@ namespace kiln::foundation {
                 return snap.Position(layout, page, before, after, index, count);
             };
             config.flingBehavior = options.flingBehavior ? options.flingBehavior : PagerFlingBehavior(state);
-            const bool rtl = rt::Composition::Current() && rt::Composition::Current()->Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl;
+            const bool rtl = rt::Composition::Current() && rt::Composition::Here().Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl;
             config.bringIntoViewSpec = std::make_shared<PagerBringIntoView>(st, rtl && !vertical, CurrentBringIntoViewSpec());
             std::shared_ptr<NestedScrollConnection> connection = options.pageNestedScrollConnection;
             if (!connection) connection = PageNestedScrollConnection(state, vertical ? Orientation::Vertical : Orientation::Horizontal);
@@ -336,7 +336,7 @@ namespace kiln::foundation {
             // pagerSemantics: page up/down (vertical) or left/right to the previous/next page.
             Modifier m = modifier;
             if (options.userScrollEnabled) {
-                auto& comp = *rt::Composition::Current();
+                auto& comp = rt::Composition::Here();
                 auto job = comp.Remember<std::shared_ptr<rt::Job>>([] { return std::make_shared<rt::Job>(); });
                 m = Semantics(std::move(m), [st, vertical, job](SemanticsConfiguration& c) {
                     auto back = [st, job] {

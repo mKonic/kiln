@@ -40,14 +40,14 @@ namespace kiln::lifecycle {
     }
 
     std::shared_ptr<ViewModelStoreProvider> RememberViewModelStoreProvider(ViewModelStoreOwnerPtr parent, SavedState defaultArgs, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         const std::string providerKey = "ViewModelStoreProvider:" + std::to_string(c->CompositeKey(key));
         return RememberViewModelStoreProvider(providerKey, std::move(parent), std::move(defaultArgs), key);
     }
 
     std::shared_ptr<ViewModelStoreProvider> RememberViewModelStoreProvider(const std::string& providerKey, ViewModelStoreOwnerPtr parent,
                                                                            SavedState defaultArgs, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         if (!parent) parent = CurrentViewModelStoreOwner();
         if (!parent) throw std::logic_error("CompositionLocal LocalViewModelStoreOwner not present");
         auto& provider = c->Remember<std::shared_ptr<ViewModelStoreProvider>>(
@@ -68,7 +68,7 @@ namespace kiln::lifecycle {
 
     ViewModelStoreOwnerPtr RememberViewModelStoreOwner(const std::shared_ptr<ViewModelStoreProvider>& provider, const std::string& ownerKey,
                                                        SavedStateRegistryOwnerPtr savedStateRegistryOwner, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         auto& owner = c->Remember<ViewModelStoreOwnerPtr>(
             [&] { return provider->GetOrCreateOwner(ownerKey, savedStateRegistryOwner.get()); },
             rt::Keys(static_cast<const void*>(provider.get()), ownerKey, static_cast<const void*>(savedStateRegistryOwner.get())), key);
@@ -81,7 +81,7 @@ namespace kiln::lifecycle {
     }
 
     ViewModelStoreOwnerPtr RememberViewModelStoreOwner(ViewModelStoreOwnerPtr parent, SavedState defaultArgs, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         const std::string k = std::to_string(c->CompositeKey(key));
         auto provider = RememberViewModelStoreProvider("ViewModelStoreProvider:" + k, std::move(parent), std::move(defaultArgs), key);
         return RememberViewModelStoreOwner(provider, k, CurrentSavedStateRegistryOwner(), key);

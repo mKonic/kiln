@@ -192,7 +192,7 @@ namespace kiln::material3 {
     void kc::Carousel(CarouselState& state, bool vertical, kiln::Function<kc::KeylineList(float, float)> keylineList,
                       const CarouselOptions& options, FlingBehavior defaultFling, int maxNonFocalVisibleItemCount,
                       const ui::Modifier& modifier, CarouselContent content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const bool rtl = c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
             const auto density = c.Read(ui::LocalDensity);
             const PaddingValues& pad = options.contentPadding;
@@ -224,7 +224,7 @@ namespace kiln::material3 {
             ui::Modifier m = Semantics(modifier, [](SemanticsConfiguration& sc) { sc.role = ui::Role::Carousel; });
             PagerState* ps = &state.PagerState();
             auto page = [ps, holder, content, vertical, rtl](int index) {
-                auto& comp = *rt::Composition::Current();
+                auto& comp = rt::Composition::Here();
                 auto info = comp.Remember<std::shared_ptr<CarouselItemDrawInfo>>([] { return std::make_shared<CarouselItemDrawInfo>(); });
                 Box(CarouselItem({}, index, ps, holder, info, vertical, rtl), ui::Alignment::TopStart(), false, [content, info, index] {
                     const CarouselItemScope scope(info);
@@ -237,8 +237,8 @@ namespace kiln::material3 {
 
     namespace {
 
-        float Px(Dp d) { return rt::Composition::Current()->Read(ui::LocalDensity).ToPx(d); }
-        float DensityScale() { return rt::Composition::Current()->Read(ui::LocalDensity).density; }
+        float Px(Dp d) { return rt::Composition::Here().Read(ui::LocalDensity).ToPx(d); }
+        float DensityScale() { return rt::Composition::Here().Read(ui::LocalDensity).density; }
     }
 
     namespace CarouselDefaults {

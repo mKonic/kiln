@@ -44,7 +44,7 @@ namespace kiln::foundation {
     }
 
     TransformableState& RememberTransformableState(TransformableState::OnTransformation onTransformation, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& s = c.RememberNew<TransformableState>({}, key, onTransformation);
         s.SetOnTransformation(std::move(onTransformation));
         return s;

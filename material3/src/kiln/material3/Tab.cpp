@@ -32,7 +32,7 @@ namespace kiln::material3 {
         void TabTransition(Color activeColor, Color inactiveColor, bool selected, kiln::Function<void()> content) {
             const Color color = AnimateColorAsState(selected ? activeColor : inactiveColor,
                                                     Value(selected ? MotionSchemeKeyTokens::DefaultEffects : MotionSchemeKeyTokens::FastEffects));
-            rt::Composition::Current()->Provide(LocalContentColor, color, std::move(content));
+            rt::Composition::Here().Provide(LocalContentColor, color, std::move(content));
         }
 
         ClickableOptions Selection(const TabOptions& o, Color selectedContentColor) {
@@ -112,7 +112,7 @@ namespace kiln::material3 {
     }
 
     void Tab(bool selected, kiln::Function<void()> onClick, const ui::Modifier& modifier, const TabOptions& o, kiln::Function<void()> content) {
-        const Color selectedColor = o.selectedContentColor.value_or(rt::Composition::Current()->Read(LocalContentColor));
+        const Color selectedColor = o.selectedContentColor.value_or(rt::Composition::Here().Read(LocalContentColor));
         const Color unselectedColor = o.unselectedContentColor.value_or(selectedColor);
         const ClickableOptions click = Selection(o, selectedColor);
         TabTransition(selectedColor, unselectedColor, selected, [=] {
@@ -141,7 +141,7 @@ namespace kiln::material3 {
 
     void LeadingIconTab(bool selected, kiln::Function<void()> onClick, kiln::Function<void()> text, kiln::Function<void()> icon,
                         const ui::Modifier& modifier, const TabOptions& o) {
-        const Color selectedColor = o.selectedContentColor.value_or(rt::Composition::Current()->Read(LocalContentColor));
+        const Color selectedColor = o.selectedContentColor.value_or(rt::Composition::Here().Read(LocalContentColor));
         const Color unselectedColor = o.unselectedContentColor.value_or(selectedColor);
         const ClickableOptions click = Selection(o, selectedColor);
         TabTransition(selectedColor, unselectedColor, selected, [=] {

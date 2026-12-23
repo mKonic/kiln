@@ -153,7 +153,7 @@ namespace kiln::material3 {
 
         // rememberTouchExplorationService.
         bool TouchExploration() {
-            const auto manager = rt::Composition::Current()->Read(ui::LocalAccessibilityManager);
+            const auto manager = rt::Composition::Here().Read(ui::LocalAccessibilityManager);
             return manager && ui::AccessibilityServiceOn(manager->ServiceState(), true, false, false);
         }
 
@@ -205,7 +205,7 @@ namespace kiln::material3 {
         }
         // An offscreen toolbar is not keyboard focusable.
         ui::Modifier UnfocusableWhileMoved(ui::Modifier m, const std::shared_ptr<FloatingToolbarScrollBehavior>& behavior) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             FloatingToolbarState* state = behavior ? &behavior->State() : nullptr;
             auto& shouldFocus = c.RememberNew<rt::Derived<bool>>(rt::Keys(state), {}, [state] { return !state || state->Offset() == 0; });
             if (shouldFocus.Get()) return m;
@@ -226,7 +226,7 @@ namespace kiln::material3 {
         // HorizontalFloatingToolbarLayout / VerticalFloatingToolbarLayout.
         void ToolbarLayout(bool vertical, const ui::Modifier& modifier, const LayoutParams& p, kiln::Function<void()> content) {
             internal::Restartable([=] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const Dp shadow = AnimateDpAsState(p.expanded ? p.expandedShadowElevation : p.collapsedShadowElevation,
                                                    FloatingToolbarDefaults::animationSpec(), {}, rt::Key(7104));
                 ui::Modifier m = modifier;
@@ -240,7 +240,7 @@ namespace kiln::material3 {
                              : SizeIn(std::move(m), Dp::Unspecified(), FloatingToolbarDefaults::ContainerSize, Dp::Unspecified(), Dp::Unspecified());
                 m = Padding(Background(std::move(m), p.colors.toolbarContainerColor, p.shape), p.contentPadding);
                 auto body = [p, vertical, content = std::move(content)] {
-                    rt::Composition::Current()->Provide(LocalContentColor, p.colors.toolbarContentColor, [=] {
+                    rt::Composition::Here().Provide(LocalContentColor, p.colors.toolbarContentColor, [=] {
                         const auto spec = FloatingToolbarDefaults::animationSpec();
                         if (p.leading) {
                             auto leading = p.leading;
@@ -291,7 +291,7 @@ namespace kiln::material3 {
         // HorizontalFloatingToolbarWithFabLayout / VerticalFloatingToolbarWithFabLayout.
         void ToolbarWithFabLayout(bool vertical, const ui::Modifier& modifier, const FabLayoutParams& p, kiln::Function<void()> fab,
                                   kiln::Function<void()> toolbar) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& transition = UpdateTransition<float>(p.expanded ? 1.0f : 0.0f, rt::Key(7105));
             const anim::SpecPtr spec = p.spec;
             const float progress = AnimateFloat<float>(transition, [](const float& s) { return s; },
@@ -358,7 +358,7 @@ namespace kiln::material3 {
                 layer.clip = true;
                 ui::Modifier bar = Padding(Background(GraphicsLayer({}, layer), p.colors.toolbarContainerColor), p.contentPadding);
                 auto& scroll = RememberScrollState();
-                auto body = [&] { rt::Composition::Current()->Provide(LocalContentColor, p.colors.toolbarContentColor, toolbar); };
+                auto body = [&] { rt::Composition::Here().Provide(LocalContentColor, p.colors.toolbarContentColor, toolbar); };
                 if (vertical) Column(VerticalScroll(std::move(bar), scroll), Arrangement::Top(), ui::AlignmentH::CenterHorizontally(), body);
                 else Row(HorizontalScroll(std::move(bar), scroll), Arrangement::Start(), ui::AlignmentV::CenterVertically(), body);
                 Box(ToolbarActions({}, p.expanded, p.forceCollapse), Alignment::TopStart(), false, fab);
@@ -442,7 +442,7 @@ namespace kiln::material3 {
         std::shared_ptr<FloatingToolbarScrollBehavior> exitAlwaysScrollBehavior(Dir exitDirection, std::shared_ptr<FloatingToolbarState> state,
                                                                                 std::optional<anim::SpecPtr> snap,
                                                                                 std::optional<std::shared_ptr<const anim::DecaySpec>> fling) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             if (!state) state = RememberFloatingToolbarState();
             const anim::SpecPtr s = snap.value_or(Value(MotionSchemeKeyTokens::DefaultEffects));
             std::shared_ptr<const anim::DecaySpec> f;
@@ -499,7 +499,7 @@ namespace kiln::material3 {
 
         ui::Modifier FloatingToolbarVerticalNestedScroll(ui::Modifier m, bool expanded, kiln::Function<void()> onExpand, kiln::Function<void()> onCollapse,
                                                          Dp expandThreshold, Dp collapseThreshold, bool reverseLayout) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto density = c.Read(ui::LocalDensity);
             auto& connection = c.Remember<std::shared_ptr<ExpansionConnection>>([] { return std::make_shared<ExpansionConnection>(); }, {},
                                                                                  rt::Key(7107));

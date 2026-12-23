@@ -7,6 +7,11 @@
  *   callback, on the main thread. Each takes a kiln_key first: KILN_HERE, or a key of your own in
  *   loops. The call gets its own keyed group, so a call under a condition never takes another
  *   call's remembered state.
+ *   So are the calls that ask where the content is or how it looks: kiln_current_*, kiln_window_size,
+ *   kiln_window_is_focused, kiln_system_is_*, kiln_preview_is_active, kiln_report_drawn*,
+ *   kiln_recommended_timeout_ms, kiln_m3_material_theme_* and the colours, shapes and text styles
+ *   of kiln_m3.h. For a click or a timer, ask in the content and let the callback keep the answer.
+ *   Outside content they log "called outside content" and give zeros or NULL.
  * - Structs passed in start with `size_t size`. Options structs have `<name>_init(&o)`, which sets
  *   `size` and kiln's defaults; a zeroed struct is not valid. `_init` gives `_init_sized` the size the
  *   struct has in the program that is compiled, so a newer library writes no more than that. A NULL options pointer means the

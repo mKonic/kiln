@@ -31,7 +31,7 @@ namespace kiln::material3 {
     using foundation::ShapePtr;
 
     namespace {
-        rt::Composition& Comp() { return *rt::Composition::Current(); }
+        rt::Composition& Comp() { return rt::Composition::Here(); }
         Color Take(Color c, Color fallback) { return c.Specified() ? c : fallback; }
         Dp Mid(Dp a, Dp b) { return Dp((a.value + b.value) / 2); }
         ButtonElevation WithElevations(ButtonElevation base, std::optional<Dp> rest, std::optional<Dp> pressed, std::optional<Dp> focused,

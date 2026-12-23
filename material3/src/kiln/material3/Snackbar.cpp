@@ -153,7 +153,7 @@ namespace kiln::material3 {
     }
 
     SnackbarHostState& RememberSnackbarHostState(rt::Key key) {
-        return *rt::Composition::Current()->Remember<std::shared_ptr<SnackbarHostState>>([] { return std::make_shared<SnackbarHostState>(); }, {}, key);
+        return *rt::Composition::Here().Remember<std::shared_ptr<SnackbarHostState>>([] { return std::make_shared<SnackbarHostState>(); }, {}, key);
     }
 
     std::int64_t internal::SnackbarDurationMillis(SnackbarDuration duration, bool hasAction, const ui::AccessibilityManager* manager) {
@@ -187,10 +187,10 @@ namespace kiln::material3 {
         };
 
         void ProvideAction(const Slots& s) {
-            auto& c = *rt::Composition::Current();
-            c.Provide(LocalContentColor, s.actionColor, [=] { rt::Composition::Current()->Provide(LocalTextStyle(), s.actionTextStyle, s.action); });
+            auto& c = rt::Composition::Here();
+            c.Provide(LocalContentColor, s.actionColor, [=] { rt::Composition::Here().Provide(LocalTextStyle(), s.actionTextStyle, s.action); });
         }
-        void ProvideDismiss(const Slots& s) { rt::Composition::Current()->Provide(LocalContentColor, s.dismissActionColor, s.dismissAction); }
+        void ProvideDismiss(const Slots& s) { rt::Composition::Here().Provide(LocalContentColor, s.dismissActionColor, s.dismissAction); }
 
         PaddingValues Pad(Dp start, Dp top, Dp end, Dp bottom) { return PaddingValues{ start, top, end, bottom }; }
 
@@ -322,7 +322,7 @@ namespace kiln::material3 {
                  o.dismissActionContentColor.value_or(SnackbarDefaults::dismissActionContentColor()) };
         const bool newLine = o.actionOnNewLine;
         Surface(modifier, so, [s, newLine] {
-            rt::Composition::Current()->Provide(LocalTextStyle(), Value(T::SupportingTextFont), [=] {
+            rt::Composition::Here().Provide(LocalTextStyle(), Value(T::SupportingTextFont), [=] {
                 const bool fix = ComposeMaterial3Flags::isSnackbarStylingFixEnabled;
                 if (newLine && s.action) {
                     if (fix) NewLineButtonSnackbar(s);
@@ -381,7 +381,7 @@ namespace kiln::material3 {
 
         // animatedOpacity / animatedScale: from where an item enters or leaves, towards visible.
         std::shared_ptr<anim::Animatable> Animated(bool visible, float hidden, anim::SpecPtr spec, kiln::Function<void()> onFinish, int key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto value = c.Remember<std::shared_ptr<anim::Animatable>>([&] { return std::make_shared<anim::Animatable>(visible ? hidden : 1.0f); },
                                                                       {}, rt::Key(key));
             c.LaunchedEffect(rt::Keys(visible), [value, visible, hidden, spec, onFinish]() -> rt::Task<> {
@@ -395,7 +395,7 @@ namespace kiln::material3 {
 
         void FadeInFadeOutWithScale(const std::shared_ptr<SnackbarData>& current, const ui::Modifier& modifier,
                                     const kiln::Function<void(std::shared_ptr<SnackbarData>)>& content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const std::string paneTitle = GetString(Strings::SnackbarPaneTitle);
             auto state = c.Remember<std::shared_ptr<FadeState>>([] { return std::make_shared<FadeState>(); });
             if (!state->initialized || current != state->current) {
@@ -407,7 +407,7 @@ namespace kiln::material3 {
                 (void)state->version.Get();
                 const auto items = state->items;
                 for (const auto& item : items) {
-                    rt::Composition::Current()->Child([state, item, content, paneTitle] {
+                    rt::Composition::Here().Child([state, item, content, paneTitle] {
                         const bool visible = item == state->current;
                         std::weak_ptr<FadeState> weak = state;
                         auto opacity = Animated(visible, 0.0f, Value(tokens::MotionSchemeKeyTokens::FastEffects), [weak, item] {
@@ -446,7 +446,7 @@ namespace kiln::material3 {
     }
 
     void SnackbarHost(SnackbarHostState& hostState, const ui::Modifier& modifier, kiln::Function<void(std::shared_ptr<SnackbarData>)> snackbar) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto current = hostState.CurrentSnackbarData();
         const auto manager = c.Read(ui::LocalAccessibilityManager);
         const std::int64_t millis = current ? internal::SnackbarDurationMillis(current->Visuals().duration, current->Visuals().actionLabel.has_value(), manager.get()) : 0;

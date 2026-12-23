@@ -48,7 +48,7 @@ namespace kiln::material3::adaptive {
     }
 
     WindowAdaptiveInfo CurrentWindowAdaptiveInfo(bool supportLargeAndXLargeWidth) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const ui::WindowInfo* info = c.Read(ui::LocalWindowInfo);
         const ui::IntSize size = info ? info->ContainerSize() : ui::IntSize{};
         const float density = c.Read(ui::LocalDensity).density;

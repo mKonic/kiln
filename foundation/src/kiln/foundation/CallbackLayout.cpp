@@ -100,7 +100,7 @@ namespace kiln::foundation {
         m_Prepared.erase(it);
         handle.Dispose();
     }
-    SlotState& RememberSlotState(int reused, rt::Key key) { return rt::Composition::Current()->RememberNew<SlotState>(rt::Keys(reused), key, std::max(0, reused)); }
+    SlotState& RememberSlotState(int reused, rt::Key key) { return rt::Composition::Here().RememberNew<SlotState>(rt::Keys(reused), key, std::max(0, reused)); }
 
     namespace {
         SubcomposeMeasure Slots(SlotMeasure measure) {
@@ -113,7 +113,7 @@ namespace kiln::foundation {
     }
     void SubcomposeBy(const Modifier& modifier, SlotMeasure measure, rt::Key key) { SubcomposeLayout(modifier, Slots(std::move(measure)), key); }
     void SubcomposeBy(const Modifier& modifier, SlotState& state, SlotMeasure measure, rt::Key key) {
-        rt::Composition::Current()->Section([&] { SubcomposeLayout(state.State(), modifier, Slots(std::move(measure))); }, key);
+        rt::Composition::Here().Section([&] { SubcomposeLayout(state.State(), modifier, Slots(std::move(measure))); }, key);
     }
 
     // --- Lazy layouts -------------------------------------------------------------------------------
@@ -138,7 +138,7 @@ namespace kiln::foundation {
         m_Handles.erase(it);
         handle.Cancel();
     }
-    LazyExtras& RememberLazyExtras(rt::Key key) { return rt::Composition::Current()->RememberNew<LazyExtras>({}, key); }
+    LazyExtras& RememberLazyExtras(rt::Key key) { return rt::Composition::Here().RememberNew<LazyExtras>({}, key); }
 
     namespace {
         class ItemsProvider final : public LazyLayoutItemProvider {
@@ -166,7 +166,7 @@ namespace kiln::foundation {
         void LazyLayoutWith(const Modifier& modifier, LazyItems items, LazyExtras* extras, LazyMeasurePolicy measure, rt::Key key) {
             // State: the items that are shown read the newest ones, as a rememberUpdatedState would.
             using Current = rt::State<LazyLayoutItemProviderPtr, rt::NeverEqual>;
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             c->Section([&] {
                 auto current = c->Remember<std::shared_ptr<Current>>([] { return std::make_shared<Current>(nullptr); });
                 current->Set(std::make_shared<ItemsProvider>(std::move(items), extras));
@@ -200,7 +200,7 @@ namespace kiln::foundation {
     }
     void LookaheadLayout(kiln::Function<void(LookaheadArea&)> content, rt::Key key) {
         LookaheadScope([content = std::move(content)](ui::LookaheadScope& s) {
-            if (content) content(rt::Composition::Current()->RememberNew<LookaheadArea>(rt::Keys(&s), {}, s));
+            if (content) content(rt::Composition::Here().RememberNew<LookaheadArea>(rt::Keys(&s), {}, s));
         }, key);
     }
     Modifier ApproachBy(Modifier m, LookaheadArea& area, Approach approach) {
@@ -242,7 +242,7 @@ namespace kiln::foundation {
         const anim::Vec v = Of(2).UpdateTarget(anim::Vec{ float(target.width), float(target.height) }, std::move(spec));
         return { std::max(0, int(std::lround(v[0]))), std::max(0, int(std::lround(v[1]))) };
     }
-    MovingTarget& RememberMovingTarget(rt::Key key) { return rt::Composition::Current()->RememberNew<MovingTarget>({}, key); }
+    MovingTarget& RememberMovingTarget(rt::Key key) { return rt::Composition::Here().RememberNew<MovingTarget>({}, key); }
 
     // --- Where it is on the screen ---------------------------------------------------------------------
 
@@ -268,7 +268,7 @@ namespace kiln::foundation {
         if (!b) return std::nullopt;
         return ui::ToRect(b->BoundsInWindow());
     }
-    Viewport& RememberViewport(rt::Key key) { return rt::Composition::Current()->RememberNew<Viewport>({}, key); }
+    Viewport& RememberViewport(rt::Key key) { return rt::Composition::Here().RememberNew<Viewport>({}, key); }
     Modifier StandsFor(Modifier m, Viewport& viewport) { return LayoutBounds(std::move(m), viewport.Holder()); }
     Modifier OnVisibleWithin(Modifier m, Viewport& viewport, kiln::Function<void(bool)> callback, std::int64_t minDurationMillis, float minFraction) {
         return OnVisibilityChanged(std::move(m), std::move(callback), minDurationMillis, minFraction, &viewport.Holder());

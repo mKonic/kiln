@@ -55,7 +55,7 @@ namespace kiln::material3 {
             }
         };
         std::shared_ptr<rt::State<int>> InteractionCount(const std::shared_ptr<MutableInteractionSource>& source) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto count = c.Remember<std::shared_ptr<rt::State<int>>>([] { return std::make_shared<rt::State<int>>(0); });
             c.DisposableEffect(rt::Keys(std::uintptr_t(source.get())), [=]() -> Content {
                 const auto token = source->Subscribe([count](const Interaction& interaction) {
@@ -128,7 +128,7 @@ namespace kiln::material3 {
         };
         void ButtonContent(Content icon, Content label, PaddingValues padding) {
             Box(Padding({}, padding), Alignment::Center(), false, [=] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 c.Provide(LocalTextStyle(), Value(OutlinedSegmentedButtonTokens::LabelTextFont), [=, &c] {
                     const auto spec = Value(MotionSchemeKeyTokens::FastSpatial);
                     auto policy = c.Remember<std::shared_ptr<ContentPolicy>>([&c, spec] { return std::make_shared<ContentPolicy>(c.GetDispatcher(), spec); });
@@ -145,7 +145,7 @@ namespace kiln::material3 {
             std::shared_ptr<RowPlace> place;
             if (!shape) {
                 auto base = SegmentedButtonDefaults::baseShape();
-                auto& placed = rt::Composition::Current()->Remember<std::shared_ptr<PlacedShape>>([&] { return std::make_shared<PlacedShape>(base); }, rt::Keys(std::uintptr_t(base.get())));
+                auto& placed = rt::Composition::Here().Remember<std::shared_ptr<PlacedShape>>([&] { return std::make_shared<PlacedShape>(base); }, rt::Keys(std::uintptr_t(base.get())));
                 place = placed->place;
                 shape = placed;
             }

@@ -36,7 +36,7 @@ namespace kiln::foundation {
         enum class Kind : std::uint8_t { Cursor, Start, End };
 
         void Handle(TextFieldSelectionState& s, Kind kind, bool isLeft) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             const Color color = c->Read(LocalTextSelectionColors).handleColor;
             TextFieldSelectionState* sp = &s;
             const auto keys = rt::Keys(reinterpret_cast<std::uintptr_t>(sp), int(kind));
@@ -101,7 +101,7 @@ namespace kiln::foundation {
         Layout(Modifier{}, policy, [s, showHandles, showCursorHandle, content] {
             content();
             // Recomposes only when visibility (not the position) changes.
-            rt::Composition::Current()->Child([s, showHandles, showCursorHandle] {
+            rt::Composition::Here().Child([s, showHandles, showCursorHandle] {
                 if (!showHandles) return;
                 // Each handle in a popup at its position in the core node's coordinates.
                 for (bool start : { true, false }) {

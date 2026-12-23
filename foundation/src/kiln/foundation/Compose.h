@@ -53,7 +53,7 @@ namespace kiln::foundation {
 
     // Shortcuts to the composition's remember/state helpers.
     template<typename T> rt::State<T>& RememberState(T initial, Key key = {}) {
-        return rt::Composition::Current()->RememberState(std::move(initial), key);
+        return rt::Composition::Here().RememberState(std::move(initial), key);
     }
 
 }

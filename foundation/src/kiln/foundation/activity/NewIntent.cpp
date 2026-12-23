@@ -7,7 +7,7 @@
 namespace kiln::foundation {
 
     void OnNewIntent(kiln::Function<void(const ui::Intent&)> onNewIntent) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         // rememberUpdatedState: the listener added once calls the latest lambda.
         auto& current = c->Remember<std::shared_ptr<kiln::Function<void(const ui::Intent&)>>>(
             [] { return std::make_shared<kiln::Function<void(const ui::Intent&)>>(); });

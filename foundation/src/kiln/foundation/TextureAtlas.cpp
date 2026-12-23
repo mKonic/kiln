@@ -193,7 +193,7 @@ namespace kiln::foundation {
     }
 
     const TextureAtlas& RememberTextureAtlas(const kiln::Function<void(TextureAtlasScope&)>& block, rt::Keys keys, rt::Key key) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const Density density = c->Read(ui::LocalDensity);
         const ui::LayoutDirection direction = c->Read(ui::LocalLayoutDirection);
         ui::Owner* owner = c->Read(ui::LocalOwner);

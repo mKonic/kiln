@@ -110,14 +110,14 @@ namespace kiln::ui {
     // mediaQuery { }: the query's answer now; the composition re-runs when what it read changes.
     template<typename T>
     T MediaQuery(const kiln::Function<T(const UiMediaScope&)>& query) {
-        const UiMediaScope* scope = rt::Composition::Current()->Read(LocalUiMediaScope);
+        const UiMediaScope* scope = rt::Composition::Here().Read(LocalUiMediaScope);
         return query(*scope);
     }
     // computedMediaQuery { }: the answer as derived state, so only readers of the result
     // re-run when it changes (not everything that read the window size).
     template<typename T>
     rt::Derived<T>& ComputedMediaQuery(kiln::Function<T(const UiMediaScope&)> query, rt::Key key = {}) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const UiMediaScope* scope = c->Read(LocalUiMediaScope);
         auto& current = c->Remember<std::shared_ptr<kiln::Function<T(const UiMediaScope&)>>>(
             [] { return std::make_shared<kiln::Function<T(const UiMediaScope&)>>(); }, {}, key);

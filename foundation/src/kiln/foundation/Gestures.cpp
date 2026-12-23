@@ -1061,7 +1061,7 @@ namespace kiln::foundation {
     }
 
     void SoundEffectOnInteraction(bool enabled, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         std::shared_ptr<ui::SoundEffect> current = c.Read(ui::LocalSoundEffect);
         // Unwrap delegating wrappers so the chain stays one deep.
         while (auto* d = dynamic_cast<DelegatingSoundEffect*>(current.get())) current = d->delegate;

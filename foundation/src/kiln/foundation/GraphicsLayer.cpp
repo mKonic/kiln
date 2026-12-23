@@ -93,7 +93,7 @@ namespace kiln::foundation::layer {
     }
 
     GraphicsLayerPtr RememberGraphicsLayer() {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         GraphicsContext* context = c.Read(LocalGraphicsContext);
         auto& layer = c.Remember<GraphicsLayerPtr>([context] { return context->CreateGraphicsLayer(); });
         GraphicsLayerPtr keep = layer;

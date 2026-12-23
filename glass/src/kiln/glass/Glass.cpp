@@ -347,9 +347,9 @@ namespace kiln::glass {
     }
 
     void GlassTheme(GlassLook look, std::optional<bool> dark, float strength, kiln::Function<void()> content) {
-        rt::Composition::Current()->Provide(LocalGlassLook, look, [dark, strength, content = std::move(content)] {
-            rt::Composition::Current()->Provide(LocalGlassDark, dark, [strength, content] {
-                rt::Composition::Current()->Provide(LocalGlassStrength, strength, content);
+        rt::Composition::Here().Provide(LocalGlassLook, look, [dark, strength, content = std::move(content)] {
+            rt::Composition::Here().Provide(LocalGlassDark, dark, [strength, content] {
+                rt::Composition::Here().Provide(LocalGlassStrength, strength, content);
             });
         });
     }
@@ -402,7 +402,7 @@ namespace kiln::glass {
     std::shared_ptr<ui::GlassProbe> ProbeOf(const std::shared_ptr<GlassInk>& ink) { return ink && !ink->m_Fixed ? ink->m_Probe : nullptr; }
     std::shared_ptr<GlassInk> RememberGlassInk(const GlassStyle& style) {
         const Color first = GlassContentColor(style);
-        auto& ink = rt::Composition::Current()->Remember<std::shared_ptr<GlassInk>>([&] {
+        auto& ink = rt::Composition::Here().Remember<std::shared_ptr<GlassInk>>([&] {
             auto i = std::make_shared<GlassInk>();
             i->m_White.Set(first == Color::White());
             i->m_Probe = std::make_shared<GlassInk::Probe>();

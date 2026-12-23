@@ -151,7 +151,7 @@ namespace kiln::foundation {
     void Image(const gfx::ImageBitmap& bitmap, const std::optional<std::string>& description, const Modifier& modifier,
                Alignment alignment, ContentScale scale, float alpha, std::optional<gfx::ColorFilter> filter, gfx::FilterQuality quality) {
         // remember(bitmap) { BitmapPainter(bitmap, filterQuality = filterQuality) }
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& painter = c.Remember<std::shared_ptr<Painter>>([&] { return std::make_shared<BitmapPainter>(bitmap, quality); },
                                                              rt::Keys(bitmap.Id(), int(quality)));
         Image(painter, description, modifier, alignment, scale, alpha, filter);

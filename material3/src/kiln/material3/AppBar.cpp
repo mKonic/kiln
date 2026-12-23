@@ -194,7 +194,7 @@ namespace kiln::material3 {
         std::shared_ptr<TopAppBarScrollBehavior> RememberTopBehavior(std::shared_ptr<TopAppBarState> state, kiln::Function<bool()> canScroll,
                                                                      anim::SpecPtr snap, std::shared_ptr<const anim::DecaySpec> fling,
                                                                      kiln::Function<bool()> isScrollingContentAtStart, bool pinned) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             if (!state) state = RememberTopAppBarState();
             // remember(state, canScroll, snap, fling): the lambdas compare by presence.
             auto& b = c.Remember<std::shared_ptr<B>>([] { return std::make_shared<B>(); },
@@ -359,7 +359,7 @@ namespace kiln::material3 {
                                                             p.contentPadding);
             foundation::Layout(modifier, policy, [p] {
                 Box(Padding({}, PaddingValues{ TopAppBarHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false, [p] {
-                    rt::Composition::Current()->Provide(LocalContentColor, p.navigationIconContentColor, p.navigationIcon ? p.navigationIcon : [] {});
+                    rt::Composition::Here().Provide(LocalContentColor, p.navigationIconContentColor, p.navigationIcon ? p.navigationIcon : [] {});
                 });
                 ui::Modifier titleMod = Padding({}, TopAppBarHorizontalPadding, Dp(0));
                 if (p.hideTitleSemantics) titleMod = ClearAndSetSemantics(std::move(titleMod), [](ui::SemanticsConfiguration&) {});
@@ -375,7 +375,7 @@ namespace kiln::material3 {
                     Box(titleMod, Alignment::TopStart(), false, [p] { internal::ProvideContentColorTextStyle(p.titleContentColor, p.titleTextStyle, p.title); });
                 }
                 Box(Padding({}, PaddingValues{ Dp(0), Dp(0), TopAppBarHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [p] {
-                    rt::Composition::Current()->Provide(LocalContentColor, p.actionIconContentColor, p.actions ? p.actions : [] {});
+                    rt::Composition::Here().Provide(LocalContentColor, p.actionIconContentColor, p.actions ? p.actions : [] {});
                 });
             });
         }
@@ -403,7 +403,7 @@ namespace kiln::material3 {
 
         void SingleRowTopAppBar(const ui::Modifier& modifier, const SingleRowParams& p) {
             internal::Restartable([=] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto behavior = p.scrollBehavior;
                 const TopAppBarColors colors = p.colors;
                 // The container colour flips once content scrolls under the bar (derivedStateOf: the
@@ -462,7 +462,7 @@ namespace kiln::material3 {
         };
 
         void TwoRowsTopAppBarImpl(const ui::Modifier& modifier, const TwoRowsParams& p) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto behavior = p.scrollBehavior;
             const TopAppBarColors colors = p.colors;
             const int titleBottomPaddingPx = c.Read(ui::LocalDensity).RoundToPx(p.titleBottomPadding);
@@ -587,7 +587,7 @@ namespace kiln::material3 {
         };
 
         void BottomAppBarLayout(const ui::Modifier& modifier, const BottomLayoutParams& p, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             // Off for touch exploration: the bar stays where it can be found.
             const auto manager = c.Read(ui::LocalAccessibilityManager);
             const bool touchExploration = manager && ui::AccessibilityServiceOn(manager->ServiceState(), true, false, false);
@@ -677,8 +677,8 @@ namespace kiln::material3 {
         anim::SpecPtr snapAnimationSpec() { return Value(MotionSchemeKeyTokens::DefaultEffects); }
         std::shared_ptr<const anim::DecaySpec> flingAnimationSpec() {
             // rememberSplineBasedDecay: the platform scroller's curve at this density.
-            const float density = rt::Composition::Current()->Read(ui::LocalDensity).density;
-            return rt::Composition::Current()->Remember<std::shared_ptr<const anim::DecaySpec>>(
+            const float density = rt::Composition::Here().Read(ui::LocalDensity).density;
+            return rt::Composition::Here().Remember<std::shared_ptr<const anim::DecaySpec>>(
                 [density] { return std::make_shared<anim::SplineDecay>(density); }, rt::Keys(density));
         }
 
@@ -728,7 +728,7 @@ namespace kiln::material3 {
         std::shared_ptr<BottomAppBarScrollBehavior> exitAlwaysScrollBehavior(std::shared_ptr<BottomAppBarState> state, kiln::Function<bool()> canScroll,
                                                                              std::optional<anim::SpecPtr> snap,
                                                                              std::optional<std::shared_ptr<const anim::DecaySpec>> fling) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             if (!state) state = RememberBottomAppBarState();
             const anim::SpecPtr s = snap.value_or(snapAnimationSpec());
             const auto f = fling.value_or(flingAnimationSpec());

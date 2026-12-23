@@ -109,7 +109,7 @@ namespace kiln::material3 {
             const float shift = AnimateFloat<ToggleableState>(transition, [](auto value) { return value == ToggleableState::Indeterminate ? 1.0f : 0.0f; }, [spatial](const auto& segment) {
                 return segment.initialState == ToggleableState::Off ? anim::Snap() : segment.targetState == ToggleableState::Off ? anim::Snap(100) : spatial;
             });
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto cache = c.Remember<std::shared_ptr<CheckDrawingCache>>([] { return std::make_shared<CheckDrawingCache>(); });
             const auto effect = Value(state == ToggleableState::Off ? MotionSchemeKeyTokens::FastEffects : MotionSchemeKeyTokens::DefaultEffects);
             const auto checkmark = AnimateColorAsState(colors.CheckmarkColor(fixed ? options.enabled : true, state), effect);

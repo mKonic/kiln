@@ -62,7 +62,7 @@ namespace kiln::material3 {
         }
         ListItemVerticalAlignment verticalAlignment() {
             const auto padding = contentPadding();
-            const auto density = rt::Composition::Current()->Read(ui::LocalDensity);
+            const auto density = rt::Composition::Here().Read(ui::LocalDensity);
             const int breakpoint = density.RoundToPx((ListTokens::ItemThreeLineContainerHeight + ListTokens::ItemTwoLineContainerHeight) / 2 - padding.top - padding.bottom);
             return [breakpoint](int size, int space) { return space < breakpoint ? ui::AlignmentV::CenterVertically().Align(size, space) : 0; };
         }

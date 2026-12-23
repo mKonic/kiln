@@ -1152,7 +1152,7 @@ namespace kiln::foundation {
     }
 
     void BasicTextField(TextFieldState& state, const Modifier& modifier, BasicTextFieldOptions options, rt::Key key) {
-        auto& comp = *rt::Composition::Current();
+        auto& comp = rt::Composition::Here();
         if (options.lineLimits.minHeightInLines <= 0 || options.lineLimits.maxHeightInLines <= 0)
             throw std::invalid_argument("both minLines and maxLines must be greater than zero");
         if (options.lineLimits.minHeightInLines > options.lineLimits.maxHeightInLines)
@@ -1180,7 +1180,7 @@ namespace kiln::foundation {
         f.transformed->Update(options.inputTransformation);
         f.options = options;
         f.selection->clipboard = comp.Read(ui::LocalClipboard);
-        f.toolbar.toolbarProvider = rt::Composition::Current()->Read(LocalTextContextMenuToolbarProvider);
+        f.toolbar.toolbarProvider = rt::Composition::Here().Read(LocalTextContextMenuToolbarProvider);
         f.keyboard = resolved;
         f.selection->Update(f.owner, f.selection->density, options.enabled, options.readOnly, options.isPassword);
         if (const bool pk = ui::IsPasswordKeyboard(resolved.keyboardType.value_or(ui::KeyboardType::Text)); f.selection->passwordKeyboard.Peek() != pk)
@@ -1242,7 +1242,7 @@ namespace kiln::foundation {
         m = AppendTextContextMenuComponents(std::move(m), [field](TextContextMenuBuilderScope& scope) { field->selection->AddTextContextMenuComponents(scope); });
 
         auto inner = [field, &scrollState, orientation, writeable, selectionBackground, singleLine, options, interaction] {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             Field& fl = *field;
             const bool isFocused = interaction->IsFocused();
             const bool windowFocused = ui::IsWindowFocused(c.Read(ui::LocalWindowInfo));

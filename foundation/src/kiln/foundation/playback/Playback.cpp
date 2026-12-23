@@ -206,10 +206,10 @@ namespace kiln::foundation::playback {
     CueList Player::Cues() { return CueList(Part(m_P, [](const media::PlayerState& s) { return s.currentCues; })); }
     int Player::AddListener(PlayerEvents events) { return m_P.AddListener(ListenerOf(m_P, std::move(events))); }
 
-    Player& RememberPlayer(rt::Key key) { return rt::Composition::Current()->RememberNew<Player>({}, key); }
+    Player& RememberPlayer(rt::Key key) { return rt::Composition::Here().RememberNew<Player>({}, key); }
     Player& OpenPlayer() { return *new Player; }
     void OnPlayerEvents(Player& player, PlayerEvents events, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         c.Section([&] {
             auto& latest = c.Remember<std::shared_ptr<PlayerEvents>>([] { return std::make_shared<PlayerEvents>(); });
             *latest = std::move(events);
@@ -230,7 +230,7 @@ namespace kiln::foundation::playback {
     }
     std::string PlayerErrorName(int errorCode) { return media::PlaybackException::ErrorCodeName(errorCode); }
     void VideoSurface(const ui::Modifier& modifier, Player& player, const VideoSurfaceOptions& options, rt::Key key) {
-        rt::Composition::Current()->Section([&] { foundation::VideoSurface(modifier, player.Get(), options); }, key);
+        rt::Composition::Here().Section([&] { foundation::VideoSurface(modifier, player.Get(), options); }, key);
     }
 
     TrackNumbers TrackFormat::Numbers() const {
@@ -259,10 +259,10 @@ namespace kiln::foundation::playback {
     }
 
     void Subtitles(const ui::Modifier& modifier, Player& player, const SubtitleViewOptions& look, rt::Key key) {
-        rt::Composition::Current()->Section([&] { foundation::Subtitles(modifier, player.Get(), look); }, key);
+        rt::Composition::Here().Section([&] { foundation::Subtitles(modifier, player.Get(), look); }, key);
     }
     void CueSubtitles(const ui::Modifier& modifier, const CueOptions& shown, const SubtitleViewOptions& look, rt::Key key) {
-        rt::Composition::Current()->Section([&] { foundation::Subtitles(modifier, media::CueGroup{ shown.cues, 0 }, look); }, key);
+        rt::Composition::Here().Section([&] { foundation::Subtitles(modifier, media::CueGroup{ shown.cues, 0 }, look); }, key);
     }
     media::CaptionStyle UserCaptionStyle() { return media::UserCaptionStyle(); }
     float UserCaptionScale() { return media::CaptioningFontScale(); }
@@ -291,7 +291,7 @@ namespace kiln::foundation::playback {
         m_S.SetSessionExtras(std::move(all));
     }
     MediaSession& RememberMediaSession(Player& player, const MediaSessionOptions& options, rt::Key key) {
-        return rt::Composition::Current()->RememberNew<MediaSession>(rt::Keys(&player), key, player, options);
+        return rt::Composition::Here().RememberNew<MediaSession>(rt::Keys(&player), key, player, options);
     }
     MediaSession& OpenMediaSession(Player& player, const MediaSessionOptions& options) { return *new MediaSession(player, options); }
 

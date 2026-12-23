@@ -29,7 +29,7 @@ namespace kiln::material3 {
             if (!content) return {};
             return [=] {
                 auto provide = [=] {
-                    auto* c = rt::Composition::Current();
+                    auto* c = &rt::Composition::Here();
                     c->Provide(LocalContentColor, color, [=] {
                         auto styled = [=] { if (style) ProvideTextStyle(*style, content); else content(); };
                         if (minimum) c->Provide(LocalMinimumInteractiveComponentSize, *minimum, styled);
@@ -45,13 +45,13 @@ namespace kiln::material3 {
             for (const auto& shape : { shapes.shape, shapes.selectedShape, shapes.pressedShape, shapes.focusedShape, shapes.hoveredShape, shapes.draggedShape })
                 if (!std::dynamic_pointer_cast<const CornerBasedShape>(shape)) return target;
             struct Identity { ListItemShapes shapes; std::size_t version = 0; };
-            auto& identity = rt::Composition::Current()->Remember<Identity>([shapes] { return Identity{ shapes }; });
+            auto& identity = rt::Composition::Here().Remember<Identity>([shapes] { return Identity{ shapes }; });
             if (!(identity.shapes == shapes)) { identity.shapes = shapes; ++identity.version; }
             return internal::RememberAnimatedShape(std::dynamic_pointer_cast<const CornerBasedShape>(target), Value(MotionSchemeKeyTokens::FastSpatial), identity.version);
         }
         void Interactive(bool segmented, Selection selection, bool selected, Content click, const ui::Modifier& modifier, const ListItemOptions& o, Content content) {
             internal::Restartable([=] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto source = click ? (o.interactionSource ? o.interactionSource : RememberInteractionSource()) : nullptr;
                 const auto colors = o.colors.value_or(segmented ? ListItemDefaults::segmentedColors() : ListItemDefaults::colors());
                 const auto shapes = o.shapes.value_or(ListItemDefaults::shapes());

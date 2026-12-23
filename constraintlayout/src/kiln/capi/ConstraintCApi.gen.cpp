@@ -381,8 +381,7 @@ KILN_API kiln_constraint_set* kiln_constraint_remember_set(kiln_key key, kiln_co
         kiln_constraint_set* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::constraintlayout::plain::RememberConstraints(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_constraint_set>([] { return kiln_constraint_set{}; });
@@ -400,8 +399,7 @@ KILN_API kiln_constraint_set* kiln_constraint_remember_json_set(kiln_key key, co
         kiln_constraint_set* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::constraintlayout::plain::RememberJsonConstraints(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_constraint_set>([] { return kiln_constraint_set{}; });
@@ -439,8 +437,7 @@ KILN_API kiln_constraint_scene* kiln_constraint_remember_scene(kiln_key key, con
         kiln_constraint_scene* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::constraintlayout::plain::RememberScene(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_constraint_scene>([] { return kiln_constraint_scene{}; });

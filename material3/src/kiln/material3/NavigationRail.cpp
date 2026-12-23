@@ -167,7 +167,7 @@ namespace kiln::material3 {
             // With a label shown, accessibility services need not repeat the icon's description.
             const bool clearSemantics = hasLabel && (alwaysShowLabel || selected);
             Box(clearSemantics ? ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}) : ui::Modifier{}, Alignment::TopStart(), false,
-                [=] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); });
+                [=] { rt::Composition::Here().Provide(LocalContentColor, iconColor, icon); });
         };
         const auto label = o.label;
         const auto styledLabel = [=] {
@@ -185,7 +185,7 @@ namespace kiln::material3 {
         m = DefaultMinSize(std::move(m), Dp::Unspecified(), NavigationRailItemHeight);
         m = SizeIn(std::move(m), NavigationRailItemWidth, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified());
         Box(m, Alignment::Center(), true, [=] {
-            auto& cc = *rt::Composition::Current();
+            auto& cc = rt::Composition::Here();
             const auto alpha = internal::AnimatedProgress(selected, Value(MotionSchemeKeyTokens::DefaultEffects), rt::Key(1));
             const auto size = internal::AnimatedProgress(selected, Value(MotionSchemeKeyTokens::FastSpatial), rt::Key(2));
             // The whole item is selectable, but only the pill shows the ripple: presses are

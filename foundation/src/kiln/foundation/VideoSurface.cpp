@@ -40,7 +40,7 @@ namespace kiln::foundation {
                 media::detail::VideoOutput player;
                 Surface window;
             };
-            auto& comp = *rt::Composition::Current();
+            auto& comp = rt::Composition::Here();
             auto output = comp.Remember<std::shared_ptr<Output>>([p] { return std::make_shared<Output>(media::detail::VideoOutputOf(*p)); });
             comp.SideEffect([output, now = media::detail::VideoOutputOf(*p)] {
                 if (output->player.id == now.id) return;
@@ -51,7 +51,7 @@ namespace kiln::foundation {
             });
             if (options.protectedPlayback) {
 #if defined(__ANDROID__)
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto& binding = c.Remember<media::detail::ProtectedVideoBinding>([p] {
                     return media::detail::BindProtectedVideoView(*p);
                 }, rt::Keys(p));
@@ -123,7 +123,7 @@ namespace kiln::foundation {
     }
 
     void CameraPreview(const Modifier& modifier, media::Camera& camera, CameraPreviewOptions options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto stream = options.stream;
         const bool secondary = stream == media::CameraPreviewStream::Secondary;
         const ui::IntSize size = camera.PreviewSize(stream);
@@ -258,7 +258,7 @@ namespace kiln::foundation {
     }
 
     void CameraPreview(const Modifier& modifier, media::ConcurrentCameraComposition& camera) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const int rotation = c.Read(ui::LocalConfiguration).displayRotation;
         const auto size = camera.PreviewSize(rotation);
         if (size.width <= 0 || size.height <= 0) return;
@@ -287,7 +287,7 @@ namespace kiln::foundation {
     }
 
     void CameraPreview(const Modifier& modifier, const std::string& cameraId, kiln::Function<void(std::string)> onError) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& camera = c.RememberNew<media::Camera>(rt::Keys{ cameraId }, {}, cameraId);
         // Errors as they come (the camera failed, or the permission is missing).
         const media::CameraState& s = rt::CollectAsState(camera.StateFlow()).Get();

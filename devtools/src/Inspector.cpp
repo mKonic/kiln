@@ -124,7 +124,7 @@ namespace devtools {
         }
         auto rows = std::make_shared<const std::vector<Row_>>(Rows(*tree, all.Get(), closed.Get()));
         // What was picked in the app comes into view.
-        kiln::rt::Composition::Current()->SideEffect(kiln::rt::Keys(m.selected.Get()), [&list, rows, selected] {
+        kiln::rt::Composition::Here().SideEffect(kiln::rt::Keys(m.selected.Get()), [&list, rows, selected] {
             for (std::size_t i = 0; i < rows->size(); ++i) {
                 if ((*rows)[i].part != selected) continue;
                 const auto visible = list.LayoutInfo().visibleItemsInfo;

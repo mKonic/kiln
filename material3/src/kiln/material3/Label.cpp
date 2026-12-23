@@ -26,7 +26,7 @@ namespace kiln::material3 {
         // that changes (so a hover ending mid-drag leaves it shown).
         void HandleInteractions(bool enabled, const TooltipState& state, std::shared_ptr<MutableInteractionSource> source) {
             if (!enabled) return;
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             // Its own scope: the interactions recompose this, not the caller.
             c.Child([&c, state, source] {
                 const bool isVisible = source->IsPressed() || source->IsDragged() || source->IsHovered();
@@ -41,7 +41,7 @@ namespace kiln::material3 {
 
     void Label(kiln::Function<void(const TooltipScope&)> label, const ui::Modifier& modifier, const LabelOptions& options,
                kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto source = options.interactionSource;
         if (!source) source = c.Remember<std::shared_ptr<MutableInteractionSource>>([] { return std::make_shared<MutableInteractionSource>(); });
         // Has the same positioning logic as PlainTooltips

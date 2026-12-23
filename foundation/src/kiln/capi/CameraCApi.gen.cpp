@@ -2329,8 +2329,7 @@ KILN_API kiln_camera_overlay* kiln_remember_camera_overlay(kiln_key key, const k
         kiln_camera_overlay* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::capture::RememberCameraOverlay(a0, a1, a2, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_camera_overlay>([] { return kiln_camera_overlay{}; });
@@ -2434,8 +2433,7 @@ KILN_API kiln_camera* kiln_remember_camera(kiln_key key, const char* camera_id, 
         kiln_camera* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::capture::RememberCamera(a0, a1, a2, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_camera>([] { return kiln_camera{}; });
@@ -2465,8 +2463,7 @@ KILN_API kiln_camera_pair* kiln_remember_camera_pair(kiln_key key, const char* f
         kiln_camera_pair* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::capture::RememberCameraPair(a0, a1, a2, a3, a4, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_camera_pair>([] { return kiln_camera_pair{}; });
@@ -2487,8 +2484,7 @@ KILN_API kiln_camera_mix* kiln_remember_camera_mix(kiln_key key, const char* fir
         kiln_camera_mix* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::capture::RememberCameraMix(a0, a1, a2, a3, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_camera_mix>([] { return kiln_camera_mix{}; });

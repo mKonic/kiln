@@ -34,7 +34,7 @@ namespace kiln::foundation::platform {
     ImageColors ColorsOf(const gfx::ImageBitmap& picture, const ImageColorsOptions& options) { return ImageColors(Generate(picture, options)); }
     void OnImageColors(const gfx::ImageBitmap& picture, const ImageColorsOptions& options, kiln::Function<void(const ImageColors&)> callback, rt::Key key) {
         using Callback = kiln::Function<void(const ImageColors&)>;
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto latest = c.Remember<std::shared_ptr<Callback>>([] { return std::make_shared<Callback>(); }, {}, key);
         *latest = std::move(callback);
         c.LaunchedEffect(rt::Keys(picture.Pixels(), options.maximumColors, options.maximumArea, options.left, options.top, options.right, options.bottom, options.keepExtremes),
@@ -65,7 +65,7 @@ namespace kiln::foundation::platform {
         return true;
     }
     bool IsPathClockwise(const gfx::Path& path) { return gfx::ComputeDirection(path) == gfx::Path::Direction::Clockwise; }
-    PathArea& RememberPathArea(rt::Key key) { return rt::Composition::Current()->RememberNew<PathArea>({}, key); }
+    PathArea& RememberPathArea(rt::Key key) { return rt::Composition::Here().RememberNew<PathArea>({}, key); }
 
     PathSteps::PathSteps(const gfx::Path& path, gfx::PathIterator::ConicEvaluation conics, float tolerance) {
         gfx::PathIterator it(path, conics, tolerance);

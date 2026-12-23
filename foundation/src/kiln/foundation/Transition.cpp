@@ -247,7 +247,7 @@ namespace kiln::foundation {
     }
 
     InfiniteTransition& RememberInfiniteTransition(rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& t = c.RememberNew<InfiniteTransition>({}, key);
         auto* tp = &t;
         c.LaunchedEffect({}, [tp] { return RunInfinite(*tp); }, key);

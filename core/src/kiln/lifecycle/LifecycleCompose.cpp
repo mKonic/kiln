@@ -83,7 +83,7 @@ namespace kiln::lifecycle {
         if (event == Event::OnDestroy)
             throw std::invalid_argument("LifecycleEventEffect cannot be used to listen for Lifecycle.Event.ON_DESTROY, since Compose disposes "
                                         "of the composition before ON_DESTROY observers are invoked.");
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const LifecycleOwnerPtr owner = Resolve(lifecycleOwner);
         // rememberUpdatedState(onEvent)
         auto& current = c->Remember<std::shared_ptr<kiln::Function<void()>>>([] { return std::make_shared<kiln::Function<void()>>(); }, {}, key);
@@ -99,7 +99,7 @@ namespace kiln::lifecycle {
 
     void LifecycleStartEffect(rt::Keys keys, kiln::Function<LifecycleStopOrDisposeEffectResult(LifecycleStartStopEffectScope&)> effects,
                               LifecycleOwnerPtr lifecycleOwner, rt::Key key) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const LifecycleOwnerPtr owner = Resolve(lifecycleOwner);
         auto& scope = c->Remember<std::shared_ptr<LifecycleStartStopEffectScope>>(
             [&] { return std::make_shared<LifecycleStartStopEffectScope>(owner->GetLifecycle()); }, WithOwner(std::move(keys), owner.get()), key);
@@ -124,7 +124,7 @@ namespace kiln::lifecycle {
 
     void LifecycleResumeEffect(rt::Keys keys, kiln::Function<LifecyclePauseOrDisposeEffectResult(LifecycleResumePauseEffectScope&)> effects,
                                LifecycleOwnerPtr lifecycleOwner, rt::Key key) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const LifecycleOwnerPtr owner = Resolve(lifecycleOwner);
         auto& scope = c->Remember<std::shared_ptr<LifecycleResumePauseEffectScope>>(
             [&] { return std::make_shared<LifecycleResumePauseEffectScope>(owner->GetLifecycle()); }, WithOwner(std::move(keys), owner.get()), key);
@@ -152,7 +152,7 @@ namespace kiln::lifecycle {
     }
 
     LifecycleOwnerPtr RememberLifecycleOwner(State maxLifecycle, LifecycleOwnerPtr parent, rt::Key key) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const rt::Keys parentKey(static_cast<const void*>(parent.get()));
         auto& local = c->Remember<std::shared_ptr<ComposeLifecycleOwner>>([] { return std::make_shared<ComposeLifecycleOwner>(); }, parentKey, key);
         auto owner = local;

@@ -82,12 +82,12 @@ namespace kiln::constraintlayout::plain {
             return out;
         }
         template<typename T, typename F> T& Remembered(rt::Keys keys, rt::Key key, F make) {
-            return *rt::Composition::Current()->Remember<std::shared_ptr<T>>([&] { return std::make_shared<T>(make()); }, keys, key);
+            return *rt::Composition::Here().Remember<std::shared_ptr<T>>([&] { return std::make_shared<T>(make()); }, keys, key);
         }
         kiln::Function<void(MotionLayoutScope&)> Content(kiln::Function<void(const Motion&)> content) {
             return [content = std::move(content)](MotionLayoutScope& s) {
                 // As long as the layout: content inside may run again on its own.
-                content(*rt::Composition::Current()->Remember<std::shared_ptr<Motion>>([&] { return std::make_shared<Motion>(s); }));
+                content(*rt::Composition::Here().Remember<std::shared_ptr<Motion>>([&] { return std::make_shared<Motion>(s); }));
             };
         }
     }
@@ -266,7 +266,7 @@ namespace kiln::constraintlayout::plain {
                       const std::string& transition, rt::Key key) {
         std::shared_ptr<Transition> t;
         if (!transition.empty())
-            t = rt::Composition::Current()->Remember<std::shared_ptr<Transition>>([&] { return MakeTransition(transition); }, rt::Keys(transition), key);
+            t = rt::Composition::Here().Remember<std::shared_ptr<Transition>>([&] { return MakeTransition(transition); }, rt::Keys(transition), key);
         constraintlayout::MotionLayout(start.Get(), end.Get(), progress, modifier, Content(std::move(content)), std::move(t), {}, key);
     }
     Scene& RememberScene(const std::string& json, rt::Key key) {

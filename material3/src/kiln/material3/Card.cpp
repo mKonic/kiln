@@ -79,7 +79,7 @@ namespace kiln::material3 {
         return { Take(container, containerColor), Take(content, contentColor), Take(disabledContainer, disabledContainerColor), Take(disabledContent, disabledContentColor) };
     }
     Dp ShadowElevation(const CardElevation& e, bool enabled, const std::shared_ptr<MutableInteractionSource>& source) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (!source) return c.Remember<Dp>([&] { return e.defaultElevation; });
         auto& interactions = c.RememberState(Entries{});
         auto* state = &interactions;

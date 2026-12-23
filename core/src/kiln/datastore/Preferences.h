@@ -124,7 +124,7 @@ namespace kiln::datastore {
     // The store's preferences as state, collected while the caller is composed: content that
     // reads it recomposes after each edit.
     inline rt::State<Preferences>& CollectAsState(const std::shared_ptr<PreferencesDataStore>& store, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& state = c.Remember<std::shared_ptr<rt::State<Preferences>>>([&] { return std::make_shared<rt::State<Preferences>>(store->Current()); }, rt::Keys(reinterpret_cast<std::uintptr_t>(store.get())), key);
         std::shared_ptr<rt::State<Preferences>> out = state;
         c.LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(store.get())), [store, out] {

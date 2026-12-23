@@ -156,7 +156,7 @@ namespace kiln::rt {
     }
 
     SaveableStateHolder& RememberSaveableStateHolder(Key key) {
-        auto& c = *Composition::Current();
+        auto& c = Composition::Here();
         SaveableStateRegistry* registry = c.Read(LocalSaveableStateRegistry);
         const std::string k = detail::SaveableKey(c.CompositeKey(key));
         auto& holder = c.Remember<std::shared_ptr<SaveableStateHolder>>([&] {
@@ -268,7 +268,7 @@ namespace kiln::rt {
 
 
     void SaveableStateProvider(SaveableStateHolder& holder, const std::string& key, kiln::Function<void()> content) {
-        auto* c = Composition::Current();
+        auto* c = &Composition::Here();
         SaveableStateHolder* h = &holder;
         // A holder owned by a shared_ptr (rememberSaveableStateHolder's) may go first when the
         // content lives in a subcomposition disposed after it: then there is nothing to close.

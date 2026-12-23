@@ -57,7 +57,7 @@ namespace kiln::constraintlayout {
         void LateMotionLayout(const std::shared_ptr<SetState>& start, const std::shared_ptr<SetState>& end, anim::SpecPtr animationSpec,
                               const std::shared_ptr<SetChannel>& channel, const std::shared_ptr<LateContent>& content, int optimizationLevel,
                               kiln::Function<void()> finishedAnimationListener, const Modifier& modifier, kiln::Function<void()> composable, rt::Key key) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             const float density = c->Read(ui::LocalDensity).density;
             struct Holder {
                 std::shared_ptr<LateMotionLayoutPolicy> policy = std::make_shared<LateMotionLayoutPolicy>();
@@ -106,7 +106,7 @@ namespace kiln::constraintlayout {
             ConstraintLayout(modifier, std::move(content), optimizationLevel, key);
             return;
         }
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         struct Holder {
             std::shared_ptr<SetState> start = std::make_shared<SetState>(nullptr);
             std::shared_ptr<SetState> end = std::make_shared<SetState>(nullptr);
@@ -123,7 +123,7 @@ namespace kiln::constraintlayout {
             // Resetting the scope also resets the underlying ConstraintSet.
             h->scope.Reset();
             content(h->scope);   // the ConstraintSet is built here
-            rt::Composition::Current()->SideEffect([h] {
+            rt::Composition::Here().SideEffect([h] {
                 // A copy of the constraints: the first ones start and end, later ones animate.
                 std::shared_ptr<ConstraintSet> cSet = detail::MakeRawConstraintSet(h->scope.ContainerObject()->cloneObject());
                 if (h->start->Get() == nullptr || h->end->Get() == nullptr) {
@@ -144,7 +144,7 @@ namespace kiln::constraintlayout {
             ConstraintLayout(std::move(constraintSet), modifier, std::move(content), optimizationLevel, key);
             return;
         }
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         struct Holder {
             std::shared_ptr<SetState> startConstraint, endConstraint;
             std::shared_ptr<anim::Animatable> progress = std::make_shared<anim::Animatable>(0.0f);

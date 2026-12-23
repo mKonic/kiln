@@ -164,7 +164,7 @@ namespace kiln::paging::plain {
     }
     Items& RememberRemoteItems(const PagingConfig& config, kiln::Function<void(Load&)> load, kiln::Function<void(RemoteLoad&)> remote, bool refreshFirst,
                                std::optional<std::string> initialKey, rt::Key input, rt::Key key) {
-        auto& list = rt::Composition::Current()->Remember<std::shared_ptr<List>>(
+        auto& list = rt::Composition::Here().Remember<std::shared_ptr<List>>(
             [&] { return std::make_shared<List>(config, std::move(load), std::move(remote), refreshFirst, std::move(initialKey)); }, rt::Keys(input.value), key);
         list->items = &CollectAsLazyPagingItems(list->flow, key);
         return *list;

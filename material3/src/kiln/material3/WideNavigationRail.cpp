@@ -176,7 +176,7 @@ namespace kiln::material3 {
         };
 
         void WideNavigationRailLayout(const ui::Modifier& modifier, const LayoutParams& lp, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto widths = c.Remember<std::shared_ptr<RailWidths>>([] { return std::make_shared<RailWidths>(); });
             const Dp minimumA11ySize = c.Read(LocalMinimumInteractiveComponentSize);
             const anim::SpecPtr spec = Value(MotionSchemeKeyTokens::DefaultSpatial), modalSpec = Value(MotionSchemeKeyTokens::FastSpatial);
@@ -248,7 +248,7 @@ namespace kiln::material3 {
 
     namespace WideNavigationRailItemDefaults {
         std::shared_ptr<internal::DynamicPaddingValues> indicatorPadding(bool railExpanded, PaddingValues collapsedPadding, PaddingValues expandedPadding) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& padding = c.Remember<std::shared_ptr<internal::DynamicPaddingValues>>(
                 [=] { return std::make_shared<internal::DynamicPaddingValues>(collapsedPadding, expandedPadding, railExpanded); });
             // remember(collapsedPadding, expandedPadding, railExpanded)
@@ -441,7 +441,7 @@ namespace kiln::material3 {
         };
 
         void ModalWideNavigationRailContent(const ui::Modifier& modifier, const ModalContentParams& p, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const bool rtl = c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
             const ui::Density density = c.Read(ui::LocalDensity);
             const std::string paneTitle = GetString(Strings::WideNavigationRailPaneTitle);
@@ -517,7 +517,7 @@ namespace kiln::material3 {
     }
 
     void ModalWideNavigationRail(const ui::Modifier& modifier, const ModalWideNavigationRailOptions& o, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto state = o.state ? o.state : RememberWideNavigationRailState();
         const WideNavigationRailColors colors = o.colors.value_or(WideNavigationRailDefaults::colors());
         const bool hideOnCollapse = o.hideOnCollapse;
@@ -569,7 +569,7 @@ namespace kiln::material3 {
 
         if (isCollapsed) return;
         // The expanded modal rail, in a window.
-        auto& cc = *rt::Composition::Current();
+        auto& cc = rt::Composition::Here();
         const auto backProgress = cc.Remember<std::shared_ptr<anim::Animatable>>([] { return std::make_shared<anim::Animatable>(0.0f); });
         const auto backState = cc.Remember<std::shared_ptr<PredictiveBackState>>([] { return std::make_shared<PredictiveBackState>(); });
         const auto dialogScope = internal::RememberCoroutineScope();

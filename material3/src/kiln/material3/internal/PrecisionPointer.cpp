@@ -12,11 +12,11 @@ namespace kiln::material3::internal {
     }
 
     bool ShouldUsePrecisionPointerComponentSizing() {
-        return rt::Composition::Current()->Read(LocalPrecisionPointerSizing);
+        return rt::Composition::Here().Read(LocalPrecisionPointerSizing);
     }
 
     void EnsurePrecisionPointerListenersRegistered(const kiln::Function<void()>& content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (!ComposeMaterial3Flags::isPrecisionPointerComponentSizingEnabled || c.Read(LocalListenerRegistered)) {
             content();
             return;

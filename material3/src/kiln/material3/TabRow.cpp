@@ -112,7 +112,7 @@ namespace kiln::material3 {
         };
 
         std::shared_ptr<ScopeImpl> RememberScope() {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto scope = c.Remember<std::shared_ptr<ScopeImpl>>([] { return std::make_shared<ScopeImpl>(); });
             scope->spec = Value(MotionSchemeKeyTokens::DefaultSpatial);
             return scope;
@@ -247,7 +247,7 @@ namespace kiln::material3 {
             surface.color = containerColor;
             surface.contentColor = contentColor;
             Surface(modifier, surface, [=] {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 ScrollState* state = scrollState ? scrollState : &RememberScrollState();
                 const auto coroutineScope = internal::RememberCoroutineScope();
                 auto& data = c.Remember<std::shared_ptr<ScrollableTabData>>([] { return std::make_shared<ScrollableTabData>(); }, rt::Keys(state));

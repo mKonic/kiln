@@ -226,7 +226,7 @@ namespace kiln::material3 {
 
     void ExposedDropdownMenuBox(bool expanded, kiln::Function<void(bool)> onExpandedChange, const ui::Modifier& modifier,
                                 kiln::Function<void(const ExposedDropdownMenuBoxScope&)> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto state = c.Remember<std::shared_ptr<internal::ExposedDropdownMenuBoxState>>([] { return std::make_shared<internal::ExposedDropdownMenuBoxState>(); });
         state->expanded = expanded;
         state->onExpandedChange = onExpandedChange;
@@ -259,7 +259,7 @@ namespace kiln::material3 {
 
     void ExposedDropdownMenu(const ExposedDropdownMenuBoxScope& scope, bool expanded, kiln::Function<void()> onDismissRequest,
                              const ui::Modifier& modifier, const ExposedDropdownMenuOptions& o, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& keyboardSignal = c.RememberState(0);
         const ui::Density density = c.Read(ui::LocalDensity);
         ui::Owner* owner = c.Read(ui::LocalOwner);

@@ -6,7 +6,7 @@
 namespace kiln::test {
     void StateRestorationTester::InstallContent() {
         m_Test.SetContent([registry = m_Registry, content = m_Content] {
-            rt::Composition::Current()->Provide(rt::LocalSaveableStateRegistry, registry.get(), content);
+            rt::Composition::Here().Provide(rt::LocalSaveableStateRegistry, registry.get(), content);
         });
     }
 

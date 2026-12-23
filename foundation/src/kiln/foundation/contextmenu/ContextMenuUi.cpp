@@ -105,7 +105,7 @@ namespace kiln::foundation {
 
     void ContextMenuPopup(std::shared_ptr<const PopupPositionProvider> positionProvider, kiln::Function<void()> onDismiss,
                           const Modifier& modifier, kiln::Function<void(ContextMenuScope&)> builder, Key key) {
-        rt::Composition::Current()->Child([positionProvider, onDismiss, modifier, builder] {
+        rt::Composition::Here().Child([positionProvider, onDismiss, modifier, builder] {
             const ContextMenuColors colors = ComputeContextMenuColors();
             PopupProperties p;
             p.focusable = true;

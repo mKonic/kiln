@@ -1133,8 +1133,7 @@ KILN_API kiln_adaptive_suite_state* kiln_adaptive_remember_suite_state(kiln_key 
         kiln_adaptive_suite_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::material3::adaptive::plain::RememberSuiteState(a0, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_adaptive_suite_state>([] { return kiln_adaptive_suite_state{}; });
@@ -1175,8 +1174,7 @@ KILN_API kiln_adaptive_panes* kiln_adaptive_remember_list_panes(kiln_key key, co
         kiln_adaptive_panes* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::material3::adaptive::plain::RememberListPanes(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_adaptive_panes>([] { return kiln_adaptive_panes{}; });
@@ -1194,8 +1192,7 @@ KILN_API kiln_adaptive_panes* kiln_adaptive_remember_supporting_panes(kiln_key k
         kiln_adaptive_panes* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::material3::adaptive::plain::RememberSupportingPanes(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_adaptive_panes>([] { return kiln_adaptive_panes{}; });
@@ -1226,8 +1223,7 @@ KILN_API kiln_adaptive_back_stack* kiln_adaptive_remember_back_stack(kiln_key ke
         kiln_adaptive_back_stack* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::material3::adaptive::plain::RememberBackStack(std::move(a0), kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_adaptive_back_stack>([] { return kiln_adaptive_back_stack{}; });

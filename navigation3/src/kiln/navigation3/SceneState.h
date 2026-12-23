@@ -41,7 +41,7 @@ namespace kiln::navigation3 {
                                      const std::vector<SceneDecoratorStrategyPtr<T>>& sceneDecoratorStrategies,
                                      foundation::SharedTransitionScope* sharedTransitionScope, kiln::Function<void()> onBack, rt::Key key = {}) {
         // Returns a value, so it is not a restartable scope of its own (like Compose).
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         SceneState<T> result;
         {
             auto& currentOnBack = c.Remember<std::shared_ptr<kiln::Function<void()>>>([] { return std::make_shared<kiln::Function<void()>>(); }, {}, key);

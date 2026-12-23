@@ -69,9 +69,9 @@ namespace kiln::foundation {
             t.block = std::move(h.block);
         }
         template<typename T, typename... A>
-        T& Kept(rt::Key key, A&&... a) { return rt::Composition::Current()->RememberNew<T>({}, key, std::forward<A>(a)...); }
+        T& Kept(rt::Key key, A&&... a) { return rt::Composition::Here().RememberNew<T>({}, key, std::forward<A>(a)...); }
         // A StateTransition for the transition: another one when that is another.
-        StateTransition& Wrap(States& t, rt::Key key) { return rt::Composition::Current()->RememberNew<StateTransition>(rt::Keys(&t), key, t); }
+        StateTransition& Wrap(States& t, rt::Key key) { return rt::Composition::Here().RememberNew<StateTransition>(rt::Keys(&t), key, t); }
         AnimationEnd End(anim::EndReason r) {
             return r == anim::EndReason::Finished ? AnimationEnd::Finished : r == anim::EndReason::BoundReached ? AnimationEnd::BoundReached : AnimationEnd::Interrupted;
         }
@@ -233,7 +233,7 @@ namespace kiln::foundation {
     }
     TransitionValue& RememberTransitionValue(StateTransition& t, rt::Key key) {
         auto& a = CreateDeferredAnimation(t.Get(), 4, key);
-        auto& r = rt::Composition::Current()->RememberNew<TransitionValue>({}, key, a);
+        auto& r = rt::Composition::Here().RememberNew<TransitionValue>({}, key, a);
         r.Set(a);
         return r;
     }
@@ -267,7 +267,7 @@ namespace kiln::foundation {
     void DeferredTransitionVisibility(StateTransition& t, kiln::Function<bool(std::int64_t)> visible, const Modifier& modifier, kiln::Function<void()> content,
                                       TransformByHand byHand, EnterTransition enter, ExitTransition exit, rt::Key key) {
         // One for the call, whose callbacks are the latest.
-        auto& transform = rt::Composition::Current()->Remember<std::shared_ptr<MutableTransform>>([] { return std::make_shared<MutableTransform>(); }, {}, key);
+        auto& transform = rt::Composition::Here().Remember<std::shared_ptr<MutableTransform>>([] { return std::make_shared<MutableTransform>(); }, {}, key);
         Fill(*transform, std::move(byHand));
         DeferredAnimatedVisibility<std::uint64_t>(t.Get(), When(std::move(visible)), modifier, std::move(content), std::move(enter), std::move(exit), transform, key);
     }
@@ -285,7 +285,7 @@ namespace kiln::foundation {
 
     void SharedTransitionArea(const Modifier& modifier, kiln::Function<void(SharedArea&)> content, rt::Key key) {
         SharedTransitionLayout(modifier, [content = std::move(content)](SharedTransitionScope& s) {
-            content(rt::Composition::Current()->RememberNew<SharedArea>(rt::Keys(&s), {}, s));
+            content(rt::Composition::Here().RememberNew<SharedArea>(rt::Keys(&s), {}, s));
         }, key);
     }
 
@@ -310,12 +310,12 @@ namespace kiln::foundation {
             return o.placeholderFollowsAnimation ? PlaceholderSize::AnimatedSize() : PlaceholderSize::ContentSize();
         }
         const AnimatedVisibilityScope& Around() {
-            const auto* v = rt::Composition::Current()->Read(LocalAnimatedVisibilityScope);
+            const auto* v = rt::Composition::Here().Read(LocalAnimatedVisibilityScope);
             if (!v) throw std::logic_error("a shared element needs an AnimatedVisibility or AnimatedContent around it, or the visible option");
             return *v;
         }
     }
-    SharedContent& RememberSharedContent(rt::Key key) { return rt::Composition::Current()->RememberNew<SharedContent>({}, key); }
+    SharedContent& RememberSharedContent(rt::Key key) { return rt::Composition::Here().RememberNew<SharedContent>({}, key); }
     Modifier SharedElement(Modifier m, SharedArea& area, rt::Key shared, SharedElementOptions o) {
         auto& s = area.Get();
         auto& state = StateOf(s, shared, o);

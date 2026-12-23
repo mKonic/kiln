@@ -358,7 +358,7 @@ namespace kiln::constraintlayout {
     std::shared_ptr<MotionScene> MakeMotionScene(const std::string& content) { return std::make_shared<JsonMotionScene>(content); }
 
     std::shared_ptr<MotionScene> RememberMotionScene(const std::string& content) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         return c->Remember<std::shared_ptr<MotionScene>>([&] { return MakeMotionScene(content); }, rt::Keys(content));
     }
 

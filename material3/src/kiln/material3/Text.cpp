@@ -10,7 +10,7 @@
 namespace kiln::material3 {
 
     namespace {
-        rt::Composition& Comp() { return *rt::Composition::Current(); }
+        rt::Composition& Comp() { return rt::Composition::Here(); }
 
         // style.merge(color, fontSize, fontWeight, textAlign, lineHeight, fontFamily,
         // textDecoration, fontStyle, letterSpacing): set values win.

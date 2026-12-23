@@ -20,7 +20,7 @@ namespace kiln::foundation {
         const gfx::ColorFilter* FilterOf(const std::optional<gfx::ColorFilter>& f) { return f ? &*f : nullptr; }
 
         template<typename T, typename... A>
-        T& Kept(rt::Keys keys, rt::Key key, A&&... a) { return rt::Composition::Current()->RememberNew<T>(std::move(keys), key, std::forward<A>(a)...); }
+        T& Kept(rt::Keys keys, rt::Key key, A&&... a) { return rt::Composition::Here().RememberNew<T>(std::move(keys), key, std::forward<A>(a)...); }
 
         // A PolygonShape, which is what can be transformed and morphed.
         std::shared_ptr<PolygonShape> Polygonal(const ShapePtr& shape) {
@@ -208,7 +208,7 @@ namespace kiln::foundation {
     gfx::ImageBitmap DrawnLayer::ToImageBitmap() const { return m_Owner ? m_Layer->ToImageBitmap(*m_Owner) : gfx::ImageBitmap{}; }
 
     DrawnLayer& RememberDrawnLayer(rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         ui::Owner* owner = c.Read(ui::LocalOwner);
         layer::GraphicsLayerPtr made = layer::RememberGraphicsLayer();
         return Kept<DrawnLayer>(rt::Keys(reinterpret_cast<std::uintptr_t>(made.get()), reinterpret_cast<std::uintptr_t>(owner)), key, made, owner);

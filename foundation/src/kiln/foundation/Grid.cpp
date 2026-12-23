@@ -446,7 +446,7 @@ namespace kiln::foundation {
     }
 
     void Grid(GridConfig config, const Modifier& modifier, kiln::Function<void()> content) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         c->Node<LayoutNode>([] { return std::make_unique<LayoutNode>(); },
                             [&](LayoutNode& n) {
                                 n.SetModifier(modifier);

@@ -15,7 +15,7 @@ namespace kiln::foundation {
     using detail::Call;
     using detail::Latest;
 
-    VelocityMeter& RememberVelocityMeter(rt::Key key) { return rt::Composition::Current()->RememberNew<VelocityMeter>({}, key); }
+    VelocityMeter& RememberVelocityMeter(rt::Key key) { return rt::Composition::Here().RememberNew<VelocityMeter>({}, key); }
 
     Modifier DetectTaps(Modifier m, TapGestures gestures) {
         // Whether there is a double tap or a long press decides how long a tap waits: another gesture.
@@ -283,9 +283,9 @@ namespace kiln::foundation {
         rt::Task<> TellSettled(kiln::Function<void()> onSettled) { onSettled(); co_return; }
     }
     AnchoredDrag& RememberAnchoredDrag(int initial, kiln::Function<bool(int)> confirm, rt::Key key) {
-        auto& latest = rt::Composition::Current()->Remember<std::shared_ptr<Confirm>>([] { return std::make_shared<Confirm>(); }, {}, key);
+        auto& latest = rt::Composition::Here().Remember<std::shared_ptr<Confirm>>([] { return std::make_shared<Confirm>(); }, {}, key);
         latest->run = std::move(confirm);
-        return rt::Composition::Current()->RememberNew<AnchoredDrag>({}, key, initial, [latest](int value) { return !latest->run || latest->run(value); });
+        return rt::Composition::Here().RememberNew<AnchoredDrag>({}, key, initial, [latest](int value) { return !latest->run || latest->run(value); });
     }
     Modifier AnchoredDraggableBy(Modifier m, AnchoredDrag& state, Orientation orientation, const AnchoredDragOptions& options) {
         AnchoredDraggableOptions o;

@@ -109,7 +109,7 @@ namespace kiln::material3::internal {
     }
     Modifier SliderGestures(Modifier m, SliderState& state, std::shared_ptr<MutableInteractionSource> source, bool enabled,
                             kiln::Function<void(float)> onChange, kiln::Function<void()> finished) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto box = c.Remember<std::shared_ptr<Callbacks>>([] { return std::make_shared<Callbacks>(); });
         box->single = std::move(onChange); box->finished = std::move(finished);
         if (enabled) m = PointerInput(m, rt::Keys(std::uintptr_t(&state), std::uintptr_t(source.get())), [&state, source, box](PointerInputScope& s) { return SingleTap(s, state, source, box); });
@@ -125,7 +125,7 @@ namespace kiln::material3::internal {
     Modifier RangeSliderGestures(Modifier m, RangeSliderState& state, std::shared_ptr<MutableInteractionSource> start,
                                  std::shared_ptr<MutableInteractionSource> end, bool enabled,
                                  kiln::Function<void(SliderRange)> onChange, kiln::Function<void()> finished) {
-        auto box = rt::Composition::Current()->Remember<std::shared_ptr<Callbacks>>([] { return std::make_shared<Callbacks>(); });
+        auto box = rt::Composition::Here().Remember<std::shared_ptr<Callbacks>>([] { return std::make_shared<Callbacks>(); });
         box->range = std::move(onChange); box->finished = std::move(finished);
         if (!enabled) return m;
         return PointerInput(m, rt::Keys(std::uintptr_t(&state), std::uintptr_t(start.get()), std::uintptr_t(end.get())), [&state, start, end, box](PointerInputScope& s) { return RangeDrag(s, state, start, end, box); });

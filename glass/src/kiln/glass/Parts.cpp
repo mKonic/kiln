@@ -24,7 +24,7 @@ namespace kiln::glass {
 
     namespace {
 
-        rt::Composition& Current() { return *rt::Composition::Current(); }
+        rt::Composition& Current() { return rt::Composition::Here(); }
         rt::Local<bool> LocalInButtonGroup{ false };
         rt::Local<std::shared_ptr<const kiln::Function<void()>>> LocalCloseMenu{ nullptr };
 

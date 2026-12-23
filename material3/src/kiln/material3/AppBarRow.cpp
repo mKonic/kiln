@@ -134,7 +134,7 @@ namespace kiln::material3 {
 
         void AppBarLayout(const Modifier& modifier, kiln::Function<void(AppBarMenuState&)> overflowIndicator, int maxItemCount,
                           const kiln::Function<void(AppBarScope&)>& content, bool vertical) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto scope = std::make_shared<AppBarScope>();
             if (content) content(*scope);
             auto menu = c.Remember<std::shared_ptr<AppBarMenuState>>([] { return std::make_shared<AppBarMenuState>(); });

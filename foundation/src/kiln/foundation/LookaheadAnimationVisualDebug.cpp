@@ -40,11 +40,11 @@ namespace kiln::foundation {
     }
 
     void LookaheadAnimationVisualDebugging(kiln::Function<void()> content, LookaheadAnimationVisualDebugConfig config, rt::Key key) {
-        rt::Composition::Current()->Provide(LocalLookaheadAnimationVisualDebugConfig, config.isEnabled ? std::optional(config) : std::nullopt,
+        rt::Composition::Here().Provide(LocalLookaheadAnimationVisualDebugConfig, config.isEnabled ? std::optional(config) : std::nullopt,
                                             std::move(content), key);
     }
     void CustomizedLookaheadAnimationVisualDebugging(Color color, kiln::Function<void()> content, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto config = c.Read(LocalLookaheadAnimationVisualDebugConfig);
         if (config) config->activeElementColor = color;
         c.Provide(LocalLookaheadAnimationVisualDebugConfig, config, std::move(content), key);

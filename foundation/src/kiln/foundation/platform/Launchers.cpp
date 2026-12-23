@@ -82,7 +82,7 @@ namespace kiln::foundation::platform {
             bool ParseResult(int code, const std::optional<Intent>&) const override { return code == ui::kResultOk; }
         };
         template<typename T>
-        T& Kept(rt::Key key) { return rt::Composition::Current()->RememberNew<T>({}, key); }
+        T& Kept(rt::Key key) { return rt::Composition::Here().RememberNew<T>({}, key); }
         // The same one each time: it is a key of the registration.
         template<typename C>
         const std::shared_ptr<const C>& One() {

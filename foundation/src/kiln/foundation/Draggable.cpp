@@ -34,7 +34,7 @@ namespace kiln::foundation {
     }
 
     DraggableState& RememberDraggableState(kiln::Function<void(float)> onDelta, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& s = c.RememberNew<DraggableState>({}, key, onDelta);
         s.SetOnDelta(std::move(onDelta));
         return s;
@@ -126,7 +126,7 @@ namespace kiln::foundation {
     // --- draggable2D ---------------------------------------------------------------------------
 
     Draggable2DState& RememberDraggable2DState(kiln::Function<void(Offset)> onDelta, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& s = c.RememberNew<Draggable2DState>({}, key, onDelta);
         s.SetOnDelta(std::move(onDelta));
         return s;

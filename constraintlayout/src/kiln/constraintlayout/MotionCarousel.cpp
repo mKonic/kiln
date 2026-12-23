@@ -270,7 +270,7 @@ namespace kiln::constraintlayout {
         // FractionalThreshold(fraction)), with the default resistance and velocity threshold.
         Modifier CarouselSwipeable(Modifier modifier, CarouselSwipeableState& state, const Anchors& anchors, foundation::Orientation orientation,
                                    bool reverseDirection, float thresholdFraction) {
-            auto* c = rt::Composition::Current();
+            auto* c = &rt::Composition::Here();
             const ui::Density density = c->Read(ui::LocalDensity);
             state.EnsureInit(anchors);
             std::size_t anchorsHash = 0;
@@ -335,7 +335,7 @@ namespace kiln::constraintlayout {
         const std::string swipeStateStart = "start";
         const std::string swipeStateForward = "next";
         const std::string swipeStateBackward = "previous";
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         // rememberStateOfItemsProvider: the latest content's items.
         auto provider = std::make_shared<MotionCarouselScopeImpl>();
         content(*provider);

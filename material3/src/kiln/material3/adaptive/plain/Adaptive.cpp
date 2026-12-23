@@ -17,7 +17,7 @@ namespace kiln::material3::adaptive::plain {
     using Text = std::string;
 
     namespace {
-        rt::Composition& Here() { return *rt::Composition::Current(); }
+        rt::Composition& Here() { return rt::Composition::Here(); }
         std::optional<ui::Color> Given(ui::Color c) { return c.Specified() ? std::optional(c) : std::nullopt; }
         std::optional<Dp> InDp(const std::optional<float>& v) { return v ? std::optional(Dp(*v)) : std::nullopt; }
 

@@ -17,7 +17,7 @@ namespace kiln::material3 {
     namespace {
         ui::Color Take(ui::Color value, ui::Color fallback) { return value.Specified() ? value : fallback; }
         enum class Variant { Standard, Filled, Tonal, Outlined };
-        rt::Composition& Comp() { return *rt::Composition::Current(); }
+        rt::Composition& Comp() { return rt::Composition::Here(); }
 
         auto Source(std::shared_ptr<foundation::MutableInteractionSource> source) {
             if (!source) source = foundation::RememberInteractionSource();

@@ -398,7 +398,7 @@ namespace kiln::foundation {
     // updateTransition(targetState)
     template<typename S>
     Transition<S>& UpdateTransition(const S& target, rt::Key key = {}, std::string_view label = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& t = c.RememberNew<Transition<S>>({}, key, target);
         if (t.label != label) t.label = label;
         if (!t.IsSeeking()) t.UpdateTarget(target);
@@ -412,7 +412,7 @@ namespace kiln::foundation {
     // updateTransition(transitionState): follows the state object's target.
     template<typename S>
     Transition<S>& UpdateTransition(MutableTransitionState<S>& state, rt::Key key = {}, std::string_view label = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& t = c.RememberNew<Transition<S>>(rt::Keys(&state), key, state.m_Current.Peek());
         if (t.label != label) t.label = label;
         if (!t.IsSeeking()) t.UpdateTarget(state.TargetState());
@@ -433,7 +433,7 @@ namespace kiln::foundation {
     // rememberDeferredTransition(transitionState): follows the state's target and pending target.
     template<typename S>
     Transition<S>& RememberDeferredTransition(DeferredTransitionState<S>& state, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& t = c.RememberNew<Transition<S>>(rt::Keys(&state), key, state.m_Current.Peek());
         t.MarkDeferred();
         t.UpdateTarget(state.TargetState());
@@ -490,7 +490,7 @@ namespace kiln::foundation {
                                                std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt,
                                                const kiln::Function<anim::Vec(const anim::Vec&)>* roundTrip = nullptr,
                                                std::string_view label = {}, const kiln::Function<std::any(const anim::Vec&)>* box = nullptr) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const anim::Vec initial = valueOf(t.InitialAnimationState());
             auto& child = c.RememberNew<TransitionCore::Child>(rt::Keys(&t), key, initial, dims, t.SegmentId());
             if (roundTrip && !child.roundTrip) child.roundTrip = *roundTrip;
@@ -616,7 +616,7 @@ namespace kiln::foundation {
 
     template<typename S>
     DeferredAnimation<S>& CreateDeferredAnimation(Transition<S>& t, int dims = 4, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& a = c.Remember<std::shared_ptr<DeferredAnimation<S>>>([&] { return std::make_shared<DeferredAnimation<S>>(t, dims); }, rt::Keys(reinterpret_cast<std::uintptr_t>(&t)), key);
         a->Rebind(t);
         a->Update();
@@ -636,7 +636,7 @@ namespace kiln::foundation {
     template<typename T, typename S>
     Transition<T>& CreateChildTransition(Transition<S>& parent, kiln::Function<T(const S&)> transform, rt::Key key = {},
                                          std::string_view label = "ChildTransition") {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const T initial = transform(parent.InitialAnimationState());
         auto& child = c.RememberNew<Transition<T>>(rt::Keys(&parent), key, initial);
         if (parent.label.empty()) child.label = label;
@@ -1177,7 +1177,7 @@ namespace kiln::foundation {
 
     template<typename S>
     Transition<S>& UpdateTransition(SeekableTransitionState<S>& state, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
         state.TransitionConfigured(t, c.GetDispatcher());
         auto* sp = &state;

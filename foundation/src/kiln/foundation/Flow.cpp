@@ -172,7 +172,7 @@ namespace kiln::foundation {
 
     void FlowRow(const Modifier& modifier, Arrangement horizontal, Arrangement vertical, AlignmentV itemAlignment,
                  kiln::Function<void()> content, FlowOptions options, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         FlowPolicy next(true, horizontal, vertical, itemAlignment.bias, options);
         c->Node<LayoutNode>([] { return std::make_unique<LayoutNode>(); },
                             [&](LayoutNode& n) {
@@ -185,7 +185,7 @@ namespace kiln::foundation {
 
     void FlowColumn(const Modifier& modifier, Arrangement vertical, Arrangement horizontal, AlignmentH itemAlignment,
                     kiln::Function<void()> content, FlowOptions options, rt::Key key) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         FlowPolicy next(false, vertical, horizontal, itemAlignment.bias, options);
         c->Node<LayoutNode>([] { return std::make_unique<LayoutNode>(); },
                             [&](LayoutNode& n) {

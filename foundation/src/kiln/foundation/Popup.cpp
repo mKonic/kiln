@@ -231,8 +231,8 @@ namespace kiln::foundation {
 
     void Popup(std::shared_ptr<const PopupPositionProvider> popupPositionProvider, kiln::Function<void()> onDismissRequest,
                PopupProperties properties, kiln::Function<void()> content, Key key) {
-        rt::Composition::Current()->Child([popupPositionProvider, onDismissRequest, properties, content] {
-            auto& c = *rt::Composition::Current();
+        rt::Composition::Here().Child([popupPositionProvider, onDismissRequest, properties, content] {
+            auto& c = rt::Composition::Here();
             ui::Owner* parent = c.Read(ui::LocalOwner);
             const bool windowed = parent && parent->PopupWindows().create;
             auto& state = c.Remember<std::shared_ptr<PopupState>>([windowed] { return std::make_shared<PopupState>(windowed); });
@@ -292,7 +292,7 @@ namespace kiln::foundation {
                     // The window's content: its owner and insets, then SimpleStack(popup()).
                     s.applyContent = [st = &s, content] {
                     st->composition->SetContent([st, content] {
-                        auto* cc = rt::Composition::Current();
+                        auto* cc = &rt::Composition::Here();
                         ui::Owner* o = st->windowOwner.get();
                         cc->Provide(LocalIsInPopupLayout, true, [cc, st, o, content] {
                         cc->Provide(ui::LocalOwner, o, [cc, st, o, content] {
@@ -310,7 +310,7 @@ namespace kiln::foundation {
                     if (s.window) s.applyContent();
                 } else {
                     s.composition->SetContent([st = &s, content] {
-                        auto* cc = rt::Composition::Current();
+                        auto* cc = &rt::Composition::Here();
                         cc->Provide(LocalIsInPopupLayout, true, [cc, st, content] {
                             cc->Provide(ui::LocalWindowInfo, static_cast<const ui::WindowInfo*>(&st->windowInfo), content);
                         });
@@ -331,8 +331,8 @@ namespace kiln::foundation {
 
     void Popup(Alignment alignment, IntOffset offset, kiln::Function<void()> onDismissRequest, PopupProperties properties,
                kiln::Function<void()> content, Key key) {
-        rt::Composition::Current()->Child([alignment, offset, onDismissRequest, properties, content] {
-            auto& c = *rt::Composition::Current();
+        rt::Composition::Here().Child([alignment, offset, onDismissRequest, properties, content] {
+            auto& c = rt::Composition::Here();
             auto& provider = c.Remember<std::shared_ptr<const PopupPositionProvider>>(
                 [&] { return std::make_shared<AlignmentOffsetPositionProvider>(alignment, offset); },
                 rt::Keys(alignment.horizontal, alignment.vertical, offset.x, offset.y));

@@ -21,7 +21,7 @@ namespace kiln::foundation {
             return [latest = std::move(latest)](SurfaceCoroutineScope& scope, Surface s, int w, int h) { return Show(scope, s, w, h, latest); };
         }
         Latest LatestOf(const SurfaceViewOptions& options) {
-            auto& latest = rt::Composition::Current()->Remember<Latest>([] { return std::make_shared<SurfaceViewOptions>(); });
+            auto& latest = rt::Composition::Here().Remember<Latest>([] { return std::make_shared<SurfaceViewOptions>(); });
             *latest = options;
             return latest;
         }
@@ -33,7 +33,7 @@ namespace kiln::foundation {
 
     void ExternalSurface(const Modifier& modifier, const SurfaceViewOptions& options, AndroidExternalSurfaceZOrder zOrder, bool isSecure,
                          kiln::Function<void(ChildSurfaceHost&)> onChildHost, rt::Key key) {
-        rt::Composition::Current()->Section([&] {
+        rt::Composition::Here().Section([&] {
             const Latest latest = LatestOf(options);
             AndroidExternalSurface(modifier, options.isOpaque, options.bufferSize, zOrder, isSecure, [latest, onChildHost](AndroidExternalSurfaceHostScope& scope) {
                 scope.OnSurface(Shows(latest));
@@ -54,7 +54,7 @@ namespace kiln::foundation {
         if (!transform.empty() && transform.size() != 9) throw std::invalid_argument("a surface's transform has nine numbers");
         std::optional<std::array<float, 9>> matrix;
         if (!transform.empty()) std::ranges::copy(transform, matrix.emplace().begin());
-        rt::Composition::Current()->Section([&] {
+        rt::Composition::Here().Section([&] {
             const Latest latest = LatestOf(options);
             AndroidEmbeddedExternalSurface(modifier, options.isOpaque, options.bufferSize, matrix, [latest](AndroidExternalSurfaceScope& scope) { scope.OnSurface(Shows(latest)); });
         }, key);

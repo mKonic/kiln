@@ -18,7 +18,7 @@ namespace kiln::navigation3 {
                   [viewModelStoreProvider](const NavEntry<T>& entry) {
                       const auto owner = lifecycle::RememberViewModelStoreOwner(viewModelStoreProvider, entry.ContentKey(),
                                                                                 lifecycle::CurrentSavedStateRegistryOwner());
-                      rt::Composition::Current()->Provide(lifecycle::LocalViewModelStoreOwner, owner, [entry] { entry.Content(); });
+                      rt::Composition::Here().Provide(lifecycle::LocalViewModelStoreOwner, owner, [entry] { entry.Content(); });
                   }) {}
     };
 
@@ -26,7 +26,7 @@ namespace kiln::navigation3 {
     template<typename T>
     ViewModelStoreNavEntryDecorator<T> RememberViewModelStoreNavEntryDecorator(std::shared_ptr<lifecycle::ViewModelStoreProvider> viewModelStoreProvider,
                                                                               rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& decorator = c.Remember<std::shared_ptr<ViewModelStoreNavEntryDecorator<T>>>(
             [&] { return std::make_shared<ViewModelStoreNavEntryDecorator<T>>(viewModelStoreProvider); },
             rt::Keys(static_cast<const void*>(viewModelStoreProvider.get())), key);

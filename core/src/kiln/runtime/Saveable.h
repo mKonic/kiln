@@ -204,7 +204,7 @@ namespace kiln::rt {
     // by init() when inputs change.
     template<typename T>
     T& RememberSaveable(kiln::Function<T()> init, Saver<T> saver = AutoSaver<T>(), Keys inputs = {}, Key key = {}) {
-        auto& c = *Composition::Current();
+        auto& c = Composition::Here();
         SaveableStateRegistry* registry = c.Read(LocalSaveableStateRegistry);
         const std::string k = detail::SaveableKey(c.CompositeKey(key));
         auto& holder = c.Remember<std::shared_ptr<detail::SaveableHolder<T>>>([&] {
@@ -227,7 +227,7 @@ namespace kiln::rt {
     // rememberSaveable { mutableStateOf(initial) } with the state's value saved.
     template<typename T>
     State<T>& RememberSaveableState(T initial, Saver<T> saver = AutoSaver<T>(), Key key = {}) {
-        auto& c = *Composition::Current();
+        auto& c = Composition::Here();
         SaveableStateRegistry* registry = c.Read(LocalSaveableStateRegistry);
         const std::string k = detail::SaveableKey(c.CompositeKey(key));
         auto& holder = c.Remember<std::shared_ptr<detail::SaveableStateHolder<T>>>([&] {

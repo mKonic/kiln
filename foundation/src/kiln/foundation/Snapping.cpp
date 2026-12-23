@@ -203,13 +203,13 @@ namespace kiln::foundation {
     }
 
     FlingBehavior RememberSnapFlingBehavior(LazyListState& state, SnapPosition position, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto provider = c.Remember<std::shared_ptr<SnapLayoutInfoProvider>>([&] { return MakeSnapLayoutInfoProvider(state, position); },
                                                                              rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(position.kind)), key);
         return Remember(state, provider);
     }
     FlingBehavior RememberSnapFlingBehavior(LazyGridState& state, SnapPosition position, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto provider = c.Remember<std::shared_ptr<SnapLayoutInfoProvider>>([&] { return MakeSnapLayoutInfoProvider(state, position); },
                                                                              rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(position.kind)), key);
         return Remember(state, provider);

@@ -51,7 +51,7 @@ namespace kiln::foundation {
     }
 
     std::shared_ptr<MutableInteractionSource> RememberInteractionSource(rt::Key key) {
-        return rt::Composition::Current()->Remember<std::shared_ptr<MutableInteractionSource>>(
+        return rt::Composition::Here().Remember<std::shared_ptr<MutableInteractionSource>>(
             [] { return std::make_shared<MutableInteractionSource>(); }, {}, key);
     }
 

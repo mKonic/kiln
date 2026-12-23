@@ -46,7 +46,7 @@ namespace kiln::navigation3 {
         template<typename T>
         NavEntry<T> DecorateEntry(const NavEntry<T>& entry, const std::vector<NavEntryDecorator<T>>& decorators,
                                   const std::shared_ptr<DecorationState<T>>& state) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const std::string contentKey = entry.ContentKey();
             auto& holder = c.Remember<std::shared_ptr<DecoratedEntry<T>>>([] { return std::make_shared<DecoratedEntry<T>>(); }, {}, rt::Key(contentKey));
             if (holder->decorated && holder->source && *holder->source == entry && holder->decorators == decorators) return *holder->decorated;
@@ -56,7 +56,7 @@ namespace kiln::navigation3 {
             for (const auto& d : decorators)
                 if (std::find(distinct.begin(), distinct.end(), d) == distinct.end()) distinct.push_back(d);
             holder->decorated = NavEntry<T>(entry, [entry, distinct, state, contentKey](const T&) {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 cc.DisposableEffect(rt::Keys(contentKey), [state, contentKey] {
                     state->keysInComposition.insert(contentKey);
                     return kiln::Function<void()>([state, contentKey] {
@@ -81,7 +81,7 @@ namespace kiln::navigation3 {
         // their onPop here.
         template<typename T>
         void PrepareBackStack(const NavEntries<T>& entries, const std::shared_ptr<DecorationState<T>>& state) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             std::vector<std::string> keys;
             for (const auto& e : entries) keys.push_back(e.ContentKey());
             const std::size_t listHash = HashKeys(keys);
@@ -107,7 +107,7 @@ namespace kiln::navigation3 {
     NavEntries<T> RememberDecoratedNavEntries(const NavEntries<T>& entries, const std::vector<NavEntryDecorator<T>>& entryDecorators = {},
                                               rt::Key key = {}, kiln::Function<bool(const std::string&)> stillPresent = {}) {
         // Returns a value, so it is not a restartable scope of its own (like Compose).
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         NavEntries<T> decorated;
         auto& state = c.Remember<std::shared_ptr<detail::DecorationState<T>>>([] { return std::make_shared<detail::DecorationState<T>>(); }, {}, key);
         state->latestDecorators = entryDecorators;
@@ -125,7 +125,7 @@ namespace kiln::navigation3 {
     NavEntries<T> RememberDecoratedNavEntries(const std::vector<T>& backStack, const std::vector<NavEntryDecorator<T>>& entryDecorators,
                                               const kiln::Function<NavEntry<T>(const T&)>& entryProvider, rt::Key key = {},
                                               std::weak_ptr<const rt::StateList<T>> liveStack = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         struct Cache { std::vector<T> keys; NavEntries<T> entries; bool valid = false; };
         auto& cache = c.Remember<std::shared_ptr<Cache>>([] { return std::make_shared<Cache>(); }, {}, key);
         if (!cache->valid || !(cache->keys == backStack)) {
@@ -163,7 +163,7 @@ namespace kiln::navigation3 {
     // rememberSaveableStateHolderNavEntryDecorator(saveableStateHolder = rememberSaveableStateHolder())
     template<typename T>
     NavEntryDecorator<T> RememberSaveableStateHolderNavEntryDecorator(rt::SaveableStateHolder* holder = nullptr, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         rt::SaveableStateHolder& h = holder ? *holder : rt::RememberSaveableStateHolder(key);
         auto& decorator = c.Remember<std::shared_ptr<NavEntryDecorator<T>>>(
             [&] { return std::make_shared<NavEntryDecorator<T>>(SaveableStateHolderNavEntryDecorator<T>(h)); }, rt::Keys(&h), key);

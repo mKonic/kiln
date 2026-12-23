@@ -63,7 +63,7 @@ namespace kiln::ui {
     }
 
     void InterceptPlatformTextInput(std::shared_ptr<PlatformTextInputInterceptor> interceptor, kiln::Function<void()> content, rt::Key key) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         auto chain = c->Read(LocalPlatformTextInputInterceptors);
         chain.push_back(std::move(interceptor));
         c->Provide(LocalPlatformTextInputInterceptors, std::move(chain), std::move(content), key);

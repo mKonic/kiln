@@ -18,7 +18,7 @@ namespace kiln::material3 {
     using ui::Modifier;
 
     namespace {
-        rt::Composition& Comp() { return *rt::Composition::Current(); }
+        rt::Composition& Comp() { return rt::Composition::Here(); }
 
         // Modifier.surface: the shadow layer, the border, the background, then the clip.
         Modifier SurfaceModifier(Modifier m, const ShapePtr& shape, Color backgroundColor, const std::optional<foundation::BorderStroke>& border,

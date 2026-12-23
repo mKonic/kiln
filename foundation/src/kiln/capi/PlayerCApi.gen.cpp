@@ -1534,8 +1534,7 @@ KILN_API kiln_player* kiln_remember_player(kiln_key key) {
         kiln_player* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::playback::RememberPlayer(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_player>([] { return kiln_player{}; });
@@ -1622,8 +1621,7 @@ KILN_API kiln_media_session* kiln_remember_media_session(kiln_key key, kiln_play
         kiln_media_session* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::playback::RememberMediaSession(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_media_session>([] { return kiln_media_session{}; });

@@ -46,7 +46,7 @@ namespace kiln::foundation {
     }
 
     TextMeasurer& RememberTextMeasurer(int cacheSize, rt::Key key) {
-        rt::Composition* c = rt::Composition::Current();
+        rt::Composition* c = &rt::Composition::Here();
         const ui::Density density = c->Read(ui::LocalDensity);
         const ui::LayoutDirection direction = c->Read(ui::LocalLayoutDirection);
         ui::Owner* owner = c->Read(ui::LocalOwner);

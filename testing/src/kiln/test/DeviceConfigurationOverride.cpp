@@ -20,7 +20,7 @@ namespace kiln::test {
         using Override = DeviceConfigurationOverride;
         Override ChangeConfiguration(kiln::Function<void(ui::Configuration&)> change) {
             return Override([change = std::move(change)](Override::Content content) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 auto config = c.Read(ui::LocalConfiguration);
                 change(config);
                 c.Provide(ui::LocalConfiguration, std::move(config), std::move(content));
@@ -76,7 +76,7 @@ namespace kiln::test {
     DeviceConfigurationOverride DeviceConfigurationOverride::FontScale(float scale) {
         if (!(scale > 0) || !std::isfinite(scale)) throw std::invalid_argument("FontScale must be positive and finite");
         return DeviceConfigurationOverride([scale](Content content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto density = c.Read(ui::LocalDensity);
             density.fontScale = scale;
             c.Provide(ui::LocalDensity, density, [scale, content = std::move(content)] {
@@ -86,7 +86,7 @@ namespace kiln::test {
     }
     DeviceConfigurationOverride DeviceConfigurationOverride::FontWeightAdjustment(int adjustment) {
         return DeviceConfigurationOverride([adjustment](Content content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto density = c.Read(ui::LocalDensity);
             density.fontWeightAdjustment = adjustment;
             c.Provide(ui::LocalDensity, density, [adjustment, content = std::move(content)] {
@@ -115,7 +115,7 @@ namespace kiln::test {
             auto override = ChangeConfiguration([tags](ui::Configuration& c) { c.locales = tags; });
             if (!tags.empty()) override = override.Then(LayoutDirection(rtl ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr));
             override.Override([tags, content = std::move(content)] {
-                rt::Composition::Current()->Provide(ui::LocalLocaleList, std::optional{tags}, content);
+                rt::Composition::Here().Provide(ui::LocalLocaleList, std::optional{tags}, content);
             });
         });
     }
@@ -145,7 +145,7 @@ namespace kiln::test {
     }
     DeviceConfigurationOverride DeviceConfigurationOverride::WindowInsets(InsetTypes types, std::vector<ui::InsetsRect> cutouts) {
         return DeviceConfigurationOverride([types, cutouts = std::move(cutouts)](Content content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& holder = c.RememberNew<ui::WindowInsetsHolder>({}, {});
             holder.SetHasInsets(true);
             holder.SetCutoutRects(cutouts);
@@ -160,7 +160,7 @@ namespace kiln::test {
     }
     DeviceConfigurationOverride DeviceConfigurationOverride::LayoutDirection(ui::LayoutDirection direction) {
         return DeviceConfigurationOverride([direction](Content content) {
-            rt::Composition::Current()->Provide(ui::LocalLayoutDirection, direction, [direction, content = std::move(content)] {
+            rt::Composition::Here().Provide(ui::LocalLayoutDirection, direction, [direction, content = std::move(content)] {
                 ChangeConfiguration([direction](ui::Configuration& c) {
                     c.screenLayout = (c.screenLayout & ~0xc0) | (direction == ui::LayoutDirection::Rtl ? 0x80 : 0x40);
                 }).Override(content);
@@ -183,7 +183,7 @@ namespace kiln::test {
                 const auto dpi = std::max(1, int(std::floor(density.density * 160)));
                 density.density = float(dpi) / 160;
                 const auto measurables = s.Subcompose(rt::Key(0), [size, density, dpi, content] {
-                    auto& compose = *rt::Composition::Current();
+                    auto& compose = rt::Composition::Here();
                     compose.Provide(ui::LocalDensity, density, [size, dpi, content] {
                         ChangeConfiguration([dpi](ui::Configuration& config) { config.densityDpi = dpi; }).Override([size, content] {
                             auto modifier = size.Specified() ? foundation::SizeMod({}, size.width, size.height) : ui::Modifier{};
@@ -200,7 +200,7 @@ namespace kiln::test {
     DeviceConfigurationOverride DeviceConfigurationOverride::WindowSize(ui::DpSize size) {
         if (!size.Specified()) throw std::invalid_argument("WindowSize requires explicit dimensions");
         return ForcedSize(size).Then(DeviceConfigurationOverride([size](Content content) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto* original = c.Read(ui::LocalWindowInfo);
             const auto density = c.Read(ui::LocalDensity);
             auto& info = c.RememberNew<TestWindowInfo>(rt::Keys(original, density.density, size.width.value, size.height.value), {}, original, size, density);

@@ -294,9 +294,7 @@ namespace kiln::capi {
     }
 
     rt::Composition& CurrentComposition() {
-        rt::Composition* c = rt::Composition::Current();
-        if (!c) throw std::logic_error("a composable call outside content");
-        return *c;
+        return rt::Composition::Here();
     }
 
     void InGroup(kiln_key key, const kiln::Function<void()>& body) {
@@ -385,9 +383,7 @@ namespace kiln::capi {
 namespace {
 
     rt::Composition& Current() {
-        rt::Composition* c = rt::Composition::Current();
-        if (!c) throw std::logic_error("a composable call outside content");
-        return *c;
+        return rt::Composition::Here();
     }
 
 
@@ -526,13 +522,24 @@ KILN_API void* kiln_remember(kiln_key key, const uint64_t* keys, size_t keyCount
             void (*drop)(void*) = nullptr;
             ~Value() { if (drop && value) drop(value); }
         };
-        auto& v = Current().Remember<std::shared_ptr<Value>>([&] {
+        const auto make = [&] {
             auto out = std::make_shared<Value>();
             CallbackScope s;
             out->value = init.call ? init.call(init.user) : nullptr;
             out->drop = init.drop_value;
             return out;
-        }, ToKeys(keys, keyCount), ToKey(key));
+        };
+        if (!rt::Composition::Current()) {
+            // kiln++ and Rust give a reference to it. Whoever has that may keep it, so this one stays for good.
+            LogError(__func__, "called outside content: the value is a new one each time");
+            static auto* forGood = new std::vector<std::shared_ptr<Value>>;
+            static std::mutex mutex;
+            auto v = make();
+            std::lock_guard lock(mutex);
+            forGood->push_back(v);
+            return v->value;
+        }
+        auto& v = Current().Remember<std::shared_ptr<Value>>(make, ToKeys(keys, keyCount), ToKey(key));
         return v->value;
     } CATCH(nullptr)
 }
@@ -1895,7 +1902,7 @@ KILN_API kiln_text_field_state* kiln_remember_text_field_state(kiln_key key, con
         kiln_text_field_state* out = nullptr;
         const std::string init = ToString(initial);
         InGroup(key, [&] {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& s = c.RememberNew<fd::TextFieldState>({}, {}, init);
             out = &c.Remember<kiln_text_field_state>([&] { return kiln_text_field_state{ &s }; });
         });
@@ -1917,7 +1924,7 @@ KILN_API kiln_scroll_state* kiln_remember_scroll_state(kiln_key key, int32_t ini
         InGroup(key, [&] {
             auto& state = fd::RememberScrollState(initial);
             auto scope = rt::RememberCoroutineScope();
-            out = &rt::Composition::Current()->Remember<kiln_scroll_state>([&] { return kiln_scroll_state{ &state, scope }; });
+            out = &rt::Composition::Here().Remember<kiln_scroll_state>([&] { return kiln_scroll_state{ &state, scope }; });
         });
         return out;
     } CATCH(nullptr)
@@ -1960,7 +1967,7 @@ KILN_API kiln_lazy_list_state* kiln_remember_lazy_list_state(kiln_key key, int32
         InGroup(key, [&] {
             auto& state = fd::RememberLazyListState(index, offset);
             auto scope = rt::RememberCoroutineScope();
-            out = &rt::Composition::Current()->Remember<kiln_lazy_list_state>([&] { return kiln_lazy_list_state{ &state, scope }; });
+            out = &rt::Composition::Here().Remember<kiln_lazy_list_state>([&] { return kiln_lazy_list_state{ &state, scope }; });
         });
         return out;
     } CATCH(nullptr)
@@ -2099,7 +2106,7 @@ KILN_API kiln_lazy_grid_state* kiln_remember_lazy_grid_state(kiln_key key, int32
         InGroup(key, [&] {
             auto& state = fd::RememberLazyGridState(index, offset);
             auto scope = rt::RememberCoroutineScope();
-            out = &rt::Composition::Current()->Remember<kiln_lazy_grid_state>([&] { return kiln_lazy_grid_state{ &state, scope }; });
+            out = &rt::Composition::Here().Remember<kiln_lazy_grid_state>([&] { return kiln_lazy_grid_state{ &state, scope }; });
         });
         return out;
     } CATCH(nullptr)
@@ -2230,7 +2237,7 @@ KILN_API kiln_staggered_grid_state* kiln_remember_staggered_grid_state(kiln_key 
         InGroup(key, [&] {
             auto& state = fd::RememberLazyStaggeredGridState(index, offset);
             auto scope = rt::RememberCoroutineScope();
-            out = &rt::Composition::Current()->Remember<kiln_staggered_grid_state>([&] { return kiln_staggered_grid_state{ &state, scope }; });
+            out = &rt::Composition::Here().Remember<kiln_staggered_grid_state>([&] { return kiln_staggered_grid_state{ &state, scope }; });
         });
         return out;
     } CATCH(nullptr)
@@ -2348,7 +2355,7 @@ KILN_API kiln_pager_state* kiln_remember_pager_state_at(kiln_key key, int32_t in
         InGroup(key, [&] {
             auto& state = fd::RememberPagerState(initialPage, offsetFraction, count);
             auto scope = rt::RememberCoroutineScope();
-            out = &rt::Composition::Current()->Remember<kiln_pager_state>([&] { return kiln_pager_state{ &state, scope }; });
+            out = &rt::Composition::Here().Remember<kiln_pager_state>([&] { return kiln_pager_state{ &state, scope }; });
         });
         return out;
     } CATCH(nullptr)
@@ -2445,7 +2452,7 @@ KILN_API kiln_transition_state* kiln_remember_transition_state(kiln_key key, boo
     TRY {
         kiln_transition_state* out = nullptr;
         InGroup(key, [&] {
-            auto& st = rt::Composition::Current()->Remember<std::shared_ptr<fd::MutableTransitionState<bool>>>(
+            auto& st = rt::Composition::Here().Remember<std::shared_ptr<fd::MutableTransitionState<bool>>>(
                 [&] { return std::make_shared<fd::MutableTransitionState<bool>>(initial); });
             out = reinterpret_cast<kiln_transition_state*>(st.get());
         });

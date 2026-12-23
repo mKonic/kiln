@@ -95,7 +95,7 @@ namespace kiln::material3::adaptive {
 
         // ThreePaneScaffoldState.CollectPredictiveBackScale
         void CollectPredictiveBackScale(ThreePaneScaffoldState& state, PredictiveBackScaleState& scale) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             ThreePaneScaffoldState* sp = &state;
             PredictiveBackScaleState* bp = &scale;
             c.LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(sp)), [sp, bp] { return CollectBackScale(sp, bp); });
@@ -352,7 +352,7 @@ namespace kiln::material3::adaptive {
             }
         };
         Modifier AnimateWithFading(Modifier m, bool enabled, kiln::Function<float()> fraction, const ui::LookaheadScope& scope) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& alpha = c.Remember<std::shared_ptr<rt::State<float>>>([] { return std::make_shared<rt::State<float>>(1.0f); });
             auto a = alpha;
             m = m.With<AnimateWithFadingNode>(FadingParams{ std::move(fraction), &scope, enabled, a });
@@ -372,7 +372,7 @@ namespace kiln::material3::adaptive {
     }
 
     Modifier ThreePaneScaffoldScope::PaneMarginsMod(Modifier m, PaddingValues fixed, std::vector<ui::RectRulers> insets) const {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const ui::Density d = c.Read(ui::LocalDensity);
         const ui::LayoutDirection dir = c.Read(ui::LocalLayoutDirection);
         const bool rtl = fixed.rtlAware && dir == ui::LayoutDirection::Rtl;
@@ -466,7 +466,7 @@ namespace kiln::material3::adaptive {
     }
 
     void AnimatedPane(const ThreePaneScaffoldPaneScope& scope, const Modifier& modifier, const AnimatedPaneOptions& options, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const Role role = scope.paneRole;
         ThreePaneScaffoldMotionDataProvider& motion = scope.MotionDataProvider();
         const EnterTransition enter = options.enterTransition ? *options.enterTransition : CalculateDefaultEnterTransition(motion, role);
@@ -886,7 +886,7 @@ namespace kiln::material3::adaptive {
 
         // calculateThreePaneMotion: updated only while the state changes.
         ThreePaneMotion CalculateThreePaneMotion(ThreePaneScaffoldState& state, const ThreePaneScaffoldHorizontalOrder& ltrOrder) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& result = c.Remember<ThreePaneMotion>([] { return ThreePaneMotion{}; });
             const ThreePaneScaffoldValue current = state.CurrentState(), target = state.TargetState();
             if (!(current == target)) {
@@ -901,7 +901,7 @@ namespace kiln::material3::adaptive {
     void ThreePaneScaffold(const Modifier& modifier, const PaneScaffoldDirective& directive, ThreePaneScaffoldState& state,
                            const ThreePaneScaffoldHorizontalOrder& paneOrder, PaneContent secondaryPane, PaneContent primaryPane,
                            const ThreePaneScaffoldOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         ThreePaneScaffoldState* sp = &state;
         PaneExpansionState& expansion = options.paneExpansionState
                                             ? *options.paneExpansionState
@@ -982,7 +982,7 @@ namespace kiln::material3::adaptive {
     void ThreePaneScaffold(const Modifier& modifier, const PaneScaffoldDirective& directive, const ThreePaneScaffoldValue& value,
                            const ThreePaneScaffoldHorizontalOrder& paneOrder, PaneContent secondaryPane, PaneContent primaryPane,
                            const ThreePaneScaffoldOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& state = c.RememberNew<ThreePaneScaffoldState>({}, rt::Key{}, value);
         ThreePaneScaffoldState* sp = &state;
         // LaunchedEffect(scaffoldValue) { animateTo(scaffoldValue) }

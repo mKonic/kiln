@@ -10051,8 +10051,7 @@ KILN_API kiln_text_measurer* kiln_remember_text_measurer(kiln_key key, int32_t c
         kiln_text_measurer* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberTextMeasurer(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_text_measurer>([] { return kiln_text_measurer{}; });
@@ -10365,8 +10364,7 @@ KILN_API kiln_graphics_layer* kiln_remember_graphics_layer(kiln_key key) {
         kiln_graphics_layer* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberDrawnLayer(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_graphics_layer>([] { return kiln_graphics_layer{}; });
@@ -10394,8 +10392,7 @@ KILN_API kiln_painter* kiln_remember_image_painter(kiln_key key, const kiln_imag
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberImagePainter(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -10413,8 +10410,7 @@ KILN_API kiln_painter* kiln_remember_image_vector_painter(kiln_key key, const ki
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberImageVectorPainter(a0, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -10432,8 +10428,7 @@ KILN_API kiln_painter* kiln_remember_color_painter(kiln_key key, kiln_color colo
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberColorPainter(a0, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -10451,8 +10446,7 @@ KILN_API kiln_painter* kiln_remember_brush_painter(kiln_key key, const kiln_brus
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberBrushPainter(a0, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -10471,8 +10465,7 @@ KILN_API kiln_painter* kiln_remember_painter_by(kiln_key key, kiln_fn_draw draw,
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberPainterBy(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -10493,8 +10486,7 @@ KILN_API kiln_painter* kiln_remember_mesh_gradient(kiln_key key, int32_t rows, i
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberMeshGradient(a0, a1, a2, a3, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -10513,8 +10505,7 @@ KILN_API kiln_texture_atlas* kiln_remember_texture_atlas(kiln_key key, kiln_fn_t
         kiln_texture_atlas* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberAtlas(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_texture_atlas>([] { return kiln_texture_atlas{}; });
@@ -10532,8 +10523,7 @@ KILN_API kiln_particles* kiln_remember_particles(kiln_key key, int32_t max_parti
         kiln_particles* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberParticleSystem(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_particles>([] { return kiln_particles{}; });
@@ -10708,8 +10698,7 @@ KILN_API kiln_polygon_morph* kiln_remember_polygon_morph(kiln_key key, const kil
         kiln_polygon_morph* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberPolygonMorph(a0, a1, a2, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_polygon_morph>([] { return kiln_polygon_morph{}; });
@@ -10785,8 +10774,7 @@ KILN_API kiln_draggable_state* kiln_remember_draggable_state(kiln_key key, kiln_
         kiln_draggable_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberDraggableState(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_draggable_state>([] { return kiln_draggable_state{}; });
@@ -10815,8 +10803,7 @@ KILN_API kiln_draggable_2d_state* kiln_remember_draggable_2d_state(kiln_key key,
         kiln_draggable_2d_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberDraggable2DState(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_draggable_2d_state>([] { return kiln_draggable_2d_state{}; });
@@ -10983,8 +10970,7 @@ KILN_API kiln_transformable_state* kiln_remember_transformable_state(kiln_key ke
         kiln_transformable_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberTransformable(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transformable_state>([] { return kiln_transformable_state{}; });
@@ -11001,8 +10987,7 @@ KILN_API kiln_velocity_meter* kiln_remember_velocity_meter(kiln_key key) {
         kiln_velocity_meter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberVelocityMeter(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_velocity_meter>([] { return kiln_velocity_meter{}; });
@@ -11074,8 +11059,7 @@ KILN_API kiln_anchored_drag_state* kiln_remember_anchored_drag_state(kiln_key ke
         kiln_anchored_drag_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberAnchoredDrag(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_anchored_drag_state>([] { return kiln_anchored_drag_state{}; });
@@ -11131,8 +11115,7 @@ KILN_API kiln_painter* kiln_remember_loaded_painter(kiln_key key, const kiln_ima
         kiln_painter* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberLoadedPainter(a0, a1, kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
@@ -11218,8 +11201,7 @@ KILN_API kiln_nested_scroller* kiln_remember_nested_scroller(kiln_key key) {
         kiln_nested_scroller* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberNestedScroller(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_nested_scroller>([] { return kiln_nested_scroller{}; });
@@ -11324,8 +11306,7 @@ KILN_API kiln_turn* kiln_remember_turn(kiln_key key) {
         kiln_turn* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberTurn(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_turn>([] { return kiln_turn{}; });
@@ -11342,8 +11323,7 @@ KILN_API kiln_scroll_animator* kiln_remember_scroll_animator(kiln_key key) {
         kiln_scroll_animator* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberScrollAnimator(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_scroll_animator>([] { return kiln_scroll_animator{}; });
@@ -11360,8 +11340,7 @@ KILN_API kiln_attached_devices* kiln_remember_attached_devices(kiln_key key) {
         kiln_attached_devices* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberAttachedDevices(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_attached_devices>([] { return kiln_attached_devices{}; });
@@ -11594,8 +11573,7 @@ KILN_API kiln_float_animatable* kiln_remember_float_animatable(kiln_key key, flo
         kiln_float_animatable* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberFloatAnimatable(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_float_animatable>([] { return kiln_float_animatable{}; });
@@ -11613,8 +11591,7 @@ KILN_API kiln_offset_animatable* kiln_remember_offset_animatable(kiln_key key, k
         kiln_offset_animatable* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberOffsetAnimatable(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_offset_animatable>([] { return kiln_offset_animatable{}; });
@@ -11632,8 +11609,7 @@ KILN_API kiln_color_animatable* kiln_remember_color_animatable(kiln_key key, kil
         kiln_color_animatable* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberColorAnimatable(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_color_animatable>([] { return kiln_color_animatable{}; });
@@ -11652,8 +11628,7 @@ KILN_API kiln_animated_float* kiln_remember_animated_float(kiln_key key, float t
         kiln_animated_float* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberAnimatedNumber(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_float>([] { return kiln_animated_float{}; });
@@ -11672,8 +11647,7 @@ KILN_API kiln_animated_tint* kiln_remember_animated_tint(kiln_key key, kiln_colo
         kiln_animated_tint* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberAnimatedTint(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_tint>([] { return kiln_animated_tint{}; });
@@ -11690,8 +11664,7 @@ KILN_API kiln_infinite_transition* kiln_remember_infinite_transition(kiln_key ke
         kiln_infinite_transition* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberRepeatingTransition(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_infinite_transition>([] { return kiln_infinite_transition{}; });
@@ -11709,8 +11682,7 @@ KILN_API kiln_transition* kiln_remember_transition(kiln_key key, int64_t target)
         kiln_transition* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberStateTransition(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
@@ -11728,8 +11700,7 @@ KILN_API kiln_seekable_states* kiln_remember_seekable_states(kiln_key key, int64
         kiln_seekable_states* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberSeekableStates(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_seekable_states>([] { return kiln_seekable_states{}; });
@@ -11747,8 +11718,7 @@ KILN_API kiln_transition* kiln_remember_seekable_transition(kiln_key key, kiln_s
         kiln_transition* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberSeekableTransition(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
@@ -11766,8 +11736,7 @@ KILN_API kiln_deferred_states* kiln_remember_deferred_states(kiln_key key, int64
         kiln_deferred_states* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberDeferredStates(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_deferred_states>([] { return kiln_deferred_states{}; });
@@ -11785,8 +11754,7 @@ KILN_API kiln_transition* kiln_remember_deferred_transition(kiln_key key, kiln_d
         kiln_transition* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberDeferredStateTransition(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
@@ -11805,8 +11773,7 @@ KILN_API kiln_transition* kiln_remember_child_transition(kiln_key key, kiln_tran
         kiln_transition* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberChildTransition(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
@@ -11916,8 +11883,7 @@ KILN_API kiln_animated_float* kiln_remember_transition_float(kiln_key key, kiln_
         kiln_animated_float* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberTransitionNumber(a0, a1, a2, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_float>([] { return kiln_animated_float{}; });
@@ -11937,8 +11903,7 @@ KILN_API kiln_animated_tint* kiln_remember_transition_tint(kiln_key key, kiln_tr
         kiln_animated_tint* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberTransitionTint(a0, a1, a2, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_tint>([] { return kiln_animated_tint{}; });
@@ -11956,8 +11921,7 @@ KILN_API kiln_transition_value* kiln_remember_transition_value(kiln_key key, kil
         kiln_transition_value* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberTransitionValue(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition_value>([] { return kiln_transition_value{}; });
@@ -12038,8 +12002,7 @@ KILN_API kiln_shared_content* kiln_remember_shared_content(kiln_key key) {
         kiln_shared_content* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberSharedContent(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_shared_content>([] { return kiln_shared_content{}; });
@@ -12163,8 +12126,7 @@ KILN_API kiln_overscroll_effect* kiln_remember_overscroll_effect(kiln_key key) {
         kiln_overscroll_effect* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r.emplace(kiln::foundation::RememberOverscrollEffect(kiln::capi::ToKey(key)));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_overscroll_effect>([] { return kiln_overscroll_effect{}; });
@@ -12366,8 +12328,7 @@ KILN_API kiln_slot_state* kiln_remember_slot_state(kiln_key key, int32_t reused)
         kiln_slot_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberSlotState(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_slot_state>([] { return kiln_slot_state{}; });
@@ -12399,8 +12360,7 @@ KILN_API kiln_lazy_extras* kiln_remember_lazy_extras(kiln_key key) {
         kiln_lazy_extras* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberLazyExtras(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_lazy_extras>([] { return kiln_lazy_extras{}; });
@@ -12462,8 +12422,7 @@ KILN_API kiln_moving_target* kiln_remember_moving_target(kiln_key key) {
         kiln_moving_target* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberMovingTarget(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_moving_target>([] { return kiln_moving_target{}; });
@@ -12491,8 +12450,7 @@ KILN_API kiln_viewport* kiln_remember_viewport(kiln_key key) {
         kiln_viewport* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberViewport(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_viewport>([] { return kiln_viewport{}; });
@@ -12733,8 +12691,7 @@ KILN_API kiln_edge_effect* kiln_remember_edge_effect(kiln_key key) {
         kiln_edge_effect* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberEdgeEffect(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_edge_effect>([] { return kiln_edge_effect{}; });
@@ -12762,8 +12719,7 @@ KILN_API kiln_bring_into_view_requester* kiln_remember_bring_into_view_requester
         kiln_bring_into_view_requester* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberBringIntoViewRequester(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_bring_into_view_requester>([] { return kiln_bring_into_view_requester{}; });
@@ -12963,8 +12919,7 @@ KILN_API kiln_derived_i64* kiln_remember_derived_i64(kiln_key key, kiln_key inpu
         kiln_derived_i64* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberDerivedNumber(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_derived_i64>([] { return kiln_derived_i64{}; });
@@ -12996,8 +12951,7 @@ KILN_API kiln_movable_content* kiln_remember_movable_content(kiln_key key, kiln_
         kiln_movable_content* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberMovableContent(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_movable_content>([] { return kiln_movable_content{}; });
@@ -13014,8 +12968,7 @@ KILN_API kiln_saved_sections* kiln_remember_saved_sections(kiln_key key) {
         kiln_saved_sections* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberSavedSections(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_saved_sections>([] { return kiln_saved_sections{}; });
@@ -13136,8 +13089,7 @@ KILN_API kiln_style_state* kiln_remember_style_state(kiln_key key, kiln_interact
         kiln_style_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberElementStyleState(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_style_state>([] { return kiln_style_state{}; });
@@ -13172,8 +13124,7 @@ KILN_API kiln_resolved_style* kiln_remember_resolved_style(kiln_key key, kiln_st
         kiln_resolved_style* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberResolvedStyle(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_resolved_style>([] { return kiln_resolved_style{}; });
@@ -13192,8 +13143,7 @@ KILN_API kiln_resolved_style* kiln_remember_resolved_style_by_state(kiln_key key
         kiln_resolved_style* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberResolvedStyle(a0, a1, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_resolved_style>([] { return kiln_resolved_style{}; });
@@ -14194,8 +14144,7 @@ KILN_API kiln_scrollable_2d_state* kiln_remember_scrollable_2d_state(kiln_key ke
         kiln_scrollable_2d_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberScrollable2DState(a0, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_scrollable_2d_state>([] { return kiln_scrollable_2d_state{}; });
@@ -14388,8 +14337,7 @@ KILN_API kiln_light_anchor_state* kiln_remember_light_anchor(kiln_key key) {
         kiln_light_anchor_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberLightAnchor(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_light_anchor_state>([] { return kiln_light_anchor_state{}; });
@@ -14870,8 +14818,7 @@ KILN_API kiln_selection_state* kiln_remember_selection_state(kiln_key key) {
         kiln_selection_state* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::foundation::RememberSelectionState();
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_selection_state>([] { return kiln_selection_state{}; });

@@ -784,8 +784,7 @@ KILN_API kiln_nav_controller* kiln_nav_remember_controller(kiln_key key) {
         kiln_nav_controller* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::navigation::plain::RememberController(kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_nav_controller>([] { return kiln_nav_controller{}; });

@@ -180,7 +180,7 @@ namespace kiln::material3 {
 
     ui::Modifier PullToRefresh(ui::Modifier m, bool isRefreshing, std::shared_ptr<PullToRefreshState> state, kiln::Function<void()> onRefresh, bool enabled,
                                Dp threshold) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto scope = internal::RememberCoroutineScope();
         const ui::Density density = c.Read(ui::LocalDensity);
         const auto conn = c.Remember<std::shared_ptr<PullToRefreshConnection>>([] { return std::make_shared<PullToRefreshConnection>(); });
@@ -220,7 +220,7 @@ namespace kiln::material3 {
 
         void IndicatorBox(std::shared_ptr<PullToRefreshState> state, bool isRefreshing, const ui::Modifier& modifier, const IndicatorBoxOptions& o,
                           kiln::Function<void()> content) {
-            const ui::Density d = rt::Composition::Current()->Read(ui::LocalDensity);
+            const ui::Density d = rt::Composition::Here().Read(ui::LocalDensity);
             const float maxDistancePx = float(std::lround(d.ToPx(o.maxDistance)));
             const float elevationPx = d.ToPx(o.elevation);
             const ShapePtr shape = o.shape ? o.shape : indicatorShape();
@@ -260,7 +260,7 @@ namespace kiln::material3 {
             }
 
             void CircularArrowProgressIndicator(std::shared_ptr<PullToRefreshState> state, Color color) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 // Read in its own scope: crossing the threshold recomposes only this.
                 const auto alpha = c.Remember<std::shared_ptr<rt::State<float>>>([] { return std::make_shared<rt::State<float>>(MinAlpha); });
                 c.Child([state, alpha] {

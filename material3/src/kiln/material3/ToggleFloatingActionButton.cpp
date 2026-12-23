@@ -60,7 +60,7 @@ namespace kiln::material3 {
             const auto shape = RoundedCorner(radius(progress));
             Box(SizeMod({}, initial, initial), options.contentAlignment, false, [=] {
                 GraphicsLayerParams layer;
-                layer.shadowElevation = rt::Composition::Current()->Read(ui::LocalDensity).ToPx(FabPrimaryContainerTokens::ContainerElevation);
+                layer.shadowElevation = rt::Composition::Here().Read(ui::LocalDensity).ToPx(FabPrimaryContainerTokens::ContainerElevation);
                 layer.clipShape = shape;
                 layer.clip = true;
                 auto m = Background(GraphicsLayer(modifier, layer), color(progress), shape);

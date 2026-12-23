@@ -296,7 +296,7 @@ namespace kiln::constraintlayout {
     }
 
     std::shared_ptr<ConstraintSet> RememberConstraintSet(const std::string& content, const std::string& overrideVariables) {
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         return c->Remember<std::shared_ptr<ConstraintSet>>([&] { return MakeConstraintSet(content, nullptr, overrideVariables); },
                                                            rt::Keys(content, overrideVariables));
     }
@@ -308,7 +308,7 @@ namespace kiln::constraintlayout {
             std::shared_ptr<ConstraintLayoutPolicy> policy = std::make_shared<ConstraintLayoutPolicy>();
             std::shared_ptr<rt::State<int>> contentTracker = std::make_shared<rt::State<int>>(0);
         };
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         auto& holder = c->Remember<std::shared_ptr<Holder>>([] { return std::make_shared<Holder>(); }, {}, key);
         Holder* h = holder.get();
         h->policy->constraintSet = h->constraintSet;
@@ -338,7 +338,7 @@ namespace kiln::constraintlayout {
             std::shared_ptr<rt::State<int>> contentTracker = std::make_shared<rt::State<int>>(0);
             ui::LayoutNode* node = nullptr;
         };
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         auto& holder = c->Remember<std::shared_ptr<Holder>>([] { return std::make_shared<Holder>(); }, {}, key);
         Holder* h = holder.get();
         h->policy->contentTracker = h->contentTracker;

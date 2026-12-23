@@ -16,7 +16,10 @@ void Greeting(const std::string& name) {
 ```
 
 Call composables only inside content: the lambda given to `kiln::SetContent`, to a
-layout or to a component.
+layout or to a component. That goes for what reads the theme, the window or the settings too. A click
+or a timer is not content: read what it needs in the content, and capture it. Elsewhere such a call
+throws `std::logic_error` with "called outside content"; in C, kiln++ and Rust it logs that and gives
+nothing.
 
 ## State
 

@@ -225,7 +225,7 @@ namespace kiln::material3 {
                                     SelectionChange onChange, kiln::Function<void(std::int64_t)> onDisplayedMonthChange, const mi::CalendarModel& model,
                                     const IntRange& yearRange, const DatePickerFormatterPtr& formatter, const SelectableDatesPtr& selectable,
                                     const DatePickerColors& colors, ui::FocusRequester* top, ui::FocusRequester* bottom) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const int monthIndex = std::max(0, model.GetMonth(displayedMonthMillis).IndexIn(yearRange.first));
             auto& listState = RememberLazyListState(monthIndex);
             LazyListState* state = &listState;
@@ -252,7 +252,7 @@ namespace kiln::material3 {
         void DateRangeInputContent(std::optional<std::int64_t> start, std::optional<std::int64_t> end, SelectionChange onChange,
                                    const mi::CalendarModel& model, const IntRange& yearRange, const DatePickerFormatterPtr& formatter,
                                    const SelectableDatesPtr& selectable, const DatePickerColors& colors, ui::FocusRequester* focusRequester) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const mi::DateInputFormat format = model.GetDateInputFormat();
             auto validator = c.Remember<std::shared_ptr<mi::DateInputValidator>>(
                 [&] {
@@ -292,7 +292,7 @@ namespace kiln::material3 {
     }
 
     void DateRangePicker(DateRangePickerState& state, const ui::Modifier& modifier, const DatePickerOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const DatePickerColors colors = options.colors.value_or(DatePickerDefaults::colors());
         auto& defaultFormatter = c.Remember<DatePickerFormatterPtr>([] { return DatePickerDefaults::dateFormatter(); });
         const DatePickerFormatterPtr formatter = options.dateFormatter ? options.dateFormatter : defaultFormatter;

@@ -309,7 +309,7 @@ namespace kiln::material3 {
             click.interactionSource = source;
             click.indication = nullptr;
             click.useLocalIndication = false;
-            const Dp minimum = rt::Composition::Current()->Read(LocalMinimumInteractiveComponentSize);
+            const Dp minimum = rt::Composition::Here().Read(LocalMinimumInteractiveComponentSize);
             ui::Modifier m = Selectable(modifier, selected, std::move(onClick), click);
             m = DefaultMinSize(std::move(m), minimum, minimum);
             return OnSizeChanged(std::move(m), [width](ui::IntSize size) { width->Set(size.width); });
@@ -318,7 +318,7 @@ namespace kiln::material3 {
         // Presses mapped into the indicator's coordinates, so only the pill shows the ripple.
         std::shared_ptr<MutableInteractionSource> PillSource(const std::shared_ptr<MutableInteractionSource>& source, const std::shared_ptr<rt::State<int>>& width,
                                                              Dp indicatorWidth) {
-            const ui::Density density = rt::Composition::Current()->Read(ui::LocalDensity);
+            const ui::Density density = rt::Composition::Here().Read(ui::LocalDensity);
             return internal::RememberMappedInteractionSource(source, [width, density, indicatorWidth] {
                 return ui::Offset{ float(width->Peek() - density.RoundToPx(indicatorWidth)) / 2, density.ToPx(IndicatorVerticalOffset) };
             });
@@ -349,12 +349,12 @@ namespace kiln::material3 {
         }
 
         void NavigationItem(const NavigationItemParams& p) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto source = p.interactionSource ? p.interactionSource : RememberInteractionSource();
             const Color iconColor = p.iconColor, textColor = p.textColor;
             const auto icon = p.icon, label = p.label;
             const text::TextStyle labelStyle = p.labelTextStyle;
-            const auto styledIcon = [=] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); };
+            const auto styledIcon = [=] { rt::Composition::Here().Provide(LocalContentColor, iconColor, icon); };
             const auto styledLabel = [=] { ProvideContentColorTextStyle(textColor, labelStyle, label); };
             const auto itemWidth = c.Remember<std::shared_ptr<rt::State<int>>>([] { return std::make_shared<rt::State<int>>(0); });
             Box(ItemModifier(p.modifier, p.selected, p.onClick, p.enabled, source, itemWidth), Alignment::Center(), true, [=] {
@@ -380,14 +380,14 @@ namespace kiln::material3 {
         }
 
         void AnimatedNavigationItem(const AnimatedNavigationItemParams& p) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto source = p.interactionSource ? p.interactionSource : RememberInteractionSource();
             const Color iconColor = p.iconColor;
             const auto icon = p.icon;
-            const auto styledIcon = [=] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); };
+            const auto styledIcon = [=] { rt::Composition::Here().Provide(LocalContentColor, iconColor, icon); };
             const auto itemWidth = c.Remember<std::shared_ptr<rt::State<int>>>([] { return std::make_shared<rt::State<int>>(0); });
             Box(ItemModifier(p.modifier, p.selected, p.onClick, p.enabled, source, itemWidth), Alignment::Center(), true, [=] {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 const bool top = p.iconPosition == NavigationItemIconPosition::Top;
                 const auto progress = AnimatedProgress(p.selected, Value(MotionSchemeKeyTokens::DefaultSpatial), rt::Key(1));
                 const auto positionProgress = AnimatedProgress(!top, Value(MotionSchemeKeyTokens::DefaultSpatial), rt::Key(2));

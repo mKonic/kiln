@@ -38,10 +38,10 @@ namespace kiln::material3 {
         }
         Content WithColor(Content content, Color color) {
             if (!content) return {};
-            return [=] { rt::Composition::Current()->Provide(LocalContentColor, color, content); };
+            return [=] { rt::Composition::Here().Provide(LocalContentColor, color, content); };
         }
         void RetainedIcon(Content icon) {
-            auto& retained = rt::Composition::Current()->Remember<Content>([icon] { return icon; });
+            auto& retained = rt::Composition::Here().Remember<Content>([icon] { return icon; });
             if (icon) retained = std::move(icon);
             Box({}, ui::Alignment::Center(), false, [content = retained] { if (content) content(); });
         }
@@ -55,7 +55,7 @@ namespace kiln::material3 {
             bool animated = false, expressive = false;
         };
         void ChipContent(ContentParams p) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             c.Provide(LocalContentColor, p.labelColor, [=, &c] {
                 c.Provide(LocalTextStyle(), p.textStyle, [=] {
                     auto modifier = p.animated ? SizeIn({}, Dp::Unspecified(), Dp::Unspecified(), Dp(1000), Dp::Unspecified()) : Width({}, IntrinsicSize::Max);
@@ -94,7 +94,7 @@ namespace kiln::material3 {
             const auto target = pressed ? press : selected ? shapes.selectedShape : shapes.shape;
             if (!std::dynamic_pointer_cast<const CornerBasedShape>(shapes.shape) || !std::dynamic_pointer_cast<const CornerBasedShape>(shapes.selectedShape) || !std::dynamic_pointer_cast<const CornerBasedShape>(press)) return target;
             struct Identity { ChipShapes shapes; std::size_t version = 0; };
-            auto& identity = rt::Composition::Current()->Remember<Identity>([shapes] { return Identity{ shapes }; });
+            auto& identity = rt::Composition::Here().Remember<Identity>([shapes] { return Identity{ shapes }; });
             if (!(identity.shapes == shapes)) { identity.shapes = shapes; ++identity.version; }
             return internal::RememberAnimatedShape(std::dynamic_pointer_cast<const CornerBasedShape>(target), Value(MotionSchemeKeyTokens::FastSpatial), identity.version);
         }
@@ -154,7 +154,7 @@ namespace kiln::material3 {
     }
 
     Dp ShadowElevation(const ChipElevation& elevation, bool enabled, const std::shared_ptr<MutableInteractionSource>& source) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& entries = c.RememberState(std::vector<Entry>{});
         auto* interactions = &entries;
         c.DisposableEffect(rt::Keys(std::hash<const void*>{}(source.get())), [source, interactions]() -> Content {

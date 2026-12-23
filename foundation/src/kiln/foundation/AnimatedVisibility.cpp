@@ -349,7 +349,7 @@ namespace kiln::foundation {
 
         void CapturedAnimatedVisibilityImpl(Transition<bool>& t, const Modifier& modifier, kiln::Function<void()> content,
                                             const EnterTransition& enter, const ExitTransition& exit, rt::Key key) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             c.Section([&] {
                 auto& state = c.Remember<std::shared_ptr<Captured>>([] { return std::make_shared<Captured>(); });
                 auto& policy = c.Remember<std::shared_ptr<CapturedPolicy>>([&] { return std::make_shared<CapturedPolicy>(state); });
@@ -357,7 +357,7 @@ namespace kiln::foundation {
                 state->exiting = exiting;
                 auto pol = policy;
                 AnimatedEnterExit(t, detail::LookaheadHide(modifier, t), [pol, exiting, content] {
-                    auto frame = rt::Composition::Current()->Remember<std::shared_ptr<ui::DisplayList>>([] { return std::make_shared<ui::DisplayList>(); });
+                    auto frame = rt::Composition::Here().Remember<std::shared_ptr<ui::DisplayList>>([] { return std::make_shared<ui::DisplayList>(); });
                     Modifier draw = DrawWithContent(Modifier{}, [frame, exiting](ContentDrawScope& s) {
                         // A normal recording looks up the children at replay time. Resolve them
                         // on each visible frame (including child-only invalidations), then keep
@@ -426,7 +426,7 @@ namespace kiln::foundation {
     void AnimatedEnterExit(Transition<bool>& t, const Modifier& modifier, kiln::Function<void()> content,
                            const EnterTransition& enterArg, const ExitTransition& exitArg, rt::Key key,
                            std::shared_ptr<MutableTransform> mutableTransform, bool forceVisible, const Modifier& inner) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& tracker = c.Remember<std::shared_ptr<EnterExitTracker>>([] { return std::make_shared<EnterExitTracker>(); }, {}, key);
         // targetEnterExit: where each of the transition's states puts this content.
         const std::optional<bool> pending = t.PendingTargetState();
@@ -624,12 +624,12 @@ namespace kiln::foundation {
         // AnimatedEnterExitMeasurePolicy measures the content with the incoming constraints,
         // minimums included (a fixed-height parent stretches the content rather than top-aligning it).
         Box(m, Alignment::TopStart(), true, [scope, content = std::move(content)] {
-            rt::Composition::Current()->Provide(LocalAnimatedVisibilityScope, scope.get(), content);
+            rt::Composition::Here().Provide(LocalAnimatedVisibilityScope, scope.get(), content);
         }, key);
     }
 
     void AnimateEnterExit(const Modifier& modifier, kiln::Function<void()> content, EnterTransition enter, ExitTransition exit, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         AnimatedVisibilityScope* scope = c.Read(LocalAnimatedVisibilityScope);
         if (!scope || !scope->transition) throw std::logic_error("AnimateEnterExit needs an AnimatedVisibility (or AnimatedContent) around it");
         // Visible while the scope's content is; the parent removes it after its own exit.
@@ -643,7 +643,7 @@ namespace kiln::foundation {
 
     void Crossfade(Transition<std::uint64_t>& t, const Modifier& modifier, kiln::Function<void(rt::Key)> content, anim::SpecPtr spec,
                    kiln::Function<std::uint64_t(std::uint64_t)> contentKey, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         struct Contents {
             std::vector<std::uint64_t> visible;   // currentlyVisible
             std::vector<std::uint64_t> mapped;    // the states contentMap has
@@ -856,7 +856,7 @@ namespace kiln::foundation {
         void AnimatedContentImpl(Transition<std::uint64_t>& t, const Modifier& modifier, kiln::Function<void(rt::Key)> content, Spec transitionSpec,
                                  Alignment alignment, MutableSpec mutableTransformSpec, rt::Key key,
                                  kiln::Function<std::uint64_t(std::uint64_t)> contentKeyFn = {}) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const auto contentKey = [&contentKeyFn](std::uint64_t s) { return contentKeyFn ? contentKeyFn(s) : s; };
             const auto indexOfKey = [&](const std::vector<std::uint64_t>& list, std::uint64_t k) -> std::ptrdiff_t {
                 for (std::size_t i = 0; i < list.size(); ++i) if (contentKey(list[i]) == k) return std::ptrdiff_t(i);
@@ -1025,7 +1025,7 @@ namespace kiln::foundation {
                     const std::uint64_t k = order[index];
                     c.Child([&t, k, index, order, content, transitionSpec, root, pendingScope, mutableData, pending, target, current, deferred, sizes] {
                         const auto seg = t.CurrentSegment();
-                        auto& cc = *rt::Composition::Current();
+                        auto& cc = rt::Composition::Here();
                         const bool isPendingContent = pending && k == *pending;
                         // Keep z-order from the first entry even when a reversed segment
                         // needs a new enter animation (e.g. predictive back).

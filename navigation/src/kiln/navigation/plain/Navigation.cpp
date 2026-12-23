@@ -78,7 +78,7 @@ namespace kiln::navigation::plain {
         // it may run again on its own.
         kiln::Function<void(const NavBackStackEntry&)> Content(kiln::Function<void(const Entry&)> content) {
             return [content = std::move(content)](const NavBackStackEntry& e) {
-                auto& entry = rt::Composition::Current()->Remember<std::shared_ptr<Entry>>(
+                auto& entry = rt::Composition::Here().Remember<std::shared_ptr<Entry>>(
                     [&] { return std::make_shared<Entry>(const_cast<NavBackStackEntry&>(e)); }, rt::Keys(reinterpret_cast<std::uintptr_t>(&e)));
                 content(*entry);
             };
@@ -163,7 +163,7 @@ namespace kiln::navigation::plain {
 
     Controller& RememberController(rt::Key key) {
         NavHostController& c = RememberNavController(key);
-        return *rt::Composition::Current()->Remember<std::shared_ptr<Controller>>([&] { return std::make_shared<Controller>(c); }, {}, key);
+        return *rt::Composition::Here().Remember<std::shared_ptr<Controller>>([&] { return std::make_shared<Controller>(c); }, {}, key);
     }
 
     void Host(Controller& controller, const std::string& startDestination, kiln::Function<void(Graph&)> destinations, const Modifier& modifier,

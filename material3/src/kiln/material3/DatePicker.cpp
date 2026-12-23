@@ -276,7 +276,7 @@ namespace kiln::material3 {
                             Box({}, ui::Alignment::BottomStart(), false, title);
                         });
                     }
-                    rt::Composition::Current()->Provide(LocalContentColor, colors.headlineContentColor, [=] {
+                    rt::Composition::Here().Provide(LocalContentColor, colors.headlineContentColor, [=] {
                         Column(FillMax({}, Axis::Horizontal), [=] {
                             const Arrangement arrangement = headline && modeToggleButton ? Arrangement::SpaceBetween()
                                                           : headline ? Arrangement::Start() : Arrangement::End();
@@ -292,7 +292,7 @@ namespace kiln::material3 {
                 // The range picker's invisible focus targets around its content (so focus can
                 // leave the list).
                 auto invisibleDivider = [](ui::FocusRequester* r, bool top) {
-                    auto* owner = rt::Composition::Current()->Read(ui::LocalOwner);
+                    auto* owner = rt::Composition::Here().Read(ui::LocalOwner);
                     ui::Modifier d = FocusRequesterModifier(SizeMod({}, Dp(0), Dp(0)), *r);
                     // Focus never stays on it: still focused once the move that brought it ends
                     // (Tab from above, Shift+Tab from below), it goes on into the content.
@@ -321,7 +321,7 @@ namespace kiln::material3 {
         }
 
         void DisplayModeToggleButton(const ui::Modifier& modifier, DisplayMode mode, kiln::Function<void(DisplayMode)> onChange, const DatePickerColors& colors) {
-            rt::Composition::Current()->Provide(LocalContentColor, colors.headlineContentColor, [=] {
+            rt::Composition::Here().Provide(LocalContentColor, colors.headlineContentColor, [=] {
                 if (mode == DisplayMode::Picker)
                     IconButtonWithTooltip([onChange] { onChange(DisplayMode::Input); }, Icons::Filled::Edit(),
                                           GetString(Strings::DatePickerSwitchToInputMode), modifier);
@@ -337,7 +337,7 @@ namespace kiln::material3 {
             std::vector<std::pair<std::string, std::string>> names;
             for (int i = first - 1; i < int(weekdays.size()); ++i) names.push_back(weekdays[std::size_t(i)]);
             for (int i = 0; i < first - 1; ++i) names.push_back(weekdays[std::size_t(i)]);
-            const Dp minimum = rt::Composition::Current()->Read(LocalMinimumInteractiveComponentSize);
+            const Dp minimum = rt::Composition::Here().Read(LocalMinimumInteractiveComponentSize);
             const Color color = colors.weekdayContentColor;
             Row(FillMax(DefaultMinSize({}, Dp::Unspecified(), RecommendedSizeForAccessibility), Axis::Horizontal), Arrangement::SpaceEvenly(),
                 ui::AlignmentV::CenterVertically(), [names, minimum, color] {
@@ -361,14 +361,14 @@ namespace kiln::material3 {
         void UpdateDisplayedMonth(LazyListState& state, kiln::Function<void(std::int64_t)> onChange, const CalendarModel& model, const IntRange& range) {
             // snapshotFlow { firstVisibleItemIndex }: a scope of its own reads the index and reports
             // each new value.
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& last = c.Remember<std::shared_ptr<int>>([] { return std::make_shared<int>(-1); });
             auto lastPtr = last;
             const CalendarModel* m = &model;
             c.Child([&state, onChange, m, range, lastPtr] {
                 const int index = state.FirstVisibleItemIndex();
                 if (index == *lastPtr) return;
-                rt::Composition::Current()->SideEffect([=] {
+                rt::Composition::Here().SideEffect([=] {
                     if (index == *lastPtr) return;
                     *lastPtr = index;
                     onChange(m->GetMonth(range.first + index / 12, index % 12 + 1).startUtcTimeMillis);
@@ -478,7 +478,7 @@ namespace kiln::material3 {
                    std::optional<std::int64_t> startMillis, std::optional<std::int64_t> endMillis, std::optional<SelectedRangeInfo> rangeInfo,
                    const DatePickerFormatterPtr& formatter, const SelectableDatesPtr& selectable, const DatePickerColors& colors,
                    const std::string& locale, LazyListState& listState, bool keyboardNavigation, kiln::Function<void()> onReturnFocus) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto scope = RememberCoroutineScope();
             auto* owner = c.Read(ui::LocalOwner);
             const bool rtl = c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
@@ -624,7 +624,7 @@ namespace kiln::material3 {
                                 kiln::Function<void()> label, kiln::Function<void()> placeholder, InputIdentifier inputIdentifier,
                                 std::shared_ptr<DateInputValidator> validator, const DateInputFormat& format, const std::string& locale,
                                 const DatePickerColors& colors, ui::FocusRequester* focusRequester) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             const std::string pattern = format.PatternWithoutDelimiters();
             const std::string initialText = initialDateMillis ? calendarModel.FormatWithPattern(*initialDateMillis, pattern) : std::string();
             auto& state = RememberTextFieldState(initialText);
@@ -697,7 +697,7 @@ namespace kiln::material3 {
             void DateInputContent(std::optional<std::int64_t> selected, kiln::Function<void(std::optional<std::int64_t>)> onSelect, const CalendarModel& model,
                                   const IntRange& yearRange, const DatePickerFormatterPtr& formatter, const SelectableDatesPtr& selectable,
                                   const DatePickerColors& colors, ui::FocusRequester* focusRequester) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const DateInputFormat format = model.GetDateInputFormat();
                 auto validator = c.Remember<std::shared_ptr<DateInputValidator>>(
                     [&] {
@@ -754,7 +754,7 @@ namespace kiln::material3 {
             void YearPicker(const ui::Modifier& modifier, std::int64_t displayedMonthMillis, kiln::Function<void(int)> onYearSelected,
                             const SelectableDatesPtr& selectable, const CalendarModel& model, const IntRange& yearRange, const DatePickerColors& colors,
                             ui::FocusRequester* currentYearFocusRequester, kiln::Function<void()> onShiftTab, kiln::Function<void()> onTab) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const CalendarModel* m = &model;
                 ProvideTextStyle(Value(DatePickerModalTokens::YearLabelTextFont), [=] {
                     const int currentYear = m->Today().year;
@@ -790,7 +790,7 @@ namespace kiln::material3 {
             void YearPickerMenuButton(kiln::Function<void()> onClick, bool expanded, const ui::Modifier& modifier, kiln::Function<void()> content) {
                 ButtonOptions o;
                 o.shape = CircleShape();
-                o.colors = ButtonDefaults::textButtonColors().Copy(Color::Unspecified(), rt::Composition::Current()->Read(LocalContentColor));
+                o.colors = ButtonDefaults::textButtonColors().Copy(Color::Unspecified(), rt::Composition::Here().Read(LocalContentColor));
                 o.elevation = std::optional<ButtonElevation>{};
                 o.border = std::optional<BorderStroke>{};
                 TextButton(std::move(onClick), modifier, o, [=] {
@@ -808,7 +808,7 @@ namespace kiln::material3 {
                                   ui::FocusRequester* yearSelectionButtonFocusRequester, const DatePickerColors& colors) {
                 Row(RequiredHeightDp(FillMax(modifier, Axis::Horizontal), MonthYearHeight),
                     yearPickerVisible ? Arrangement::Start() : Arrangement::SpaceBetween(), ui::AlignmentV::CenterVertically(), [=] {
-                        rt::Composition::Current()->Provide(LocalContentColor, colors.navigationContentColor, [=] {
+                        rt::Composition::Here().Provide(LocalContentColor, colors.navigationContentColor, [=] {
                             ui::Modifier button = FocusRequesterModifier({}, *yearSelectionButtonFocusRequester);
                             button = OnKeyEvent(std::move(button), [yearPickerVisible, onYearPickerTab](const ui::KeyEvent& e) {
                                 if (yearPickerVisible && IsTab(e)) { onYearPickerTab(); return true; }
@@ -849,7 +849,7 @@ namespace kiln::material3 {
 
             // The months list's snap: straight to the closest month (no approach).
             FlingBehavior MonthsFlingBehavior(LazyListState& state) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const anim::SpecPtr spec = Value(MotionSchemeKeyTokens::DefaultEffects);
                 return c.Remember<FlingBehavior>([&state, spec] {
                     struct NoApproach final : SnapLayoutInfoProvider {
@@ -895,7 +895,7 @@ namespace kiln::material3 {
             void DatePickerContent(std::optional<std::int64_t> selected, std::int64_t displayedMonthMillis, kiln::Function<void(std::int64_t)> onSelect,
                                    kiln::Function<void(std::int64_t)> onDisplayedMonthChange, const CalendarModel& model, const IntRange& yearRange,
                                    const DatePickerFormatterPtr& formatter, const SelectableDatesPtr& selectable, const DatePickerColors& colors) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const CalendarMonth displayedMonth = model.GetMonth(displayedMonthMillis);
                 const int monthIndex = std::max(0, displayedMonth.IndexIn(yearRange.first));
                 auto& listState = RememberLazyListState(monthIndex);
@@ -984,7 +984,7 @@ namespace kiln::material3 {
                                             kiln::Function<void(std::optional<std::int64_t>)> onSelect, kiln::Function<void(std::int64_t)> onDisplayedMonthChange,
                                             const CalendarModel& model, const IntRange& yearRange, const DatePickerFormatterPtr& formatter,
                                             const SelectableDatesPtr& selectable, const DatePickerColors& colors, ui::FocusRequester* focusRequester) {
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 // The navigation part slides a little as the modes swap.
                 const int parallax = -int(std::lround(c.Read(ui::LocalDensity).ToPx(Dp(48))));
                 const auto effectsIn = Value(MotionSchemeKeyTokens::DefaultEffects), effectsOut = Value(MotionSchemeKeyTokens::FastEffects);
@@ -1021,7 +1021,7 @@ namespace kiln::material3 {
     }
 
     void DatePicker(DatePickerState& state, const ui::Modifier& modifier, const DatePickerOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const DatePickerColors colors = options.colors.value_or(DatePickerDefaults::colors());
         auto& defaultFormatter = c.Remember<DatePickerFormatterPtr>([] { return DatePickerDefaults::dateFormatter(); });
         const DatePickerFormatterPtr formatter = options.dateFormatter ? options.dateFormatter : defaultFormatter;
@@ -1081,7 +1081,7 @@ namespace kiln::material3 {
                                      DatePickerModalTokens::ContainerHeight, false);
             Surface(sm, so, [=] {
                 Column({}, Arrangement::SpaceBetween(), ui::AlignmentH::Start(), [=] {
-                    auto& c = *rt::Composition::Current();
+                    auto& c = rt::Composition::Here();
                     auto* owner = c.Read(ui::LocalOwner);
                     const bool rtl = c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
                     // The content gives way first, so the buttons stay in view on small screens
@@ -1090,7 +1090,7 @@ namespace kiln::material3 {
                     // The buttons, at the end.
                     Box(Padding(AlignInColumn({}, ui::AlignmentH::End()), { Dp(0), Dp(0), Dp(6), Dp(8) }), ui::Alignment::TopStart(), false, [=] {
                         mi::ProvideContentColorTextStyle(Value(DialogTokens::ActionLabelTextColor), Value(DialogTokens::ActionLabelTextFont), [=] {
-                            const Dp mics = rt::Composition::Current()->Read(LocalMinimumInteractiveComponentSize);
+                            const Dp mics = rt::Composition::Here().Read(LocalMinimumInteractiveComponentSize);
                             const Dp fromMics = (mics.Specified() ? mics : Dp(0)) - ButtonDefaults::MinHeight();
                             const Dp cross(std::clamp((Dp(8) - fromMics).value, 0.0f, 8.0f));
                             mi::AlertDialogFlowRow(Dp(8), cross, [=] {

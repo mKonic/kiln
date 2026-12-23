@@ -55,7 +55,7 @@ namespace kiln::foundation {
 
         template<typename H>
         H& Register(bool enabled) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             ui::BackDispatcher* d = c.Read(LocalBackDispatcher);
             // Disabled until the side effect below applies `enabled`.
             auto& h = c.Remember<std::shared_ptr<H>>([] { auto p = std::make_shared<H>(); p->enabled = false; return p; });
@@ -82,7 +82,7 @@ namespace kiln::foundation {
     void PredictiveBackHandler(bool enabled, kiln::Function<rt::Task<>(BackProgress&)> onBack) {
         auto& h = Register<PredictiveHandler>(enabled);
         h.onBack = std::move(onBack);
-        h.dispatcher = &rt::Composition::Current()->GetDispatcher();
+        h.dispatcher = &rt::Composition::Here().GetDispatcher();
     }
 
 }

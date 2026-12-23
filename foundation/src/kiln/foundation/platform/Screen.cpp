@@ -12,7 +12,7 @@
 namespace kiln::foundation::platform {
 
     namespace {
-        rt::Composition& C() { return *rt::Composition::Current(); }
+        rt::Composition& C() { return rt::Composition::Here(); }
         // The latest callback given at the call.
         template<typename F>
         std::shared_ptr<F> Latest(F f, rt::Key key) {

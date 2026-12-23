@@ -94,8 +94,7 @@ KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_
         kiln_paging_items* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::paging::plain::RememberItems(a0, a1, a2, a3, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_paging_items>([] { return kiln_paging_items{}; });
@@ -118,8 +117,7 @@ KILN_API kiln_paging_items* kiln_paging_remember_remote_items(kiln_key key, cons
         kiln_paging_items* out_handle = nullptr;
         kiln::capi::InGroup(key, [&] {
             r = &kiln::paging::plain::RememberRemoteItems(a0, a1, a2, a3, a4, a5, kiln::capi::ToKey(key));
-            auto* cp = kiln::rt::Composition::Current();
-            if (!cp) throw std::logic_error("a remember call outside content");
+            auto* cp = &kiln::rt::Composition::Here();
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_paging_items>([] { return kiln_paging_items{}; });

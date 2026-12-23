@@ -175,7 +175,7 @@ namespace kiln::navigation3 {
     template<typename T>
     void NavDisplay(const SceneState<T>& sceneState, foundation::NavigationEventState<SceneInfo<T>>& navigationEventState, const Modifier& modifier = {},
                     const NavDisplayOptions<T>& options = {}, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto* nes = &navigationEventState;
         c.Child([&c, sceneState, nes, modifier, options] {
             auto& navigationEventState = *nes;
@@ -305,7 +305,7 @@ namespace kiln::navigation3 {
                     const bool settled = transitionPtr->CurrentState() == transitionPtr->TargetState() && !inPredictiveBack;
                     const auto sceneOwner = lifecycle::RememberLifecycleOwner(settled && overlaysRef->Get().empty() ? lifecycle::State::Resumed
                                                                                                                     : lifecycle::State::Started);
-                    auto* cc = rt::Composition::Current();
+                    auto* cc = &rt::Composition::Here();
                     foundation::AnimatedVisibilityScope* animated = cc->Read(foundation::LocalAnimatedVisibilityScope);
                     bookRef->animatedContentScope = animated;
                     cc->Provide(lifecycle::LocalLifecycleOwner, sceneOwner, [cc, excluded, s, animated] {
@@ -379,7 +379,7 @@ namespace kiln::navigation3 {
     template<typename T>
     void NavDisplay(const NavEntries<T>& entries, const Modifier& modifier = {}, const NavDisplayOptions<T>& options = {}, rt::Key key = {}) {
         if (entries.empty()) throw std::invalid_argument("NavDisplay entries cannot be empty");
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         c.Child([entries, modifier, options] {
             const kiln::Function<void()> onBack = options.onBack ? options.onBack : [] {};
             const SceneState<T> sceneState = RememberSceneState(entries, options.sceneStrategies, options.sceneDecoratorStrategies, options.sharedTransitionScope, onBack);
@@ -394,7 +394,7 @@ namespace kiln::navigation3 {
     void NavDisplay(const std::vector<T>& backStack, const kiln::Function<NavEntry<T>(const T&)>& entryProvider, const Modifier& modifier = {},
                     const NavDisplayOptions<T>& options = {}, rt::Key key = {}, std::weak_ptr<const rt::StateList<T>> liveStack = {}) {
         if (backStack.empty()) throw std::invalid_argument("NavDisplay backstack cannot be empty");
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         c.Child([backStack, entryProvider, modifier, options, liveStack] {
             const std::vector<NavEntryDecorator<T>> decorators =
                 options.entryDecorators ? *options.entryDecorators : std::vector<NavEntryDecorator<T>>{ RememberSaveableStateHolderNavEntryDecorator<T>() };

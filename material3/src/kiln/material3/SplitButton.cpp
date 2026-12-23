@@ -84,7 +84,7 @@ namespace kiln::material3 {
         void Impl(bool leading, Action action, const Modifier& modifier, const SplitButtonOptions& o, Content content, Variant variant) {
             internal::Restartable([=] {
                 using namespace SplitButtonDefaults;
-                auto& c = *rt::Composition::Current();
+                auto& c = rt::Composition::Here();
                 const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
                 const bool checked = action.checked.value_or(false);
                 const auto shapes = o.shapes ? *o.shapes : leading ? leadingButtonShapesFor(SmallContainerHeight) : trailingButtonShapesFor(SmallContainerHeight);
@@ -243,7 +243,7 @@ namespace kiln::material3 {
         });
         Layout(MinimumInteractiveComponentSize(modifier), policy, [leadingButton = std::move(leadingButton), trailingButton = std::move(trailingButton)] {
             // The minimum touch size is enforced on the whole layout instead of on each button.
-            rt::Composition::Current()->Provide(LocalMinimumInteractiveComponentSize, Dp(0), [=] {
+            rt::Composition::Here().Provide(LocalMinimumInteractiveComponentSize, Dp(0), [=] {
                 Box({}, Alignment::Center(), true, leadingButton);
                 Box({}, Alignment::Center(), true, trailingButton);
             });

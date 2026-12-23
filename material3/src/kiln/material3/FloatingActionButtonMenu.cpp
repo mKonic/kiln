@@ -167,7 +167,7 @@ namespace kiln::material3 {
         void ItemColumn(const std::shared_ptr<FabMenuState>& state, ui::AlignmentH alignment,
                         const kiln::Function<void(const FloatingActionButtonMenuScope&)>& content) {
             const auto slow = Value(MotionSchemeKeyTokens::SlowEffects);
-            auto& composition = *rt::Composition::Current();
+            auto& composition = rt::Composition::Here();
             const auto spec = composition.Remember<anim::SpecPtr>([&] { return anim::WithSpringVisibilityThreshold(slow, 1); },
                                                                   rt::Keys(std::hash<const void*>{}(slow.get())));
             auto modifier = Semantics(ClipToBounds(FocusRequesterModifier({}, state->focusRequester)), [](ui::SemanticsConfiguration& c) {
@@ -219,7 +219,7 @@ namespace kiln::material3 {
 
     void FloatingActionButtonMenu(bool expanded, kiln::Function<void()> button, const ui::Modifier& modifier,
                                   ui::AlignmentH alignment, kiln::Function<void(const FloatingActionButtonMenuScope&)> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto state = c.Remember<std::shared_ptr<FabMenuState>>([] { return std::make_shared<FabMenuState>(); });
         state->expanded = expanded;
         if (expanded) state->composeItems.Set(true);
@@ -251,7 +251,7 @@ namespace kiln::material3 {
 
     void FloatingActionButtonMenuItem(const FloatingActionButtonMenuScope& scope, kiln::Function<void()> click, kiln::Function<void()> text,
                                       kiln::Function<void()> icon, const ui::Modifier& modifier, const FloatingActionButtonMenuItemOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const auto progress = c.Remember<std::shared_ptr<ItemProgress>>([&] { return std::make_shared<ItemProgress>(scope.state && scope.state->targetCount < 0); });
         const auto container = options.containerColor.value_or(MaterialTheme::colorScheme().primaryContainer);
         const auto foreground = options.contentColor.value_or(ContentColorFor(container));
@@ -268,7 +268,7 @@ namespace kiln::material3 {
                 row = Padding(row, PaddingValues{ FabMenuBaselineTokens::ItemLeadingSpace, Dp(0), FabMenuBaselineTokens::ItemTrailingSpace, Dp(0) });
                 Row(row, Arrangement::SpacedBy(FabMenuBaselineTokens::ItemIconLabelSpace, ui::AlignmentH::CenterHorizontally()), ui::AlignmentV::CenterVertically(), [=] {
                     icon();
-                    rt::Composition::Current()->Provide(LocalTextStyle(), style, text);
+                    rt::Composition::Here().Provide(LocalTextStyle(), style, text);
                 });
             });
         });

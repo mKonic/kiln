@@ -32,7 +32,7 @@ namespace kiln::foundation::detail {
     void NavigationEventHandlerImpl(void* stateId, kiln::Function<void(NavigationEventTransitionState)> onTransition, bool& registered,
                                     bool isBackEnabled, kiln::Function<void()> onBackCancelled, kiln::Function<void()> onBackCompleted,
                                     rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         ui::BackDispatcher* d = c.Read(LocalBackDispatcher);
         auto& h = c.Remember<std::shared_ptr<Handler>>([] { auto p = std::make_shared<Handler>(); p->enabled = false; return p; },
                                                        rt::Keys(stateId), key);

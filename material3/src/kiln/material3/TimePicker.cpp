@@ -150,7 +150,7 @@ namespace kiln::material3 {
     }
 
     std::shared_ptr<TimePickerState> RememberTimePickerState(int initialHour, int initialMinute, std::optional<bool> is24Hour, rt::Key key) {
-        return RememberTimePickerState(initialHour, initialMinute, is24Hour.value_or(rt::Composition::Current()->Read(ui::LocalIs24HourFormat)), Sel::Hour, key);
+        return RememberTimePickerState(initialHour, initialMinute, is24Hour.value_or(rt::Composition::Here().Read(ui::LocalIs24HourFormat)), Sel::Hour, key);
     }
 
     std::shared_ptr<TimePickerState> RememberTimePickerState(int initialHour, int initialMinute, bool is24, Sel initialSelection, rt::Key key) {
@@ -346,7 +346,7 @@ namespace kiln::material3 {
         }
 
         TimePickerLayoutType layoutType() {
-            const auto& config = rt::Composition::Current()->Read(ui::LocalConfiguration);
+            const auto& config = rt::Composition::Here().Read(ui::LocalConfiguration);
             return config.screenHeightDp < config.screenWidthDp ? TimePickerLayoutType::Horizontal : TimePickerLayoutType::Vertical;
         }
 
@@ -416,7 +416,7 @@ namespace kiln::material3 {
         ui::Modifier ClearedSemantics(ui::Modifier m) { return ClearAndSetSemantics(std::move(m), [](ui::SemanticsConfiguration&) {}); }
 
         void DisplaySeparator(const ui::Modifier& modifier) {
-            text::TextStyle style = rt::Composition::Current()->Read(LocalTextStyle());
+            text::TextStyle style = rt::Composition::Here().Read(LocalTextStyle());
             style.WithAlign(text::TextAlign::Center);
             style.paragraph.lineHeightStyle = text::LineHeightStyle{ text::LineHeightStyle::Center, text::LineHeightStyle::Trim::Both };
             Box(ClearedSemantics(modifier), ui::Alignment::Center(), false, [style] {
@@ -493,7 +493,7 @@ namespace kiln::material3 {
             if (autoSized) {
                 o.lineHeight = base.paragraph.lineHeight.IsEm() ? base.paragraph.lineHeight
                                                                 : text::Em(base.paragraph.lineHeight.value / base.span.fontSize.value);
-                auto& autoSize = rt::Composition::Current()->Remember<TextAutoSizePtr>(
+                auto& autoSize = rt::Composition::Here().Remember<TextAutoSizePtr>(
                     [&] { return std::make_shared<const PeriodToggleAutoSize>(base.span.fontSize); }, rt::Keys(base.span.fontSize.value));
                 o.autoSize = autoSize;
             }
@@ -519,7 +519,7 @@ namespace kiln::material3 {
 
         // An AM or PM button in the side column (40 dp inside a 48 dp target).
         void SideControlItem(bool checked, kiln::Function<void()> onClick, const TimeInputColors& colors, kiln::Function<void()> content) {
-            rt::Composition::Current()->Provide(LocalMinimumInteractiveComponentSize, MinimumInteractiveSize, [=] {
+            rt::Composition::Here().Provide(LocalMinimumInteractiveComponentSize, MinimumInteractiveSize, [=] {
                 Box(DefaultMinSize({}, MinimumInteractiveSize, MinimumInteractiveSize), ui::Alignment::Center(), false, [=] {
                     ui::Modifier m = ZIndex({}, checked ? 0.0f : 1.0f);
                     m = Height(std::move(m), Dp(40));
@@ -706,10 +706,10 @@ namespace kiln::material3 {
             auto* analog = dynamic_cast<AnalogTimePickerState*>(st);
             auto onActivate = [analog] { if (analog) analog->isDialFocusable.Set(true); };
             const TimeInputColors inputColors = ToTimeInputColors(colors);
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             c.Provide(LocalTextStyle(), Value(TimePickerTokens::TimeSelectorLabelTextFont), [=] {
                 // The selectors are always left to right.
-                rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
+                rt::Composition::Here().Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
                     Row(SelectableGroup({}), [=] {
                         auto size = [&] {
                             return SizeMod({}, OrVibrant(shapes, TimePickerTokens::TimeSelectorContainerWidth, vibrantWidth),
@@ -808,7 +808,7 @@ namespace kiln::material3 {
         }
 
         void ClockText(const ui::Modifier& modifier, AnalogPtr s, int value, bool autoSwitchToMinute, bool isActiveScreen) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto* owner = c.Read(ui::LocalOwner);
             const float maxDist = c.Read(ui::LocalDensity).ToPx(MaxDistance);
             const ui::Density density = c.Read(ui::LocalDensity);
@@ -995,7 +995,7 @@ namespace kiln::material3 {
     void internal::ClockFace(const ui::Modifier& modifier, std::shared_ptr<AnalogTimePickerState> s, const TimePickerColors& colors, bool autoSwitchToMinute) {
         using namespace kiln::material3;
         {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto* owner = c.Read(ui::LocalOwner);
             const ui::Density density = c.Read(ui::LocalDensity);
             // The first and last numbers of each ring, so focus loops.
@@ -1043,7 +1043,7 @@ namespace kiln::material3 {
                 ui::Modifier layout = Semantics(SizeMod({}, TimePickerTokens::ClockDialContainerSize, TimePickerTokens::ClockDialContainerSize),
                                                 [](ui::SemanticsConfiguration& cfg) { cfg.selectableGroup = true; });
                 CircularLayout(layout, OuterCircleToSizeRatio, [=] {
-                    rt::Composition::Current()->Provide(LocalContentColor, dialContent, [=] {
+                    rt::Composition::Here().Provide(LocalContentColor, dialContent, [=] {
                         const int count = int(screen.size());
                         for (int index = 0; index < count; ++index) {
                             const int outerValue = !s->Is24Hour() || isMinute ? screen[std::size_t(index)] : screen[std::size_t(index)] % 12;
@@ -1122,13 +1122,13 @@ namespace kiln::material3 {
         }
 
         bool AccessibilityServicesEnabled() {
-            const auto manager = rt::Composition::Current()->Read(ui::LocalAccessibilityManager);
+            const auto manager = rt::Composition::Here().Read(ui::LocalAccessibilityManager);
             return manager && ui::AccessibilityServiceOn(manager->ServiceState());
         }
     }
 
     void TimePicker(TimePickerState& state, const ui::Modifier& modifier, const TimePickerOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const TimePickerColors colors = options.colors.value_or(options.shapes ? TimePickerDefaults::vibrantColors() : TimePickerDefaults::colors());
         const TimePickerLayoutType layoutType = options.layoutType.value_or(TimePickerDefaults::layoutType());
         auto* owner = c.Read(ui::LocalOwner);
@@ -1170,7 +1170,7 @@ namespace kiln::material3 {
         // TimeInputErrorHandler: a reject haptic and the invalid key sound (not under touch
         // exploration, where the sound would talk over the screen reader).
         kiln::Function<void()> RememberTimeInputErrorHandler(bool isTouchExplorationEnabled) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto haptics = c.Read(ui::LocalHapticFeedback);
             auto* owner = c.Read(ui::LocalOwner);
             return [haptics, owner, isTouchExplorationEnabled] {
@@ -1269,7 +1269,7 @@ namespace kiln::material3 {
         void TimePickerTextField(const ui::Modifier& modifier, TextFieldState& textFieldState, TimePickerState* st, Sel selection,
                                  KeyboardOptions keyboardOptions, kiln::Function<void()> onKeyboardAction, InputTransformationPtr inputTransformation,
                                  const TimeInputColors& colors, const std::optional<TimePickerShapes>& shapes, Dp vibrantHeight) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             auto& focusRequester = c.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
             auto focus = focusRequester;
             const TextFieldColors textFieldColors = colors.timeTextFieldColors;
@@ -1335,7 +1335,7 @@ namespace kiln::material3 {
 
         void TimeInputImpl(const ui::Modifier& modifier, const TimeInputColors& colors, TimePickerState& timePickerState,
                            const std::optional<TimePickerShapes>& shapes, kiln::Function<void()> toggle) {
-            auto& c = *rt::Composition::Current();
+            auto& c = rt::Composition::Here();
             TimePickerState* st = &timePickerState;
             auto hourTextValue = [st] { return LocalNumber(IsHourInputValid(*st) ? HourForDisplay(*st) : st->HourInput(), 2); };
             auto minuteTextValue = [st] { return LocalNumber(IsMinuteInputValid(*st) ? st->Minute() : st->MinuteInput(), 2); };
@@ -1374,10 +1374,10 @@ namespace kiln::material3 {
 
             ui::Modifier m = Semantics(modifier, [](ui::SemanticsConfiguration& cfg) { cfg.isTraversalGroup = true; });
             Row(m, Arrangement::Start(), ui::AlignmentV::Top(), [=] {
-                auto& rc = *rt::Composition::Current();
+                auto& rc = rt::Composition::Here();
                 rc.Provide(LocalTextStyle(), textStyle, [=] {
                     // The fields are always left to right.
-                    rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
+                    rt::Composition::Here().Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
                         Row({}, [=] {
                             // Moving on to the minute is TimeInputTransformation's alone.
                             const ui::Modifier hourModifier;
@@ -1438,7 +1438,7 @@ namespace kiln::material3 {
     }
 
     void TimeScroll(TimePickerState& state, const TimePickerShapes& shapes, const ui::Modifier& modifier, const TimeScrollOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const TimePickerColors colors = options.colors.value_or(TimePickerDefaults::vibrantColors());
         const std::optional<TimePickerShapes> vibrant = shapes;
         const kiln::Function<void()> toggle = options.toggle;
@@ -1472,8 +1472,8 @@ namespace kiln::material3 {
 
         ui::Modifier m = Semantics(modifier, [](ui::SemanticsConfiguration& cfg) { cfg.isTraversalGroup = true; });
         Row(m, Arrangement::Start(), ui::AlignmentV::Top(), [=] {
-            rt::Composition::Current()->Provide(LocalTextStyle(), textStyle, [=] {
-                rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
+            rt::Composition::Here().Provide(LocalTextStyle(), textStyle, [=] {
+                rt::Composition::Here().Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
                     const bool is24 = st->Is24Hour();
                     ScrollFieldOptions hourOptions;
                     hourOptions.fieldAccessibilityDescription = [format, hourSuffix, is24](int index) { return format(hourSuffix, is24 ? index : index + 1); };

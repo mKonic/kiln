@@ -2154,7 +2154,7 @@ namespace kiln::ui {
     }
 
     std::shared_ptr<SoftwareKeyboardController> CurrentSoftwareKeyboardController() {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         if (auto provided = c.Read(LocalSoftwareKeyboardController)) return provided;
         Owner* owner = c.Read(LocalOwner);
         return owner ? owner->KeyboardController() : nullptr;

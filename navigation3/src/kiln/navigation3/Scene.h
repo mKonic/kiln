@@ -145,7 +145,7 @@ namespace kiln::navigation3 {
             NavEntry<T> entry = m_Entries.front();
             const auto lifecycleOwner = lifecycle::RememberLifecycleOwner();
             foundation::Dialog(m_OnBack, m_Properties, [entry, lifecycleOwner] {
-                rt::Composition::Current()->Provide(lifecycle::LocalLifecycleOwner, lifecycleOwner, [entry] { entry.Content(); });
+                rt::Composition::Here().Provide(lifecycle::LocalLifecycleOwner, lifecycleOwner, [entry] { entry.Content(); });
             });
         }
         bool Equals(const Scene<T>& other) const override {
@@ -204,7 +204,7 @@ namespace kiln::navigation3 {
     // so its state follows it from scene to scene; an excluded entry renders nothing here.
     template<typename T>
     NavEntryDecorator<T> RememberSceneSetupNavEntryDecorator(rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         using Movable = rt::MovableContent<kiln::Function<void()>>;
         using Map = std::map<std::string, Movable>;
         auto& decorator = c.Remember<std::shared_ptr<NavEntryDecorator<T>>>([] {
@@ -212,7 +212,7 @@ namespace kiln::navigation3 {
             return std::make_shared<NavEntryDecorator<T>>(
                 [map](const std::string& contentKey) { map->erase(contentKey); },
                 [map](const NavEntry<T>& entry) {
-                    auto& cc = *rt::Composition::Current();
+                    auto& cc = rt::Composition::Here();
                     const std::string contentKey = entry.ContentKey();
                     const auto& excluded = cc.Read(LocalEntriesToExcludeFromCurrentScene);
                     if (excluded && excluded->contains(contentKey)) return;
@@ -235,7 +235,7 @@ namespace kiln::navigation3 {
     // upstream throws on access (see NavAnimatedContentScope).
     inline rt::Local<foundation::AnimatedVisibilityScope*> LocalNavAnimatedContentScope{ nullptr };
     inline foundation::AnimatedVisibilityScope& NavAnimatedContentScope() {
-        auto* scope = rt::Composition::Current()->Read(LocalNavAnimatedContentScope);
+        auto* scope = rt::Composition::Here().Read(LocalNavAnimatedContentScope);
         if (!scope)
             throw std::logic_error("Unexpected access to LocalNavAnimatedContentScope. You should only access LocalNavAnimatedContentScope inside a NavEntry passed to NavDisplay.");
         return *scope;
@@ -254,11 +254,11 @@ namespace kiln::navigation3 {
     // instead of fading out and in. Content outside a scene, or in an overlay, is left alone.
     template<typename T>
     NavEntryDecorator<T> RememberSharedEntryInSceneNavEntryDecorator(foundation::SharedTransitionScope& sharedTransitionScope, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto* scope = &sharedTransitionScope;
         auto& decorator = c.Remember<std::shared_ptr<NavEntryDecorator<T>>>([scope] {
             return std::make_shared<NavEntryDecorator<T>>([scope](const NavEntry<T>& entry) {
-                auto& cc = *rt::Composition::Current();
+                auto& cc = rt::Composition::Here();
                 const CurrentScene current = cc.Read(LocalCurrentScene);
                 foundation::AnimatedVisibilityScope* animated = cc.Read(LocalNavAnimatedContentScope);
                 if (!current.scene || current.overlay || !animated) {
@@ -277,7 +277,7 @@ namespace kiln::navigation3 {
     // RESUMED while on the back stack and at CREATED once popped (still animating out).
     template<typename T>
     NavEntryDecorator<T> RememberBackStackAwareLifecycleNavEntryDecorator(const NavEntries<T>& entries, rt::Key key = {}) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         // rememberUpdatedState(entries)
         auto& keys = c.Remember<std::shared_ptr<std::set<std::string>>>([] { return std::make_shared<std::set<std::string>>(); }, {}, key);
         keys->clear();
@@ -286,7 +286,7 @@ namespace kiln::navigation3 {
             return std::make_shared<NavEntryDecorator<T>>([keys = keys](const NavEntry<T>& entry) {
                 const bool inBackStack = keys->contains(entry.ContentKey());
                 const auto owner = lifecycle::RememberLifecycleOwner(inBackStack ? lifecycle::State::Resumed : lifecycle::State::Created);
-                rt::Composition::Current()->Provide(lifecycle::LocalLifecycleOwner, owner, [entry] { entry.Content(); });
+                rt::Composition::Here().Provide(lifecycle::LocalLifecycleOwner, owner, [entry] { entry.Content(); });
             });
         }, {}, key);
         return *decorator;

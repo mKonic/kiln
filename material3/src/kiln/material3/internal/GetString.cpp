@@ -79,12 +79,12 @@ namespace kiln::material3 {
     }
 
     std::string GetString(Strings id) {
-        const auto& config = rt::Composition::Current()->Read(ui::LocalConfiguration);
+        const auto& config = rt::Composition::Here().Read(ui::LocalConfiguration);
         return std::string(ResolveString(id, config.locales));
     }
 
     std::string GetString(Strings id, std::initializer_list<text::FormatArg> formatArgs) {
-        const auto& config = rt::Composition::Current()->Read(ui::LocalConfiguration);
+        const auto& config = rt::Composition::Here().Read(ui::LocalConfiguration);
         const std::string_view raw = ResolveString(id, config.locales);
         const std::string locale = config.locales.empty() ? std::string() : config.locales.front();
         return text::FormatJava(raw, std::span(formatArgs.begin(), formatArgs.size()), locale);

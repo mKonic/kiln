@@ -60,7 +60,7 @@ namespace kiln::material3 {
     }
 
     void VerticalDragHandle(const ui::Modifier& modifier, const VerticalDragHandleOptions& options) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const DragHandleSizes sizes = options.sizes.value_or(VerticalDragHandleDefaults::sizes());
         const DragHandleColors colors = options.colors.value_or(VerticalDragHandleDefaults::colors());
         const DragHandleShapes shapes = options.shapes.value_or(VerticalDragHandleDefaults::shapes());

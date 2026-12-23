@@ -758,7 +758,7 @@ namespace kiln::rt {
     // composed (restarted when given another flow). StateFlows start with their value.
     template<typename T, typename F>
     State<T>& CollectAsState(const F& flow, T initial, Key key = {}) {
-        auto& c = *Composition::Current();
+        auto& c = Composition::Here();
         auto& state = c.Remember<std::shared_ptr<State<T>>>([&] { return std::make_shared<State<T>>(std::move(initial)); }, {}, key);
         std::shared_ptr<State<T>> out = state;
         c.LaunchedEffect(Keys(reinterpret_cast<std::uintptr_t>(flow.Identity())), [flow, out] {
@@ -773,7 +773,7 @@ namespace kiln::rt {
     template<typename T, typename F>
     auto CollectPartAsState(const MutableStateFlow<T>& flow, F part, Key key = {}) -> State<std::decay_t<std::invoke_result_t<F, const T&>>>& {
         using R = std::decay_t<std::invoke_result_t<F, const T&>>;
-        auto& c = *Composition::Current();
+        auto& c = Composition::Here();
         auto& state = c.Remember<std::shared_ptr<State<R>>>([&] { return std::make_shared<State<R>>(part(flow.Value())); }, {}, key);
         std::shared_ptr<State<R>> out = state;
         c.LaunchedEffect(Keys(reinterpret_cast<std::uintptr_t>(flow.Identity())), [flow, out, part] {

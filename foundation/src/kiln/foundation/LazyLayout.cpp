@@ -87,7 +87,7 @@ namespace kiln::foundation {
 
     void LazyLayout(kiln::Function<LazyLayoutItemProviderPtr()> itemProvider, const Modifier& modifier, LazyLayoutPrefetchState* prefetchState,
                     LazyLayoutMeasurePolicy measurePolicy, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         c.Section([&] {
             auto& holder = rt::RememberSaveableStateHolder();
             auto& factory = c.Remember<std::shared_ptr<ItemContentFactory>>([] { return std::make_shared<ItemContentFactory>(); });
@@ -302,7 +302,7 @@ namespace kiln::foundation {
     }
 
     void LazyLayoutPinnableItem(const rt::Key& key, int index, LazyLayoutPinnedItemList& pinnedItemList, kiln::Function<void()> content) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto& item = c.Remember<std::shared_ptr<PinnableItem>>([&] {
             auto p = std::make_shared<PinnableItem>();
             p->list = &pinnedItemList;

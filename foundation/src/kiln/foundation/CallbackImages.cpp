@@ -85,7 +85,7 @@ namespace kiln::foundation {
             a.crossfadeMillis = o.crossfadeMillis;
             return a;
         }
-        rt::Composition& Here() { return *rt::Composition::Current(); }
+        rt::Composition& Here() { return rt::Composition::Here(); }
         struct Loads { std::map<std::int64_t, rt::Job> running; std::int64_t next = 1; };
         Loads& Running() { static Loads l; return l; }     // the main thread's
     }

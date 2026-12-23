@@ -154,8 +154,8 @@ namespace kiln::foundation {
     namespace {
         void DialogImpl(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
                         kiln::Function<void()> content, Key key, std::shared_ptr<rt::FrameGate> gate = {}) {
-        rt::Composition::Current()->Child([onDismissRequest, properties, onBack, content, gate] {
-            auto& c = *rt::Composition::Current();
+        rt::Composition::Here().Child([onDismissRequest, properties, onBack, content, gate] {
+            auto& c = rt::Composition::Here();
             ui::Owner* parent = c.Read(ui::LocalOwner);
             auto& state = c.Remember<std::shared_ptr<DialogState>>([parent] {
                 return std::make_shared<DialogState>(parent && !parent->Dialogs().create && parent->Dialogs().inWindow ? parent : nullptr);
@@ -228,14 +228,14 @@ namespace kiln::foundation {
                 if (s.host) {
                     s.UpdateInWindow(ownBack, direction);
                     s.composition->SetContent([st = &s, layout] {
-                        rt::Composition::Current()->Provide(ui::LocalWindowInfo, static_cast<const ui::WindowInfo*>(&st->windowInfo), layout);
+                        rt::Composition::Here().Provide(ui::LocalWindowInfo, static_cast<const ui::WindowInfo*>(&st->windowInfo), layout);
                     });
                     s.composition->Recompose();
                     return;
                 }
                 ui::Owner* owner = s.owner.get();
                 s.composition->SetContent([owner, st = &s, layout] {
-                    auto* cc = rt::Composition::Current();
+                    auto* cc = &rt::Composition::Here();
                     cc->Provide(ui::LocalOwner, owner, [cc, owner, st, layout] {
                     cc->Provide(ui::LocalWindowInfo, static_cast<const ui::WindowInfo*>(&st->windowInfo), [cc, owner, st, layout] {
                     cc->Provide(ui::LocalWindowInsets, &owner->Insets(), [cc, st, layout] {

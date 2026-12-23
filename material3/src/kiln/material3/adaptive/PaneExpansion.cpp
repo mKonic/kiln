@@ -295,7 +295,7 @@ namespace kiln::material3::adaptive {
     }
 
     PaneExpansionState& RememberPaneExpansionState(PaneExpansionStateKey key, const PaneExpansionStateOptions& options, rt::Key callKey) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const std::size_t anchorsHash = AnchorsHash(options.anchors);
         // The initial anchor, and the one for the current anchors (when the current anchor is no
         // longer among them).
@@ -330,7 +330,7 @@ namespace kiln::material3::adaptive {
     }
 
     PaneExpansionState& RememberDefaultPaneExpansionState(kiln::Function<PaneExpansionStateKey()> keyProvider, bool mutableState, rt::Key callKey) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         PaneExpansionState* result = nullptr;
         // The two branches are separate groups (Compose's if / else).
         c.Section([&] {
@@ -415,7 +415,7 @@ namespace kiln::material3::adaptive {
     }
 
     std::shared_ptr<DragToResizeState> RememberDragToResizeState(DockedEdge dockedEdge, std::optional<Dp> minSize, std::optional<Dp> maxSize, rt::Key key) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         const LayoutDirection dir = c.Read(ui::LocalLayoutDirection);
         const Density density = c.Read(ui::LocalDensity);
         using K = DragToResizeState::Kind;

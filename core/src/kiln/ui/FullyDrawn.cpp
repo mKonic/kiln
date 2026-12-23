@@ -159,7 +159,7 @@ namespace kiln::ui {
     }
 
     void ReportDrawnWhen(kiln::Function<bool()> predicate) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         FullyDrawnReporter* reporter = c.Read(LocalFullyDrawnReporter);
         if (!reporter) return;
         // The latest predicate (a lambda is new each composition; the effect keys on the reporter).
@@ -177,7 +177,7 @@ namespace kiln::ui {
     void ReportDrawn() { ReportDrawnWhen([] { return true; }); }
 
     void ReportDrawnAfter(kiln::Function<rt::Task<>()> block) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         FullyDrawnReporter* reporter = c.Read(LocalFullyDrawnReporter);
         if (!reporter) return;
         auto shared = std::make_shared<kiln::Function<rt::Task<>()>>(std::move(block));

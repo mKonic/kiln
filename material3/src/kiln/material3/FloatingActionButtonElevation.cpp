@@ -60,7 +60,7 @@ namespace kiln::material3 {
     }
 
     ui::Dp ShadowElevation(const FloatingActionButtonElevation& e, const std::shared_ptr<foundation::MutableInteractionSource>& source) {
-        auto& c = *rt::Composition::Current();
+        auto& c = rt::Composition::Here();
         auto state = c.Remember<std::shared_ptr<ElevationState>>([&] { return std::make_shared<ElevationState>(e); },
                                                                rt::Keys(std::hash<const void*>{}(source.get())));
         c.DisposableEffect(rt::Keys(std::hash<const void*>{}(state.get())), [state, source]() -> kiln::Function<void()> {

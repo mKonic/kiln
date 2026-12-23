@@ -25,7 +25,7 @@ namespace kiln::rt {
     };
 
     inline std::shared_ptr<CoroutineScope> RememberCoroutineScope(Key key = {}) {
-        auto& c = *Composition::Current();
+        auto& c = Composition::Here();
         auto scope = c.Remember<std::shared_ptr<CoroutineScope>>([] { return std::make_shared<CoroutineScope>(); }, {}, key);
         scope->gate = c.CurrentFrameGate();
         scope->context = c.ApplyCoroutineContext();

@@ -63,7 +63,7 @@ namespace kiln::foundation::platform {
     void Authenticator::Cancel() { if (prompt) prompt->CancelAuthentication(); }
     int CanAuthenticate(int authenticators) { return ui::CanAuthenticate(authenticators); }
     Authenticator& RememberAuthenticator(AuthenticationEvents events, rt::Key key) {
-        auto& a = rt::Composition::Current()->RememberNew<Authenticator>({}, key);
+        auto& a = rt::Composition::Here().RememberNew<Authenticator>({}, key);
         *a.events = std::move(events);
         return a;
     }
@@ -85,7 +85,7 @@ namespace kiln::foundation::platform {
     }
     void OnPosition(kiln::Function<void(const Position&)> callback, const std::string& provider, std::int64_t intervalMillis, float minDistanceMeters, rt::Key key) {
         using Callback = kiln::Function<void(const Position&)>;
-        auto* c = rt::Composition::Current();
+        auto* c = &rt::Composition::Here();
         auto& latest = c->Remember<std::shared_ptr<Callback>>([] { return std::make_shared<Callback>(); }, {}, key);
         *latest = std::move(callback);
         c->LaunchedEffect(rt::Keys(std::hash<std::string>{}(provider), intervalMillis, minDistanceMeters), [latest = latest, provider, intervalMillis, minDistanceMeters]() -> rt::Task<> {
