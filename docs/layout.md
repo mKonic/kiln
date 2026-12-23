@@ -141,6 +141,10 @@ The state scrolls the list from code: `state.ScrollToItem(i)` jumps,
 `state.AnimateScrollToItem(i)` returns a task that animates. Read the position with
 `state.FirstVisibleItemIndex()`.
 
+`ShownInList(state)` gives the items on the screen: the index, position and size of each. In C it is
+`kiln_lazy_list_state_shown_items(state)`, in kiln++ and Rust `lazy_list_state_shown_items(state)`. In a list or pager the
+size is the item's along the way it scrolls; across it, it is the list's own.
+
 ### Grids
 
 ```cpp

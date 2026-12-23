@@ -278,6 +278,26 @@ TEST(VisibilityBoundsAndDebouncedRectCallbacks) {
     rt::Dispatcher::Main().SetVirtualTime(false);
 }
 
+// RectManager's rectInfoFor: the bounds are those where the modifier sits, not the layout's outer ones.
+TEST(RectCallbacksSeeTheBoundsWhereTheModifierSits) {
+    IntRect inside, outside;
+    Harness h;
+    rt::State<int> x(20);
+    h.Run([&] {
+        Box(SizeMod(Modifier{}, Dp(200), Dp(100)), Alignment::TopStart(), false, [&] {
+            Modifier m = OnLayoutRectChanged(Modifier{}, [&](const RelativeLayoutBounds& b) { outside = b.BoundsInRoot(); }, 0, 0);
+            m = SizeMod(OffsetMod(std::move(m), Dp(float(x.Get())), Dp(30)), Dp(60), Dp(40));
+            Box(OnLayoutRectChanged(std::move(m), [&](const RelativeLayoutBounds& b) { inside = b.BoundsInRoot(); }, 0, 0));
+        });
+    });
+    CHECK((inside == IntRect{ 20, 30, 80, 70 }));
+    CHECK((outside == IntRect{ 0, 0, 60, 40 }));
+    x.Set(50);   // only the offset changes: the outer bounds stay
+    h.Pump();
+    CHECK((inside == IntRect{ 50, 30, 110, 70 }));
+    CHECK((outside == IntRect{ 0, 0, 60, 40 }));
+}
+
 #include "kiln/foundation/Lazy.h"
 #include "kiln/foundation/Semantics.h"
 

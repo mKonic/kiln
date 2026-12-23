@@ -18,7 +18,8 @@ namespace kiln::ui {
     class LayoutNode;
     class ModifierNode;
 
-    // RelativeLayoutBounds: a layout's bounds (root pixels) with the window it is in. kiln's
+    // RelativeLayoutBounds: a layout's bounds (root pixels), as the modifier that asks sees them
+    // (inside the offsets and paddings before it), with the window it is in. kiln's
     // root sits at the window's origin, and the window at the screen offset the host reports.
     class RelativeLayoutBounds {
     public:

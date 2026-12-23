@@ -57,7 +57,7 @@ inline void CheckLayoutScreen(void (*content)()) {
     // Told where it is, and how much of it can be seen.
     rule.MainClock().AdvanceTimeBy(200);
     rule.WaitForIdle();
-    CHECK_EQ(said("where"), string("300 x 20 at 0, seen 1"));
+    CHECK_EQ(said("where"), string("50 x 20 at 200, seen 1"));
 
     // Three pages of a third each, in view together, the current one in the middle.
     CHECK(near(bounds("page 0").Width(), 100));

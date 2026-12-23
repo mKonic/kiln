@@ -254,6 +254,7 @@ namespace kiln::foundation {
         int Count() const { return int(m_Items.size()); }
         int Index(int which) const { return m_Items.at(std::size_t(which)).index; }      // among all of them
         IntOffset Position(int which) const { return m_Items.at(std::size_t(which)).position; }
+        // Along the way it scrolls; across it, a list or pager gives its own size, not the item's.
         IntSize SizeOf(int which) const { return m_Items.at(std::size_t(which)).size; }
         int Row(int which) const { return m_Items.at(std::size_t(which)).row; }          // of a grid
         int Column(int which) const { return m_Items.at(std::size_t(which)).column; }

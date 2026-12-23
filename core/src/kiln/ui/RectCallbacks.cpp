@@ -11,6 +11,7 @@ namespace kiln::ui {
 
     struct RectRegistry::Entry {
         LayoutNode* node = nullptr;
+        const ModifierNode* at = nullptr;
         std::weak_ptr<const char> alive;
         bool global = false;
         std::int64_t throttle = 0, debounce = 0;
@@ -25,8 +26,9 @@ namespace kiln::ui {
         std::int64_t NowMillis() {
             return std::chrono::duration_cast<std::chrono::milliseconds>(rt::Dispatcher::Main().Now().time_since_epoch()).count();
         }
-        IntRect RectOf(const LayoutNode& n) {
-            const Rect r = n.OuterCoordinates().BoundsInRoot();
+        // Of the layout, or of the place among its modifiers where `at` sits (rectInfoFor).
+        IntRect RectOf(const LayoutNode& n, const ModifierNode* at = nullptr) {
+            const Rect r = n.CoordinatesOf(at).BoundsInRoot();
             return { int(std::lround(r.left)), int(std::lround(r.top)), int(std::lround(r.right)), int(std::lround(r.bottom)) };
         }
         float FractionInside(const IntRect& e, int left, int top, int right, int bottom) {
@@ -78,6 +80,7 @@ namespace kiln::ui {
                                               kiln::Function<void(const RelativeLayoutBounds&)> callback) {
         auto e = std::make_shared<Entry>();
         e->node = node.Owner();
+        e->at = &node;
         e->alive = node.AliveToken();
         e->global = global;
         e->throttle = throttle;
@@ -130,8 +133,8 @@ namespace kiln::ui {
         auto entries = m_Entries;
         std::int64_t next = LLONG_MAX;
         for (auto& e : entries) {
-            if (e->removed || !e->node || !e->node->IsPlaced()) continue;
-            const IntRect r = RectOf(*e->node);
+            if (e->removed || e->alive.expired() || !e->node || !e->node->IsPlaced()) continue;
+            const IntRect r = RectOf(*e->node, e->at);
             const bool fresh = e->lastInvoke == LLONG_MIN && e->lastUninvoked < 0;
             const bool changed = !e->hasRect || !(r == e->rect);
             if (!fresh && !changed && !(e->global && laidOut)) continue;
