@@ -55,9 +55,38 @@ namespace kiln::rt {
     }
     void Dispatcher::BecomeUi() { uiDispatcher.store(this); }
 
+    // Other threads may still post to it when its thread ends, as the pools do while the process
+    // exits, so it stays allocated and only closes.
     Dispatcher& Dispatcher::Main() {
-        thread_local Dispatcher d;
-        return d;
+        thread_local constinit Dispatcher* mine = nullptr;
+        if (mine) return *mine;
+        static std::mutex& mutex = *new std::mutex;
+        static auto& all = *new std::vector<std::unique_ptr<Dispatcher>>;   // never destroyed, as they are not
+        {
+            std::lock_guard lock(mutex);
+            mine = all.emplace_back(std::make_unique<Dispatcher>()).get();
+        }
+        struct End { Dispatcher* d; ~End() { d->Close(); } };
+        thread_local End end{ mine };
+        return *mine;
+    }
+
+    void Dispatcher::Close() {
+        Dispatcher* self = this;
+        uiDispatcher.compare_exchange_strong(self, nullptr);
+        std::deque<Posted> queue;
+        kiln::Function<void()> remoteWake;
+        {
+            std::lock_guard lock(m_QueueMutex);
+            m_Closed = true;
+            queue.swap(m_Queue);
+            remoteWake = std::move(m_RemoteWake);
+            m_RemoteWake = {};
+        }
+        wake = {};
+        requestFrame = {};
+        m_FrameWaiters.clear();
+        m_Timers.clear();
     }
 
     void Dispatcher::Post(kiln::Function<void()> fn) { Enqueue(std::move(fn), false); }
@@ -72,6 +101,7 @@ namespace kiln::rt {
             std::lock_guard lock(m_QueueMutex);
             m_Queue.push_back({ std::move(fn), flow });
             size = m_Queue.size();
+            if (m_Closed) return;   // never runs, and is not destroyed: this may be another thread than what it holds belongs to
             if (remote && m_RemoteWake) m_RemoteWake();
         }
         if (tracer) tracer->Counter("UiDispatcher:QueueSize", std::int64_t(size));

@@ -1303,3 +1303,20 @@ TEST(StateCollectionsBulkOperationsAreOneChange) {
     CHECK(s.RemoveAll(std::vector<int>{ 3, 9 }));
     CHECK(s.Get() == (std::unordered_set<int>{ 1, 2 }));
 }
+
+TEST(PostingToTheDispatcherOfAThreadThatEnded) {
+    // As a pool's worker does whose caller's thread has ended, the main one's at exit among them.
+    Dispatcher* ended = nullptr;
+    auto token = std::make_shared<int>(1);
+    int runs = 0;
+    std::thread([&] {
+        ended = &Dispatcher::Main();
+        ended->SetRemoteWake([&] { ++runs; });
+        ended->Post([&runs, token] { ++runs; });
+        CHECK_EQ(token.use_count(), 2);
+    }).join();
+    CHECK_EQ(token.use_count(), 1);   // what it had not run went with it
+    ended->PostFromAnyThread([&runs] { ++runs; });
+    CHECK_EQ(runs, 0);
+    CHECK(ended != &Dispatcher::Main());
+}

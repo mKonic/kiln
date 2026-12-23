@@ -229,9 +229,11 @@ namespace kiln::rt {
         struct Timer { std::uint64_t id; Clock::time_point at; std::coroutine_handle<> h; std::weak_ptr<JobState> job; };
         struct Posted { kiln::Function<void()> run; std::int64_t flowId; };
         void Enqueue(kiln::Function<void()> fn, bool remote);
+        void Close();   // its thread has ended
         void Drain(std::string_view section);
         std::mutex m_QueueMutex;
         std::deque<Posted> m_Queue;
+        bool m_Closed = false;   // under m_QueueMutex
         kiln::Function<void()> m_RemoteWake;
         std::vector<FrameWaiter> m_FrameWaiters;
         std::vector<Timer> m_Timers;
