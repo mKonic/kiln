@@ -485,12 +485,23 @@ namespace kiln::ui {
     class ContentDrawScope : public DrawScope {
     public:
         using DrawScope::DrawScope;
-        // The content sets the scope's size as it draws; this scope's own size comes back after.
+        // What is drawn inside sets the scope's size and its own content; both come back when this goes.
+        class Kept {
+        public:
+            explicit Kept(ContentDrawScope& scope) : content(std::move(scope.m_Content)), m_Scope(scope), m_Size(scope.GetSize()) { scope.m_Content = {}; }
+            ~Kept() { m_Scope.m_Content = std::move(content); m_Scope.SetSize(m_Size); }
+            Kept(const Kept&) = delete;
+            Kept& operator=(const Kept&) = delete;
+            kiln::Function<void()> content;
+        private:
+            ContentDrawScope& m_Scope;
+            Size m_Size;
+        };
+        // As often as wanted.
         void DrawContent() {
             if (!m_Content) return;
-            const Size size = GetSize();
-            m_Content();
-            SetSize(size);
+            Kept kept(*this);
+            kept.content();
         }
         void SetContent(kiln::Function<void()> c) { m_Content = std::move(c); }
         // Sets the content and returns the one it replaces (to put back after).

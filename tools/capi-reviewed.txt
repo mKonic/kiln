@@ -381,6 +381,7 @@ core/ui/DragAndDrop.h
 
 core/ui/Draw.h
     ContentDrawScope: SetContent SwapContent
+    ContentDrawScope::Kept: content
     DrawScope: BeginLayerProjective BeginModulateAlpha BeginRecording CaptureBackdrop CaptureFrame ClipRoundRect CollectLive CurrentTransform DrawArc DrawBackdrop DrawCircle DrawExternalFrame DrawGlass DrawLighting DrawMaskShader DrawOval DrawParagraph*2 DrawPath*2 DrawPoints DrawRect*2 DrawRipple DrawRoundRect*3 DrawVertices EndLayerEffects EndLayerProjective EndModulateAlpha EndRecording Finish HighContrastText HighContrastTextBackground IsCapturingFrame IsRecording MeasureInk Record RecordLive RecordOnly Replay RotateRad SetDirection SetLayerBackdropAlpha SetRecordOnly WithTransform
     DrawScope::LayerBlur: decal grain grainCell intensity maxRadius sigmaX sigmaY
     DrawScope::Ripple: color maxRadius origin progress radius resolution sparkleColor touch turbulencePhase

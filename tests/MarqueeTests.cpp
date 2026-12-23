@@ -93,3 +93,41 @@ TEST(MarqueeStaysStillWhenContentFits) {
     CHECK(!drawnAt.empty());
     CHECK_EQ(drawnAt.front(), 0.0f);
 }
+
+// What a modifier draws with DrawContent may have layouts and draw modifiers of its own inside, and be drawn again.
+TEST(ContentDrawsAsOftenAsAsked) {
+    Harness h;
+    std::vector<float> outer, inner;
+    std::vector<kiln::ui::Size> sizes;
+    const auto log = [](std::vector<float>& to) { return [&to](DrawScope& s) { s.Record([&to](DrawScope& d) { to.push_back(d.CurrentTransform().e); }); }; };
+    h.Run([&] {
+        Box(Modifier{}, Alignment::TopStart(), false, [&] {
+            Modifier m = DrawWithContent(Modifier{}, [&](ContentDrawScope& s) {
+                s.DrawContent();
+                sizes.push_back(s.GetSize());
+                s.Translate({ 60, 0 });
+                s.DrawContent();
+                s.Translate({ -60, 0 });
+                sizes.push_back(s.GetSize());
+            });
+            m = DrawWithContent(Padding(m, Dp(10)), [&](ContentDrawScope& s) { s.DrawContent(); s.DrawContent(); });
+            m = DrawBehind(m, log(outer));
+            Box(SizeMod(Padding(m, Dp(5)), Dp(40), Dp(20)), Alignment::TopStart(), false, [&] {
+                Box(DrawBehind(SizeMod(Modifier{}, Dp(4), Dp(4)), log(inner)));
+            });
+        });
+    });
+    outer.clear();
+    inner.clear();
+    h.owner.Root().InvalidateDraw();
+    h.Pump();
+    // Twice in each of the two, for each of the frames drawn.
+    CHECK(outer.size() >= 4 && outer.size() % 4 == 0 && inner.size() == outer.size());
+    if (outer.size() < 4 || inner.size() < 4) return;
+    for (int i = 0; i < 4; ++i) {
+        CHECK_EQ(outer[size_t(i)] - outer[0], i < 2 ? 0.0f : 60.0f);
+        CHECK_EQ(inner[size_t(i)] - outer[size_t(i)], 5.0f);
+    }
+    CHECK(!sizes.empty());
+    for (const auto& s : sizes) CHECK(s.width == 70 && s.height == 50);
+}

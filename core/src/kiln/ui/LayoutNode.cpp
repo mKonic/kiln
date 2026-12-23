@@ -1979,6 +1979,7 @@ namespace kiln::ui {
             scope.SetContent([&, d] { step(d + 1); });
             rt::Observation::Track(m_DrawWatch, [&] { c.draws[d]->Draw(scope); });
         };
+        const ContentDrawScope::Kept kept(scope);
         step(0);
     }
 
@@ -1994,6 +1995,7 @@ namespace kiln::ui {
                 scope.SetContent([&, d] { step(d + 1); });
                 c.draws[d]->Draw(scope);
             };
+            const ContentDrawScope::Kept kept(scope);
             step(std::size_t(it - c.draws.begin()) + 1);
             return true;
         }

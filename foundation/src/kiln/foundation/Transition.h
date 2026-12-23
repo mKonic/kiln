@@ -918,7 +918,7 @@ namespace kiln::foundation {
             m_Dispatcher = &d;
             t.Core().SetSeeking(true);
         }
-        void TransitionRemoved() { m_Transition = nullptr; }
+        void TransitionRemoved() { m_Transition = nullptr; m_DurationWatch.Unsubscribe(); }
         // LaunchedEffect(currentState, targetState): the composition caught up with
         // `composedTarget`. A later target is still being composed: its waiter keeps waiting.
         void Composed(const S& composedTarget) {
@@ -935,10 +935,16 @@ namespace kiln::foundation {
                 rt::ResumeJob(job, h);
             }
         }
-        // observeTotalDuration: the transition's total duration changed.
+        // onTotalDurationChanged, and observeTotalDuration for the next change: animations also
+        // come and change in layout (slides).
         void CheckTotalDuration() {
             const std::int64_t previous = m_TotalDurationNanos;
-            m_TotalDurationNanos = m_Transition ? Core().TotalDurationNanos() : 0;
+            m_TotalDurationNanos = 0;
+            if (m_Transition)
+                rt::Observation::Track(m_DurationWatch, [this] {
+                    Core().ObserveDuration();
+                    m_TotalDurationNanos = Core().TotalDurationNanos();
+                });
             if (previous == m_TotalDurationNanos) return;
             if (auto animation = m_CurrentAnimation) {
                 if (animation->progressNanos > m_TotalDurationNanos) {
@@ -961,6 +967,11 @@ namespace kiln::foundation {
 
         void SetCurrent(const S& s) { if (!(m_Current.Peek() == s)) { m_Current.Set(s); m_Version.Set(m_Version.Peek() + 1); } m_Transition->SetCurrent(s); }
         void SetTarget(const S& s) { if (!(m_Target.Peek() == s)) { m_Target.Set(s); m_Version.Set(m_Version.Peek() + 1); } }
+        struct DurationWatch final : rt::Subscriber {
+            explicit DurationWatch(SeekableTransitionState& s) : state(s) {}
+            void OnStateChanged() override { state.CheckTotalDuration(); }
+            SeekableTransitionState& state;
+        };
         // transition.updateTarget: the current state becomes the former target.
         void UpdateTarget(const S& s) {
             m_Transition->UpdateTarget(s);
@@ -1163,6 +1174,7 @@ namespace kiln::foundation {
         Transition<S>* m_Transition = nullptr;
         rt::Dispatcher* m_Dispatcher = nullptr;
         std::int64_t m_TotalDurationNanos = 0;
+        DurationWatch m_DurationWatch{ *this };
         MutatorMutex m_Mutex;
         std::int64_t m_LastFrame = Unspecified;
         // The next frame is the first after waiting for the new target's composition.

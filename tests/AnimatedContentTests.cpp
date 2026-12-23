@@ -921,3 +921,38 @@ TEST(AnimatedContentRecreatingTransition) {
     grows(IntSize{ 300, 300 }, false);
     CHECK_EQ(zeroSizes, 0);
 }
+
+// A slide learns its way in layout, after the seek's composition: one seek still shows its fraction.
+TEST(AnimatedContentSlidesFromTheFirstSeek) {
+    ui::Offset once{}, twice{};
+    for (int seeks = 1; seeks <= 2; ++seeks) {
+        SeekableTransitionState<std::uint64_t> state(0);
+        rt::State<int> seek(0);
+        ui::Offset a{}, b{};
+        ComposeUiTest rule;
+        rule.SetContent([&] {
+            auto& t = UpdateTransition(state);
+            const int n = seek.Get();
+            rt::Composition::Current()->LaunchedEffect(rt::Keys(n), [&state, n] {
+                return [](auto* state, int n) -> rt::Task<> {
+                    if (n) co_await state->SeekTo(.5f, std::uint64_t(1));
+                }(&state, n);
+            });
+            AnimatedContent(t, {}, [&](rt::Key k) {
+                Box(PositionedAt(RequiredSize({}, Dp(200), Dp(200)), k.value ? &b : &a));
+            }, [](Scope& s) {
+                auto spec = anim::Tween(1000, 0, anim::Linear());
+                return TogetherWith(s.SlideIntoContainer(Scope::SlideDirection::Start, spec), s.SlideOutOfContainer(Scope::SlideDirection::Start, spec));
+            });
+        });
+        for (int i = 1; i <= seeks; ++i) {
+            seek.Set(i);
+            rule.WaitForIdle();
+        }
+        CHECK(state.CurrentState() == 0 && state.TargetState() == 1);
+        (seeks == 1 ? once : twice) = { a.x, b.x };
+    }
+    CHECK(once.x < 0 && once.y > 0);
+    CHECK_EQ(once.x, twice.x);
+    CHECK_EQ(once.y, twice.y);
+}
