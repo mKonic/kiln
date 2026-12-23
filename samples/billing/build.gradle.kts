@@ -17,7 +17,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += System.getenv("KILN_ABIS")?.split(",") ?: listOf("arm64-v8a", "x86_64") }   // kiln build --abi
         // kiln's CMake builds this app's library (billing, from CMakeLists.txt) and nothing else.
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static"); targets += listOf("billing") } }
     }

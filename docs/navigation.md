@@ -12,6 +12,8 @@ saved state while it is on the back stack.
 
 From C, kiln++ and Rust, see [Screens, data, pages and constraints](c-api.md#navigation).
 
+In Rust: [Navigation](rust.md#navigation).
+
 ## NavHost
 
 Declare the screens by route, then navigate by route:

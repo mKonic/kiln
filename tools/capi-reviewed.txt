@@ -239,7 +239,8 @@ core/media/TrackSelection.h
     Tracks::Group: IsSupported
 
 core/net/Http.h
-    HttpCall: Cancelled Progress SetAbort progressSink responseSink
+    HttpCall: SetAbort progressSink
+    HttpEngine: Execute
 
 core/runtime/Channel.h
     Channel: Close Closed Conflated TryReceive

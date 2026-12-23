@@ -1953,10 +1953,10 @@ impl ContentTransitionMethods for *mut sys::kiln_content_transition {
 }
 /// What a `*mut sys::kiln_painter` can do.
 pub trait PainterMethods: Copy {
-    fn intrinsic_size(self) -> *const sys::kiln_size;
+    fn intrinsic_size(self) -> Option<sys::kiln_size>;
 }
 impl PainterMethods for *mut sys::kiln_painter {
-    fn intrinsic_size(self) -> *const sys::kiln_size { unsafe { sys::kiln_painter_intrinsic_size(self) } }
+    fn intrinsic_size(self) -> Option<sys::kiln_size> { unsafe { sys::kiln_painter_intrinsic_size(self).as_ref() }.copied() }
 }
 /// What a `*mut sys::kiln_bring_into_view_requester` can do.
 pub trait BringIntoViewRequesterMethods: Copy {
@@ -4080,7 +4080,7 @@ impl WithAutofillHighlightColor {
     pub fn value(mut self, v: sys::kiln_color) -> Self { self.value = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
-#[track_caller] pub fn current_lookahead_debug_config() -> *const sys::kiln_lookahead_debug_config { unsafe { sys::kiln_current_lookahead_debug_config(crate::here()) } }
+#[track_caller] pub fn current_lookahead_debug_config() -> Option<sys::kiln_lookahead_debug_config> { unsafe { sys::kiln_current_lookahead_debug_config(crate::here()).as_ref() }.copied() }
 element! { WithLookaheadDebugConfig with_lookahead_debug_config() |keep| { value: *const sys::kiln_lookahead_debug_config = null(), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_with_lookahead_debug_config(s.key, s.value, s.content) }
 impl WithLookaheadDebugConfig {

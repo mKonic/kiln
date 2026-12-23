@@ -193,11 +193,6 @@ final class KilnHttpEngine implements UrlRequest.Callback {
         mInfo = info;
         int status = info.getHttpStatusCode();
         if (mStream) KilnHttp.responded(mCall, status, fields(info));
-        if (mStream && (status < 200 || status >= 300)) {
-            mEnded = true;
-            request.cancel();
-            return;
-        }
         List<String> length = info.getHeaders().getAsMap().get("Content-Length");
         try {
             if (length != null && !length.isEmpty()) mLength = Long.parseLong(length.get(0).trim());
@@ -205,7 +200,7 @@ final class KilnHttpEngine implements UrlRequest.Callback {
             // Not known, then.
         }
         mDecodedLength = decoded(info) ? -1 : mLength;
-        if (!mStream) mOut = mResponseFile != null ? new FileOutputStream(mResponseFile) : new ByteArrayOutputStream();
+        if (!mStream || status < 200 || status >= 300) mOut = mResponseFile != null && !mStream ? new FileOutputStream(mResponseFile) : new ByteArrayOutputStream();
         request.read(ByteBuffer.allocateDirect(mBytes.length));
     }
 

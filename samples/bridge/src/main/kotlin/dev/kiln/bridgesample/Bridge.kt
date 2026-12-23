@@ -19,9 +19,11 @@ data class TagCount(val tag: String, val count: Int)
 @CppStruct
 data class Summary(val count: Int, val longest: Note?, val mood: Mood, val tags: List<TagCount>)
 
-/** Notes kept in C++ (main.cpp), which its UI shows. */
+/** Notes kept in C++ (main.cpp; samples/bridge-c and samples/bridge-rust: C and Rust), which its UI shows. */
 @ImplementedInCpp
 interface NoteStore {
+    /** What this side is written in: C++, C or Rust. */
+    fun language(): String
     fun add(title: String, tags: List<String>, body: String?): Long
     fun find(id: Long): Note?
     fun all(): List<Note>

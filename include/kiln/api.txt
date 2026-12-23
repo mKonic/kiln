@@ -12234,6 +12234,10 @@ kiln_fn_haptic_feedback_type	struct
 kiln_fn_haptic_feedback_type.call	0 void (*)(void *, kiln_haptic_feedback_type)
 kiln_fn_haptic_feedback_type.drop	2 void (*)(void *)
 kiln_fn_haptic_feedback_type.user	1 void *
+kiln_fn_http_exchange	struct
+kiln_fn_http_exchange.call	0 void (*)(void *, kiln_http_exchange *)
+kiln_fn_http_exchange.drop	2 void (*)(void *)
+kiln_fn_http_exchange.user	1 void *
 kiln_fn_http_piece	struct
 kiln_fn_http_piece.call	0 void (*)(void *, kiln_http_piece *)
 kiln_fn_http_piece.drop	2 void (*)(void *)
@@ -13236,6 +13240,21 @@ kiln_hsl.saturation	2 float
 kiln_hsl.size	0 size_t
 kiln_hsl_init	void (kiln_hsl *)
 kiln_hsl_init_sized	void (kiln_hsl *, size_t)
+kiln_http_exchange	opaque
+kiln_http_exchange_add_header	void (kiln_http_exchange *, const char *, const char *)
+kiln_http_exchange_body_bytes	size_t (kiln_http_exchange *, uint8_t *, size_t)
+kiln_http_exchange_body_file	const char *(const kiln_http_exchange *)
+kiln_http_exchange_connect_timeout_ms	int32_t (const kiln_http_exchange *)
+kiln_http_exchange_fail	void (kiln_http_exchange *, const char *, const char *)
+kiln_http_exchange_header	size_t (const kiln_http_exchange *, const char *, const char **, size_t)
+kiln_http_exchange_header_names	size_t (const kiln_http_exchange *, const char **, size_t)
+kiln_http_exchange_header_values	size_t (const kiln_http_exchange *, const char **, size_t)
+kiln_http_exchange_is_cancelled	_Bool (const kiln_http_exchange *)
+kiln_http_exchange_method	const char *(const kiln_http_exchange *)
+kiln_http_exchange_read_timeout_ms	int32_t (const kiln_http_exchange *)
+kiln_http_exchange_respond	void (kiln_http_exchange *, int32_t, const char *)
+kiln_http_exchange_url	const char *(const kiln_http_exchange *)
+kiln_http_exchange_write_body	_Bool (kiln_http_exchange *, const uint8_t *, size_t)
 kiln_http_field	struct
 kiln_http_field.name	1 const char *
 kiln_http_field.size	0 size_t
@@ -13271,11 +13290,13 @@ kiln_http_response_body_bytes	size_t (const kiln_http_response *, uint8_t *, siz
 kiln_http_response_error	const char *(const kiln_http_response *)
 kiln_http_response_header	size_t (const kiln_http_response *, const char *, const char **, size_t)
 kiln_http_response_header_names	size_t (const kiln_http_response *, const char **, size_t)
+kiln_http_response_header_values	size_t (const kiln_http_response *, const char **, size_t)
 kiln_http_response_is_ok	_Bool (const kiln_http_response *)
 kiln_http_response_problem	const char *(const kiln_http_response *)
 kiln_http_response_status	int32_t (const kiln_http_response *)
 kiln_http_response_status_text	const char *(const kiln_http_response *)
 kiln_http_response_url	const char *(const kiln_http_response *)
+kiln_http_set_engine	void (kiln_fn_http_exchange)
 kiln_http_start	int64_t (const kiln_http_request *, kiln_fn_http_response, kiln_fn_progress)
 kiln_http_stop	void (int64_t)
 kiln_http_stream	int64_t (const kiln_http_request *, kiln_fn_http_piece, kiln_fn_http_response)

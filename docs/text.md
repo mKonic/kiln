@@ -4,6 +4,8 @@ This page covers showing text: styles, fonts, text with several styles in it, li
 backgrounds behind part of a text, and selection. Text input is in
 [Interactivity and text input](interactivity.md).
 
+In Rust: [Text](rust.md#text).
+
 ## Showing text
 
 `Text` (Material 3) shows a string in the theme's text style and the content color.

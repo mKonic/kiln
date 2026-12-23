@@ -1,0 +1,4 @@
+[app]
+name = "bridge-c"
+label = "kiln bridge"
+package = "dev.kiln.bridgesample"

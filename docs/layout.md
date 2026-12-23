@@ -4,6 +4,8 @@ kiln lays out composables with the same model as Compose: each parent measures i
 children within constraints, then places them. Modifiers change size, spacing, drawing
 and input of the composable they are given to.
 
+In Rust: [Layout](rust.md#layout).
+
 ## Box, Row and Column
 
 | Layout | Places its children |

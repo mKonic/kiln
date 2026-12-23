@@ -8,7 +8,8 @@
 #   assets/           files the app opens by name
 #   res/              Android resources: their names in kiln_res.h (R::), their values from
 #                     Android on a device and from generated tables on the desktop
-#   src/main/kotlin/  an app Gradle builds: the C++ half of the JVM bridge (tools/gen-jvm)
+#   src/main/kotlin/  an app Gradle builds: the app's half of the JVM bridge (tools/gen-jvm), in
+#                     C++ (kiln_bridge.h), C when the app's sources are all C (kiln_bridge_c.h), or Rust
 # RUST adds the Rust package beside it (Cargo.toml, a staticlib that uses bindings/rust/kiln);
 # SOURCES are then C and C++ to go with it, if any. The kiln crate's features link what they need
 # (glass, navigation, database, paging, constraint, streaming).
@@ -94,9 +95,42 @@ function(kiln_rust_library target dir profile)
                        WORKING_DIRECTORY ${dir} COMMENT "Rust code of ${target}" VERBATIM)
     set(empty ${CMAKE_CURRENT_BINARY_DIR}/kiln_rust.cpp)
     file(CONFIGURE OUTPUT ${empty} CONTENT "// CMake wants a source file; the app is in Rust.\n")
-    target_sources(${target} PRIVATE ${empty} ${library})
-    set_source_files_properties(${library} PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
-    target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${library}>")
+    # All of the app's own code, for what runs as it loads (`on_load!`) in a file that nothing else uses.
+    # As a target: CMake links a file that is also a source without the WHOLE_ARCHIVE.
+    add_custom_target(${target}_rust DEPENDS ${library})
+    add_library(${target}_rust_code STATIC IMPORTED)
+    set_target_properties(${target}_rust_code PROPERTIES IMPORTED_LOCATION ${library})
+    add_dependencies(${target}_rust_code ${target}_rust)
+    target_sources(${target} PRIVATE ${empty})
+    target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${target}_rust_code>")
+endfunction()
+
+# kiln_shared_libraries(out lib...): the shared libraries among these and what they link, which go into the
+# APK with the app.
+function(kiln_shared_libraries out)
+    set(found "")
+    set(seen "")
+    set(left ${ARGN})
+    while(left)
+        list(POP_FRONT left lib)
+        if(NOT TARGET ${lib} OR lib MATCHES "^kiln_" OR lib IN_LIST seen)
+            continue()
+        endif()
+        list(APPEND seen ${lib})
+        get_target_property(type ${lib} TYPE)
+        if(type STREQUAL "SHARED_LIBRARY")
+            list(APPEND found ${lib})
+        endif()
+        foreach(property INTERFACE_LINK_LIBRARIES LINK_LIBRARIES)
+            get_target_property(more ${lib} ${property})
+            if(more)
+                # A static library's private ones are $<LINK_ONLY:...>.
+                list(TRANSFORM more REPLACE "^\\$<LINK_ONLY:(.+)>$" "\\1")
+                list(APPEND left ${more})
+            endif()
+        endforeach()
+    endwhile()
+    set(${out} ${found} PARENT_SCOPE)
 endfunction()
 
 function(kiln_add_app name)
@@ -187,12 +221,25 @@ function(kiln_add_app name)
     if(ANDROID AND IS_DIRECTORY ${dir}/src/main/kotlin)
         file(GLOB_RECURSE kotlin CONFIGURE_DEPENDS ${dir}/src/main/kotlin/*.kt)
         set(bridge ${CMAKE_CURRENT_BINARY_DIR}/kiln_bridge_${name})
-        add_custom_command(OUTPUT ${bridge}/kiln_bridge.h ${bridge}/kiln_bridge.cpp
-                           COMMAND ${Python3_EXECUTABLE} ${KILN_GEN_JVM} --lib ${name} --cpp ${bridge} ${kotlin}
+        # The language the app has its side in: Rust, C when it has no C++, else C++.
+        set(others ${APP_SOURCES})
+        list(FILTER others EXCLUDE REGEX "\\.c$")
+        if(APP_RUST)
+            set(language rust)
+            set(more ${bridge}/kiln_bridge_rs.cpp)
+        elseif(APP_SOURCES AND NOT others)
+            set(language c)
+            set(more ${bridge}/kiln_bridge_c.cpp ${bridge}/kiln_bridge_c.h)
+        else()
+            set(language cpp)
+            set(more "")
+        endif()
+        add_custom_command(OUTPUT ${bridge}/kiln_bridge.h ${bridge}/kiln_bridge.cpp ${more}
+                           COMMAND ${Python3_EXECUTABLE} ${KILN_GEN_JVM} --lib ${name} --cpp ${bridge} --for ${language} ${kotlin}
                            DEPENDS ${kotlin} ${KILN_GEN_JVM}
                            COMMENT "JVM bridge for ${name}" VERBATIM)
         foreach(target ${targets})
-            target_sources(${target} PRIVATE ${bridge}/kiln_bridge.cpp)
+            target_sources(${target} PRIVATE ${bridge}/kiln_bridge.cpp ${more})
             target_include_directories(${target} PRIVATE ${bridge})
         endforeach()
     endif()
@@ -220,10 +267,17 @@ function(kiln_add_app name)
             kiln_app_resources(${name}_tests ${dir}/res TABLE ICONS ${dir}/icons)   # no Android Resources in a test process
         endif()
         if(ANDROID)
-            target_sources(${name}_tests PRIVATE ${CMAKE_SOURCE_DIR}/platform/android/jni/Jvm.cpp)
+            target_sources(${name}_tests PRIVATE ${CMAKE_SOURCE_DIR}/platform/android/jni/Jvm.cpp ${CMAKE_SOURCE_DIR}/platform/android/jni/Foreign.cpp)
             target_link_options(${name}_tests PRIVATE -Wl,-z,max-page-size=16384)
         endif()
         set(test_line "tests=$<TARGET_FILE:${name}_tests>\n")
     endif()
-    file(GENERATE OUTPUT ${out}/app.txt CONTENT "dir=${dir}\nbuilt=$<TARGET_FILE:${name}>\ndebug=$<TARGET_FILE:${name}_debug>\n${test_line}")
+    set(with_lines "")
+    if(ANDROID)
+        kiln_shared_libraries(shared ${APP_LIBS})
+        foreach(lib ${shared})
+            string(APPEND with_lines "with=$<TARGET_FILE:${lib}>\n")
+        endforeach()
+    endif()
+    file(GENERATE OUTPUT ${out}/app.txt CONTENT "dir=${dir}\nbuilt=$<TARGET_FILE:${name}>\ndebug=$<TARGET_FILE:${name}_debug>\n${with_lines}${test_line}")
 endfunction()

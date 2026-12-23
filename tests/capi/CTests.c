@@ -222,6 +222,77 @@ KILN_TEST(CTest_downloadsIntoItsOwnFolder) {
     kiln_test_close(t);
 }
 
+/* An engine of the app's own: sends back what it is sent, in two parts. */
+static void own_engine(void* user, kiln_http_exchange* x) {
+    ++*(int32_t*)user;
+    if (!strcmp(kiln_http_exchange_url(x), "https://own/silent")) return;
+    uint8_t body[64];
+    const size_t size = kiln_http_exchange_body_bytes(x, body, sizeof body);
+    char length[16];
+    snprintf(length, sizeof length, "%zu", size);
+    const bool missing = strstr(kiln_http_exchange_url(x), "missing");
+    kiln_http_exchange_add_header(x, "Content-Length", length);
+    kiln_http_exchange_respond(x, missing ? 404 : 200, missing ? "Not Found" : "OK");
+    if (kiln_http_exchange_write_body(x, body, 1)) kiln_http_exchange_write_body(x, body + 1, size - 1);
+}
+static void engine_dropped(void* user) { *(int32_t*)user = -1; }
+typedef struct { int32_t done, status; int64_t received, total; char pieces[64], body[64], problem[16]; } Got;
+static void got_piece(void* user, kiln_http_piece* p) { strncat(((Got*)user)->pieces, kiln_http_piece_text(p), 32); }
+static void got_progress(void* user, int64_t received, int64_t total) { ((Got*)user)->received = received; ((Got*)user)->total = total; }
+static void got_all(void* user, kiln_http_response* r) {
+    Got* g = user;
+    g->status = kiln_http_response_status(r);
+    snprintf(g->body, sizeof g->body, "%s", kiln_http_response_body(r));
+    snprintf(g->problem, sizeof g->problem, "%s", kiln_http_response_problem(r));
+    g->done = 1;
+}
+static bool wait_for(kiln_test* t, Got* g) { return kiln_test_wait_until(t, (kiln_fn_to_bool){ .call = is_set, .user = &g->done }, 5000); }
+
+KILN_TEST(CTest_hasAWebEngineOfItsOwn) {
+    kiln_test* t = kiln_test_open(NULL);
+    int32_t calls = 0;
+    kiln_http_set_engine((kiln_fn_http_exchange){ own_engine, &calls, engine_dropped });
+    char up[512], down[512], seen[16] = "";
+    snprintf(up, sizeof up, "%s/up", kiln_files_dir());
+    snprintf(down, sizeof down, "%s/down", kiln_files_dir());
+    FILE* f = fopen(up, "wb");
+    fputs("a file", f);
+    fclose(f);
+    kiln_http_request r;
+    kiln_http_request_init(&r);
+    const kiln_fn_http_piece piece = { .call = got_piece };
+    /* A file sent and one written, with how far it is. */
+    Got file = { 0 }, streamed = { 0 }, missing = { 0 }, silent = { 0 };
+    r.url = "https://own/file";
+    r.method = "PUT";
+    r.body_file = up;
+    r.file = down;
+    kiln_http_start(&r, (kiln_fn_http_response){ .call = got_all, .user = &file }, (kiln_fn_progress){ .call = got_progress, .user = &file });
+    KILN_CHECK(wait_for(t, &file) && file.status == 200 && !*file.body && file.received == 6 && file.total == 6);
+    f = fopen(down, "rb");
+    KILN_CHECK(f && fread(seen, 1, sizeof seen - 1, f) == 6 && !strcmp(seen, "a file"));
+    if (f) fclose(f);
+    remove(up);
+    remove(down);
+    /* In pieces, but an answer that is not a good one has its body. */
+    kiln_http_request_init(&r);
+    r.method = "POST";
+    r.body = "words";
+    r.url = "https://own/";
+    kiln_http_stream(&r, (kiln_fn_http_piece){ piece.call, &streamed, NULL }, (kiln_fn_http_response){ .call = got_all, .user = &streamed });
+    KILN_CHECK(wait_for(t, &streamed) && !strcmp(streamed.pieces, "words") && !*streamed.body);
+    r.url = "https://own/missing";
+    kiln_http_stream(&r, (kiln_fn_http_piece){ piece.call, &missing, NULL }, (kiln_fn_http_response){ .call = got_all, .user = &missing });
+    KILN_CHECK(wait_for(t, &missing) && missing.status == 404 && !*missing.pieces && !strcmp(missing.body, "words"));
+    r.url = "https://own/silent";
+    kiln_http_start(&r, (kiln_fn_http_response){ .call = got_all, .user = &silent }, (kiln_fn_progress){ 0 });
+    KILN_CHECK(wait_for(t, &silent) && silent.status == 0 && !strcmp(silent.problem, "Io"));
+    KILN_CHECK(calls == 4);
+    kiln_http_set_engine((kiln_fn_http_exchange){ 0 });
+    KILN_CHECK(kiln_test_wait_until(t, (kiln_fn_to_bool){ .call = is_set, .user = &calls }, 5000) && calls == -1);
+    kiln_test_close(t);
+}
+
 static int asked;   /* 1: granted; 2: refused */
 static void permitted(void* user, kiln_grants* grants) { (void)user; asked = kiln_grants_has_all(grants) ? 1 : 2; }
 static void ask(void* launcher) {

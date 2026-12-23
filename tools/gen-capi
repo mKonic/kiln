@@ -238,7 +238,7 @@ LIBRARIES = [
                 'Decapitalize': 'text_decapitalize', 'FormatI64': 'text_format_i64', 'FormatF64': 'text_format_f64', 'FormatDate': 'date_format', 'FormatDateAs': 'date_format_pattern',
                 'ParseDate': 'date_parse', 'ShortDatePattern': 'date_short_pattern', 'FirstDayOfWeek': 'date_first_day_of_week', 'WeekdayNames': 'date_weekday_names', 'Today': 'date_today',
                 'MillisOf': 'date_ms', 'DayOfWeek': 'date_day_of_week', 'DaysInMonth': 'date_days_in_month', 'IsLeapYear': 'date_is_leap_year',
-                'StartHttp': 'http_start', 'StreamHttp': 'http_stream', 'StopHttp': 'http_stop', 'ForgetPartialHttp': 'http_forget_partial', 'FormBody': 'http_form_body', 'UrlEncode': 'http_url_encode', 'fn_i64_i64': 'fn_progress',
+                'StartHttp': 'http_start', 'StreamHttp': 'http_stream', 'StopHttp': 'http_stop', 'ForgetPartialHttp': 'http_forget_partial', 'FormBody': 'http_form_body', 'UrlEncode': 'http_url_encode', 'SetHttpEngine': 'http_set_engine', 'fn_i64_i64': 'fn_progress',
                 'ColorsOf': 'image_colors_of', 'ToHsl': 'color_to_hsl', 'FromHsl': 'color_from_hsl', 'Luminance': 'color_luminance', 'Contrast': 'color_contrast', 'MinimumAlpha': 'color_min_alpha',
                 'Over': 'color_over', 'AddSvgToPath': 'path_add_svg', 'ReversePath': 'path_reverse', 'IsPathClockwise': 'path_is_clockwise', 'StepsOf': 'path_steps_of',
                 'IsWindowFocused': 'window_is_focused', 'KeysHeld': 'current_held_keys', 'IsInMultiWindowMode': 'window_is_in_multi_window_mode', 'fn_rect_text_toolbar_menu': 'fn_show_text_toolbar',
@@ -361,6 +361,7 @@ def qualname(cursor):
     return '::'.join(reversed(parts))
 
 
+RUST_BY_HAND = {'kiln_http_set_engine'}     # lib.rs: called on several threads
 # Material's shorter settings, written by hand in kilnpp_m3.hpp: name, parameter, elements.
 CPP_LABELLED = {'Button', 'ElevatedButton', 'FilledTonalButton', 'OutlinedButton', 'TextButton', 'Fab', 'SmallFab',
                 'LargeFab'}
@@ -1988,7 +1989,8 @@ class Generator:
                     elif ret == 'const char*':
                         body[-1] = f'crate::from_c({body[-1]})'
                         rt = ' -> String'
-                    elif ret in ('const kiln_text_range*', 'const kiln_offset*', 'const kiln_rect*'):
+                    elif ret in ('const kiln_text_range*', 'const kiln_offset*', 'const kiln_rect*', 'const kiln_size*', 'const kiln_m3_color_scheme*', 'const kiln_border_stroke*',
+                                 'const kiln_m3_tonal_palette*', 'const kiln_m3_ripple_configuration*', 'const kiln_glass_look*', 'const kiln_lookahead_debug_config*'):
                         body[-1] = f'{body[-1][:-2]}.as_ref() }}.copied()'
                         rt = f' -> Option<sys::{ret[6:-1]}>'
                     elif ret in OPTS:
@@ -1998,6 +2000,9 @@ class Generator:
                         of = RUST_GIVEN.get(ret, 'crate::AlignmentLine')
                         body[-1] = f'{of}({body[-1]})'
                         rt = f' -> {of}'
+                    elif ret == 'const kiln_modifier*':
+                        body[-1] = f'crate::Modifier::of({body[-1]})'
+                        rt = ' -> crate::Modifier'
                     elif ret == 'const kiln_layout_coordinates*':
                         body[-1] = f'crate::LayoutCoordinates::given({body[-1]})'
                         rt = ' -> Option<crate::LayoutCoordinates>'
@@ -2051,14 +2056,14 @@ class Generator:
             hidden = {m.group(1) for m in (re.match(r'(?:#\[[^\n]*\]\s*)?fn (\w+)', x) for x in ms) if m} & POINTER_METHODS
             if hidden:
                 sys.exit(f'{h}: a raw pointer in Rust has its own {", ".join(sorted(hidden))}; give the method another name')
-            out += [f'/// What a `*mut sys::{h}` can do.', f'pub trait {self.rust_name(h)}Methods: Copy {{', *('    ' + re.sub(r' \{ .*', ';', m) for m in ms), '}',
-                    f'impl {self.rust_name(h)}Methods for *mut sys::{h} {{', *('    ' + m for m in ms), '}']
+            out += [f'/// What a `*mut sys::{h}` can do.', f'pub trait {self.trait_name(h)}: Copy {{', *('    ' + re.sub(r' \{ .*', ';', m) for m in ms), '}',
+                    f'impl {self.trait_name(h)} for *mut sys::{h} {{', *('    ' + m for m in ms), '}']
         if methods and not LIB.at_root:
             out += ['/// The methods of the objects here, which `use kiln::*` brings along.',
-                    f'pub mod methods {{ pub use super::{{{", ".join(f"{self.rust_name(h)}Methods as _" for h in methods)}}}; }}']
+                    f'pub mod methods {{ pub use super::{{{", ".join(f"{self.trait_name(h)} as _" for h in methods)}}}; }}']
         for group, decl, cur in rest:
             ret, name, params = parse(decl)
-            if not name.startswith(LIB.prefix) or name in BY_HAND:
+            if not name.startswith(LIB.prefix) or name in BY_HAND or name in RUST_BY_HAND:
                 continue
             rname = ident(name[len(LIB.prefix):])
             if element and self.is_element(ret, params, cbs):
@@ -2082,6 +2087,11 @@ class Generator:
 
     def rust_path(self, c):
         return f'crate::{self.rust_name(c)}' if c in Shared.types or LIB.at_root else f'crate::{LIB.rust}::{self.rust_name(c)}'
+
+    @staticmethod
+    def trait_name(h):
+        """The trait with a handle's methods: `kiln::*` brings in all of them, so no two may be the same."""
+        return 'AdaptiveScreenMethods' if h == 'kiln_adaptive_screen' else Generator.rust_name(h) + 'Methods'
 
     @staticmethod
     def rust_name(c):

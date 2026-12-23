@@ -223,7 +223,7 @@ if(ANDROID)
     # Run on a device with `kiln test -d <device>`, which builds it and pushes it to /data/local/tmp.
     set_target_properties(kiln_tests PROPERTIES EXCLUDE_FROM_ALL ON)
     # The JNI helpers that foundation's Android views use; an app gets them with kiln's platform layer.
-    target_sources(kiln_tests PRIVATE platform/android/jni/Jvm.cpp)
+    target_sources(kiln_tests PRIVATE platform/android/jni/Jvm.cpp platform/android/jni/Foreign.cpp)
     target_compile_options(kiln_tests PRIVATE -ffp-contract=off)   # as the code whose results they work out
     target_link_options(kiln_tests PRIVATE -Wl,-z,max-page-size=16384)
 else()

@@ -4,6 +4,8 @@ kiln has the Compose animation APIs, from a single animated value to coordinated
 transitions between screens. Animations follow the system animation scale, including
 "remove animations" in the accessibility settings.
 
+In Rust: [Animation](rust.md#animation).
+
 ## Animate a value
 
 The `Animate*AsState` functions return a value that moves toward its target whenever the

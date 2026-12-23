@@ -1,5 +1,5 @@
 // The screens of AdaptiveScreen.h in Rust.
-use kiln::adaptive::{ScreenMethods, *};
+use kiln::adaptive::*;
 use kiln::*;
 
 #[track_caller]

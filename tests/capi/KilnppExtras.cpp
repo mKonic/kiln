@@ -107,6 +107,28 @@ namespace {
         kpp::text(refused.get()).test_tag("refused").on_click([=] {
             kpp::http_stream(kpp::HttpRequest().url("https://refused"), [](kpp::HttpPiece) {}, [=](kpp::HttpResponse a) { refused.set(a.problem() + ": " + a.error()); });
         });
+        auto own = kpp::remember_state(std::string("own"));
+        kpp::text(own.get()).test_tag("own").on_click([=] {
+            kpp::http_set_engine([](kpp::HttpExchange x) {
+                if (x.url() == "https://own/old") {
+                    x.add_header("Location", "/new");
+                    x.respond(302);
+                } else if (x.url() == "https://own/new" && x.method() == "GET" && x.header("Accept") == std::vector<std::string>{ "one" }) {
+                    x.respond(200, "Fine");
+                    if (x.write_body({ 'a', 0 })) x.write_body({ 'c' });
+                } else {
+                    x.fail("Tls", "bad");
+                }
+            });
+            kpp::http_start(kpp::HttpRequest().url("https://own/old").headers({ kpp::HttpField().name("Accept").value("one") }), [=](kpp::HttpResponse a) {
+                const std::string got = std::to_string(a.status()) + " " + a.status_text() + ", " + std::to_string(a.body_bytes().size()) + " bytes of " + a.url() + ", ";
+                kpp::http_start(kpp::HttpRequest().url("https://bad"), [=](kpp::HttpResponse b) {
+                    const std::string both = got + b.problem() + ": " + b.error() + ", ";
+                    kpp::http_set_engine({});
+                    kpp::http_start(kpp::HttpRequest().url("https://refused"), [=](kpp::HttpResponse c) { own.set(both + c.problem() + ": " + c.error()); });
+                });
+            });
+        });
     }
 }
 

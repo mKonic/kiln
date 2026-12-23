@@ -10,6 +10,9 @@ reader does not need to see:
   <!-- prelude: auto& name = RememberTextFieldState(); -->   (declarations it refers to)
   <!-- check: skip -->                                       (not compilable on purpose)
 
+docs-check --examples [--check] writes the examples of docs/rust.md as modules for the test
+bindings/rust/kiln/tests/guide.rs, which shows them (--check: says whether they are up to date).
+
 Needs build/host (its compile_commands.json gives the include paths)."""
 import json
 import os
@@ -65,7 +68,7 @@ def prelude_headers():
         base = ROOT / module
         for h in sorted(base.rglob('*.h')):
             rel = h.relative_to(base).as_posix()
-            if '/internal/' in rel or rel.endswith('.gen.h') or '/capi/' in rel or rel.startswith('kiln/platform') or rel == 'kiln/jvm/Jvm.h':   # Jvm.h: Android's jni.h
+            if '/internal/' in rel or rel.endswith('.gen.h') or '/capi/' in rel or rel.startswith('kiln/platform') or rel in ('kiln/jvm/Jvm.h', 'kiln/jvm/Foreign.h'):   # Android's jni.h
                 continue
             out.append(rel)
     out.append('kiln/kiln_icons.h')
@@ -132,7 +135,34 @@ def rust_ok(rustc, context, code):
     return False, err
 
 
+def examples():
+    """The blocks of docs/rust.md, each a module named after its heading."""
+    out = ['// The examples of docs/rust.md. Written by tools/docs-check --examples: do not edit.']
+    used = {}
+    heading = ''
+    for m in re.finditer(r'^#+ ([^\n]*)$|^```rust\n(.*?)^```', (ROOT / 'docs/rust.md').read_text(), re.M | re.S):
+        if m[1]:
+            heading = re.sub(r'\W+', '_', m[1].lower()).strip('_')
+            continue
+        if '#[test]' in m[2]:
+            continue
+        used[heading] = n = used.get(heading, 0) + 1
+        code = m[2].replace('\nfn ', '\npub fn ').replace('#[no_mangle]\n', '')
+        out.append(f'pub mod {heading}{f"_{n}" if n > 1 else ""} {{\n{code}}}')
+    text = '\n\n'.join(out) + '\n'
+    file = ROOT / 'bindings/rust/kiln/tests/guide/examples.rs'
+    if '--check' in sys.argv:
+        if file.read_text() != text:
+            sys.exit('bindings/rust/kiln/tests/guide/examples.rs is not what docs/rust.md has: run tools/docs-check --examples')
+        return 0
+    file.parent.mkdir(exist_ok=True)
+    file.write_text(text)
+    return 0
+
+
 def main():
+    if '--examples' in sys.argv:
+        return examples()
     global tmpdir
     files = [Path(a).resolve() for a in sys.argv[1:]] or sorted((ROOT / 'docs').glob('*.md'))
     flags = include_flags()

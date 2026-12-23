@@ -76,6 +76,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiln-build"
+version = "0.1.0"
+
+[[package]]
 name = "kiln-sys"
 version = "0.1.0"
 dependencies = [

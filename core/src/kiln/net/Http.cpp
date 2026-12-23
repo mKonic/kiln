@@ -18,8 +18,9 @@ namespace kiln::net {
             return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](unsigned char x, unsigned char y) { return std::tolower(x) == std::tolower(y); });
         }
         std::mutex g_EngineMutex;
-        std::shared_ptr<HttpEngine>& Engine() {
-            static auto* e = new std::shared_ptr<HttpEngine>;
+        struct Engines { std::shared_ptr<HttpEngine> app, platform; };
+        Engines& All() {
+            static auto* e = new Engines;
             return *e;
         }
     }
@@ -61,13 +62,21 @@ namespace kiln::net {
     void SetHttpEngine(std::shared_ptr<HttpEngine> engine) {
         KILN_PLATFORM_PART(http);
         std::lock_guard lock(g_EngineMutex);
-        Engine() = std::move(engine);
+        // The platform's, as GetHttpEngine gave it, is none of the app's.
+        All().app = engine == All().platform ? nullptr : std::move(engine);
+    }
+    void InstallPlatformHttpEngine(std::shared_ptr<HttpEngine> engine) {
+        KILN_PLATFORM_PART(http);
+        std::lock_guard lock(g_EngineMutex);
+        All().platform = std::move(engine);
     }
     std::shared_ptr<HttpEngine> GetHttpEngine() {
         KILN_PLATFORM_PART(http);
         std::lock_guard lock(g_EngineMutex);
-        if (!Engine()) Engine() = PlatformHttpEngine();
-        return Engine();
+        auto& [app, platform] = All();
+        if (app) return app;
+        if (!platform) platform = PlatformHttpEngine();
+        return platform;
     }
 #if defined(__ANDROID__)
     std::shared_ptr<HttpEngine> PlatformHttpEngine() { return nullptr; }   // installed by the host

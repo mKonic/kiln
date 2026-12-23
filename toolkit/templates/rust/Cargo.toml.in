@@ -9,6 +9,6 @@ crate-type = ["staticlib", "lib"]   # kiln links the first; tests use the second
 
 [dependencies]
 kiln = { path = "{{root}}/bindings/rust/kiln" }
-
+{{build}}
 [dev-dependencies]
 kiln = { path = "{{root}}/bindings/rust/kiln", features = ["test"] }

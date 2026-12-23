@@ -24,6 +24,12 @@ impl Abi {
             Abi::X86_64 => "x86_64",
         }
     }
+    pub fn triple(self) -> &'static str {
+        match self {
+            Abi::Arm64 => "aarch64-linux-android",
+            Abi::X86_64 => "x86_64-linux-android",
+        }
+    }
     pub fn parse(name: &str) -> Option<Abi> {
         Abi::ALL.into_iter().find(|a| a.name() == name)
     }

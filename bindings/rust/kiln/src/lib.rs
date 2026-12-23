@@ -22,6 +22,7 @@
 pub use kiln_sys as sys;
 
 #[macro_use]
+pub mod bridge;
 pub mod elements;
 pub use elements::*;
 /// The rest of the base layer: popups, dialogs, grids, gestures, transitions, brushes (generated from kiln_base.h).
@@ -358,8 +359,8 @@ impl ToKey for &str { fn to_key(self) -> sys::kiln_key { key_text(self) } }
 impl ToKey for () { fn to_key(self) -> sys::kiln_key { key_i64(0) } }      // nothing to tell apart
 
 /// `key(k) { content }`: content with its own identity (items in a loop).
-pub fn key(k: sys::kiln_key, content: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_group(k, content.into_callback()) }
+pub fn key(k: impl ToKey, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_group(k.to_key(), content.into_callback()) }
 }
 
 // --- App ------------------------------------------------------------------------------------
@@ -380,6 +381,7 @@ impl Default for Modifier { fn default() -> Self { Modifier::new() } }
 
 impl Modifier {
     pub fn new() -> Self { Modifier(std::ptr::null_mut()) }
+    pub(crate) fn of(raw: *const sys::kiln_modifier) -> Self { Modifier(raw.cast_mut()) }
     pub fn raw(self) -> *const sys::kiln_modifier { self.0 }
 }
 
@@ -442,6 +444,7 @@ impl Shape {
         }).into_callback();
         Shape(lent!(kiln_shape_keep, sys::kiln_shape_path(on)))
     }
+    pub fn from_raw(shape: *const sys::kiln_shape) -> Self { Shape(unsafe { sys::kiln_shape_keep(shape) }) }
     pub fn raw(&self) -> *const sys::kiln_shape { self.0 }
 }
 impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_keep(self.0) }) } }
@@ -1028,7 +1031,7 @@ pub fn vibration_start_waveform(timings_ms: &[i64], amplitudes: &[i32], repeat: 
 }
 
 /// Runs a function as the app's library loads, before anything else of it: register workers and alarms there, so
-/// that a process Android starts only for one of them has it. It belongs in the app's `lib.rs`.
+/// that a process Android starts only for one of them has it.
 ///
 /// ```no_run
 /// kiln::on_load!(|| kiln::work_register("sync", |run| run.finish(kiln::ResultKind::Success)));
@@ -1117,6 +1120,32 @@ pub fn background_start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'st
     };
     unsafe { sys::kiln_background_start(work.into_callback(), done.into_callback()) }
 }
+/// Kiln's requests, pictures and media from the web go through `engine` from now on, as one of another
+/// library. It runs on background threads, for several requests at once, and returns when the answer is
+/// complete. It makes one exchange: redirects come back as they are, and kiln follows them.
+///
+/// ```ignore
+/// http_set_engine(|x| match my_client::send(&x.method(), &x.url(), &x.body_bytes()) {
+///     Ok(answer) => {
+///         for (name, value) in &answer.headers { x.add_header(name, value) }
+///         x.respond(answer.status);
+///         for part in answer.body { if !x.write_body(&part) { break } }
+///     }
+///     Err(e) => x.fail("Io", e),
+/// });
+/// ```
+pub fn http_set_engine(engine: impl Fn(*mut HttpExchange) + Send + Sync + 'static) {
+    unsafe extern "C" fn call<F: Fn(*mut HttpExchange)>(user: *mut std::ffi::c_void, exchange: *mut HttpExchange) {
+        __guard(|| unsafe { (*(user as *const F))(exchange) })
+    }
+    unsafe extern "C" fn drop_it<F>(user: *mut std::ffi::c_void) { drop(unsafe { Box::from_raw(user as *mut F) }) }
+    fn set<F: Fn(*mut HttpExchange)>(f: F) {
+        unsafe { sys::kiln_http_set_engine(sys::kiln_fn_http_exchange { call: Some(call::<F>), user: Box::into_raw(Box::new(f)) as *mut _, drop: Some(drop_it::<F>) }) }
+    }
+    set(engine)
+}
+/// The platform's web engine again.
+pub fn http_reset_engine() { unsafe { sys::kiln_http_set_engine(Default::default()) } }
 /// `done` does not run any more, as when the content whose states it sets goes.
 pub fn background_stop(id: i64) { unsafe { sys::kiln_background_stop(id) } }
 /// Writes to logcat on Android, stderr elsewhere. Below Info only for tags enabled with

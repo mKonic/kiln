@@ -1,7 +1,8 @@
 // One screen, written in kiln++ (KilnppExtras.cpp) and in Rust (rust/src/extras.rs), that must do the same in
 // both: links and list marks with looks of their own, styles between two others and sizes in em, what screen
 // readers and autofill are told, pictures kept apart, an app's own clipboard, feedback and text toolbar,
-// readings of a sensor, and an answer that comes in pieces.
+// readings of a sensor, an answer that comes in pieces, and a web
+// engine of its own.
 #pragma once
 
 #include "DetailScreen.h"
@@ -35,7 +36,7 @@ inline void CheckExtrasScreen(void (*content)()) {
     };
     ui::SetContentResolver(std::make_shared<Documents>());
     const auto before = net::GetHttpEngine();
-    net::SetHttpEngine(std::make_shared<Engine>());
+    net::InstallPlatformHttpEngine(std::make_shared<Engine>());
     kiln::Function<void(const ui::SensorEvent&)> feel;
     int stopped = 0;
     ui::SetSensorHost({ .has = [](ui::SensorType) { return true; },
@@ -104,8 +105,10 @@ inline void CheckExtrasScreen(void (*content)()) {
         becomes("stream", "97 0 98 255 | 200 Server Age, body 0");
         click("refused");
         becomes("refused", "Connect: refused");
+        click("own");
+        becomes("own", "200 Fine, 3 bytes of https://own/new, Tls: bad, Connect: refused");
     }
     ui::SetSensorHost({});
     ui::SetContentResolver(nullptr);
-    net::SetHttpEngine(before);
+    net::InstallPlatformHttpEngine(before);
 }

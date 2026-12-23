@@ -35,6 +35,8 @@ namespace kiln::net {
                     try {
                         if (!t->call->bodySink(int(status), total, std::span(reinterpret_cast<const std::uint8_t*>(data), n))) return 0;
                     } catch (const std::exception&) { return 0; }
+                } else {
+                    t->response.body.append(data, n);
                 }
             } else if (t->out) {
                 if (std::fwrite(data, 1, n, t->out) != n) { t->writeFailed = true; return 0; }

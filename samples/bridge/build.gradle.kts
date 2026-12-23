@@ -4,6 +4,8 @@ plugins { id("com.android.application") version "9.4.1" }
 
 // The kiln checkout this sample builds against (samples/bridge sits inside it).
 val kilnRoot = file(System.getenv("KILN_ROOT") ?: "../..")
+// The app's library: "bridge" here; samples/bridge-c and samples/bridge-rust use this file too.
+val app = projectDir.name
 // kiln run builds the library itself, to put changed C++ into the running app.
 val kilnLibraries: String? = System.getenv("KILN_LIBRARIES")
 
@@ -19,9 +21,10 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-        // kiln's CMake builds this app's library (bridge, from CMakeLists.txt) and nothing else.
-        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static"); targets += listOf("bridge") } }
+        manifestPlaceholders["library"] = app
+        ndk { abiFilters += System.getenv("KILN_ABIS")?.split(",") ?: listOf("arm64-v8a", "x86_64") }   // kiln build --abi
+        // kiln's CMake builds this app's library (from CMakeLists.txt) and nothing else.
+        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static"); targets += listOf(app) } }
     }
     if (kilnLibraries == null) {
         // kiln needs CMake 3.24+, newer than the SDK's: the one on PATH (KILN_CMAKE_VERSION
@@ -79,7 +82,7 @@ abstract class KilnBridge : DefaultTask() {
 val kilnBridge = tasks.register<KilnBridge>("kilnBridge") {
     sources.from(fileTree("src/main/kotlin") { include("**/*.kt") })
     generator.set(kilnRoot.resolve("tools/gen-jvm"))
-    library.set("bridge")
+    library.set(app)
 }
 androidComponents { onVariants { v -> v.sources.kotlin?.addGeneratedSourceDirectory(kilnBridge, KilnBridge::output) } }
 

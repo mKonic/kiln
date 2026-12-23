@@ -22,9 +22,12 @@ pub struct Create {
     #[arg(long)]
     jvm: bool,
     /// Write the app in Rust instead of C++
-    #[arg(long, conflicts_with = "jvm")]
+    #[arg(long)]
     rust: bool,
 }
+
+// In the Rust screen with --jvm: an answer from Kotlin.
+const CONTENT: &str = "\n            if let Some(host) = host(\"https://example.com/notes\") { m3::text(format!(\"Kotlin and OkHttp say {host}\")); }";
 
 fn write(dir: &Path, name: &str, contents: impl AsRef<[u8]>) -> Result<()> {
     let path = dir.join(name);
@@ -64,11 +67,20 @@ impl Create {
         if self.rust {
             let crate_name = name.replace('-', "_");
             write(&dir, "CMakeLists.txt", with("", include_str!("../templates/rust/CMakeLists.txt")))?;
-            write(&dir, "Cargo.toml", with("", include_str!("../templates/rust/Cargo.toml.in")))?;
-            write(&dir, "src/lib.rs", with(&toml_label, include_str!("../templates/rust/src/lib.rs")))?;
+            // What --jvm adds to the files.
+            let build = format!("\n[build-dependencies]\nkiln-build = {{ path = \"{root}/bindings/rust/kiln-build\" }}\n");
+            let parts = if self.jvm { [&*build, include_str!("../templates/rust/gradle/bridge.rs"), CONTENT] } else { [""; 3] };
+            let values = [&base[..], &[("label", &toml_label), ("build", parts[0]), ("bridge", parts[1]), ("content", parts[2])]].concat();
+            write(&dir, "Cargo.toml", fill(include_str!("../templates/rust/Cargo.toml.in"), &values))?;
+            write(&dir, "src/lib.rs", fill(include_str!("../templates/rust/src/lib.rs"), &values))?;
             write(&dir, "tests/count.rs", fill(include_str!("../templates/rust/tests/count.rs"), &[("crate", &crate_name)]))?;
             write(&dir, "icon.png", include_bytes!("../templates/app/icon.png"))?;
             write(&dir, ".gitignore", format!("{}/target/\n", include_str!("../templates/app/gitignore")))?;
+            if self.jvm {
+                write(&dir, "build.rs", include_str!("../templates/rust/gradle/build.rs"))?;
+                write(&dir, "assets/.keep", "")?;
+                gradle(&dir, &name, &package, &label, &with, include_str!("../templates/rust/gradle/App.kt"))?;
+            }
             return created(&dir, &self.dir, &name, &package);
         }
         write(&dir, "CMakeLists.txt", with("", include_str!("../templates/app/CMakeLists.txt")))?;
@@ -82,23 +94,29 @@ impl Create {
         std::fs::create_dir_all(dir.join("assets"))?;
         write(&dir, "assets/.keep", "")?;
         if self.jvm {
-            let line = label.replace('"', "\\\"");
-            write(&dir, "settings.gradle.kts", with(&line, include_str!("../templates/app/gradle/settings.gradle.kts")))?;
-            write(&dir, "build.gradle.kts", with(&line, include_str!("../templates/app/gradle/build.gradle.kts")))?;
-            write(&dir, "gradle.properties", include_str!("../templates/app/gradle/gradle.properties"))?;
-            write(&dir, "res/mipmap-xxxhdpi/ic_launcher.png", include_bytes!("../templates/app/icon.png"))?;
-            write(&dir, &format!("src/main/kotlin/{}/App.kt", package.replace('.', "/")), with(&line, include_str!("../templates/app/gradle/App.kt")))?;
-            let components = fill(template::COMPONENTS, &[("package", "${applicationId}")]);
-            write(&dir, "src/main/AndroidManifest.xml", fill(include_str!("../templates/app/gradle/AndroidManifest.xml"),
-                &[("name", &name), ("label", &xml(&label)), ("queries", template::QUERIES), ("components", &components)]))?;
-            let wrapper = env::root().join("samples/gradle-notes");
-            for file in ["gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"] {
-                std::fs::create_dir_all(dir.join(file).parent().unwrap())?;
-                std::fs::copy(wrapper.join(file), dir.join(file))?;
-            }
+            gradle(&dir, &name, &package, &label, &with, include_str!("../templates/app/gradle/App.kt"))?;
         }
         created(&dir, &self.dir, &name, &package)
     }
+}
+
+/// The Gradle build and its Kotlin.
+fn gradle(dir: &Path, name: &str, package: &str, label: &str, with: &dyn Fn(&str, &str) -> String, app: &str) -> Result<()> {
+    let line = label.replace('"', "\\\"");
+    write(dir, "settings.gradle.kts", with(&line, include_str!("../templates/app/gradle/settings.gradle.kts")))?;
+    write(dir, "build.gradle.kts", with(&line, include_str!("../templates/app/gradle/build.gradle.kts")))?;
+    write(dir, "gradle.properties", include_str!("../templates/app/gradle/gradle.properties"))?;
+    write(dir, "res/mipmap-xxxhdpi/ic_launcher.png", include_bytes!("../templates/app/icon.png"))?;
+    write(dir, &format!("src/main/kotlin/{}/App.kt", package.replace('.', "/")), with(&line, app))?;
+    let components = fill(template::COMPONENTS, &[("package", "${applicationId}")]);
+    write(dir, "src/main/AndroidManifest.xml", fill(include_str!("../templates/app/gradle/AndroidManifest.xml"),
+        &[("name", name), ("label", &xml(label)), ("queries", template::QUERIES), ("components", &components)]))?;
+    let wrapper = env::root().join("samples/gradle-notes");
+    for file in ["gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"] {
+        std::fs::create_dir_all(dir.join(file).parent().unwrap())?;
+        std::fs::copy(wrapper.join(file), dir.join(file))?;
+    }
+    Ok(())
 }
 
 fn created(dir: &Path, given: &Path, name: &str, package: &str) -> Result<()> {

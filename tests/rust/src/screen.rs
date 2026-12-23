@@ -15,7 +15,7 @@ pub extern "C" fn rust_language_screen() {
         text(layout.get()).test_tag("lines");
 
         let picture = ImageBitmap::from_pixels(2, 1, &[0xFFFF0000, 0xFF00FF00]).unwrap();
-        image(&picture).size(30, 15).scale_to(sys::kiln_content_scale::KILN_CONTENT_SCALE_FILL_BOUNDS).test_tag("picture");
+        image(&picture).size(30, 15).scale_to(ContentScale::FillBounds).test_tag("picture");
         text(format!("{}x{}", picture.width(), picture.height())).test_tag("picture size");
         assert!(ImageBitmap::decode(b"no picture").is_none());
 

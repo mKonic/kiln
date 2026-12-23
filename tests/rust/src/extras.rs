@@ -109,6 +109,25 @@ fn arrives() {
     text(refused.get()).test_tag("refused").on_click(move || {
         http_stream(HttpRequest::new().url("https://refused"), |_| {}, move |a| refused.set(format!("{}: {}", a.problem(), a.error())));
     });
+    let own = remember_state("own".to_string());
+    text(own.get()).test_tag("own").on_click(move || {
+        http_set_engine(|x| match x.url().as_str() {
+            "https://own/old" => { x.add_header("Location", "/new"); x.respond(302) }
+            "https://own/new" if x.method() == "GET" && x.header_names() == ["Accept"] && x.header_values() == ["one"] => {
+                x.respond_with(200, "Fine");
+                if x.write_body(&[b'a', 0]) { x.write_body(b"c"); }
+            }
+            _ => x.fail("Tls", "bad"),
+        });
+        http_start(HttpRequest::new().url("https://own/old").headers([HttpField::new().name("Accept").value("one")]), move |a| {
+            let got = format!("{} {}, {} bytes of {}", a.status(), a.status_text(), a.body_bytes().len(), a.url());
+            http_start(HttpRequest::new().url("https://bad"), move |b| {
+                let both = format!("{got}, {}: {}", b.problem(), b.error());
+                http_reset_engine();
+                http_start(HttpRequest::new().url("https://refused"), move |c| own.set(format!("{both}, {}: {}", c.problem(), c.error())));
+            });
+        });
+    });
 }
 
 #[no_mangle]

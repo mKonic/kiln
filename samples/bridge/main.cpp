@@ -46,6 +46,7 @@ namespace {
 
     class Store : public bridge::NoteStore {
     public:
+        std::string Language() override { return "C++"; }
         std::int64_t Add(std::string title, std::vector<std::string> tags, std::optional<std::string> body) override {
             auto& s = Shared();
             std::lock_guard lock(s.mutex);

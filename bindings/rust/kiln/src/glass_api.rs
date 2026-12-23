@@ -54,7 +54,7 @@ pub mod methods { pub use super::{InkMethods as _}; }
 #[track_caller] pub fn with_accent(value: sys::kiln_color, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_glass_with_accent(crate::here(), value, content.into_callback()) } }
 #[track_caller] pub fn current_content_color() -> sys::kiln_color { unsafe { sys::kiln_glass_current_content_color(crate::here()) } }
 #[track_caller] pub fn with_content_color(value: sys::kiln_color, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_glass_with_content_color(crate::here(), value, content.into_callback()) } }
-#[track_caller] pub fn current_panel_look() -> *const sys::kiln_glass_look { unsafe { sys::kiln_glass_current_panel_look(crate::here()) } }
+#[track_caller] pub fn current_panel_look() -> Option<sys::kiln_glass_look> { unsafe { sys::kiln_glass_current_panel_look(crate::here()).as_ref() }.copied() }
 #[track_caller] pub fn with_panel_look(value: sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_glass_with_panel_look(crate::here(), keep.put(value), content.into_callback()) } }
-#[track_caller] pub fn current_bar_look() -> *const sys::kiln_glass_look { unsafe { sys::kiln_glass_current_bar_look(crate::here()) } }
+#[track_caller] pub fn current_bar_look() -> Option<sys::kiln_glass_look> { unsafe { sys::kiln_glass_current_bar_look(crate::here()).as_ref() }.copied() }
 #[track_caller] pub fn with_bar_look(value: sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_glass_with_bar_look(crate::here(), keep.put(value), content.into_callback()) } }

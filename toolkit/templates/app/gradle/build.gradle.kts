@@ -4,7 +4,7 @@ plugins { id("com.android.application") version "9.4.1" }
 
 // The kiln checkout this app builds against; the kiln program sets KILN_ROOT.
 val kilnRoot = file(System.getenv("KILN_ROOT") ?: "{{root}}")
-// kiln run builds the library itself, to put changed C++ into the running app.
+// kiln run builds the library itself, to put changed code into the running app.
 val kilnLibraries: String? = System.getenv("KILN_LIBRARIES")
 
 android {
@@ -19,7 +19,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += System.getenv("KILN_ABIS")?.split(",") ?: listOf("arm64-v8a", "x86_64") }   // kiln build --abi
         // kiln's CMake builds this app's library ({{name}}, from CMakeLists.txt) and nothing else.
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DKILN_APPS=${projectDir}"); targets += listOf("{{name}}") } }
     }
@@ -59,7 +59,7 @@ android {
 }
 
 // The JVM bridge's Kotlin half (tools/gen-jvm), from the @ImplementedInCpp, @CalledFromCpp and
-// @CppStruct declarations in src/main/kotlin; kiln_add_app writes the C++ half.
+// @CppStruct declarations in src/main/kotlin; kiln_add_app writes the native half.
 abstract class KilnBridge : DefaultTask() {
     @get:InputFiles abstract val sources: ConfigurableFileCollection
     @get:InputFile abstract val generator: RegularFileProperty

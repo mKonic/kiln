@@ -27,6 +27,8 @@ to set it up, build a UI and ship it in an app.
 
 * [Android apps and Gradle](android.md)
 * [Files, data and network](data.md)
+* [The guides in Rust](rust.md)
+* [Using other libraries](libraries.md)
 * [The C API, kiln++ and Rust](c-api.md)
 
 ## Tools
@@ -46,5 +48,5 @@ The [samples](https://github.com/mKonic/kiln/tree/master/samples) folder holds c
 | `notes-c` | A notes app over the C API |
 | `notes-cpp` | The same app in C++ with kiln++ |
 | `gradle-notes` | The C notes app built by Gradle against the kiln AAR |
-| `bridge` | C++ and Kotlin calling each other through the JVM bridge |
+| `bridge`, `bridge-c`, `bridge-rust` | C++, C and Rust calling Kotlin and called by it, through the JVM bridge |
 | `billing` | Google Play Billing from C++, through the JVM bridge |

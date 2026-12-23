@@ -98,16 +98,16 @@ final class KilnHttp {
             if (streamResponse) responded(call, status, fields.toArray(new String[0]));
             long total = connection.getContentLengthLong();
             byte[] bytes = null;
-            InputStream in = streamResponse && (status < 200 || status >= 300) ? null
-                    : status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+            boolean stream = streamResponse && status >= 200 && status < 300;
+            InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             if (in != null) {
-                try (InputStream stream = in;
-                     OutputStream out = streamResponse ? null : responseFile != null ? new FileOutputStream(responseFile) : new ByteArrayOutputStream()) {
+                try (InputStream input = in;
+                     OutputStream out = stream ? null : responseFile != null && !streamResponse ? new FileOutputStream(responseFile) : new ByteArrayOutputStream()) {
                     byte[] buffer = new byte[16384];
                     long received = 0;
                     String encoding = connection.getContentEncoding();
                     long decodedLength = encoding == null || "identity".equalsIgnoreCase(encoding) ? total : -1;
-                    for (int n; (n = stream.read(buffer)) > 0; ) {
+                    for (int n; (n = input.read(buffer)) > 0; ) {
                         if (out == null) {
                             if (!deliverBody(call, status, decodedLength, buffer, n)) return error("Io", "stream consumer stopped");
                         } else {

@@ -1,0 +1,5 @@
+[package]
+name = "kiln-build"
+version = "0.1.0"
+edition = "2021"
+description = "What an app's build.rs calls: the Rust side of its Kotlin interfaces"

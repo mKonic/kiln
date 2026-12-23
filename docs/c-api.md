@@ -182,6 +182,8 @@ extern "C" void kiln_main(kiln_app* app) {
 
 ## Rust
 
+[The guides in Rust](rust.md) has the examples of the other pages.
+
 [bindings/rust](https://github.com/mKonic/kiln/tree/master/bindings/rust) has two crates:
 
 * `kiln-sys`: the raw C API, generated with bindgen. Its build script builds kiln with

@@ -19,6 +19,8 @@ is there:
 Translations go in `values-de/`, `values-ja/` and so on, and night-mode values in
 `values-night/`.
 
+In Rust: [Resources](rust.md#resources).
+
 ## Reading resources
 
 The build turns the folder's names into `kiln_res.h`, so `R::string::app_name` is checked

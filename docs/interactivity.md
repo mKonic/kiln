@@ -2,6 +2,8 @@
 
 This page covers taps, gestures, keyboard focus, text fields and accessibility.
 
+In Rust: [Interaction](rust.md#interaction).
+
 ## Taps
 
 `Clickable` makes any composable respond to taps, with a ripple and the accessibility

@@ -3,6 +3,8 @@
 A kiln app on Android is one shared library, loaded by kiln's `KilnActivity`. This page
 shows the two ways to build one, and how kiln works with the platform.
 
+In Rust: [Android](rust.md#android).
+
 ## How an app starts
 
 1. Android starts `dev.kiln.KilnActivity`.
@@ -65,7 +67,8 @@ or `./gradlew assembleRelease`, with `KILN_ROOT` set to kiln's folder if it has 
 
 In an app made with `--jvm`, C++ and Kotlin call each other through interfaces declared in
 Kotlin. `tools/gen-jvm` writes both sides when the app builds: the Kotlin half through
-Gradle, the C++ half through `kiln_add_app`, from `src/main/kotlin`.
+Gradle, the native half through `kiln_add_app`, from `src/main/kotlin`. This section shows C++;
+[C and Rust](#from-c-and-rust) have the same.
 [samples/bridge](../samples/bridge) has the whole example; `kiln dev bridge-test` runs its checks
 on a device.
 
@@ -136,6 +139,62 @@ kiln::rt::Task<> Greet(kiln::rt::State<std::string>& text) {
   and byte arrays.
 * With R8 (`isMinifyEnabled`), keep `dev.kiln.**` and the generated `*Cpp` classes. Their
   methods are only called from native code.
+
+### From C and Rust
+
+A Rust app takes the declarations in with `kiln::bridge!`, after `kiln_build::bridge()` in its
+`build.rs`; `kiln create --rust --jvm` sets both up. An `@ImplementedInCpp` interface is a trait, a
+`@CalledFromCpp` one a struct, and a `suspend fun` takes or is given a function for its result:
+
+<!-- check: skip -->
+```rust
+kiln::bridge!(mod kotlin);
+use kiln::bridge::{Answer, Result};
+use kotlin::*;
+
+struct Store;
+impl NoteStore for Store {
+    fn add(&self, title: String, tags: Vec<String>, body: Option<String>) -> Result<i64> { Ok(1) }
+    fn find(&self, id: i64) -> Result<Option<Note>> { Err("no such note".into()) }   // a CppException in Kotlin
+    fn summarize(&self, delay_ms: i64, answer: Answer<Summary>) {
+        task_start(move |t| t.delay(delay_ms, move |_| answer.give(Summary::default())));
+    }
+}
+kiln::on_load!(|| implement_note_store(Store));
+
+fn greet(shown: State<String>) {
+    let Some(platform) = Platform::get() else { return };
+    let name = platform.device_name().unwrap_or_default();
+    platform.fetch("hi", 100, move |bytes| shown.set(format!("{name}: {} bytes", bytes.map_or(0, |b| b.len()))));
+}
+```
+
+`fetch` gives a number for `kiln::bridge::stop`, which cancels the Kotlin coroutine. When Kotlin
+cancels `summarize`, `answer.on_cancel` runs.
+
+An app whose `SOURCES` are all `.c` files gets `kiln_bridge_c.h`. It names things after the last part
+of the package, `notes_note_store` for `com.example.notes`:
+
+<!-- check: skip -->
+```c
+#include "kiln_bridge_c.h"
+
+static void add(void* user, const char* title, notes_list_text tags, const char* body, notes_answer* answer) {
+    notes_note_store_add_answer(answer, 1);   /* or notes_answer_fail(answer, "full") */
+}
+void notes_make_note_store(notes_note_store* store) {
+    *store = (notes_note_store){ .add = add };
+}
+
+static void greet(void) {
+    const char* name = NULL;
+    if (notes_platform_is_registered() && notes_platform_device_name(&name)) puts(name);
+}
+```
+
+Each function gets an `answer` that must be given a value or failed, now or later.
+[samples/bridge-rust](../samples/bridge-rust) and [samples/bridge-c](../samples/bridge-c) do all that
+the C++ sample does.
 
 ## Google Play libraries
 

@@ -185,7 +185,7 @@ namespace kiln::android {
             { "networkChanged", "(ZZZI)V", reinterpret_cast<void*>(&NetworkChanged) },
         };
         env->RegisterNatives(c, methods, 4);
-        net::SetHttpEngine(std::make_shared<AndroidHttpEngine>(env, c));
+        net::InstallPlatformHttpEngine(std::make_shared<AndroidHttpEngine>(env, c));
         Start(env, "dev/kiln/KilnHttp");   // watches the network
     }
 

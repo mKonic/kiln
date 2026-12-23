@@ -58,7 +58,7 @@ Android's side, which kiln's own code (or a test) puts in place and calls. An ap
     core/media/Captioning.h: SetCaptioningHost CaptioningHost
     core/media/ConcurrentCamera.h: SetConcurrentCameraQuery
     core/media/MediaSession.h: SetMediaSessionHost MediaSessionHost OnMediaSessionCommand OnMediaSessionCustomAction OnMediaSessionSetRating OnMediaSessionMediaRequest
-    core/net/Http.h: SetHttpEngine GetHttpEngine HttpEngine
+    core/net/Http.h: InstallPlatformHttpEngine GetHttpEngine
     core/security/KeyStore.h: SetKeyStoreHost KeyStoreHost
     core/security/SecureStore.h: SetCipherHost CipherHost
     core/speech/SpeechRecognizer.h: SetRecognizerHost RecognizerHost OnRecognitionEvent

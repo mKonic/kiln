@@ -24,6 +24,19 @@ pub fn built(file: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The shared libraries that go with an app's own, as its build says beside it, and the NDK's C++ library
+/// when one of them needs it.
+pub fn companions(abi: Abi, library: &Path) -> Vec<PathBuf> {
+    let about = std::fs::read_to_string(library.with_file_name("app.txt")).unwrap_or_default();
+    let mut all: Vec<PathBuf> = about.lines().filter_map(|l| l.strip_prefix("with=")).map(PathBuf::from).collect();
+    const CPP: &str = "libc++_shared.so";
+    let needs = |file: &PathBuf| std::fs::read(file).is_ok_and(|b| b.windows(CPP.len()).any(|w| w == CPP.as_bytes()));
+    if !all.iter().any(|l| l.ends_with(CPP)) && all.iter().any(needs) {
+        all.push(env::ndk_dir().join("toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib").join(abi.triple()).join(CPP));
+    }
+    all
+}
+
 /// The app's library for each ABI.
 pub fn libraries(app: &Project, options: &Options, abis: &[Abi]) -> Result<Vec<(Abi, PathBuf)>> {
     abis.iter().map(|&abi| {
@@ -64,6 +77,9 @@ fn gradle(app: &Project, options: &Options, abis: &[Abi], bundle: bool, out: &Pa
             let to = dir.join(abi.name());
             std::fs::create_dir_all(&to)?;
             strip(&library, &to.join(format!("lib{}.so", app.app.name)))?;
+            for with in companions(abi, &library) {
+                strip(&with, &to.join(with.file_name().unwrap()))?;
+            }
         }
         Some(dir)
     } else {
@@ -73,7 +89,8 @@ fn gradle(app: &Project, options: &Options, abis: &[Abi], bundle: bool, out: &Pa
     pack::debug_keystore()?;
     let mut command = Command::new(app.dir.join("gradlew"));
     command.current_dir(&app.dir).arg("-q").arg(format!("{task}{}", if options.debug { "Debug" } else { "Release" }))
-        .env("KILN_ROOT", env::root()).env("KILN_NDK", env::ndk_dir()).env("ANDROID_HOME", env::sdk_dir());
+        .env("KILN_ROOT", env::root()).env("KILN_NDK", env::ndk_dir()).env("ANDROID_HOME", env::sdk_dir())
+        .env("KILN_ABIS", abis.iter().map(|a| a.name()).collect::<Vec<_>>().join(","));
     if let Some(dir) = given {
         command.env("KILN_LIBRARIES", dir);
     }

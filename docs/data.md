@@ -1,5 +1,7 @@
 # Files, data and network
 
+In Rust: [Files, data and network](rust.md#files-data-and-network).
+
 ## App directories
 
 `kiln/ui/AppDirectories.h` gives the app's private directories, as `Context` does:

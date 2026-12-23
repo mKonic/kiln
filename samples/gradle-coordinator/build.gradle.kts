@@ -10,7 +10,7 @@ android {
         applicationId = "dev.kiln.coordinator"
         minSdk = 31
         targetSdk = 36
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += System.getenv("KILN_ABIS")?.split(",") ?: listOf("arm64-v8a", "x86_64") }   // kiln build --abi
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
     }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }

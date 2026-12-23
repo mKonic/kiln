@@ -132,7 +132,7 @@ namespace kiln::net {
         // Optional streaming consumer for successful responses, in place of
         // accumulating the body or writing responseFile. The span is valid
         // only for this call. Length is -1 when absent or decoded from gzip.
-        // Return false to stop reading. Invoked on the HTTP engine's thread.
+        // Return false to stop reading. Another answer keeps its body in HttpResponse. Invoked on the HTTP engine's thread.
         kiln::Function<bool(int status, std::int64_t length, std::span<const std::uint8_t>)> bodySink;
         // With bodySink: the answer's status and fields, before its body. On the engine's thread.
         kiln::Function<void(int status, const Headers& headers)> responseSink;
@@ -149,9 +149,11 @@ namespace kiln::net {
         virtual ~HttpEngine() = default;
         virtual HttpResponse Execute(const HttpRequest& request, HttpCall& call) = 0;
     };
-    // The platform's engine (Android installs its own; the desktop's is libcurl), or a test's.
+    // Replaces the platform's engine (the system's HttpEngine on Android, libcurl on the desktop) with the
+    // app's or a test's; null gives it back. For the requests that start from now on.
     void SetHttpEngine(std::shared_ptr<HttpEngine> engine);
     std::shared_ptr<HttpEngine> GetHttpEngine();
+    void InstallPlatformHttpEngine(std::shared_ptr<HttpEngine> engine);   // Android's, from the host
 
     namespace detail {
         struct FetchState {

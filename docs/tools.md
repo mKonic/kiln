@@ -4,7 +4,7 @@
 
 | Command | Does |
 |---|---|
-| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies), `--rust` for [an app in Rust](c-api.md#rust)) |
+| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies), `--rust` for [an app in Rust](c-api.md#rust); both together too) |
 | `kiln run` | Builds the app, installs and starts it, and puts your changes into it [as you save them](#hot-reload) |
 | `kiln devtools` | Opens [the tools](#devtools) for a running app: its parts, its frames and its log |
 | `kiln vscode` | Installs the [VS Code extension](#vs-code) |
@@ -177,7 +177,7 @@ activity-attributes = 'android:launchMode="singleTop"'
 | `kiln dev android` | Builds kiln and every sample for Android |
 | `kiln dev aar` | Builds `build/kiln.aar` for [Gradle projects](android.md#build-with-gradle) |
 | `kiln dev lint` | Runs Android lint over kiln's Java and fails on any error, such as a call newer than Android 12 (its minimum) without a guard |
-| `kiln dev bridge-test` | Runs the JVM bridge's checks on a device: no activity, with one, and after it |
+| `kiln dev bridge-test` | Runs the JVM bridge's checks on a device, from C++, C and Rust: no activity, with one, and after it |
 | `kiln dev probe "<steps>"` | Reads and drives the app in front through Android's accessibility |
 | `kiln dev scripts` | Lists the scripts in [tools](https://github.com/mKonic/kiln/tree/master/tools), which `kiln dev <name>` runs |
 
@@ -185,7 +185,7 @@ Among the scripts:
 
 | Script | Does |
 |---|---|
-| `gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and C++ from annotated Kotlin (Gradle and CMake run it) |
+| `gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and its C++, C or Rust from annotated Kotlin (Gradle and CMake run it) |
 | `gen-capi --build build/host [--check]` | Regenerates the C, kiln++ and Rust bindings of the base layer, Material 3, glass, platform services, player, camera, widgets, adaptive layouts, navigation, the database, paging and constraint layouts from the host compilation database. `--check` writes nothing: it fails when they are out of date, when kiln++ or Rust lacks something C has, and when public C++ has no C form and `tools/capi-left-out.txt` does not say why |
 | `capi-reach [--check\|--accept] [header part ...]` | Lists the public C++ methods, fields and overloads that the C API does not use, as the compiler sees it. `--check` fails for one that `tools/capi-reviewed.txt` does not have; `--accept` writes that file, once what is new has been looked at |
 | `capi-names [--check\|--accept [--break]]` | Checks names, function and callback signatures, field order and enum values against `include/kiln/api.txt`. `--accept` records additions. Only use `--accept --break` to accept incompatible changes before 0.1.0 or for a new major version |

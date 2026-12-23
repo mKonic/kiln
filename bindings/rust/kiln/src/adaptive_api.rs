@@ -282,7 +282,7 @@ impl BackStackMethods for *mut sys::kiln_adaptive_back_stack {
     fn forget_results(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_back_stack_forget_results(self, keep.str(name.to_string())) } }
 }
 /// What a `*mut sys::kiln_adaptive_screen` can do.
-pub trait ScreenMethods: Copy {
+pub trait AdaptiveScreenMethods: Copy {
     fn key(self) -> String;
     fn content(self, content: impl IntoCallback<sys::kiln_fn>);
     fn set_id(self, id: impl std::fmt::Display);
@@ -307,7 +307,7 @@ pub trait ScreenMethods: Copy {
     fn pop_transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>);
     fn gesture_transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>);
 }
-impl ScreenMethods for *mut sys::kiln_adaptive_screen {
+impl AdaptiveScreenMethods for *mut sys::kiln_adaptive_screen {
     fn key(self) -> String { crate::from_c(unsafe { sys::kiln_adaptive_screen_key(self) }) }
     fn content(self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_adaptive_screen_content(self, content.into_callback()) } }
     fn set_id(self, id: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_screen_set_id(self, keep.str(id.to_string())) } }
@@ -364,7 +364,7 @@ impl LinkMethods for *mut sys::kiln_adaptive_link {
     fn arguments(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_adaptive_link_arguments(self, keep.str(name.to_string()), items, capacity) }) }
 }
 /// The methods of the objects here, which `use kiln::*` brings along.
-pub mod methods { pub use super::{SuiteStateMethods as _, PanesMethods as _, BackStackMethods as _, ScreenMethods as _, TogetherMethods as _, InnerMethods as _, LinkMethods as _}; }
+pub mod methods { pub use super::{SuiteStateMethods as _, PanesMethods as _, BackStackMethods as _, AdaptiveScreenMethods as _, TogetherMethods as _, InnerMethods as _, LinkMethods as _}; }
 pub fn current_window() -> sys::kiln_adaptive_window { let mut out: sys::kiln_adaptive_window = init(sys::kiln_adaptive_window_init); unsafe { sys::kiln_adaptive_current_window(&mut out) }; out }
 pub fn each_hinge<R: crate::elements::Shown>(hinge: impl FnMut(&sys::kiln_adaptive_hinge) -> R + 'static) { unsafe { sys::kiln_adaptive_each_hinge(hinge.into_callback()) } }
 element! { WithHinge with_hinge() |keep| { hinge: *const sys::kiln_adaptive_hinge = null(), content: sys::kiln_fn = Default::default() }

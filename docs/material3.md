@@ -3,6 +3,8 @@
 `kiln::material3` is a port of Compose Material 3, including the expressive components
 and motion. The [gallery sample](https://github.com/mKonic/kiln/tree/master/samples/gallery) shows every component.
 
+In Rust: [Material 3](rust.md#material-3).
+
 ## Theme
 
 Wrap the app in `MaterialTheme`. Components read their colors, type, shapes and motion

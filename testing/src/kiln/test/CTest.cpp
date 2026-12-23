@@ -40,6 +40,7 @@ namespace {
                 else if (request.responseFile.empty()) r.body = a.body;
                 else if (std::ofstream out(request.responseFile, std::ios::binary); !out.write(a.body.data(), std::streamsize(a.body.size())))
                     throw net::HttpError(net::HttpError::Kind::Io, "cannot write " + request.responseFile);
+                if (call.progressSink) call.progressSink(std::int64_t(a.body.size()), std::int64_t(a.body.size()));
                 return r;
             }
             throw net::HttpError(net::HttpError::Kind::UnknownHost, "the test has no answer for " + request.url);

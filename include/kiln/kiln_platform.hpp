@@ -797,6 +797,7 @@ namespace kpp {
     class ExtraValues;
     class Grants;
     class HeldKeys;
+    class HttpExchange;
     class HttpPiece;
     class HttpResponse;
     class ImageColors;
@@ -1086,6 +1087,29 @@ namespace kpp {
     private:
         kiln_held_keys* m_H;
     };
+    class HttpExchange {
+    public:
+        HttpExchange(kiln_http_exchange* h = nullptr) : m_H(h) {}
+        operator kiln_http_exchange*() const { return m_H; }
+        kiln_http_exchange* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::string url() const;
+        std::string method() const;
+        std::vector<std::string> header_names() const;
+        std::vector<std::string> header_values() const;
+        std::vector<std::string> header(Words name) const;
+        std::vector<uint8_t> body_bytes() const;
+        std::string body_file() const;
+        int32_t connect_timeout_ms() const;
+        int32_t read_timeout_ms() const;
+        bool is_cancelled() const;
+        void add_header(Words name, Words value) const;
+        void respond(int32_t status, Words status_text = nullptr) const;
+        bool write_body(std::vector<uint8_t> bytes) const;
+        void fail(Words problem, Words message) const;
+    private:
+        kiln_http_exchange* m_H;
+    };
     class HttpPiece {
     public:
         HttpPiece(kiln_http_piece* h = nullptr) : m_H(h) {}
@@ -1113,6 +1137,7 @@ namespace kpp {
         std::vector<uint8_t> body_bytes() const;
         std::string problem() const;
         std::vector<std::string> header_names() const;
+        std::vector<std::string> header_values() const;
         std::vector<std::string> header(Words name) const;
     private:
         kiln_http_response* m_H;
@@ -1789,6 +1814,20 @@ namespace kpp {
     inline bool HeldKeys::has_caps_lock() const { return kiln_held_keys_has_caps_lock(m_H); }
     inline bool HeldKeys::has_num_lock() const { return kiln_held_keys_has_num_lock(m_H); }
     inline bool HeldKeys::has_scroll_lock() const { return kiln_held_keys_has_scroll_lock(m_H); }
+    inline std::string HttpExchange::url() const { return std::string(kpp::detail::Nz(kiln_http_exchange_url(m_H))); }
+    inline std::string HttpExchange::method() const { return std::string(kpp::detail::Nz(kiln_http_exchange_method(m_H))); }
+    inline std::vector<std::string> HttpExchange::header_names() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_http_exchange_header_names(m_H, items, capacity); }); }
+    inline std::vector<std::string> HttpExchange::header_values() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_http_exchange_header_values(m_H, items, capacity); }); }
+    inline std::vector<std::string> HttpExchange::header(Words name) const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_http_exchange_header(m_H, name.c_str(), items, capacity); }); }
+    inline std::vector<uint8_t> HttpExchange::body_bytes() const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_http_exchange_body_bytes(m_H, items, capacity); }); }
+    inline std::string HttpExchange::body_file() const { return std::string(kpp::detail::Nz(kiln_http_exchange_body_file(m_H))); }
+    inline int32_t HttpExchange::connect_timeout_ms() const { return kiln_http_exchange_connect_timeout_ms(m_H); }
+    inline int32_t HttpExchange::read_timeout_ms() const { return kiln_http_exchange_read_timeout_ms(m_H); }
+    inline bool HttpExchange::is_cancelled() const { return kiln_http_exchange_is_cancelled(m_H); }
+    inline void HttpExchange::add_header(Words name, Words value) const { kiln_http_exchange_add_header(m_H, name.c_str(), value.c_str()); }
+    inline void HttpExchange::respond(int32_t status, Words status_text) const { kiln_http_exchange_respond(m_H, status, status_text.c_str()); }
+    inline bool HttpExchange::write_body(std::vector<uint8_t> bytes) const { return kiln_http_exchange_write_body(m_H, bytes.data(), bytes.size()); }
+    inline void HttpExchange::fail(Words problem, Words message) const { kiln_http_exchange_fail(m_H, problem.c_str(), message.c_str()); }
     inline int32_t HttpPiece::size() const { return kiln_http_piece_size(m_H); }
     inline std::vector<uint8_t> HttpPiece::bytes() const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_http_piece_bytes(m_H, items, capacity); }); }
     inline std::string HttpPiece::text() const { return std::string(kpp::detail::Nz(kiln_http_piece_text(m_H))); }
@@ -1801,6 +1840,7 @@ namespace kpp {
     inline std::vector<uint8_t> HttpResponse::body_bytes() const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_http_response_body_bytes(m_H, items, capacity); }); }
     inline std::string HttpResponse::problem() const { return std::string(kpp::detail::Nz(kiln_http_response_problem(m_H))); }
     inline std::vector<std::string> HttpResponse::header_names() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_http_response_header_names(m_H, items, capacity); }); }
+    inline std::vector<std::string> HttpResponse::header_values() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_http_response_header_values(m_H, items, capacity); }); }
     inline std::vector<std::string> HttpResponse::header(Words name) const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_http_response_header(m_H, name.c_str(), items, capacity); }); }
     inline int32_t ImageColors::count() const { return kiln_image_colors_count(m_H); }
     inline kiln_color ImageColors::at(int32_t index) const { return kiln_image_colors_at(m_H, index); }
@@ -2220,6 +2260,7 @@ namespace kpp {
     inline int64_t http_start(Built<kiln_http_request> request, Callback<kiln_fn_http_response> on_done, Callback<kiln_fn_progress> progress = {}) { return kiln_http_start(request.get(), on_done.release(), progress.release()); }
     inline int64_t http_stream(Built<kiln_http_request> request, Callback<kiln_fn_http_piece> on_piece, Callback<kiln_fn_http_response> on_done) { return kiln_http_stream(request.get(), on_piece.release(), on_done.release()); }
     inline void http_stop(int64_t request) { kiln_http_stop(request); }
+    inline void http_set_engine(Callback<kiln_fn_http_exchange> engine) { kiln_http_set_engine(engine.release()); }
     inline void http_forget_partial(Words file) { kiln_http_forget_partial(file.c_str()); }
     inline std::string http_url_encode(Words value) { return std::string(kpp::detail::Nz(kiln_http_url_encode(value.c_str()))); }
     inline std::string http_form_body(BuiltList<kiln_http_field> fields) { return std::string(kpp::detail::Nz(kiln_http_form_body(fields.data(), fields.size()))); }

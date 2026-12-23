@@ -14,7 +14,7 @@
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
                   android:windowSoftInputMode="adjustResize"
                   android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|locale|layoutDirection|colorMode|touchscreen|grammaticalGender">
-            <meta-data android:name="dev.kiln.lib_name" android:value="bridge" />
+            <meta-data android:name="dev.kiln.lib_name" android:value="${library}" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

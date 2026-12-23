@@ -496,6 +496,8 @@ impl Arrange {
     }
 }
 
+/// One of the theme's, or of a control's defaults.
+impl From<*const sys::kiln_shape> for Shape { fn from(s: *const sys::kiln_shape) -> Shape { Shape::from_raw(s) } }
 impl From<&Shape> for Shape { fn from(s: &Shape) -> Shape { s.clone() } }
 
 // --- Layouts --------------------------------------------------------------------------------
@@ -579,6 +581,8 @@ fn draw_callback(mut on_draw: impl FnMut(Draw) + 'static) -> sys::kiln_fn_draw {
 // A colour is a fill, a number of dp a breadth.
 impl From<Color> for crate::StyleFill { fn from(c: Color) -> Self { crate::StyleFill::new().color(c) } }
 impl From<f32> for crate::StyleBreadth { fn from(dp: f32) -> Self { crate::StyleBreadth::new().distance(dp) } }
+impl From<crate::ContentScaleKind> for crate::ContentScaling { fn from(k: crate::ContentScaleKind) -> Self { crate::ContentScaling::new().kind(k) } }
+impl From<i32> for crate::FontWeight { fn from(weight: i32) -> Self { crate::FontWeight::new().weight(weight) } }
 impl From<i32> for crate::StyleBreadth { fn from(dp: i32) -> Self { crate::StyleBreadth::new().distance(dp) } }
 
 // --- Text -----------------------------------------------------------------------------------
@@ -707,7 +711,7 @@ element! {
 macro_rules! pictures { ($($t:ident)*) => { $(impl $t {
     /// What a screen reader says for it; without one it is decoration.
     pub fn describe(mut self, d: &str) -> Self { self.description = self.keep.str(d); self }
-    pub fn scale_to(mut self, s: sys::kiln_content_scale) -> Self { self.options.content_scale = s; self }
+    pub fn scale_to(mut self, s: impl Into<sys::kiln_content_scale>) -> Self { self.options.content_scale = s.into(); self }
     pub fn align_image(mut self, a: Alignment) -> Self { self.options.alignment = a.c(); self }
     pub fn image_alpha(mut self, a: f32) -> Self { self.options.alpha = a; self }
 })* } }
@@ -977,5 +981,6 @@ named! {
     MutatePriority kiln_mutate_priority { Default KILN_MUTATE_PRIORITY_DEFAULT, UserInput KILN_MUTATE_PRIORITY_USER_INPUT, PreventUserInput KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT }
     WindowInsetsType kiln_window_insets_type { None KILN_INSETS_NONE, SystemBars KILN_INSETS_SYSTEM_BARS, StatusBars KILN_INSETS_STATUS_BARS, NavigationBars KILN_INSETS_NAVIGATION_BARS, CaptionBar KILN_INSETS_CAPTION_BAR, Ime KILN_INSETS_IME, DisplayCutout KILN_INSETS_DISPLAY_CUTOUT, SafeDrawing KILN_INSETS_SAFE_DRAWING, SafeGestures KILN_INSETS_SAFE_GESTURES, SafeContent KILN_INSETS_SAFE_CONTENT, SystemGestures KILN_INSETS_SYSTEM_GESTURES, MandatorySystemGestures KILN_INSETS_MANDATORY_SYSTEM_GESTURES, TappableElement KILN_INSETS_TAPPABLE_ELEMENT, Waterfall KILN_INSETS_WATERFALL }
     PlaceholderAlign kiln_placeholder_vertical_align { AboveBaseline KILN_PLACEHOLDER_ABOVE_BASELINE, Top KILN_PLACEHOLDER_TOP, Bottom KILN_PLACEHOLDER_BOTTOM, Center KILN_PLACEHOLDER_CENTER, TextTop KILN_PLACEHOLDER_TEXT_TOP, TextBottom KILN_PLACEHOLDER_TEXT_BOTTOM, TextCenter KILN_PLACEHOLDER_TEXT_CENTER }
+    ContentScale kiln_content_scale { Fit KILN_CONTENT_SCALE_FIT, Crop KILN_CONTENT_SCALE_CROP, FillHeight KILN_CONTENT_SCALE_FILL_HEIGHT, FillWidth KILN_CONTENT_SCALE_FILL_WIDTH, Inside KILN_CONTENT_SCALE_INSIDE, None KILN_CONTENT_SCALE_NONE, FillBounds KILN_CONTENT_SCALE_FILL_BOUNDS }
     AlarmKind kiln_alarm_kind { ExactWhileIdle KILN_ALARM_EXACT_WHILE_IDLE, Exact KILN_ALARM_EXACT, AlarmClock KILN_ALARM_ALARM_CLOCK, Inexact KILN_ALARM_INEXACT, InexactWhileIdle KILN_ALARM_INEXACT_WHILE_IDLE, Window KILN_ALARM_WINDOW }
 }

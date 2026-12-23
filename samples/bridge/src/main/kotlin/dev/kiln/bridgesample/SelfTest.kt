@@ -38,9 +38,11 @@ class SelfTest : BroadcastReceiver() {
 
     private suspend fun run() {
         val store = NoteStoreCpp
+        val cpp = store.language() == "C++"
         store.clear()
         // Plain calls into C++, structs and strings both ways.
-        val title = "naïve café 🎉 \u0000 end"
+        // C's text ends at a zero character.
+        val title = if (store.language() == "C") "naïve café 🎉 end" else "naïve café 🎉 \u0000 end"
         val id = store.add(title, listOf("a", "ü", ""), null)
         val note = store.find(id)
         check("find returns the note", note == Note(id, title, listOf("a", "ü", ""), false, null))
@@ -49,10 +51,10 @@ class SelfTest : BroadcastReceiver() {
         check("all", store.all().map { it.title } == listOf(title, "second"))
         // A C++ exception becomes CppException.
         val e = runCatching { store.remove(id + 100) }.exceptionOrNull()
-        check("remove throws CppException", e is CppException && e.type.contains("out_of_range") && e.message!!.contains("no note"))
-        // A Kotlin exception through C++ comes back as itself.
+        check("remove throws CppException", e is CppException && (!cpp || e.type.contains("out_of_range")) && e.message!!.contains("no note"))
+        // A Kotlin exception through C++ comes back as itself; through C or Rust, its message does.
         val relayed = runCatching { store.relayFailure("from Kotlin") }.exceptionOrNull()
-        check("Kotlin exception back through C++", relayed is IllegalStateException && relayed.message == "from Kotlin")
+        check("Kotlin exception back through C++", if (cpp) relayed is IllegalStateException && relayed.message == "from Kotlin" else relayed is CppException && "from Kotlin" in relayed.message!!)
         // Suspend calls into C++: a task on kiln's dispatcher (its Delay needs the main pump).
         val summary = withTimeout(5000) { store.summarize(20) }
         check("summarize", summary.count == 2 && summary.longest?.id == id && summary.mood == Mood.Calm &&
@@ -72,7 +74,7 @@ class SelfTest : BroadcastReceiver() {
         for (f in platformFailures) failed += "C++: $f"
         checks += 8
         store.clear()
-        val line = "bridge self-test: $checks checks, ${failed.size} failed"
+        val line = "bridge self-test: ${store.language()}: $checks checks, ${failed.size} failed"
         for (f in failed) Log.e("kiln-bridge", "failed: $f")
         Log.i("kiln-bridge", line)
     }

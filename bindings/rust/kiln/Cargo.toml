@@ -32,3 +32,8 @@ crate-type = ["cdylib"]
 [[test]]
 name = "screens"
 required-features = ["test", "database"]
+
+# The examples of docs/rust.md.
+[[test]]
+name = "guide"
+required-features = ["test", "database", "glass", "navigation", "paging", "constraint"]

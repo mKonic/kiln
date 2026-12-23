@@ -15,6 +15,7 @@ crate::__kiln_callback!(sys::kiln_fn_credential_answer, (a0: *mut sys::kiln_cred
 crate::__kiln_callback!(sys::kiln_fn_found_position, (a0: bool, a1: *mut sys::kiln_position) -> ());
 crate::__kiln_callback!(sys::kiln_fn_grants, (a0: *mut sys::kiln_grants) -> ());
 crate::__kiln_callback!(sys::kiln_fn_haptic_feedback_type, (a0: sys::kiln_haptic_feedback_type) -> ());
+crate::__kiln_callback!(sys::kiln_fn_http_exchange, (a0: *mut sys::kiln_http_exchange) -> ());
 crate::__kiln_callback!(sys::kiln_fn_http_piece, (a0: *mut sys::kiln_http_piece) -> ());
 crate::__kiln_callback!(sys::kiln_fn_http_response, (a0: *mut sys::kiln_http_response) -> ());
 crate::__kiln_callback!(sys::kiln_fn_image_colors, (a0: *mut sys::kiln_image_colors) -> ());
@@ -57,6 +58,7 @@ pub type DocumentList = sys::kiln_document_list;
 pub type ExtraValues = sys::kiln_extra_values;
 pub type Grants = sys::kiln_grants;
 pub type HeldKeys = sys::kiln_held_keys;
+pub type HttpExchange = sys::kiln_http_exchange;
 pub type HttpPiece = sys::kiln_http_piece;
 pub type HttpResponse = sys::kiln_http_response;
 pub type ImageColors = sys::kiln_image_colors;
@@ -1059,6 +1061,7 @@ pub trait HttpResponseMethods: Copy {
     fn body_bytes(self) -> Vec<u8>;
     fn problem(self) -> String;
     fn header_names(self) -> Vec<String>;
+    fn header_values(self) -> Vec<String>;
     fn header(self, name: impl std::fmt::Display) -> Vec<String>;
 }
 impl HttpResponseMethods for *mut sys::kiln_http_response {
@@ -1071,6 +1074,7 @@ impl HttpResponseMethods for *mut sys::kiln_http_response {
     fn body_bytes(self) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_http_response_body_bytes(self, items, capacity) }) }
     fn problem(self) -> String { crate::from_c(unsafe { sys::kiln_http_response_problem(self) }) }
     fn header_names(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_http_response_header_names(self, items, capacity) }) }
+    fn header_values(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_http_response_header_values(self, items, capacity) }) }
     fn header(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_http_response_header(self, keep.str(name.to_string()), items, capacity) }) }
 }
 /// What a `*mut sys::kiln_http_piece` can do.
@@ -1083,6 +1087,41 @@ impl HttpPieceMethods for *mut sys::kiln_http_piece {
     fn size(self) -> i32 { unsafe { sys::kiln_http_piece_size(self) } }
     fn bytes(self) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_http_piece_bytes(self, items, capacity) }) }
     fn text(self) -> String { crate::from_c(unsafe { sys::kiln_http_piece_text(self) }) }
+}
+/// What a `*mut sys::kiln_http_exchange` can do.
+pub trait HttpExchangeMethods: Copy {
+    fn url(self) -> String;
+    fn method(self) -> String;
+    fn header_names(self) -> Vec<String>;
+    fn header_values(self) -> Vec<String>;
+    fn header(self, name: impl std::fmt::Display) -> Vec<String>;
+    fn body_bytes(self) -> Vec<u8>;
+    fn body_file(self) -> String;
+    fn connect_timeout_ms(self) -> i32;
+    fn read_timeout_ms(self) -> i32;
+    fn is_cancelled(self) -> bool;
+    fn add_header(self, name: impl std::fmt::Display, value: impl std::fmt::Display);
+    fn respond_with(self, status: i32, status_text: impl std::fmt::Display);
+    fn respond(self, status: i32);
+    fn write_body(self, bytes: &[u8]) -> bool;
+    fn fail(self, problem: impl std::fmt::Display, message: impl std::fmt::Display);
+}
+impl HttpExchangeMethods for *mut sys::kiln_http_exchange {
+    fn url(self) -> String { crate::from_c(unsafe { sys::kiln_http_exchange_url(self) }) }
+    fn method(self) -> String { crate::from_c(unsafe { sys::kiln_http_exchange_method(self) }) }
+    fn header_names(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_http_exchange_header_names(self, items, capacity) }) }
+    fn header_values(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_http_exchange_header_values(self, items, capacity) }) }
+    fn header(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_http_exchange_header(self, keep.str(name.to_string()), items, capacity) }) }
+    fn body_bytes(self) -> Vec<u8> { crate::listed(|items, capacity| unsafe { sys::kiln_http_exchange_body_bytes(self, items, capacity) }) }
+    fn body_file(self) -> String { crate::from_c(unsafe { sys::kiln_http_exchange_body_file(self) }) }
+    fn connect_timeout_ms(self) -> i32 { unsafe { sys::kiln_http_exchange_connect_timeout_ms(self) } }
+    fn read_timeout_ms(self) -> i32 { unsafe { sys::kiln_http_exchange_read_timeout_ms(self) } }
+    fn is_cancelled(self) -> bool { unsafe { sys::kiln_http_exchange_is_cancelled(self) } }
+    fn add_header(self, name: impl std::fmt::Display, value: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_http_exchange_add_header(self, keep.str(name.to_string()), keep.str(value.to_string())) } }
+    fn respond_with(self, status: i32, status_text: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_http_exchange_respond(self, status, keep.str(status_text.to_string())) } }
+    fn respond(self, status: i32) { unsafe { sys::kiln_http_exchange_respond(self, status, null()) } }
+    fn write_body(self, bytes: &[u8]) -> bool { unsafe { sys::kiln_http_exchange_write_body(self, bytes.as_ptr(), bytes.len()) } }
+    fn fail(self, problem: impl std::fmt::Display, message: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_http_exchange_fail(self, keep.str(problem.to_string()), keep.str(message.to_string())) } }
 }
 /// What a `*mut sys::kiln_image_colors` can do.
 pub trait ImageColorsMethods: Copy {

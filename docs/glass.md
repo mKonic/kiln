@@ -12,6 +12,8 @@ kiln_add_app(notes SOURCES main.cpp LIBS kiln_glass)
 Glass is for what sits above the content, such as bars, buttons and menus. The content itself
 is better without it.
 
+In Rust: [Glass](rust.md#glass).
+
 ## Ready-made parts
 
 `kiln/glass/Parts.h`:

@@ -264,6 +264,12 @@ impl Package<'_> {
                 crate::build::strip(library, &stripped)
             })?;
             code.push((name, stripped));
+            for with in crate::build::companions(*abi, library) {
+                let name = format!("lib/{}/{}", abi.name(), with.file_name().unwrap().to_string_lossy());
+                let stripped = self.staging().join(&name);
+                Inputs::default().path(&with).make(&stripped, || crate::build::strip(&with, &stripped))?;
+                code.push((name, stripped));
+            }
         }
         Ok(code)
     }

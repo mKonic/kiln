@@ -210,6 +210,8 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         ui::status("Checking the Rust crate with every feature");
         ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--examples", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
             .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1").env("RUSTFLAGS", "-Dwarnings"))?;
+        ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "-p", "kiln", "--lib", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
+            .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1"))?;
     }
     if wanted(Part::Toolkit) {
         ui::status("Testing the kiln program");
@@ -220,8 +222,11 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         ui::status("Building for the desktop");
         let host = Tree::open(Target::Desktop, None)?;
         host.build(&[])?;
+        ui::status("Compiling the examples of the guides");
+        ui::output(Command::new(root.join("tools/docs-check")).args(["--examples", "--check"]).current_dir(&root))?;
+        ui::output(Command::new(root.join("tools/docs-check")).current_dir(&root))?;
         ui::status("Testing screens from Rust");
-        ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "-p", "kiln", "--features", "test,database", "--test", "screens", "--manifest-path"])
+        ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "-p", "kiln", "--features", "test,database,glass,navigation,paging,constraint", "--test", "screens", "--test", "guide", "--manifest-path"])
             .arg(root.join("bindings/rust/Cargo.toml")).arg("--target-dir").arg(root.join("build/rust")).env("KILN_BUILD_DIR", &host.dir).env_remove("KILN_LINKED"))?;
         programs.push(("desktop", host.dir.clone()));
     }
@@ -279,9 +284,17 @@ fn lint() -> Result<()> {
     Ok(())
 }
 
+/// The bridge's checks from C++, C and Rust: three samples with the same Kotlin.
 fn bridge_test(device: &device::Device) -> Result<()> {
-    let sample = Project::load(&env::root().join("samples/bridge"))?;
-    let apk = crate::build::apk(&sample, &crate::build::Options { debug: false, ..Default::default() }, &[device.abi()?], None)?;
+    for sample in ["bridge", "bridge-c", "bridge-rust"] {
+        println!("{sample}");
+        bridge_test_of(device, &Project::load(&env::root().join("samples").join(sample))?)?;
+    }
+    Ok(())
+}
+
+fn bridge_test_of(device: &device::Device, sample: &Project) -> Result<()> {
+    let apk = crate::build::apk(sample, &crate::build::Options { debug: false, ..Default::default() }, &[device.abi()?], None)?;
     ui::output(device.adb().arg("install").arg("-r").arg(&apk))?;
     let package = &sample.app.package;
     device.shell(&format!("am force-stop {package}"))?;

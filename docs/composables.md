@@ -3,6 +3,8 @@
 A kiln UI is a tree of composable calls. When state they read changes, kiln runs the
 affected calls again and updates the screen. This is called recomposition.
 
+In Rust: [State](rust.md#state).
+
 ## Composables
 
 A composable is a function that emits UI by calling other composables:

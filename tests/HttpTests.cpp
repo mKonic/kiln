@@ -323,6 +323,27 @@ TEST(HttpCancellingTheTaskAbortsTheTransfer) {
 }
 #endif
 
+#if !defined(__ANDROID__)
+// An answer in pieces: a good one through the sink, another one with its body.
+TEST(HttpStreamsOnlyAGoodAnswer) {
+    Server server;
+    for (const bool good : { true, false }) {
+        std::string pieces;
+        std::optional<HttpResponse> got;
+        rt::Job job = rt::Launch(rt::Dispatcher::Main(), [](std::string url, std::string* into, std::optional<HttpResponse>* out) -> rt::Task<> {
+            auto fetch = Fetch({ .url = std::move(url) });
+            fetch.state->call->bodySink = [into](int, std::int64_t, std::span<const std::uint8_t> bytes) { into->append(bytes.begin(), bytes.end()); return true; };
+            *out = co_await fetch;
+        }(server.Url(good ? "/hello" : "/missing"), &pieces, &got));
+        for (int i = 0; i < 5000 && !got; ++i) {
+            rt::Dispatcher::Main().RunPending();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        CHECK(got && got->status == (good ? 200 : 404) && pieces == (good ? "hello" : "") && got->body == (good ? "" : "nothing here"));
+    }
+}
+#endif
+
 TEST(HttpEngineCanBeReplaced) {
     struct Fake final : HttpEngine {
         HttpResponse Execute(const HttpRequest& request, HttpCall&) override {

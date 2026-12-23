@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use object::write::{Object as Writer, Symbol, SymbolSection};
 use object::{Object, ObjectSection, ObjectSymbol, SectionKind, SymbolFlags, SymbolKind, SymbolScope, SymbolSection as Home};
 
-use crate::cmake::{Abi, Target, Tree};
+use crate::cmake::{Target, Tree};
 use crate::env::Android;
 use crate::ui;
 use connect::Connection;
@@ -521,10 +521,7 @@ impl Tools {
         match target {
             Target::Android { abi, .. } => {
                 let android = Android::find()?;
-                let triple = match abi {
-                    Abi::Arm64 => "aarch64-linux-android",
-                    Abi::X86_64 => "x86_64-linux-android",
-                };
+                let triple = abi.triple();
                 let libraries = android.ndk.join("toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib").join(triple);
                 let mut archives = vec![libraries.join("libc++_static.a"), libraries.join("libc++abi.a")];
                 archives.push(compiler_library(Command::new(android.llvm("clang++")).arg(format!("--target={triple}")))?);

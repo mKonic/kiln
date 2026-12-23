@@ -412,3 +412,5 @@ namespace kiln::jvm {
     }
 
 }
+
+extern "C" bool kiln_parts_ready() { return kiln::jvm::Vm() != nullptr; }

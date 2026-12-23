@@ -1,0 +1,16 @@
+[package]
+name = "bridge-rust"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "lib"]
+
+[dependencies]
+kiln = { path = "../../bindings/rust/kiln" }
+
+[build-dependencies]
+kiln-build = { path = "../../bindings/rust/kiln-build" }
+
+[workspace]

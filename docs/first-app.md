@@ -3,6 +3,8 @@
 This page builds a small counter app with a top app bar, a switch, a button and a list
 that grows each time you press it.
 
+In Rust: [The first app](rust.md#the-first-app).
+
 ## Create the app
 
 In the folder where you keep your projects:
@@ -158,7 +160,8 @@ kiln_add_app(counter
 * Add source files to `SOURCES` as the app grows.
 * `LIBS` takes any CMake target. The file is ordinary CMake, so a library the app needs can
   be added above `kiln_add_app` with `add_subdirectory` or `FetchContent`, and is then built
-  for each ABI with the app.
+  for each ABI with the app. [Using other libraries](libraries.md) has examples, also for Maven
+  libraries and Rust crates.
 
 ## Publish it
 

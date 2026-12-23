@@ -36,6 +36,12 @@ impl Theme {
 /// The theme's colours here.
 #[track_caller]
 pub fn colors() -> sys::kiln_m3_color_scheme { material_theme_color_scheme() }
+/// The theme's text styles here: `m3::text("Title").style(m3::typography().headline_medium)`.
+#[track_caller]
+pub fn typography() -> sys::kiln_m3_typography { material_theme_typography() }
+/// The theme's shapes here.
+#[track_caller]
+pub fn shapes() -> sys::kiln_m3_shapes { material_theme_shapes() }
 
 /// A text as the content of what holds one.
 macro_rules! label { ($($t:ident),* $(,)?) => { $(impl $t {

@@ -35,6 +35,8 @@ extern "C" {
     [[gnu::weak]] void kiln_part_shortcuts();
     [[gnu::weak]] void kiln_part_speech();
     [[gnu::weak]] void kiln_part_vibration();
+    // Whether there is a Java VM yet to install a part with.
+    [[gnu::weak]] bool kiln_parts_ready();
 
     // Parts the system can call before the app does, in a process it starts for them: installed as
     // the library loads. The names are entries of the list that is read then.
@@ -50,6 +52,8 @@ namespace kiln::detail {
     void NeedPlatformPart() {
         static std::atomic<bool> installed{ false };
         if (installed.load(std::memory_order_acquire)) return;
+        // Code of the app's that runs as its library loads, before JNI_OnLoad: the next use installs it.
+        if (kiln_parts_ready && !kiln_parts_ready()) return;
         // Installing sets the host, which comes here again.
         static std::recursive_mutex mutex;
         static bool installing = false;
