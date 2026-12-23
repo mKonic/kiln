@@ -3,6 +3,7 @@
 #include "Check.h"
 
 #include "kiln/foundation/VideoSurface.h"
+#include "kiln/foundation/capture/Capture.h"
 #include "kiln/graphics/Image.h"
 #include "kiln/ui/Pointer.h"
 #include "kiln/media/Camera.h"
@@ -4345,6 +4346,76 @@ TEST(CameraMixPreviewFollowsAReplacedMix) {
         rule.WaitForIdle();
         CHECK(stages.back()->preview == &windows[i]);
     }
+}
+
+// The cameras of a screen that goes are let go after the next one is composed, or after its exit
+// animation: what the next one asked for opens then.
+TEST(CameraScreensWithOneAndTwoCamerasFollowEachOther) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
+    struct Stage final : media::detail::CameraCompositor {
+        int window = 0;
+        ui::PlatformSurface Input(int) const override { return { const_cast<int*>(&window) }; }
+        bool SetPreview(ui::PlatformSurface, const media::detail::CameraLayerTransforms&) override { return true; }
+        bool SetEncoder(ui::PlatformSurface, const media::detail::CameraLayerTransforms&) override { return true; }
+        bool SetComposition(std::span<const CameraCompositionSettings>) override { return true; }
+        void Close() override {}
+    };
+    SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{ { "0", "1" } }; });
+    int opened = 0, closed = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "0", .facing = LensFacing::Back, .sensorOrientation = 90, .previewSizes = { { 640, 480 } } },
+            { .id = "1", .facing = LensFacing::Front, .sensorOrientation = 270, .previewSizes = { { 640, 480 } } },
+        }; },
+        .open = [&](const std::string&, CameraHost::Callbacks) { return std::uint64_t(++opened); },
+        .configure = [](std::uint64_t, const CameraOutputs&, const CameraRequest&) { return true; },
+        .close = [&](std::uint64_t) { ++closed; },
+        .createCompositor = [&](std::span<const ui::IntSize>, kiln::Function<void()>) { return std::make_shared<Stage>(); },
+    });
+    enum { None, One, Pair, Mix };
+    rt::State<int> screen{ None }, leaving{ None };
+    std::array<std::string, 4> error;
+    int composed = 0;
+    kiln::test::ComposeUiTest rule({ .windowSize = { 400, 800 } });
+    rule.SetContent([&] {
+        for (int s : { One, Pair, Mix }) {
+            if (screen.Get() != s && leaving.Get() != s) continue;
+            rt::Composition::Current()->Section([&, s] {
+                ++composed;
+                if (s == One) error[s] = foundation::capture::RememberCamera("0").Status().errorMessage;
+                if (s == Pair) error[s] = foundation::capture::RememberCameraPair("0", {}, "1", {}).Error();
+                if (s == Mix) error[s] = foundation::capture::RememberCameraMix("0", "1", {}).Error();
+            }, s);
+        }
+    });
+    int from = None;
+    for (int to : { One, Pair, Mix, Pair, One, Mix, One }) {
+        for (bool animated : { false, true }) {
+            if (animated && from == None) continue;
+            if (animated) {           // there and back, with both screens there for a while
+                leaving.Set(to);
+                screen.Set(from);
+                rule.WaitForIdle();
+                CHECK(!error[from].empty());
+                const int before = composed;
+                rule.WaitForIdle();
+                CHECK_EQ(composed, before);
+                leaving.Set(None);
+            } else {
+                screen.Set(to);
+            }
+            rule.WaitForIdle();
+            CHECK_EQ(error[animated ? from : to], std::string());
+            CHECK_EQ(opened - closed, (animated ? from : to) == One ? 1 : 2);
+        }
+        screen.Set(to);
+        rule.WaitForIdle();
+        CHECK_EQ(error[to], std::string());
+        from = to;
+    }
+    screen.Set(None);
+    rule.WaitForIdle();
+    CHECK_EQ(opened, closed);
 }
 
 TEST(CameraConcurrentEffectsRouteOnlyTheirTargetWithSingleRotation) {

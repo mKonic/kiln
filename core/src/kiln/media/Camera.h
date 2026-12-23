@@ -855,6 +855,8 @@ namespace kiln::media {
     // main thread; a control on a camera that is not open fails with OperationCanceled.
     namespace detail {
         struct ConcurrentOpen;
+        // Whether open cameras keep others from opening: two together, or, for two, a single one too.
+        bool CamerasHeld(bool forTwo);
         // Foundation can disconnect exactly the surface it mounted, even if a camera was replaced.
         MeteringPoint DisplayPreviewMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror, ui::IntSize preview);
         MeteringPoint ViewPortMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror,

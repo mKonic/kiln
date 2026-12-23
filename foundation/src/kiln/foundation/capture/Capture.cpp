@@ -328,15 +328,35 @@ namespace kiln::foundation::capture {
 
         // Remember normally retires the old value after composition. A camera must be
         // closed before its replacement opens, including when a pair shares a lens.
+        //
+        // Those of content that goes away close after composition, or after its exit animation: until
+        // then two cameras and a single one keep each other from opening. What was refused for that
+        // reads this state, and is opened again when a camera was let go.
+        rt::State<int>& LetGo() { static auto* s = new rt::State<int>(0); return *s; }
         template<typename T, typename Open>
         T& Kept(rt::Keys keys, rt::Key key, Open open) {
-            struct Session { rt::Keys keys; std::unique_ptr<T> value; };
+            constexpr bool two = !std::is_same_v<T, media::Camera>;
+            struct Session {
+                rt::Keys keys;
+                std::unique_ptr<T> value;
+                bool refused = false;
+                int asOf = 0;
+                ~Session() { Close(); }
+                void Close() {
+                    if (!value) return;
+                    value.reset();
+                    if (!refused) LetGo().Set(LetGo().Peek() + 1);
+                }
+            };
             auto& session = Current().RememberNew<Session>({}, key);
-            if (!session.value || session.keys != keys) {
-                session.value.reset();
+            if (!session.value || session.keys != keys || (session.refused && session.asOf != LetGo().Get())) {
+                session.Close();
+                session.refused = media::detail::CamerasHeld(two);
+                session.asOf = LetGo().Peek();
                 session.value = open();
                 session.keys = std::move(keys);
             }
+            if (session.refused) (void)LetGo().Get();
             return *session.value;
         }
     }

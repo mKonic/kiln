@@ -2858,6 +2858,14 @@ namespace kiln::media {
         }
     }
 
+    bool detail::CamerasHeld(bool forTwo) {
+        if (auto active = g_ConcurrentOpen.lock(); active && !active->stopped) return true;
+        return forTwo && std::ranges::any_of(g_SingleCameras, [](const auto& weak) {
+            auto single = weak.lock();
+            return single && !single->disposed && single->state.Value().type != CameraState::Type::Closed;
+        });
+    }
+
     std::unique_ptr<ConcurrentCamera> ConcurrentCamera::Open(std::array<ConcurrentCameraConfig, 2> configs, CameraError* error) {
         auto fail = [&](CameraError::Kind kind, std::string message) -> std::unique_ptr<ConcurrentCamera> {
             if (error) *error = { kind, std::move(message) };
@@ -2872,12 +2880,9 @@ namespace kiln::media {
         if (pair == groups.end()) return fail(CameraError::Kind::IllegalArgument, "These IDs don't form a declared concurrent camera pair.");
         if (!detail::ConcurrentCameraFeatureAvailable() || !Host().open || !Host().configure || !Host().close)
             return fail(CameraError::Kind::IllegalState, "Concurrent cameras are not supported on this platform.");
-        if (auto active = g_ConcurrentOpen.lock(); active && !active->stopped)
+        if (detail::CamerasHeld(false))
             return fail(CameraError::Kind::IllegalState, "Release the active concurrent camera group first.");
-        if (std::ranges::any_of(g_SingleCameras, [](const auto& weak) {
-                auto single = weak.lock();
-                return single && !single->disposed && single->state.Value().type != CameraState::Type::Closed;
-            })) return fail(CameraError::Kind::IllegalState, "Release the active single cameras first.");
+        if (detail::CamerasHeld(true)) return fail(CameraError::Kind::IllegalState, "Release the active single cameras first.");
         for (const auto& config : configs) {
             const auto& info = (*pair)[(*pair)[0].id == config.cameraId ? 0 : 1];
             const auto& opts = config.options;

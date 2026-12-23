@@ -272,7 +272,7 @@ core/runtime/Saveable.h
 core/runtime/State.h
     functions: RequireWritable
     Observation: ApplyChanges HasPendingChanges SetChangeListener Track TrackReadOnly
-    State: Peek Update
+    State: Update
 
 core/runtime/Task.h
     Delay: ms
