@@ -18,6 +18,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace kiln::constraintlayout::detail {
 
@@ -139,7 +140,16 @@ namespace kiln::constraintlayout::detail {
             m_State.setRtl(scope.Direction() == ui::LayoutDirection::Rtl);
 
             ResetMeasureState();
-            if (constraintSet.IsDirty(measurables)) {
+            // (Upstream asks only the set, and so misses one that another layout has applied.)
+            Applied now{ constraintSet.Revision(), density, scope.Direction(), {} };
+            bool named = true;
+            for (ui::Measurable* measurable : measurables) {
+                const std::string* id = foundation::LayoutIdOf(*measurable);
+                named = named && id != nullptr;
+                now.children.push_back(id ? *id : std::string());
+            }
+            if (constraintSet.IsDirty(measurables) || !named || now != m_Applied) {
+                m_Applied = std::move(now);
                 m_State.reset();
                 constraintSet.ApplyTo(m_State, measurables);
                 BuildMapping(measurables);
@@ -273,6 +283,15 @@ namespace kiln::constraintlayout::detail {
             place.PlaceWithLayer(placeable, frame.left, frame.top, foundation::PlacementLayer(layer), zIndex);
         }
 
+        // What m_State and m_Root were made from.
+        struct Applied {
+            std::uint64_t revision = 0;
+            float density = 0;
+            ui::LayoutDirection direction = ui::LayoutDirection::Ltr;
+            std::vector<std::string> children;
+            bool operator==(const Applied&) const = default;
+        };
+        Applied m_Applied;
         ConstraintWidgetContainer m_Root{ 0, 0 };
         ComposeState m_State;
         std::unordered_map<ui::Measurable*, ui::Placeable*> m_Placeables;

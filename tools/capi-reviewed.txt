@@ -10,7 +10,7 @@ constraintlayout/constraintlayout/ConstraintLayout.h
     BaselineAnchor: id reference
     ConstrainScope: CenterAround*2 ContainerObject LinkTo*3 id parent
     ConstrainScope::Property: Get
-    ConstraintSet: ApplyTo*2 Equals IsDirty Override
+    ConstraintSet: ApplyTo*2 Equals IsDirty Override Revision
     ConstraintSetScope: CreateRefFor CreateRefsFor*2
     Dimension: AsCLElement
     FlowParams: Padding*2

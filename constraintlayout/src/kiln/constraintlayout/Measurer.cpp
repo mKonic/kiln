@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <any>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <unordered_map>
@@ -81,20 +82,21 @@ namespace kiln::constraintlayout {
         public:
             JsonConstraintSet(std::string content, std::shared_ptr<ConstraintSet> extendFrom, std::string overrideVariables)
                 : DerivedConstraintSet(std::move(extendFrom)), m_Content(std::move(content)), m_OverrideVariables(std::move(overrideVariables)) {}
-            bool IsDirty(std::span<ui::Measurable* const>) override { return m_Dirty; }
+            bool IsDirty(std::span<ui::Measurable* const>) override { return m_Failed; }
+            std::uint64_t Revision() const override { return std::max(m_Revision, m_ExtendFrom ? m_ExtendFrom->Revision() : 0); }
             void ApplyToState(core::state::State& state) override {
                 core::state::ConstraintSetParser::LayoutVariables layoutVariables;
                 ApplyLayoutVariables(layoutVariables);
                 try {
                     core::state::ConstraintSetParser::parseJSON(m_Content, state, layoutVariables);
-                    m_Dirty = false;
+                    m_Failed = false;
                 } catch (const std::exception&) {
-                    m_Dirty = true;
+                    m_Failed = true;
                 }
             }
             void Override(const std::string& name, float value) override {
                 m_Overridden.put(name, value);
-                m_Dirty = true;
+                m_Revision = NextRevision();
             }
             void ApplyTo(core::state::Transition& transition, int type) override {
                 core::state::ConstraintSetParser::LayoutVariables layoutVariables;
@@ -125,7 +127,12 @@ namespace kiln::constraintlayout {
             std::string m_Content;
             std::string m_OverrideVariables;
             core::JavaHashMap<float> m_Overridden;
-            bool m_Dirty = true;
+            static std::uint64_t NextRevision() {
+                static std::atomic<std::uint64_t> last{ 0 };
+                return ++last;
+            }
+            std::uint64_t m_Revision = NextRevision();
+            bool m_Failed = false;
         };
 
         // RawConstraintSet: a copy of the inline DSL's constraints (animateChanges).

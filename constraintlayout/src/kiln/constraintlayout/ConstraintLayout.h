@@ -489,6 +489,9 @@ namespace kiln::constraintlayout {
         virtual ~ConstraintSet() = default;
         virtual void ApplyTo(core::state::State& state, std::span<ui::Measurable* const> measurables) = 0;
         virtual bool IsDirty(std::span<ui::Measurable* const>) { return true; }
+        // Another number for every set and every change to one. A set may be used by several layouts, and a
+        // layout by several sets in turn, so it is the layout that remembers what it applied last.
+        virtual std::uint64_t Revision() const { return 0; }
         // Replaces a variable of a JSON constraint set.
         virtual void Override(const std::string& /*name*/, float /*value*/) {}
         virtual bool Equals(const ConstraintSet& other) const { return this == &other; }

@@ -3,6 +3,7 @@
 // test window's.
 #include "ConstraintLayoutComposeSupport.h"
 
+#include "kiln/constraintlayout/MotionLayout.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Scroll.h"
 
@@ -1445,4 +1446,65 @@ TEST(ClLayout_testAnimateChanges_withInlineDsl) {
     t.MainClock().autoAdvance = true;
     t.WaitForIdle();
     CHECK(expectedEndPosition == box0Position);
+}
+
+// Kiln's own: a remembered JSON set belongs to no layout, so each must apply it for itself.
+namespace {
+    const char* const kNear = "{a:{width:60,height:32,start:['parent','start',12],top:['parent','top',8]}}";
+    const char* const kFar = "{a:{width:60,height:32,start:['parent','start',112],top:['parent','top',8]}}";
+}
+TEST(ClLayout_jsonSetIsSharedByLayouts) {
+    test::ComposeUiTest t;
+    Content(t, [] {
+        auto nearSet = RememberConstraintSet(kNear), farSet = RememberConstraintSet(kFar);
+        foundation::Column({}, [&] {
+            ConstraintLayout(nearSet, SizeMod({}, Dp(300), Dp(100)), [] { Box(LayoutTestId({}, "a")); });
+            Box(foundation::TestTag({}, "second"), foundation::Alignment::TopStart(), false, [&] {
+                ConstraintLayout(nearSet, SizeMod({}, Dp(300), Dp(100)), [] { Box(foundation::LayoutId(foundation::TestTag({}, "again"), "a")); });
+            });
+            MotionLayout(nearSet, farSet, 0.5f, SizeMod({}, Dp(300), Dp(100)), [](MotionLayoutScope&) {
+                Box(foundation::LayoutId(foundation::TestTag({}, "moving"), "a"));
+            });
+        });
+    });
+    t.WaitForIdle();
+    CHECK(PositionIs(t, "a", 12, 8) && WidthIs(t, "a", 60) && HeightIs(t, "a", 32));
+    CHECK(PositionIs(t, "again", 12, 108) && WidthIs(t, "again", 60));
+    CHECK(PositionIs(t, "moving", 62, 208) && WidthIs(t, "moving", 60));
+}
+TEST(ClLayout_jsonSetsTakeTurns) {
+    test::ComposeUiTest t;
+    rt::State<bool> isFar(false), more(false);
+    rt::State<ui::LayoutDirection> direction(ui::LayoutDirection::Ltr);
+    rt::State<float> density(t.Density());
+    std::shared_ptr<ConstraintSet> nearSet = MakeConstraintSet(kNear), farSet = MakeConstraintSet(kFar);
+    Content(t, [&] {
+        auto* c = rt::Composition::Current();
+        c->Provide(ui::LocalLayoutDirection, direction.Get(), [&] {
+            c->Provide(ui::LocalDensity, ui::Density{ density.Get(), 1 }, [&] {
+                ConstraintLayout(isFar.Get() ? farSet : nearSet, SizeMod({}, Dp(300), Dp(100)), [&] {
+                    Box(LayoutTestId({}, "a"));
+                    if (more.Get()) Box(SizeMod(LayoutTestId({}, "b"), Dp(10), Dp(10)));
+                });
+            });
+        });
+    });
+    t.WaitForIdle();
+    CHECK(PositionIs(t, "a", 12, 8));
+    for (bool f : { true, false, true, false }) {
+        isFar.Set(f);
+        t.WaitForIdle();
+        CHECK(PositionIs(t, "a", f ? 112 : 12, 8));
+    }
+    more.Set(true);
+    t.WaitForIdle();
+    CHECK(WidthIs(t, "b", 10));
+    direction.Set(ui::LayoutDirection::Rtl);
+    t.WaitForIdle();
+    CHECK(PositionIs(t, "a", 300 - 12 - 60, 8));
+    direction.Set(ui::LayoutDirection::Ltr);
+    density.Set(t.Density() * 2);
+    t.WaitForIdle();
+    // In the layout's own dp: as before, and half of it with the pixels of the old density.
+    CHECK(PositionIs(t, "a", 12, 8) && WidthIs(t, "a", 60));
 }
