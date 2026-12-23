@@ -60,6 +60,7 @@ namespace kiln::material3 {
     }
 
     rt::Task<> SheetState::AnimateTo(SheetValue target, anim::SpecPtr spec) {
+        if (!spec) spec = target == SheetValue::Hidden ? hideMotionSpec : showMotionSpec;
         co_await m_Anchored.AnimateTo(target, std::move(spec));
     }
 

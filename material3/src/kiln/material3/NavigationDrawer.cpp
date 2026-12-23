@@ -311,7 +311,10 @@ namespace kiln::material3 {
 
     rt::Task<> DrawerState::Open() { co_await AnimateTo(DrawerValue::Open, openDrawerMotionSpec); }
     rt::Task<> DrawerState::Close() { co_await AnimateTo(DrawerValue::Closed, closeDrawerMotionSpec); }
-    rt::Task<> DrawerState::AnimateTo(DrawerValue target, anim::SpecPtr spec) { co_await m_Anchored.AnimateTo(target, std::move(spec)); }
+    rt::Task<> DrawerState::AnimateTo(DrawerValue target, anim::SpecPtr spec) {
+        if (!spec) spec = target == DrawerValue::Open ? openDrawerMotionSpec : closeDrawerMotionSpec;
+        co_await m_Anchored.AnimateTo(target, std::move(spec));
+    }
     rt::Task<> DrawerState::SnapTo(DrawerValue target) { co_await m_Anchored.SnapTo(target); }
 
     rt::Saver<std::shared_ptr<DrawerState>> DrawerState::Saver(kiln::Function<bool(DrawerValue)> confirmStateChange) {

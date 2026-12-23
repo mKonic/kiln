@@ -255,10 +255,12 @@ namespace kiln::foundation {
     }
 
     float AnimateFloat(InfiniteTransition& t, float initial, float target, anim::SpecPtr spec) {
+        if (!spec) spec = anim::InfiniteRepeatable(nullptr);
         return spec->ValueAt(t.playTime.Get(), { initial, 0, 0, 0 }, { target, 0, 0, 0 }, {}, 1)[0];
     }
 
     ui::Color AnimateColor(InfiniteTransition& t, ui::Color initial, ui::Color target, anim::SpecPtr spec) {
+        if (!spec) spec = anim::InfiniteRepeatable(nullptr);
         const auto a = ui::ToOklab(initial), b = ui::ToOklab(target);
         const anim::Vec v = spec->ValueAt(t.playTime.Get(), { a[0], a[1], a[2], a[3] }, { b[0], b[1], b[2], b[3] }, {}, 4);
         return ui::FromOklab({ v[0], v[1], v[2], v[3] });

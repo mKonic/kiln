@@ -68,6 +68,7 @@ namespace kiln::material3 {
 
         // Internal.
         bool Confirm(SheetValue v) const { return !m_Confirm || m_Confirm(v); }
+        // No spec: as the sheet shows and hides.
         rt::Task<> AnimateTo(SheetValue target, anim::SpecPtr spec);
         KILN_INTERNAL foundation::AnchoredDraggableState<SheetValue>& Anchored() { return m_Anchored; }
         KILN_INTERNAL const foundation::AnchoredDraggableState<SheetValue>& Anchored() const { return m_Anchored; }

@@ -496,7 +496,7 @@ namespace kiln::anim {
     SpecPtr KeyframesWithSpline(int d, std::vector<Keyframe> k, int delay, float bias) {
         return std::make_shared<MonoSplineSpec>(d, std::move(k), delay, bias);
     }
-    SpecPtr Repeatable(int it, SpecPtr s, RepeatMode m, std::int64_t off) { return std::make_shared<RepeatableSpec>(it, std::move(s), m, off); }
+    SpecPtr Repeatable(int it, SpecPtr s, RepeatMode m, std::int64_t off) { return std::make_shared<RepeatableSpec>(it, s ? std::move(s) : Tween(), m, off); }
 
     SpecPtr Tween(int d, int delay, Easing e) { return std::make_shared<TweenSpec>(d, delay, std::move(e)); }
     bool detail::HasStraightPath(const SpecPtr& spec) {
@@ -522,10 +522,11 @@ namespace kiln::anim {
                 std::int64_t m_D;
             };
         }
-        SpecPtr Delayed(SpecPtr spec, std::int64_t startDelayNanos) { return std::make_shared<StartDelaySpec>(std::move(spec), startDelayNanos); }
+        SpecPtr Delayed(SpecPtr spec, std::int64_t startDelayNanos) { return std::make_shared<StartDelaySpec>(spec ? std::move(spec) : Spring(), startDelayNanos); }
     }
 
     SpecPtr InfiniteRepeatable(SpecPtr s, RepeatMode m, std::int64_t off) {
+        if (!s) s = Tween();
         // InfiniteRepeatableSpec's init: a duration-based spec with no time at all would never
         // advance (springs and other specs are not checked, as upstream).
         const bool durationBased = dynamic_cast<const TweenSpec*>(s.get()) || dynamic_cast<const SnapSpec*>(s.get()) ||

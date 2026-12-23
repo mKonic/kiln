@@ -69,6 +69,7 @@ extern "C" {
     void capi_m3_snackbar(void* user);
     void capi_m3_show_snackbar(void);
     void capi_m3_dismiss_snackbar(void);
+    int capi_m3_snackbar_showing(void);
     void capi_m3_app_bar(void* user);
     float capi_bar_height_offset(void);
     extern int capi_volition_dropped;
@@ -426,6 +427,112 @@ TEST(CApiCarouselScrollStaysProtectedUntilItsFrameStepCompletes) {
     CHECK(!kiln_m3_carousel_state_is_scrolling(state));
 }
 
+// A NULL animation spec is the default movement, whatever is animated.
+TEST(CApiAnimationsWithoutASpecMoveByTheDefault) {
+    kiln_float_animatable *number = nullptr, *flung = nullptr;
+    kiln_offset_animatable* place = nullptr;
+    kiln_color_animatable* tint = nullptr;
+    kiln_anchored_drag_state* drag = nullptr;
+    kiln_seekable_states* seek = nullptr;
+    kiln_transformable_state* zooming = nullptr;
+    kiln_scroll_state* scroll = nullptr;
+    kiln_scroll_animator* scroller = nullptr;
+    kiln_infinite_transition* endless = nullptr;
+    float zoom = 1, lowest = 1, highest = 0;
+    int ends = 0;
+    Harness h;
+    h.composition.SetContent([&] {
+        number = kiln_remember_float_animatable(KILN_HERE, 0);
+        flung = kiln_remember_float_animatable(KILN_HERE, 0);
+        place = kiln_remember_offset_animatable(KILN_HERE, { 0, 0 });
+        tint = kiln_remember_color_animatable(KILN_HERE, KILN_ARGB(0xFF000000));
+        drag = kiln_remember_anchored_drag_state(KILN_HERE, 0, {});
+        const kiln_drag_anchor anchors[] = { { 0, 0 }, { 1, 80 } };
+        kiln_anchored_drag_state_set_anchors(drag, anchors, 2);
+        seek = kiln_remember_seekable_states(KILN_HERE, 0);
+        kiln_remember_seekable_transition(KILN_HERE, seek);
+        zooming = kiln_remember_transformable_state(KILN_HERE, kpp::fn<kiln_fn_transform_gesture>([&](const kiln_transform_gesture* g) { zoom *= g->zoom; }));
+        endless = kiln_remember_infinite_transition(KILN_HERE);
+        const float v = kiln_infinite_transition_float(endless, 0, 1, nullptr);
+        kiln_infinite_transition_tint(endless, KILN_ARGB(0xFF000000), KILN_ARGB(0xFFFFFFFF), nullptr);
+        lowest = std::min(lowest, v);
+        highest = std::max(highest, v);
+        scroll = kiln_remember_scroll_state(KILN_HERE, 0);
+        scroller = kiln_remember_scroll_animator(KILN_HERE);
+        kiln_box(KILN_HERE, kiln_mod_vertical_scroll(kiln_mod_size(nullptr, 100, 100), scroll, true), nullptr,
+                 { [](void*) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 500), nullptr, {}); }, nullptr, nullptr });
+    });
+    h.Pump();
+    const auto end = [&] { return kpp::fn<kiln_fn_animation_end>([&](kiln_animation_end) { ++ends; }); };
+    const auto done = [&] { return kpp::fn<kiln_fn>([&] { ++ends; }); };
+    kiln_float_animatable_animate_to(number, 10, nullptr, end());
+    kiln_float_animatable_fling(flung, 10, 100, nullptr, end());
+    kiln_offset_animatable_animate_to(place, { 10, 20 }, nullptr, end());
+    kiln_color_animatable_animate_to(tint, KILN_ARGB(0xFFFFFFFF), nullptr, end());
+    kiln_anchored_drag_state_animate_to(drag, 1, nullptr, done());
+    kiln_seekable_states_animate_to(seek, 1, nullptr, done());
+    kiln_transformable_state_animate_by(zooming, 2, { 0, 0 }, 0, nullptr, nullptr, nullptr, { NAN, NAN }, done());
+    kiln_scroll_animator_scroll_by(scroller, kiln_scroll_state_scrollable(scroll), 50, nullptr, kpp::fn<kiln_fn_float>([&](float) { ++ends; }));
+    h.Frames(120);
+    CHECK_EQ(ends, 8);
+    CHECK_EQ(kiln_float_animatable_value(number), 10.0f);
+    CHECK_EQ(kiln_float_animatable_value(flung), 10.0f);
+    CHECK_EQ(kiln_offset_animatable_value(place).y, 20.0f);
+    CHECK_EQ(kiln_color_animatable_value(tint), KILN_ARGB(0xFFFFFFFF));
+    CHECK_EQ(kiln_anchored_drag_state_current_value(drag), 1);
+    CHECK_EQ(kiln_seekable_states_current_state(seek), std::int64_t(1));
+    CHECK(std::abs(zoom - 2) < 0.01f);
+    CHECK_EQ(kiln_scroll_state_value(scroll), 50);
+    CHECK(lowest < 0.1f && highest > 0.9f);
+}
+
+TEST(CApiSheetDrawerAndCarouselMoveWithoutASpec) {
+    kiln_m3_sheet_state* sheet = nullptr;
+    kiln_m3_drawer_state* drawer = nullptr;
+    kiln_m3_carousel_state* carousel = nullptr;
+    int ends = 0;
+    Harness h;
+    h.composition.SetContent([&] {
+        drawer = kiln_m3_remember_drawer_state(KILN_HERE, KILN_M3_DRAWER_VALUE_CLOSED, {});
+        kiln_m3_modal_navigation_drawer_options drawerOptions;
+        kiln_m3_modal_navigation_drawer_options_init(&drawerOptions);
+        drawerOptions.drawer_state = drawer;
+        kiln_m3_modal_navigation_drawer(KILN_HERE, { [](void*) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 300), nullptr, {}); }, nullptr, nullptr },
+                                        nullptr, &drawerOptions, kpp::fn<kiln_fn>([&] {
+            sheet = kiln_m3_remember_standard_bottom_sheet_state(KILN_HERE, KILN_M3_SHEET_VALUE_PARTIALLY_EXPANDED, {}, false);
+            kiln_m3_bottom_sheet_scaffold_options options;
+            kiln_m3_bottom_sheet_scaffold_options_init(&options);
+            options.scaffold_state = kiln_m3_remember_bottom_sheet_scaffold_state(KILN_HERE, sheet, nullptr);
+            kiln_m3_bottom_sheet_scaffold(KILN_HERE, { [](void*) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 200), nullptr, {}); }, nullptr, nullptr },
+                                          nullptr, &options, kpp::fn<kiln_m3_fn_padding_values>([&](kiln_padding) {
+                carousel = kiln_m3_remember_carousel_state(KILN_HERE, 0, { [](void*) -> int32_t { return 5; }, nullptr, nullptr });
+                kiln_m3_horizontal_uncontained_carousel(KILN_HERE, carousel, 100, nullptr, {
+                    [](void*, kiln_m3_carousel_item*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
+                    nullptr, nullptr,
+                }, nullptr);
+            }));
+        }));
+    });
+    h.Pump();
+    CHECK(sheet && drawer && carousel);
+    if (!sheet || !drawer || !carousel) return;
+    const auto done = [&] { return kpp::fn<kiln_fn>([&] { ++ends; }); };
+    kiln_m3_sheet_state_animate_to(sheet, KILN_M3_SHEET_VALUE_EXPANDED, nullptr, done());
+    kiln_m3_drawer_state_animate_to(drawer, KILN_M3_DRAWER_VALUE_OPEN, nullptr, done());
+    kiln_m3_carousel_state_animate_scroll_to_item(carousel, 2, nullptr, done());
+    h.Frames(120);
+    CHECK_EQ(ends, 3);
+    CHECK_EQ(int(kiln_m3_sheet_state_current_value(sheet)), int(KILN_M3_SHEET_VALUE_EXPANDED));
+    CHECK(kiln_m3_drawer_state_is_open(drawer));
+    CHECK_EQ(kiln_pager_state_current_page(kiln_m3_carousel_state_pager(carousel)), 2);
+    kiln_m3_sheet_state_animate_to(sheet, KILN_M3_SHEET_VALUE_HIDDEN, nullptr, done());
+    kiln_m3_drawer_state_animate_to(drawer, KILN_M3_DRAWER_VALUE_CLOSED, nullptr, done());
+    h.Frames(120);
+    CHECK_EQ(ends, 5);
+    CHECK_EQ(int(kiln_m3_sheet_state_current_value(sheet)), int(KILN_M3_SHEET_VALUE_HIDDEN));
+    CHECK(!kiln_m3_drawer_state_is_open(drawer));
+}
+
 TEST(CApiScopedTaskDropsCallbacksForAMissingHandle) {
     int drops = 0;
     kiln_m3_slider_state_drag(nullptr, { [](void*, kiln_task*) { CHECK(false); }, &drops, [](void* p) { ++*static_cast<int*>(p); } },
@@ -480,7 +587,9 @@ TEST(CApiMaterial3SnackbarResultAndProvidedLocal) {
     Harness h;
     h.Run(capi_m3_snackbar);
     CHECK_EQ(capi_provided_color, KILN_ARGB(0xFF123456));
+    CHECK(!capi_m3_snackbar_showing());   // NULL, not a handle to nothing
     capi_m3_show_snackbar();
+    CHECK(capi_m3_snackbar_showing());
     h.Frames(30);
     CHECK_EQ(h.SubtreeText("host"), std::string("SavedUndo"));
     CHECK_EQ(capi_snack_result, -1);

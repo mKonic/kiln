@@ -1192,6 +1192,7 @@ namespace kiln::foundation {
     InfiniteTransition& RememberInfiniteTransition(rt::Key key = {});
     // animateFloat(initialValue, targetValue, infiniteRepeatable(...)): read during composition
     // or (better) layout/draw, where only that phase re-runs each frame.
+    // No spec: a tween, repeated.
     float AnimateFloat(InfiniteTransition& t, float initial, float target, anim::SpecPtr infiniteSpec);
     ui::Color AnimateColor(InfiniteTransition& t, ui::Color initial, ui::Color target, anim::SpecPtr infiniteSpec);
 

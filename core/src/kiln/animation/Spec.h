@@ -71,7 +71,7 @@ namespace kiln::anim {
     class InterruptionAwareSpec final : public AnimationSpec {
     public:
         InterruptionAwareSpec(SpecPtr animation, SpecPtr interruption)
-            : animationSpec(std::move(animation)), interruptionSpec(interruption ? std::move(interruption) : animationSpec) {}
+            : animationSpec(animation ? std::move(animation) : Spring()), interruptionSpec(interruption ? std::move(interruption) : animationSpec) {}
         Vec ValueAt(std::int64_t t, const Vec& f, const Vec& to, const Vec& v0, int d) const override { return animationSpec->ValueAt(t, f, to, v0, d); }
         Vec VelocityAt(std::int64_t t, const Vec& f, const Vec& to, const Vec& v0, int d) const override { return animationSpec->VelocityAt(t, f, to, v0, d); }
         std::int64_t DurationNanos(const Vec& f, const Vec& to, const Vec& v0, int d) const override { return animationSpec->DurationNanos(f, to, v0, d); }

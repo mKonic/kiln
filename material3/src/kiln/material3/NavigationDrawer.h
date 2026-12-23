@@ -41,6 +41,7 @@ namespace kiln::material3 {
         // Each animates only if confirmStateChange agrees, from the last drag velocity.
         rt::Task<> Open();
         rt::Task<> Close();
+        // No spec: as the drawer opens and closes.
         rt::Task<> AnimateTo(DrawerValue target, anim::SpecPtr spec);
         rt::Task<> SnapTo(DrawerValue target);
 

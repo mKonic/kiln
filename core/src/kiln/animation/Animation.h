@@ -35,11 +35,11 @@ namespace kiln::anim {
         bool IsFinishedFromNanos(std::int64_t playTimeNanos) const { return playTimeNanos >= DurationNanos(); }
     };
 
-    // TargetBasedAnimation(animationSpec, initialValue, targetValue, initialVelocity).
+    // TargetBasedAnimation(animationSpec, initialValue, targetValue, initialVelocity). No spec: a spring.
     class TargetBasedAnimation final : public Animation {
     public:
         TargetBasedAnimation(SpecPtr spec, Vec initialValue, Vec targetValue, Vec initialVelocity = {}, int dims = 1)
-            : m_Spec(std::move(spec)), m_Initial(initialValue), m_Target(targetValue), m_V0(initialVelocity), m_Dims(dims),
+            : m_Spec(spec ? std::move(spec) : Spring()), m_Initial(initialValue), m_Target(targetValue), m_V0(initialVelocity), m_Dims(dims),
               m_Duration(m_Spec->DurationNanos(m_Initial, m_Target, m_V0, m_Dims)) {}
         TargetBasedAnimation(SpecPtr spec, float initialValue, float targetValue, float initialVelocity = 0)
             : TargetBasedAnimation(std::move(spec), Vec{ initialValue }, Vec{ targetValue }, Vec{ initialVelocity }, 1) {}

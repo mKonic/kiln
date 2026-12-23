@@ -138,6 +138,7 @@ namespace kiln::anim {
     rt::Task<AnimationResult> Animatable::RunTo(Lifetime lifetime, Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
                                                  kiln::Function<void(const Vec&)> onFrame, std::int64_t resumeFrame) {
         if (lifetime.expired()) co_return {EndReason::Interrupted, {}, {}};
+        if (!spec) spec = Spring();
         // An interruption-aware spec picks its interruption spec when we are already running.
         if (auto* aware = dynamic_cast<const InterruptionAwareSpec*>(spec.get()))
             spec = m_Running.Peek() ? aware->interruptionSpec : aware->animationSpec;
