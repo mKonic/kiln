@@ -149,7 +149,7 @@ impl Answer<*const std::ffi::c_char> for &str {
 #[doc(hidden)]
 pub trait CStruct: 'static {}
 impl<T: CStruct> Answer<*const T> for T { type Kept = Box<T>; fn __answer(self) -> (*const T, Box<T>) { let b = Box::new(self); (&*b, b) } }
-/// What a pointer that may be null is to: a C struct, or a text.
+/// What a pointer that may be null is to: a C struct, a text, or one of the things in `handles`.
 #[doc(hidden)]
 pub trait MayBeNone: 'static {}
 impl<T: CStruct> MayBeNone for T {}

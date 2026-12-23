@@ -30,6 +30,7 @@ macro_rules! shared { ($($(#[$doc:meta])* $name:ident $c:ident $keep:ident $free
     impl Clone for $name { fn clone(&self) -> Self { $name(unsafe { sys::$keep(self.0) }) } }
     impl Drop for $name { fn drop(&mut self) { unsafe { sys::$free(self.0) } } }
     impl crate::elements::Answer<*const sys::$c> for $name { type Kept = Self; fn __answer(self) -> (*const sys::$c, Self) { (self.0, self) } }
+    impl crate::elements::MayBeNone for sys::$c {}
     impl Handle<sys::$c> for $name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { let p = self.0; keep.put(self); p } }
     impl Handle<sys::$c> for &$name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { self.clone().hold(keep) } }
 )* } }

@@ -114,7 +114,7 @@ fn flash_screen() {
     let hear = add_to(heard);
     let camera = kiln::remember_camera_with("1", kiln::CameraOptions::new()
         .images(ImageCaptureOptions::new().flash_mode(FlashMode::Screen).on_screen_flash(move |_, t| { ticket.set(t); hear("light".into()) }).on_screen_flash_end(move || hear("dark".into())))
-        .effects([CameraEffect::new().images(true).on_image(|_, _| ImageBitmap::from_pixels(7, 2, &[0xff0000ff; 14]).unwrap())]), ());
+        .effects([CameraEffect::new().images(true).on_image(|_, _| ImageBitmap::from_pixels(7, 2, &[0xff0000ff; 14]))]), ());
     column().content(move || {
         label(heard.get(), "heard");
         button("lit", move || camera_screen_flash_ready(ticket.get()));
