@@ -259,6 +259,7 @@ namespace kiln::test {
         d.SetVirtualTime(true);
         m_Owner.SetDensity({ options.density, options.fontScale });
         m_Owner.SetInputMode(options.inputMode);
+        m_Owner.SetDialogHost({ .inWindow = true });
         m_Owner.SetText(options.text ? options.text : &m_DefaultText);
         if (!options.effectContext.Get<ui::TestMode>()) options.effectContext.Set(ui::TestMode::Default);
         rt::EffectContext::Scope context(std::make_shared<rt::EffectContext>(std::move(options.effectContext)));

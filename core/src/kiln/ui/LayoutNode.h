@@ -415,6 +415,8 @@ namespace kiln::ui {
         // Properties, provider or anchor changed: measured and placed again.
         void UpdatePopup(PopupLayer* layer);
         const std::vector<PopupLayer*>& Popups() const { return m_Popups; }
+        // Another number whenever a popup opened, changed or closed.
+        int PopupsVersion() const { return m_PopupsVersion.Peek(); }
         // The topmost focusable popup (it has the key focus), if any. Observable.
         PopupLayer* TopFocusablePopup() const;
         // The popup whose node contains `n`, if any.

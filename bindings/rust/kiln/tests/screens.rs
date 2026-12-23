@@ -98,3 +98,27 @@ kiln::on_load!(|| LOADED.store(true, std::sync::atomic::Ordering::Relaxed));
 
 #[test]
 fn runs_what_is_for_loading() { assert!(LOADED.load(std::sync::atomic::Ordering::Relaxed)); }
+
+/// Dialogs and sheets are in the test's window, as they are on the desktop.
+#[test]
+fn shows_dialogs() {
+    fn done(open: State<bool>) { m3::text("Done").size(200, 200).on_click(move || open.set(false)); }
+    for kind in 0..3 {
+        run(move |t| {
+            t.show(move || {
+                let open = remember_state(false);
+                m3::text("Open").on_click(move || open.set(true));
+                if !open.get() { return; }
+                match kind {
+                    0 => { dialog().on_dismiss_request(move || open.set(false)).content(move || done(open)); }
+                    1 => { m3::alert_dialog(move || done(open)).on_dismiss_request(move || open.set(false)); }
+                    _ => { m3::modal_bottom_sheet().on_dismiss_request(move || open.set(false)).content(move || done(open)); }
+                }
+            });
+            t.text("Open").click();
+            assert!(t.text("Done").is_shown());
+            t.text("Done").click();
+            assert!(!t.text("Done").exists());
+        });
+    }
+}

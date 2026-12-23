@@ -3,6 +3,7 @@
 #include "HostText.h"
 
 #include "kiln/App.h"
+#include "kiln/ui/Back.h"
 
 #include <hearth/Log.h>
 #include <hearth/surface/GlfwSurface.h>
@@ -70,6 +71,7 @@ int main() {
     auto appOwner = std::make_unique<kiln::App>(kiln::HostServices{ text.get(), &RequestFrame, nullptr });
     kiln::App& app = *appOwner;
     app.SetDensity(density, 1.0f);
+    app.GetOwner().SetDialogHost({ .inWindow = true });
     app.Dispatcher().wake = [] { Wake(); };
     app.Dispatcher().SetRemoteWake([] { Wake(); });   // glfwPostEmptyEvent: any thread
     kiln_app handle{ &app };
@@ -116,7 +118,8 @@ int main() {
         e.repeatCount = action == GLFW_REPEAT ? 1 : 0;
         e.metaState = (mods & GLFW_MOD_SHIFT ? kiln::ui::kMetaShift : 0) | (mods & GLFW_MOD_CONTROL ? kiln::ui::kMetaCtrl : 0);
         e.uptimeMillis = std::int64_t(glfwGetTime() * 1000);
-        g_App->ProcessKey(e);
+        // Escape is also Back, where nothing on the screen takes it.
+        if (!g_App->ProcessKey(e) && key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) kiln::ui::BackDispatcher::Main().Completed();
     });
 
     // Typed characters go to the focused text field, as an IME's commitText would.

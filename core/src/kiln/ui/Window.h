@@ -58,6 +58,9 @@ namespace kiln::ui {
         kiln::Function<std::unique_ptr<PlatformDialog>(Owner& content, const DialogWindowProperties& properties,
                                                        kiln::Function<void()> onDismissRequest)>
             create;
+        // Without windows (the desktop, tests): dialogs show in the owner's own window, over everything else
+        // in it, as its popups do.
+        bool inWindow = false;
     };
 
     // Real windows for popups (PopupLayout: a TYPE_APPLICATION_SUB_PANEL window per popup), for

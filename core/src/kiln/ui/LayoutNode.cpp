@@ -2062,7 +2062,10 @@ namespace kiln::ui {
                 std::vector<Placeable*> ps;
                 std::vector<PopupLayer*> layers;
                 const std::optional<Constraints> content = owner->ContentConstraintsForRoot();
+                const int popups = owner->PopupsVersion();
                 for (std::size_t i = 0; i < ch.size(); ++i) {
+                    // Content composed as it was measured opened or closed a popup: the owner measures again.
+                    if (owner->PopupsVersion() != popups) break;
                     if (i == 0) { ps.push_back(&ch[0]->Measure(content ? *content : c)); layers.push_back(nullptr); continue; }
                     PopupLayer* l = i - 1 < owner->Popups().size() ? owner->Popups()[i - 1] : nullptr;
                     const IntRect d = owner->PopupDisplayBounds(!l || l->properties.clippingEnabled);
@@ -2079,6 +2082,7 @@ namespace kiln::ui {
                             else place.PlaceRelative(*ps[i], 0, 0);
                             continue;
                         }
+                        if (std::find(o->Popups().begin(), o->Popups().end(), layers[i]) == o->Popups().end()) continue;   // closed since
                         PopupLayer& l = *layers[i];
                         const IntSize size{ ps[i]->Width(), ps[i]->Height() };
                         const auto anchor = l.anchorBounds ? l.anchorBounds() : std::nullopt;
@@ -2346,7 +2350,13 @@ namespace kiln::ui {
             const bool lookaheadDirty = n->m_Lookahead && n->m_Lookahead->measureDirty;
             if (!n->m_MeasureDirty && !lookaheadDirty) continue;
             if (n == m_Root.get()) {
-                n->MeasureNode(Constraints::Fixed(window.width, window.height));
+                // A popup opened, changed or closed by content that composes as it is measured (a Scaffold's)
+                // asks the root to measure while it does, which the end of that measure would forget.
+                for (int popups = -1; popups != PopupsVersion();) {
+                    if (popups != -1) n->RequestRemeasure();
+                    popups = PopupsVersion();
+                    n->MeasureNode(Constraints::Fixed(window.width, window.height));
+                }
                 n->m_Coordinators.front()->PlaceAt({ 0, 0 }, 0);
                 continue;
             }

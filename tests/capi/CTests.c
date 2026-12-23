@@ -448,3 +448,36 @@ KILN_TEST(CTest_startsWithNothingKept) {
         kiln_test_close(t);
     }
 }
+
+/* Dialogs and sheets are in the test's window: found, read and pressed as the rest. */
+static void show_one(void* open) { kiln_state_i64_set(open, 1); }
+static void hide_one(void* open) { kiln_state_i64_set(open, 0); }
+static void done_button(void* open) {
+    kiln_m3_text(KILN_HERE, "Done", kiln_mod_clickable(kiln_mod_size(NULL, 100, 50), true, (kiln_fn){ .call = hide_one, .user = open }), NULL);
+}
+static int dialog_kind;
+static void dialog_screen(void* user) {
+    (void)user;
+    kiln_state_i64* open = kiln_remember_state_i64(KILN_HERE, 0);
+    kiln_m3_text(KILN_HERE, "Open", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = show_one, .user = open }), NULL);
+    if (!kiln_state_i64_value(open)) return;
+    const kiln_fn close = { .call = hide_one, .user = open }, done = { .call = done_button, .user = open };
+    if (dialog_kind == 0) kiln_dialog(KILN_HERE, close, NULL, done);
+    else if (dialog_kind == 1) kiln_m3_alert_dialog(KILN_HERE, close, done, NULL, NULL);
+    else if (dialog_kind == 2) kiln_m3_date_picker_dialog(KILN_HERE, close, done, NULL, NULL, (kiln_fn){ 0 });
+    else kiln_m3_modal_bottom_sheet(KILN_HERE, close, NULL, NULL, done);
+}
+
+KILN_TEST(CTest_showsDialogs) {
+    for (dialog_kind = 0; dialog_kind < 4; dialog_kind++) {
+        kiln_test* t = kiln_test_open(NULL);
+        kiln_test_set_content(t, (kiln_fn){ .call = dialog_screen });
+        for (int i = 0; i < 2; i++) {
+            KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Open")));
+            KILN_CHECK(kiln_test_node_is_shown(kiln_test_text(t, "Done")));
+            KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Done")));
+            KILN_CHECK(!kiln_test_node_exists(kiln_test_text(t, "Done")));
+        }
+        kiln_test_close(t);
+    }
+}
