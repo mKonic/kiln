@@ -10,9 +10,10 @@
 // One kept in a variable shows when the variable goes, so do not keep them. What an element
 // cannot do without is given to its function, everything else is a setting. The names are the
 // Rust crate's.
-#pragma once
-
+#ifndef KILNPP_HPP   // a part of kilnpp.hpp, which includes it
 #include <kiln/kilnpp.hpp>
+#else
+#pragma once
 
 #include <charconv>
 #include <concepts>
@@ -113,12 +114,24 @@ namespace kpp {
     // A shape setting: one of kpp::shapes, or a pointer that outlives the element.
     class ShapeArg {
     public:
-        ShapeArg(Shape s) : m_Own(std::move(s)), m_P(m_Own.get()) {}
+        ShapeArg(Shape s) : m_Own(std::move(s)) {}
         ShapeArg(const kiln_shape* s) : m_P(s) {}
-        const kiln_shape* get() const { return m_P; }
+        const kiln_shape* get() const { return m_Own ? m_Own.get() : m_P; }
     private:
         Shape m_Own;
-        const kiln_shape* m_P;
+        const kiln_shape* m_P = nullptr;
+    };
+    // A setting that takes one of the shared values (kpp::tween(300), a picture): the value, which is
+    // kept, or a pointer that outlives the element.
+    template<typename R>
+    class RefArg {
+    public:
+        RefArg(R r) : m_Own(std::move(r)) {}
+        RefArg(const typename R::C* p) : m_P(p) {}
+        const typename R::C* get() const { return m_Own ? m_Own.get() : m_P; }
+    private:
+        R m_Own;
+        const typename R::C* m_P = nullptr;
     };
 
     namespace detail {
@@ -137,6 +150,13 @@ namespace kpp {
             const char* str(Words w) { return w.c_str() ? put(std::move(w))->c_str() : nullptr; }
             const kiln_shape* shape(ShapeArg s) { return put(std::move(s))->get(); }
             template<typename S> const kiln_text_style* style(S s) { return put(std::move(s))->get(); }
+            template<typename R> const typename R::C* ref(RefArg<R> a) { return put(std::move(a))->get(); }
+            template<typename R> const typename R::C* const* refs(std::vector<RefArg<R>> v) {
+                const auto* kept = put(std::move(v));
+                std::vector<const typename R::C*> p;
+                for (const auto& r : *kept) p.push_back(r.get());
+                return list(std::move(p));
+            }
             const char* const* strs(std::vector<std::string> v) {
                 const auto* kept = put(std::move(v));
                 std::vector<const char*> p;
@@ -428,13 +448,13 @@ namespace kpp {
     // A text style setting: a TextStyle, or one of the theme's.
     class StyleArg {
     public:
-        StyleArg(const TextStyle& s) : m_Own(s.build()), m_P(m_Own.get()) {}
-        StyleArg(TextStyleRef s) : m_Own(std::move(s)), m_P(m_Own.get()) {}
+        StyleArg(const TextStyle& s) : m_Own(s.build()) {}
+        StyleArg(TextStyleRef s) : m_Own(std::move(s)) {}
         StyleArg(const kiln_text_style* s) : m_P(s) {}
-        const kiln_text_style* get() const { return m_P; }
+        const kiln_text_style* get() const { return m_Own ? m_Own.get() : m_P; }
     private:
         TextStyleRef m_Own;
-        const kiln_text_style* m_P;
+        const kiln_text_style* m_P = nullptr;
     };
 
     // --- What an element is made of -------------------------------------------------------------
@@ -639,6 +659,8 @@ namespace kpp {
             Text& style(const TextStyle& s) { m_Style = s.options(); m_Ready = nullptr; return *this; }
             // One of the theme's, as it is.
             Text& style(const kiln_text_style* s) { m_Ready = s; return *this; }
+            // One of your own: merge(a, b), TextStyle().build().
+            Text& style(TextStyleRef s) { m_Ready = m_Keep.put(std::move(s))->get(); return *this; }
             // At most `n` lines, the last ending in … when there is more.
             Text& max_lines(int32_t n) { m_O.max_lines = n; m_O.overflow = KILN_TEXT_OVERFLOW_ELLIPSIS; return *this; }
             Text& single_line() { return max_lines(1); }
@@ -755,10 +777,10 @@ namespace kpp {
             AsyncImage& image_alpha(float a) { m_O.alpha = a; return *this; }
             // Drawn while it loads.
             AsyncImage& placeholder(kiln_color c) { m_O.placeholder_color = c; return *this; }
-            AsyncImage& placeholder(const kiln_image_bitmap* b) { m_O.placeholder = b; return *this; }
+            AsyncImage& placeholder(RefArg<ImageBitmap> b) { m_O.placeholder = m_Keep.ref(std::move(b)); return *this; }
             // Drawn when it cannot be loaded.
             AsyncImage& error(kiln_color c) { m_O.error_color = c; return *this; }
-            AsyncImage& error(const kiln_image_bitmap* b) { m_O.error = b; return *this; }
+            AsyncImage& error(RefArg<ImageBitmap> b) { m_O.error = m_Keep.ref(std::move(b)); return *this; }
             // Fades in over `ms` when it was not in memory.
             AsyncImage& crossfade(int32_t ms) { m_O.crossfade_ms = ms; return *this; }
             // Round corners in the picture itself, px of it.
@@ -982,3 +1004,4 @@ namespace kpp {
     inline elements::Pager<false> horizontal_pager(PagerState state, Callback<kiln_fn_int> page, Key key = {}) { return elements::Pager<false>(state, std::move(page), key); }
     inline elements::Pager<true> vertical_pager(PagerState state, Callback<kiln_fn_int> page, Key key = {}) { return elements::Pager<true>(state, std::move(page), key); }
 }
+#endif

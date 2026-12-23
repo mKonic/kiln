@@ -3281,8 +3281,9 @@ float CallCpp_kiln_fn_float_float_to_float(void* u, float a0, float a1) {
 kiln_overscroll_effect* CallCpp_kiln_fn_to_overscroll_effect(void* u) {
     using F = kiln::Function<std::shared_ptr<kiln::foundation::OverscrollEffect> ()>;
     const auto r = (*static_cast<F*>(u))();
-    auto* h94 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-    h94->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(r); h94->ptr = h94->owner.get();
+    auto h94_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(r);
+    auto* h94 = h94_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr;
+    if (h94) { h94->ptr = h94_owner.get(); h94->owner = std::move(h94_owner); }
     return h94;
 }
 [[maybe_unused]] kiln_fn_to_overscroll_effect FromCpp_kiln_fn_to_overscroll_effect(kiln::Function<std::shared_ptr<kiln::foundation::OverscrollEffect> ()> fn) {
@@ -4337,7 +4338,7 @@ void FromCpp(const kiln::foundation::BasicTextOptions& v, kiln_basic_text_option
     c.max_lines = int32_t(v.maxLines);
     c.min_lines = int32_t(v.minLines);
     if (!defaults) c.color_by = Lend_kiln_fn_to_color(v.colorProducer);
-    if (!defaults) { auto* h96 = kiln::capi::NewTransient<kiln_text_auto_size>(); h96->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h96->ptr = h96->owner.get(); c.auto_size = h96; }
+    if (!defaults) { auto h96_owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); auto* h96 = h96_owner ? kiln::capi::NewTransient<kiln_text_auto_size>() : nullptr; if (h96) { h96->ptr = h96_owner.get(); h96->owner = std::move(h96_owner); } c.auto_size = h96; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_basic_text_options to write into needs kiln_basic_text_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -4939,9 +4940,9 @@ void FromCpp(const kiln::foundation::ScrollableOptions& v, kiln_scrollable_optio
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.reverse_direction = bool(v.reverseDirection);
-    if (!defaults) { auto* h97 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h97->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h97->ptr = h97->owner.get(); c.overscroll = h97; }
+    if (!defaults) { auto h97_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); auto* h97 = h97_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr; if (h97) { h97->ptr = h97_owner.get(); h97->owner = std::move(h97_owner); } c.overscroll = h97; }
     if (!defaults) { c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior); }
-    if (!defaults) { auto* h98 = kiln::capi::NewTransient<kiln_bring_into_view_spec>(); h98->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h98->ptr = h98->owner.get(); c.bring_into_view_spec = h98; }
+    if (!defaults) { auto h98_owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); auto* h98 = h98_owner ? kiln::capi::NewTransient<kiln_bring_into_view_spec>() : nullptr; if (h98) { h98->ptr = h98_owner.get(); h98->owner = std::move(h98_owner); } c.bring_into_view_spec = h98; }
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scrollable_options to write into needs kiln_scrollable_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
@@ -4975,10 +4976,10 @@ void FromCpp(const kiln::foundation::ScrollableAreaOptions& v, kiln_scrollable_a
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.reverse_scrolling = bool(v.reverseScrolling);
-    if (!defaults) { c.overscroll = ([&]() -> kiln_overscroll_effect* { if (!(v.overscroll)) return nullptr; auto* h99 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h99->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*(v.overscroll))); h99->ptr = h99->owner.get(); return h99; }()); }
+    if (!defaults) { c.overscroll = ([&]() -> kiln_overscroll_effect* { if (!(v.overscroll)) return nullptr; auto h99_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*(v.overscroll))); auto* h99 = h99_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr; if (h99) { h99->ptr = h99_owner.get(); h99->owner = std::move(h99_owner); } return h99; }()); }
     if (!defaults) { c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior); }
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
-    if (!defaults) { auto* h100 = kiln::capi::NewTransient<kiln_bring_into_view_spec>(); h100->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h100->ptr = h100->owner.get(); c.bring_into_view_spec = h100; }
+    if (!defaults) { auto h100_owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); auto* h100 = h100_owner ? kiln::capi::NewTransient<kiln_bring_into_view_spec>() : nullptr; if (h100) { h100->ptr = h100_owner.get(); h100->owner = std::move(h100_owner); } c.bring_into_view_spec = h100; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_scrollable_area_options to write into needs kiln_scrollable_area_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -5727,7 +5728,7 @@ void FromCpp(const kiln::foundation::AnchoredDragOptions& v, kiln_anchored_drag_
     c.enabled = bool(v.enabled);
     c.reverse_direction = kiln_opt_bool{ (v.reverseDirection).has_value(), (v.reverseDirection).value_or(bool{}) };
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
-    if (!defaults) { auto* h104 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h104->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h104->ptr = h104->owner.get(); c.overscroll = h104; }
+    if (!defaults) { auto h104_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); auto* h104 = h104_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr; if (h104) { h104->ptr = h104_owner.get(); h104->owner = std::move(h104_owner); } c.overscroll = h104; }
     c.start_drag_immediately = kiln_opt_bool{ (v.startDragImmediately).has_value(), (v.startDragImmediately).value_or(bool{}) };
     if (!defaults) c.positional_threshold = Lend_kiln_fn_float_to_float(v.positionalThreshold);
     if (!defaults) { c.snap_animation_spec = kiln::capi::TransientSpec(v.snapAnimationSpec); }
@@ -5888,9 +5889,9 @@ void FromCpp(const kiln::foundation::LoadedImageOptions& v, kiln_loaded_image_op
     if (!out) return;
     kiln_loaded_image_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto* h106 = kiln::capi::NewTransient<kiln_painter>(); h106->owner = std::const_pointer_cast<kiln::foundation::Painter>(v.placeholder); h106->ptr = h106->owner.get(); c.placeholder = h106; }
-    if (!defaults) { auto* h107 = kiln::capi::NewTransient<kiln_painter>(); h107->owner = std::const_pointer_cast<kiln::foundation::Painter>(v.error); h107->ptr = h107->owner.get(); c.error = h107; }
-    if (!defaults) { auto* h108 = kiln::capi::NewTransient<kiln_painter>(); h108->owner = std::const_pointer_cast<kiln::foundation::Painter>(v.fallback); h108->ptr = h108->owner.get(); c.fallback = h108; }
+    if (!defaults) { auto h106_owner = std::const_pointer_cast<kiln::foundation::Painter>(v.placeholder); auto* h106 = h106_owner ? kiln::capi::NewTransient<kiln_painter>() : nullptr; if (h106) { h106->ptr = h106_owner.get(); h106->owner = std::move(h106_owner); } c.placeholder = h106; }
+    if (!defaults) { auto h107_owner = std::const_pointer_cast<kiln::foundation::Painter>(v.error); auto* h107 = h107_owner ? kiln::capi::NewTransient<kiln_painter>() : nullptr; if (h107) { h107->ptr = h107_owner.get(); h107->owner = std::move(h107_owner); } c.error = h107; }
+    if (!defaults) { auto h108_owner = std::const_pointer_cast<kiln::foundation::Painter>(v.fallback); auto* h108 = h108_owner ? kiln::capi::NewTransient<kiln_painter>() : nullptr; if (h108) { h108->ptr = h108_owner.get(); h108->owner = std::move(h108_owner); } c.fallback = h108; }
     c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical, (v.alignment).absolute };
     if (!defaults) { c.content_scale = FromCppTransient(v.contentScale); }
     c.alpha = float(v.alpha);
@@ -6136,7 +6137,7 @@ void FromCpp(const kiln::foundation::SharedElementOptions& v, kiln_shared_elemen
     c.deferred_transition_behavior = kiln_deferred_transition_behavior(v.deferredTransitionBehavior);
     if (!defaults) c.target_bounds_after_removal = Lend_kiln_fn_rect_size_to_rect(v.targetBoundsAfterRemoval);
     c.visible = kiln_opt_bool{ (v.visible).has_value(), (v.visible).value_or(bool{}) };
-    if (!defaults) { auto* h109 = kiln::capi::NewTransient<kiln_shared_content>(); h109->owner = std::const_pointer_cast<kiln::foundation::SharedContent>(v.content); h109->ptr = h109->owner.get(); c.content = h109; }
+    if (!defaults) { auto h109_owner = std::const_pointer_cast<kiln::foundation::SharedContent>(v.content); auto* h109 = h109_owner ? kiln::capi::NewTransient<kiln_shared_content>() : nullptr; if (h109) { h109->ptr = h109_owner.get(); h109->owner = std::move(h109_owner); } c.content = h109; }
     if (!defaults) c.placeholder_size = Lend_kiln_fn_int_size_int_size_to_int_size(v.placeholderSize);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_shared_element_options to write into needs kiln_shared_element_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
@@ -7184,7 +7185,7 @@ void FromCpp(const kiln::foundation::Scrollable2DOptions& v, kiln_scrollable_2d_
     kiln_scrollable_2d_options c{};
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
-    if (!defaults) { auto* h112 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h112->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h112->ptr = h112->owner.get(); c.overscroll = h112; }
+    if (!defaults) { auto h112_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); auto* h112 = h112_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr; if (h112) { h112->ptr = h112_owner.get(); h112->owner = std::move(h112_owner); } c.overscroll = h112; }
     c.reverse_direction = bool(v.reverseDirection);
     if (!defaults) { c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior); }
     if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
@@ -9859,8 +9860,9 @@ KILN_API kiln_bring_into_view_spec* kiln_default_bring_into_view_spec() {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::DefaultBringIntoViewSpec())>> r;
         r.emplace(kiln::foundation::DefaultBringIntoViewSpec());
-        auto* h0 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-        h0->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r)); h0->ptr = h0->owner.get();
+        auto h0_owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r));
+        auto* h0 = h0_owner ? kiln::capi::NewTransient<kiln_bring_into_view_spec>() : nullptr;
+        if (h0) { h0->ptr = h0_owner.get(); h0->owner = std::move(h0_owner); }
         return h0;
     } KILN_CAPI_CATCH({})
 }
@@ -9868,8 +9870,9 @@ KILN_API kiln_bring_into_view_spec* kiln_pivot_bring_into_view_spec() {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::PivotBringIntoViewSpec())>> r;
         r.emplace(kiln::foundation::PivotBringIntoViewSpec());
-        auto* h1 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-        h1->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r)); h1->ptr = h1->owner.get();
+        auto h1_owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r));
+        auto* h1 = h1_owner ? kiln::capi::NewTransient<kiln_bring_into_view_spec>() : nullptr;
+        if (h1) { h1->ptr = h1_owner.get(); h1->owner = std::move(h1_owner); }
         return h1;
     } KILN_CAPI_CATCH({})
 }
@@ -9877,8 +9880,9 @@ KILN_API kiln_bring_into_view_spec* kiln_current_bring_into_view_spec() {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::CurrentBringIntoViewSpec())>> r;
         r.emplace(kiln::foundation::CurrentBringIntoViewSpec());
-        auto* h2 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-        h2->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r)); h2->ptr = h2->owner.get();
+        auto h2_owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r));
+        auto* h2 = h2_owner ? kiln::capi::NewTransient<kiln_bring_into_view_spec>() : nullptr;
+        if (h2) { h2->ptr = h2_owner.get(); h2->owner = std::move(h2_owner); }
         return h2;
     } KILN_CAPI_CATCH({})
 }
@@ -9889,8 +9893,9 @@ KILN_API kiln_text_auto_size* kiln_text_auto_size_step_based(kiln_text_unit min_
         auto&& a2 = kiln::capi::ToTextUnit(step_size);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::TextAutoSize::StepBased(a0, a1, a2))>> r;
         r.emplace(kiln::foundation::TextAutoSize::StepBased(a0, a1, a2));
-        auto* h3 = kiln::capi::NewTransient<kiln_text_auto_size>();
-        h3->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(std::move(*r)); h3->ptr = h3->owner.get();
+        auto h3_owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(std::move(*r));
+        auto* h3 = h3_owner ? kiln::capi::NewTransient<kiln_text_auto_size>() : nullptr;
+        if (h3) { h3->ptr = h3_owner.get(); h3->owner = std::move(h3_owner); }
         return h3;
     } KILN_CAPI_CATCH({})
 }
@@ -9925,8 +9930,9 @@ KILN_API kiln_color_profile* kiln_color_profile_of(kiln_named_color_space space)
         auto&& a0 = kiln::foundation::NamedColorSpace(space);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::ColorProfileOf(a0))>> r;
         r.emplace(kiln::foundation::ColorProfileOf(a0));
-        auto* h4 = kiln::capi::NewTransient<kiln_color_profile>();
-        h4->owner = std::const_pointer_cast<kiln::foundation::ColorProfile>(std::move(*r)); h4->ptr = h4->owner.get();
+        auto h4_owner = std::const_pointer_cast<kiln::foundation::ColorProfile>(std::move(*r));
+        auto* h4 = h4_owner ? kiln::capi::NewTransient<kiln_color_profile>() : nullptr;
+        if (h4) { h4->ptr = h4_owner.get(); h4->owner = std::move(h4_owner); }
         return h4;
     } KILN_CAPI_CATCH({})
 }
@@ -9936,8 +9942,9 @@ KILN_API kiln_color_profile* kiln_rgb_color_profile(const char* name, const kiln
         auto&& a1 = ToCpp(profile);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::RgbColorProfile(a0, a1))>> r;
         r.emplace(kiln::foundation::RgbColorProfile(a0, a1));
-        auto* h5 = kiln::capi::NewTransient<kiln_color_profile>();
-        h5->owner = std::const_pointer_cast<kiln::foundation::ColorProfile>(std::move(*r)); h5->ptr = h5->owner.get();
+        auto h5_owner = std::const_pointer_cast<kiln::foundation::ColorProfile>(std::move(*r));
+        auto* h5 = h5_owner ? kiln::capi::NewTransient<kiln_color_profile>() : nullptr;
+        if (h5) { h5->ptr = h5_owner.get(); h5->owner = std::move(h5_owner); }
         return h5;
     } KILN_CAPI_CATCH({})
 }
@@ -9948,8 +9955,9 @@ KILN_API kiln_color_profile* kiln_color_profile_under_white(kiln_color_profile* 
         auto&& a2 = white_y;
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::ColorProfileUnderWhite(a0, a1, a2))>> r;
         r.emplace(kiln::foundation::ColorProfileUnderWhite(a0, a1, a2));
-        auto* h6 = kiln::capi::NewTransient<kiln_color_profile>();
-        h6->owner = std::const_pointer_cast<kiln::foundation::ColorProfile>(std::move(*r)); h6->ptr = h6->owner.get();
+        auto h6_owner = std::const_pointer_cast<kiln::foundation::ColorProfile>(std::move(*r));
+        auto* h6 = h6_owner ? kiln::capi::NewTransient<kiln_color_profile>() : nullptr;
+        if (h6) { h6->ptr = h6_owner.get(); h6->owner = std::move(h6_owner); }
         return h6;
     } KILN_CAPI_CATCH({})
 }
@@ -9977,7 +9985,7 @@ KILN_API kiln_text_measurer* kiln_remember_text_measurer(kiln_key key, int32_t c
             auto& h = c.Remember<kiln_text_measurer>([] { return kiln_text_measurer{}; });
             h.ptr = const_cast<kiln::foundation::TextMeasurer*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10291,7 +10299,7 @@ KILN_API kiln_graphics_layer* kiln_remember_graphics_layer(kiln_key key) {
             auto& h = c.Remember<kiln_graphics_layer>([] { return kiln_graphics_layer{}; });
             h.ptr = const_cast<kiln::foundation::DrawnLayer*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10320,7 +10328,7 @@ KILN_API kiln_painter* kiln_remember_image_painter(kiln_key key, const kiln_imag
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10339,7 +10347,7 @@ KILN_API kiln_painter* kiln_remember_image_vector_painter(kiln_key key, const ki
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10358,7 +10366,7 @@ KILN_API kiln_painter* kiln_remember_color_painter(kiln_key key, kiln_color colo
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10377,7 +10385,7 @@ KILN_API kiln_painter* kiln_remember_brush_painter(kiln_key key, const kiln_brus
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10397,7 +10405,7 @@ KILN_API kiln_painter* kiln_remember_painter_by(kiln_key key, kiln_fn_draw draw,
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10419,7 +10427,7 @@ KILN_API kiln_painter* kiln_remember_mesh_gradient(kiln_key key, int32_t rows, i
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10439,7 +10447,7 @@ KILN_API kiln_texture_atlas* kiln_remember_texture_atlas(kiln_key key, kiln_fn_t
             auto& h = c.Remember<kiln_texture_atlas>([] { return kiln_texture_atlas{}; });
             h.ptr = const_cast<kiln::foundation::TextureAtlas*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10458,7 +10466,7 @@ KILN_API kiln_particles* kiln_remember_particles(kiln_key key, int32_t max_parti
             auto& h = c.Remember<kiln_particles>([] { return kiln_particles{}; });
             h.ptr = const_cast<kiln::foundation::ParticleSystem*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10634,7 +10642,7 @@ KILN_API kiln_polygon_morph* kiln_remember_polygon_morph(kiln_key key, const kil
             auto& h = c.Remember<kiln_polygon_morph>([] { return kiln_polygon_morph{}; });
             h.ptr = const_cast<kiln::foundation::PolygonMorph*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10711,7 +10719,7 @@ KILN_API kiln_draggable_state* kiln_remember_draggable_state(kiln_key key, kiln_
             auto& h = c.Remember<kiln_draggable_state>([] { return kiln_draggable_state{}; });
             h.ptr = const_cast<kiln::foundation::DraggableState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10741,7 +10749,7 @@ KILN_API kiln_draggable_2d_state* kiln_remember_draggable_2d_state(kiln_key key,
             auto& h = c.Remember<kiln_draggable_2d_state>([] { return kiln_draggable_2d_state{}; });
             h.ptr = const_cast<kiln::foundation::Draggable2DState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10909,7 +10917,7 @@ KILN_API kiln_transformable_state* kiln_remember_transformable_state(kiln_key ke
             auto& h = c.Remember<kiln_transformable_state>([] { return kiln_transformable_state{}; });
             h.ptr = const_cast<kiln::foundation::TransformableState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -10927,7 +10935,7 @@ KILN_API kiln_velocity_meter* kiln_remember_velocity_meter(kiln_key key) {
             auto& h = c.Remember<kiln_velocity_meter>([] { return kiln_velocity_meter{}; });
             h.ptr = const_cast<kiln::foundation::VelocityMeter*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11000,7 +11008,7 @@ KILN_API kiln_anchored_drag_state* kiln_remember_anchored_drag_state(kiln_key ke
             auto& h = c.Remember<kiln_anchored_drag_state>([] { return kiln_anchored_drag_state{}; });
             h.ptr = const_cast<kiln::foundation::AnchoredDrag*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11057,7 +11065,7 @@ KILN_API kiln_painter* kiln_remember_loaded_painter(kiln_key key, const kiln_ima
             auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11144,7 +11152,7 @@ KILN_API kiln_nested_scroller* kiln_remember_nested_scroller(kiln_key key) {
             auto& h = c.Remember<kiln_nested_scroller>([] { return kiln_nested_scroller{}; });
             h.ptr = const_cast<kiln::foundation::NestedScroller*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11250,7 +11258,7 @@ KILN_API kiln_turn* kiln_remember_turn(kiln_key key) {
             auto& h = c.Remember<kiln_turn>([] { return kiln_turn{}; });
             h.ptr = const_cast<kiln::foundation::Turn*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11268,7 +11276,7 @@ KILN_API kiln_scroll_animator* kiln_remember_scroll_animator(kiln_key key) {
             auto& h = c.Remember<kiln_scroll_animator>([] { return kiln_scroll_animator{}; });
             h.ptr = const_cast<kiln::foundation::ScrollAnimator*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11286,7 +11294,7 @@ KILN_API kiln_attached_devices* kiln_remember_attached_devices(kiln_key key) {
             auto& h = c.Remember<kiln_attached_devices>([] { return kiln_attached_devices{}; });
             h.ptr = const_cast<kiln::foundation::AttachedDevices*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11520,7 +11528,7 @@ KILN_API kiln_float_animatable* kiln_remember_float_animatable(kiln_key key, flo
             auto& h = c.Remember<kiln_float_animatable>([] { return kiln_float_animatable{}; });
             h.ptr = const_cast<kiln::foundation::FloatAnimatable*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11539,7 +11547,7 @@ KILN_API kiln_offset_animatable* kiln_remember_offset_animatable(kiln_key key, k
             auto& h = c.Remember<kiln_offset_animatable>([] { return kiln_offset_animatable{}; });
             h.ptr = const_cast<kiln::foundation::OffsetAnimatable*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11558,7 +11566,7 @@ KILN_API kiln_color_animatable* kiln_remember_color_animatable(kiln_key key, kil
             auto& h = c.Remember<kiln_color_animatable>([] { return kiln_color_animatable{}; });
             h.ptr = const_cast<kiln::foundation::ColorAnimatable*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11578,7 +11586,7 @@ KILN_API kiln_animated_float* kiln_remember_animated_float(kiln_key key, float t
             auto& h = c.Remember<kiln_animated_float>([] { return kiln_animated_float{}; });
             h.ptr = const_cast<kiln::foundation::AnimatedNumber*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11598,7 +11606,7 @@ KILN_API kiln_animated_tint* kiln_remember_animated_tint(kiln_key key, kiln_colo
             auto& h = c.Remember<kiln_animated_tint>([] { return kiln_animated_tint{}; });
             h.ptr = const_cast<kiln::foundation::AnimatedTint*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11616,7 +11624,7 @@ KILN_API kiln_infinite_transition* kiln_remember_infinite_transition(kiln_key ke
             auto& h = c.Remember<kiln_infinite_transition>([] { return kiln_infinite_transition{}; });
             h.ptr = const_cast<kiln::foundation::RepeatingTransition*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11635,7 +11643,7 @@ KILN_API kiln_transition* kiln_remember_transition(kiln_key key, int64_t target)
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
             h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11654,7 +11662,7 @@ KILN_API kiln_seekable_states* kiln_remember_seekable_states(kiln_key key, int64
             auto& h = c.Remember<kiln_seekable_states>([] { return kiln_seekable_states{}; });
             h.ptr = const_cast<kiln::foundation::SeekableStates*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11673,7 +11681,7 @@ KILN_API kiln_transition* kiln_remember_seekable_transition(kiln_key key, kiln_s
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
             h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11692,7 +11700,7 @@ KILN_API kiln_deferred_states* kiln_remember_deferred_states(kiln_key key, int64
             auto& h = c.Remember<kiln_deferred_states>([] { return kiln_deferred_states{}; });
             h.ptr = const_cast<kiln::foundation::DeferredStates*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11711,7 +11719,7 @@ KILN_API kiln_transition* kiln_remember_deferred_transition(kiln_key key, kiln_d
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
             h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11731,7 +11739,7 @@ KILN_API kiln_transition* kiln_remember_child_transition(kiln_key key, kiln_tran
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
             h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11842,7 +11850,7 @@ KILN_API kiln_animated_float* kiln_remember_transition_float(kiln_key key, kiln_
             auto& h = c.Remember<kiln_animated_float>([] { return kiln_animated_float{}; });
             h.ptr = const_cast<kiln::foundation::AnimatedNumber*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11863,7 +11871,7 @@ KILN_API kiln_animated_tint* kiln_remember_transition_tint(kiln_key key, kiln_tr
             auto& h = c.Remember<kiln_animated_tint>([] { return kiln_animated_tint{}; });
             h.ptr = const_cast<kiln::foundation::AnimatedTint*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11882,7 +11890,7 @@ KILN_API kiln_transition_value* kiln_remember_transition_value(kiln_key key, kil
             auto& h = c.Remember<kiln_transition_value>([] { return kiln_transition_value{}; });
             h.ptr = const_cast<kiln::foundation::TransitionValue*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -11964,7 +11972,7 @@ KILN_API kiln_shared_content* kiln_remember_shared_content(kiln_key key) {
             auto& h = c.Remember<kiln_shared_content>([] { return kiln_shared_content{}; });
             h.ptr = const_cast<kiln::foundation::SharedContent*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12050,8 +12058,9 @@ KILN_API kiln_overscroll_effect* kiln_overscroll_effect_without_visuals(kiln_ove
         auto&& a0 = (inner ? inner->Shared() : nullptr);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::OverscrollEffect::WithoutVisualEffect(a0))>> r;
         r.emplace(kiln::foundation::OverscrollEffect::WithoutVisualEffect(a0));
-        auto* h7 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-        h7->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r)); h7->ptr = h7->owner.get();
+        auto h7_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r));
+        auto* h7 = h7_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr;
+        if (h7) { h7->ptr = h7_owner.get(); h7->owner = std::move(h7_owner); }
         return h7;
     } KILN_CAPI_CATCH({})
 }
@@ -12060,8 +12069,9 @@ KILN_API kiln_overscroll_effect* kiln_overscroll_effect_without_event_handling(k
         auto&& a0 = (inner ? inner->Shared() : nullptr);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::OverscrollEffect::WithoutEventHandling(a0))>> r;
         r.emplace(kiln::foundation::OverscrollEffect::WithoutEventHandling(a0));
-        auto* h8 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-        h8->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r)); h8->ptr = h8->owner.get();
+        auto h8_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r));
+        auto* h8 = h8_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr;
+        if (h8) { h8->ptr = h8_owner.get(); h8->owner = std::move(h8_owner); }
         return h8;
     } KILN_CAPI_CATCH({})
 }
@@ -12087,7 +12097,7 @@ KILN_API kiln_overscroll_effect* kiln_remember_overscroll_effect(kiln_key key) {
             auto& h = c.Remember<kiln_overscroll_effect>([] { return kiln_overscroll_effect{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12183,8 +12193,9 @@ KILN_API kiln_snap_layout_provider* kiln_snap_layout_provider_of(kiln_lazy_list_
         auto&& a1 = position ? std::remove_cvref_t<kiln::foundation::SnapPosition>(ToCpp(position)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::foundation::SnapPosition>(SnapPosition :: Center ( )); }();
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::MakeSnapLayoutInfoProvider(a0, a1))>> r;
         r.emplace(kiln::foundation::MakeSnapLayoutInfoProvider(a0, a1));
-        auto* h9 = kiln::capi::NewTransient<kiln_snap_layout_provider>();
-        h9->owner = std::const_pointer_cast<kiln::foundation::SnapLayoutInfoProvider>(std::move(*r)); h9->ptr = h9->owner.get();
+        auto h9_owner = std::const_pointer_cast<kiln::foundation::SnapLayoutInfoProvider>(std::move(*r));
+        auto* h9 = h9_owner ? kiln::capi::NewTransient<kiln_snap_layout_provider>() : nullptr;
+        if (h9) { h9->ptr = h9_owner.get(); h9->owner = std::move(h9_owner); }
         return h9;
     } KILN_CAPI_CATCH({})
 }
@@ -12194,8 +12205,9 @@ KILN_API kiln_snap_layout_provider* kiln_snap_layout_provider_of_grid(kiln_lazy_
         auto&& a1 = position ? std::remove_cvref_t<kiln::foundation::SnapPosition>(ToCpp(position)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::foundation::SnapPosition>(SnapPosition :: Center ( )); }();
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::MakeSnapLayoutInfoProvider(a0, a1))>> r;
         r.emplace(kiln::foundation::MakeSnapLayoutInfoProvider(a0, a1));
-        auto* h10 = kiln::capi::NewTransient<kiln_snap_layout_provider>();
-        h10->owner = std::const_pointer_cast<kiln::foundation::SnapLayoutInfoProvider>(std::move(*r)); h10->ptr = h10->owner.get();
+        auto h10_owner = std::const_pointer_cast<kiln::foundation::SnapLayoutInfoProvider>(std::move(*r));
+        auto* h10 = h10_owner ? kiln::capi::NewTransient<kiln_snap_layout_provider>() : nullptr;
+        if (h10) { h10->ptr = h10_owner.get(); h10->owner = std::move(h10_owner); }
         return h10;
     } KILN_CAPI_CATCH({})
 }
@@ -12288,7 +12300,7 @@ KILN_API kiln_slot_state* kiln_remember_slot_state(kiln_key key, int32_t reused)
             auto& h = c.Remember<kiln_slot_state>([] { return kiln_slot_state{}; });
             h.ptr = const_cast<kiln::foundation::SlotState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12321,7 +12333,7 @@ KILN_API kiln_lazy_extras* kiln_remember_lazy_extras(kiln_key key) {
             auto& h = c.Remember<kiln_lazy_extras>([] { return kiln_lazy_extras{}; });
             h.ptr = const_cast<kiln::foundation::LazyExtras*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12384,7 +12396,7 @@ KILN_API kiln_moving_target* kiln_remember_moving_target(kiln_key key) {
             auto& h = c.Remember<kiln_moving_target>([] { return kiln_moving_target{}; });
             h.ptr = const_cast<kiln::foundation::MovingTarget*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12413,7 +12425,7 @@ KILN_API kiln_viewport* kiln_remember_viewport(kiln_key key) {
             auto& h = c.Remember<kiln_viewport>([] { return kiln_viewport{}; });
             h.ptr = const_cast<kiln::foundation::Viewport*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12605,8 +12617,9 @@ KILN_API kiln_snap_layout_provider* kiln_snap_layout_provider_by(kiln_fn_float_f
         auto&& a1 = ToCpp_kiln_fn_float_to_float(snap_offset);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::SnapInfoBy(a0, a1))>> r;
         r.emplace(kiln::foundation::SnapInfoBy(a0, a1));
-        auto* h15 = kiln::capi::NewTransient<kiln_snap_layout_provider>();
-        h15->owner = std::const_pointer_cast<kiln::foundation::SnapLayoutInfoProvider>(std::move(*r)); h15->ptr = h15->owner.get();
+        auto h15_owner = std::const_pointer_cast<kiln::foundation::SnapLayoutInfoProvider>(std::move(*r));
+        auto* h15 = h15_owner ? kiln::capi::NewTransient<kiln_snap_layout_provider>() : nullptr;
+        if (h15) { h15->ptr = h15_owner.get(); h15->owner = std::move(h15_owner); }
         return h15;
     } KILN_CAPI_CATCH({})
 }
@@ -12614,8 +12627,9 @@ KILN_API kiln_overscroll_effect* kiln_stretch_overscroll() {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::StretchOverscroll())>> r;
         r.emplace(kiln::foundation::StretchOverscroll());
-        auto* h16 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-        h16->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r)); h16->ptr = h16->owner.get();
+        auto h16_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r));
+        auto* h16 = h16_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr;
+        if (h16) { h16->ptr = h16_owner.get(); h16->owner = std::move(h16_owner); }
         return h16;
     } KILN_CAPI_CATCH({})
 }
@@ -12624,8 +12638,9 @@ KILN_API kiln_overscroll_factory* kiln_overscroll_factory_by(kiln_fn_to_overscro
         auto&& a0 = ToCpp_kiln_fn_to_overscroll_effect(create);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::OverscrollFactoryBy(a0))>> r;
         r.emplace(kiln::foundation::OverscrollFactoryBy(a0));
-        auto* h17 = kiln::capi::NewTransient<kiln_overscroll_factory>();
-        h17->owner = std::const_pointer_cast<kiln::foundation::OverscrollFactory>(std::move(*r)); h17->ptr = h17->owner.get();
+        auto h17_owner = std::const_pointer_cast<kiln::foundation::OverscrollFactory>(std::move(*r));
+        auto* h17 = h17_owner ? kiln::capi::NewTransient<kiln_overscroll_factory>() : nullptr;
+        if (h17) { h17->ptr = h17_owner.get(); h17->owner = std::move(h17_owner); }
         return h17;
     } KILN_CAPI_CATCH({})
 }
@@ -12633,8 +12648,9 @@ KILN_API kiln_overscroll_factory* kiln_stretch_overscroll_factory_of() {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::StretchOverscrollFactoryOf())>> r;
         r.emplace(kiln::foundation::StretchOverscrollFactoryOf());
-        auto* h18 = kiln::capi::NewTransient<kiln_overscroll_factory>();
-        h18->owner = std::const_pointer_cast<kiln::foundation::OverscrollFactory>(std::move(*r)); h18->ptr = h18->owner.get();
+        auto h18_owner = std::const_pointer_cast<kiln::foundation::OverscrollFactory>(std::move(*r));
+        auto* h18 = h18_owner ? kiln::capi::NewTransient<kiln_overscroll_factory>() : nullptr;
+        if (h18) { h18->ptr = h18_owner.get(); h18->owner = std::move(h18_owner); }
         return h18;
     } KILN_CAPI_CATCH({})
 }
@@ -12651,7 +12667,7 @@ KILN_API kiln_edge_effect* kiln_remember_edge_effect(kiln_key key) {
             auto& h = c.Remember<kiln_edge_effect>([] { return kiln_edge_effect{}; });
             h.ptr = const_cast<kiln::foundation::EdgeEffect*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12661,8 +12677,9 @@ KILN_API kiln_bring_into_view_spec* kiln_bring_into_view_spec_by(kiln_fn_interpo
         auto&& a0 = ToCpp_kiln_fn_interpolate(distance);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::BringIntoViewSpecBy(a0))>> r;
         r.emplace(kiln::foundation::BringIntoViewSpecBy(a0));
-        auto* h19 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-        h19->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r)); h19->ptr = h19->owner.get();
+        auto h19_owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(std::move(*r));
+        auto* h19 = h19_owner ? kiln::capi::NewTransient<kiln_bring_into_view_spec>() : nullptr;
+        if (h19) { h19->ptr = h19_owner.get(); h19->owner = std::move(h19_owner); }
         return h19;
     } KILN_CAPI_CATCH({})
 }
@@ -12679,7 +12696,7 @@ KILN_API kiln_bring_into_view_requester* kiln_remember_bring_into_view_requester
             auto& h = c.Remember<kiln_bring_into_view_requester>([] { return kiln_bring_into_view_requester{}; });
             h.ptr = const_cast<kiln::foundation::BringIntoViewRequester*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12701,8 +12718,9 @@ KILN_API kiln_lazy_layout_cache_window* kiln_lazy_cache_window(float ahead, floa
         auto&& a2 = while_resting;
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::LazyCacheWindow(a0, a1, a2))>> r;
         r.emplace(kiln::foundation::LazyCacheWindow(a0, a1, a2));
-        auto* h20 = kiln::capi::NewTransient<kiln_lazy_layout_cache_window>();
-        h20->owner = std::const_pointer_cast<kiln::foundation::LazyLayoutCacheWindow>(std::move(*r)); h20->ptr = h20->owner.get();
+        auto h20_owner = std::const_pointer_cast<kiln::foundation::LazyLayoutCacheWindow>(std::move(*r));
+        auto* h20 = h20_owner ? kiln::capi::NewTransient<kiln_lazy_layout_cache_window>() : nullptr;
+        if (h20) { h20->ptr = h20_owner.get(); h20->owner = std::move(h20_owner); }
         return h20;
     } KILN_CAPI_CATCH({})
 }
@@ -12713,8 +12731,9 @@ KILN_API kiln_lazy_layout_cache_window* kiln_lazy_cache_window_fraction(float ah
         auto&& a2 = while_resting;
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::LazyCacheWindowFraction(a0, a1, a2))>> r;
         r.emplace(kiln::foundation::LazyCacheWindowFraction(a0, a1, a2));
-        auto* h21 = kiln::capi::NewTransient<kiln_lazy_layout_cache_window>();
-        h21->owner = std::const_pointer_cast<kiln::foundation::LazyLayoutCacheWindow>(std::move(*r)); h21->ptr = h21->owner.get();
+        auto h21_owner = std::const_pointer_cast<kiln::foundation::LazyLayoutCacheWindow>(std::move(*r));
+        auto* h21 = h21_owner ? kiln::capi::NewTransient<kiln_lazy_layout_cache_window>() : nullptr;
+        if (h21) { h21->ptr = h21_owner.get(); h21->owner = std::move(h21_owner); }
         return h21;
     } KILN_CAPI_CATCH({})
 }
@@ -12725,8 +12744,9 @@ KILN_API kiln_lazy_layout_cache_window* kiln_lazy_cache_window_by(kiln_fn_int_to
         auto&& a2 = while_resting;
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::LazyCacheWindowBy(a0, a1, a2))>> r;
         r.emplace(kiln::foundation::LazyCacheWindowBy(a0, a1, a2));
-        auto* h22 = kiln::capi::NewTransient<kiln_lazy_layout_cache_window>();
-        h22->owner = std::const_pointer_cast<kiln::foundation::LazyLayoutCacheWindow>(std::move(*r)); h22->ptr = h22->owner.get();
+        auto h22_owner = std::const_pointer_cast<kiln::foundation::LazyLayoutCacheWindow>(std::move(*r));
+        auto* h22 = h22_owner ? kiln::capi::NewTransient<kiln_lazy_layout_cache_window>() : nullptr;
+        if (h22) { h22->ptr = h22_owner.get(); h22->owner = std::move(h22_owner); }
         return h22;
     } KILN_CAPI_CATCH({})
 }
@@ -12877,7 +12897,7 @@ KILN_API kiln_derived_i64* kiln_remember_derived_i64(kiln_key key, kiln_key inpu
             auto& h = c.Remember<kiln_derived_i64>([] { return kiln_derived_i64{}; });
             h.ptr = const_cast<kiln::foundation::DerivedNumber*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12910,7 +12930,7 @@ KILN_API kiln_movable_content* kiln_remember_movable_content(kiln_key key, kiln_
             auto& h = c.Remember<kiln_movable_content>([] { return kiln_movable_content{}; });
             h.ptr = const_cast<kiln::foundation::MovableContent*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -12928,7 +12948,7 @@ KILN_API kiln_saved_sections* kiln_remember_saved_sections(kiln_key key) {
             auto& h = c.Remember<kiln_saved_sections>([] { return kiln_saved_sections{}; });
             h.ptr = const_cast<kiln::foundation::SavedSections*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -13050,7 +13070,7 @@ KILN_API kiln_style_state* kiln_remember_style_state(kiln_key key, kiln_interact
             auto& h = c.Remember<kiln_style_state>([] { return kiln_style_state{}; });
             h.ptr = const_cast<kiln::foundation::ElementStyleState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -13086,7 +13106,7 @@ KILN_API kiln_resolved_style* kiln_remember_resolved_style(kiln_key key, kiln_st
             auto& h = c.Remember<kiln_resolved_style>([] { return kiln_resolved_style{}; });
             h.ptr = const_cast<kiln::foundation::ResolvedStyle*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -13106,7 +13126,7 @@ KILN_API kiln_resolved_style* kiln_remember_resolved_style_by_state(kiln_key key
             auto& h = c.Remember<kiln_resolved_style>([] { return kiln_resolved_style{}; });
             h.ptr = const_cast<kiln::foundation::ResolvedStyle*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -13547,8 +13567,9 @@ KILN_API kiln_text_auto_size* kiln_text_auto_size_by(kiln_fn_choose_text_size ch
         auto&& a0 = ToCpp_kiln_fn_choose_text_size(choose);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::TextAutoSizeBy(a0))>> r;
         r.emplace(kiln::foundation::TextAutoSizeBy(a0));
-        auto* h32 = kiln::capi::NewTransient<kiln_text_auto_size>();
-        h32->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(std::move(*r)); h32->ptr = h32->owner.get();
+        auto h32_owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(std::move(*r));
+        auto* h32 = h32_owner ? kiln::capi::NewTransient<kiln_text_auto_size>() : nullptr;
+        if (h32) { h32->ptr = h32_owner.get(); h32->owner = std::move(h32_owner); }
         return h32;
     } KILN_CAPI_CATCH({})
 }
@@ -14057,7 +14078,7 @@ KILN_API kiln_scrollable_2d_state* kiln_remember_scrollable_2d_state(kiln_key ke
             auto& h = c.Remember<kiln_scrollable_2d_state>([] { return kiln_scrollable_2d_state{}; });
             h.ptr = const_cast<kiln::foundation::Scrollable2DState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -14251,7 +14272,7 @@ KILN_API kiln_light_anchor_state* kiln_remember_light_anchor(kiln_key key) {
             auto& h = c.Remember<kiln_light_anchor_state>([] { return kiln_light_anchor_state{}; });
             h.ptr = const_cast<kiln::foundation::LightAnchorState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -14733,7 +14754,7 @@ KILN_API kiln_selection_state* kiln_remember_selection_state(kiln_key key) {
             auto& h = c.Remember<kiln_selection_state>([] { return kiln_selection_state{}; });
             h.ptr = const_cast<kiln::foundation::SelectionState*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -14987,8 +15008,9 @@ KILN_API void kiln_with_bring_into_view_spec(kiln_key key, kiln_bring_into_view_
 KILN_API kiln_overscroll_factory* kiln_current_overscroll_factory(kiln_key key) {
     KILN_CAPI_TRY {
         (void)key;
-        auto* h33 = kiln::capi::NewTransient<kiln_overscroll_factory>();
-        h33->owner = std::const_pointer_cast<kiln::foundation::OverscrollFactory>(kiln::capi::CurrentComposition().Read(kiln::foundation::LocalOverscrollFactory)); h33->ptr = h33->owner.get();
+        auto h33_owner = std::const_pointer_cast<kiln::foundation::OverscrollFactory>(kiln::capi::CurrentComposition().Read(kiln::foundation::LocalOverscrollFactory));
+        auto* h33 = h33_owner ? kiln::capi::NewTransient<kiln_overscroll_factory>() : nullptr;
+        if (h33) { h33->ptr = h33_owner.get(); h33->owner = std::move(h33_owner); }
         return h33;
     } KILN_CAPI_CATCH({})
 }
@@ -18254,8 +18276,9 @@ KILN_API kiln_overscroll_effect* kiln_overscroll_factory_create_effect(const kil
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->CreateOverscrollEffect())>> r;
         r.emplace(self->ptr->CreateOverscrollEffect());
-        auto* h38 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-        h38->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r)); h38->ptr = h38->owner.get();
+        auto h38_owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(std::move(*r));
+        auto* h38 = h38_owner ? kiln::capi::NewTransient<kiln_overscroll_effect>() : nullptr;
+        if (h38) { h38->ptr = h38_owner.get(); h38->owner = std::move(h38_owner); }
         return h38;
     } KILN_CAPI_CATCH({})
 }

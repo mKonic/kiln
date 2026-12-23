@@ -791,7 +791,7 @@ KILN_API kiln_nav_controller* kiln_nav_remember_controller(kiln_key key) {
             auto& h = c.Remember<kiln_nav_controller>([] { return kiln_nav_controller{}; });
             h.ptr = const_cast<kiln::navigation::plain::Controller*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})

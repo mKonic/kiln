@@ -1401,7 +1401,7 @@ pub trait BrowserSessionMethods: Copy {
     fn is_connected(self) -> bool;
     fn may_open(self, url: impl std::fmt::Display) -> bool;
     fn may_open_one_of(self, urls: &[&str]) -> bool;
-    fn open_with(self, url: impl std::fmt::Display, options: impl Into<crate::CustomTabsOptions>, light: impl Into<crate::CustomTabColorSchemeParams>, dark: impl Into<crate::CustomTabColorSchemeParams>) -> bool;
+    fn open_with(self, url: impl std::fmt::Display, options: impl Into<crate::CustomTabsOptions>, light: Option<crate::CustomTabColorSchemeParams>, dark: Option<crate::CustomTabColorSchemeParams>) -> bool;
     fn open(self, url: impl std::fmt::Display) -> bool;
     fn prefetch_with(self, urls: &[&str], options: impl Into<crate::PrefetchOptions>);
     fn prefetch(self, urls: &[&str]);
@@ -1422,7 +1422,7 @@ impl BrowserSessionMethods for *mut sys::kiln_browser_session {
     fn is_connected(self) -> bool { unsafe { sys::kiln_browser_session_is_connected(self) } }
     fn may_open(self, url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_may_open(self, keep.str(url.to_string())) } }
     fn may_open_one_of(self, urls: &[&str]) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_may_open_one_of(self, keep.strs(urls), urls.len()) } }
-    fn open_with(self, url: impl std::fmt::Display, options: impl Into<crate::CustomTabsOptions>, light: impl Into<crate::CustomTabColorSchemeParams>, dark: impl Into<crate::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_open(self, keep.str(url.to_string()), keep.built(options), keep.built(light), keep.built(dark)) } }
+    fn open_with(self, url: impl std::fmt::Display, options: impl Into<crate::CustomTabsOptions>, light: Option<crate::CustomTabColorSchemeParams>, dark: Option<crate::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_open(self, keep.str(url.to_string()), keep.built(options), light.map_or(null(), |v| keep.built::<crate::CustomTabColorSchemeParams>(v)), dark.map_or(null(), |v| keep.built::<crate::CustomTabColorSchemeParams>(v))) } }
     fn open(self, url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_open(self, keep.str(url.to_string()), null(), null(), null()) } }
     fn prefetch_with(self, urls: &[&str], options: impl Into<crate::PrefetchOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_prefetch(self, keep.strs(urls), urls.len(), keep.built(options)) } }
     fn prefetch(self, urls: &[&str]) { let mut keep = Keep::default(); unsafe { sys::kiln_browser_session_prefetch(self, keep.strs(urls), urls.len(), null()) } }
@@ -1445,14 +1445,14 @@ pub trait SignInPageMethods: Copy {
     fn open_for_scheme(self, url: impl std::fmt::Display, scheme: impl std::fmt::Display) -> bool;
     fn open_for_address_with(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display, options: impl Into<crate::AuthTabOptions>) -> bool;
     fn open_for_address(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display) -> bool;
-    fn set_colors(self, light: impl Into<crate::AuthTabColorSchemeParams>, dark: impl Into<crate::AuthTabColorSchemeParams>);
+    fn set_colors(self, light: Option<crate::AuthTabColorSchemeParams>, dark: Option<crate::AuthTabColorSchemeParams>);
 }
 impl SignInPageMethods for *mut sys::kiln_sign_in_page {
     fn open_for_scheme_with(self, url: impl std::fmt::Display, scheme: impl std::fmt::Display, options: impl Into<crate::AuthTabOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_sign_in_page_open_for_scheme(self, keep.str(url.to_string()), keep.str(scheme.to_string()), keep.built(options)) } }
     fn open_for_scheme(self, url: impl std::fmt::Display, scheme: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_sign_in_page_open_for_scheme(self, keep.str(url.to_string()), keep.str(scheme.to_string()), null()) } }
     fn open_for_address_with(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display, options: impl Into<crate::AuthTabOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_sign_in_page_open_for_address(self, keep.str(url.to_string()), keep.str(host.to_string()), keep.str(path.to_string()), keep.built(options)) } }
     fn open_for_address(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_sign_in_page_open_for_address(self, keep.str(url.to_string()), keep.str(host.to_string()), keep.str(path.to_string()), null()) } }
-    fn set_colors(self, light: impl Into<crate::AuthTabColorSchemeParams>, dark: impl Into<crate::AuthTabColorSchemeParams>) { let mut keep = Keep::default(); unsafe { sys::kiln_sign_in_page_set_colors(self, keep.built(light), keep.built(dark)) } }
+    fn set_colors(self, light: Option<crate::AuthTabColorSchemeParams>, dark: Option<crate::AuthTabColorSchemeParams>) { let mut keep = Keep::default(); unsafe { sys::kiln_sign_in_page_set_colors(self, light.map_or(null(), |v| keep.built::<crate::AuthTabColorSchemeParams>(v)), dark.map_or(null(), |v| keep.built::<crate::AuthTabColorSchemeParams>(v))) } }
 }
 /// What a `*mut sys::kiln_credential_manager` can do.
 pub trait CredentialManagerMethods: Copy {
@@ -1777,12 +1777,12 @@ impl ShortcutListMethods for *mut sys::kiln_shortcut_list {
 }
 /// What a `*mut sys::kiln_authenticator` can do.
 pub trait AuthenticatorMethods: Copy {
-    fn authenticate_with(self, info: impl Into<crate::BiometricPrompt>, crypto: impl Into<crate::CryptoObject>);
+    fn authenticate_with(self, info: impl Into<crate::BiometricPrompt>, crypto: Option<crate::CryptoObject>);
     fn authenticate(self, info: impl Into<crate::BiometricPrompt>);
     fn cancel(self);
 }
 impl AuthenticatorMethods for *mut sys::kiln_authenticator {
-    fn authenticate_with(self, info: impl Into<crate::BiometricPrompt>, crypto: impl Into<crate::CryptoObject>) { let mut keep = Keep::default(); unsafe { sys::kiln_authenticator_authenticate(self, keep.built(info), keep.built(crypto)) } }
+    fn authenticate_with(self, info: impl Into<crate::BiometricPrompt>, crypto: Option<crate::CryptoObject>) { let mut keep = Keep::default(); unsafe { sys::kiln_authenticator_authenticate(self, keep.built(info), crypto.map_or(null(), |v| keep.built::<crate::CryptoObject>(v))) } }
     fn authenticate(self, info: impl Into<crate::BiometricPrompt>) { let mut keep = Keep::default(); unsafe { sys::kiln_authenticator_authenticate(self, keep.built(info), null()) } }
     fn cancel(self) { unsafe { sys::kiln_authenticator_cancel(self) } }
 }
@@ -2142,7 +2142,7 @@ pub fn share_read(intent: crate::Intent) -> Option<*mut sys::kiln_received_share
 pub fn application_label(package_name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_application_label(keep.str(package_name.to_string())) }) }
 pub fn application_icon(package_name: impl std::fmt::Display) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_application_icon(keep.str(package_name.to_string())) }) }
 pub fn activity_icon(component: impl std::fmt::Display) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_activity_icon(keep.str(component.to_string())) }) }
-pub fn browser_open_tab_with(url: impl std::fmt::Display, options: impl Into<crate::CustomTabsOptions>, light: impl Into<crate::CustomTabColorSchemeParams>, dark: impl Into<crate::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_open_tab(keep.str(url.to_string()), keep.built(options), keep.built(light), keep.built(dark)) } }
+pub fn browser_open_tab_with(url: impl std::fmt::Display, options: impl Into<crate::CustomTabsOptions>, light: Option<crate::CustomTabColorSchemeParams>, dark: Option<crate::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_open_tab(keep.str(url.to_string()), keep.built(options), light.map_or(null(), |v| keep.built::<crate::CustomTabColorSchemeParams>(v)), dark.map_or(null(), |v| keep.built::<crate::CustomTabColorSchemeParams>(v))) } }
 pub fn browser_open_tab(url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_browser_open_tab(keep.str(url.to_string()), null(), null(), null()) } }
 pub fn browser_package_with(packages: &[&str], ignore_default: bool) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_browser_package(keep.strs(packages), packages.len(), ignore_default) }) }
 pub fn browser_package() -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_browser_package(null(), 0, false) }) }

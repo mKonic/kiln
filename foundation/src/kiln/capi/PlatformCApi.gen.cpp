@@ -4093,7 +4093,7 @@ KILN_API kiln_activity_launcher* kiln_remember_activity_launcher(kiln_key key, k
             auto& h = c.Remember<kiln_activity_launcher>([] { return kiln_activity_launcher{}; });
             h.ptr = const_cast<kiln::foundation::platform::ActivityLauncher*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4112,7 +4112,7 @@ KILN_API kiln_picker* kiln_remember_picker(kiln_key key, kiln_fn_picked on_picke
             auto& h = c.Remember<kiln_picker>([] { return kiln_picker{}; });
             h.ptr = const_cast<kiln::foundation::platform::Picker*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4131,7 +4131,7 @@ KILN_API kiln_camera_app* kiln_remember_camera_app(kiln_key key, kiln_fn_bool on
             auto& h = c.Remember<kiln_camera_app>([] { return kiln_camera_app{}; });
             h.ptr = const_cast<kiln::foundation::platform::CameraApp*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4150,7 +4150,7 @@ KILN_API kiln_permission_launcher* kiln_remember_permission_launcher(kiln_key ke
             auto& h = c.Remember<kiln_permission_launcher>([] { return kiln_permission_launcher{}; });
             h.ptr = const_cast<kiln::foundation::platform::PermissionLauncher*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4256,7 +4256,7 @@ KILN_API kiln_browser_session* kiln_remember_browser_session(kiln_key key, const
             auto& h = c.Remember<kiln_browser_session>([] { return kiln_browser_session{}; });
             h.ptr = const_cast<kiln::foundation::platform::BrowserSession*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4275,7 +4275,7 @@ KILN_API kiln_sign_in_page* kiln_remember_sign_in_page(kiln_key key, kiln_fn_sig
             auto& h = c.Remember<kiln_sign_in_page>([] { return kiln_sign_in_page{}; });
             h.ptr = const_cast<kiln::foundation::platform::SignInPage*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4293,7 +4293,7 @@ KILN_API kiln_credential_manager* kiln_remember_credential_manager(kiln_key key)
             auto& h = c.Remember<kiln_credential_manager>([] { return kiln_credential_manager{}; });
             h.ptr = const_cast<kiln::foundation::platform::CredentialManager*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4696,7 +4696,7 @@ KILN_API kiln_path_area* kiln_remember_path_area(kiln_key key) {
             auto& h = c.Remember<kiln_path_area>([] { return kiln_path_area{}; });
             h.ptr = const_cast<kiln::foundation::platform::PathArea*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4918,7 +4918,7 @@ KILN_API kiln_screen* kiln_remember_screen(kiln_key key) {
             auto& h = c.Remember<kiln_screen>([] { return kiln_screen{}; });
             h.ptr = const_cast<kiln::foundation::platform::Screen*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4966,7 +4966,7 @@ KILN_API kiln_typed_input* kiln_remember_typed_input(kiln_key key, const kiln_ty
             auto& h = c.Remember<kiln_typed_input>([] { return kiln_typed_input{}; });
             h.ptr = const_cast<kiln::foundation::platform::TypedInput*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -4985,7 +4985,7 @@ KILN_API kiln_back_gesture* kiln_remember_back_gesture(kiln_key key, const kiln_
             auto& h = c.Remember<kiln_back_gesture>([] { return kiln_back_gesture{}; });
             h.ptr = const_cast<kiln::foundation::platform::BackGesture*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -5262,7 +5262,7 @@ KILN_API kiln_authenticator* kiln_remember_authenticator(kiln_key key, const kil
             auto& h = c.Remember<kiln_authenticator>([] { return kiln_authenticator{}; });
             h.ptr = const_cast<kiln::foundation::platform::Authenticator*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -5437,7 +5437,7 @@ KILN_API kiln_text_to_speech* kiln_remember_text_to_speech(kiln_key key, const k
             auto& h = c.Remember<kiln_text_to_speech>([] { return kiln_text_to_speech{}; });
             h.ptr = const_cast<kiln::foundation::platform::TextToSpeech*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -5457,7 +5457,7 @@ KILN_API kiln_speech_recognizer* kiln_remember_speech_recognizer(kiln_key key, c
             auto& h = c.Remember<kiln_speech_recognizer>([] { return kiln_speech_recognizer{}; });
             h.ptr = const_cast<kiln::foundation::platform::SpeechRecognizer*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})

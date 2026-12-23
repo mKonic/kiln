@@ -20,6 +20,7 @@
 // Content lambdas run again on their own when state they read changes, after the call that
 // gave them has returned: capture by value (handles and states are pointers, cheap to copy).
 #pragma once
+#define KILNPP_HPP
 
 #include <kiln/kiln.h>
 #include <kiln/kiln_base.h>
@@ -200,6 +201,7 @@ namespace kpp {
     template<typename T, T* (*Keep)(const T*), void (*Free)(T*)>
     class Ref {
     public:
+        using C = T;
         Ref() = default;
         // Keeps one that C lent for the callback that is running.
         static Ref keep(const T* p) { Ref r; r.m_P = Keep(p); return r; }

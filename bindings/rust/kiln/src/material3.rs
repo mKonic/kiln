@@ -308,12 +308,12 @@ impl SnackbarDataMethods for *mut sys::kiln_m3_snackbar_data {
 }
 /// What a `*mut sys::kiln_m3_snackbar_host_state` can do.
 pub trait SnackbarHostStateMethods: Copy {
-    fn data(self) -> *mut sys::kiln_m3_snackbar_data;
+    fn data(self) -> Option<*mut sys::kiln_m3_snackbar_data>;
     fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
     fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
 }
 impl SnackbarHostStateMethods for *mut sys::kiln_m3_snackbar_host_state {
-    fn data(self) -> *mut sys::kiln_m3_snackbar_data { unsafe { sys::kiln_m3_snackbar_host_state_data(self) } }
+    fn data(self) -> Option<*mut sys::kiln_m3_snackbar_data> { Some(unsafe { sys::kiln_m3_snackbar_host_state_data(self) }).filter(|p| !p.is_null()) }
     fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration.into()), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
     fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_visuals(self, keep.put(visuals), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
 }

@@ -1124,7 +1124,7 @@ void FromCpp(const kiln::foundation::capture::CameraOptions& v, kiln_camera_opti
     if (!defaults) { c.analysis = ([&]() -> const kiln_image_analysis_options* { if (!(v.analysis)) return nullptr;  return FromCppTransient((*(v.analysis))); }()); }
     if (!defaults) { c.video = ([&]() -> const kiln_video_capture_options* { if (!(v.video)) return nullptr;  return FromCppTransient((*(v.video))); }()); }
     if (!defaults && !v.effects.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_effect>>(); for (const auto& x : v.effects) { kiln_camera_effect t22{}; t22.size = sizeof(t22); FromCpp(x, &t22); l->push_back(t22); } c.effects = l->data(); c.effects_count = l->size(); }
-    if (!defaults && !v.overlays.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_overlay*>>(); for (const auto& x : v.overlays) { auto* h23 = kiln::capi::NewTransient<kiln_camera_overlay>(); h23->owner = std::const_pointer_cast<kiln::foundation::capture::CameraOverlay>(x); h23->ptr = h23->owner.get(); l->push_back(h23); } c.overlays = l->data(); c.overlays_count = l->size(); }
+    if (!defaults && !v.overlays.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_overlay*>>(); for (const auto& x : v.overlays) { auto h23_owner = std::const_pointer_cast<kiln::foundation::capture::CameraOverlay>(x); auto* h23 = h23_owner ? kiln::capi::NewTransient<kiln_camera_overlay>() : nullptr; if (h23) { h23->ptr = h23_owner.get(); h23->owner = std::move(h23_owner); } l->push_back(h23); } c.overlays = l->data(); c.overlays_count = l->size(); }
     c.extension = kiln_extension_mode(v.extension);
     if (!defaults) { c.physical_cameras = FromCppTransient(v.physicalCameras); }
     c.auto_rotation = bool(v.autoRotation);
@@ -1250,7 +1250,7 @@ void FromCpp(const kiln::foundation::capture::CameraMixOptions& v, kiln_camera_m
     if (!defaults) { c.second = FromCppTransient(v.second); }
     c.auto_rotation = bool(v.autoRotation);
     if (!defaults && !v.effects.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_effect>>(); for (const auto& x : v.effects) { kiln_camera_effect t26{}; t26.size = sizeof(t26); FromCpp(x, &t26); l->push_back(t26); } c.effects = l->data(); c.effects_count = l->size(); }
-    if (!defaults && !v.overlays.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_overlay*>>(); for (const auto& x : v.overlays) { auto* h27 = kiln::capi::NewTransient<kiln_camera_overlay>(); h27->owner = std::const_pointer_cast<kiln::foundation::capture::CameraOverlay>(x); h27->ptr = h27->owner.get(); l->push_back(h27); } c.overlays = l->data(); c.overlays_count = l->size(); }
+    if (!defaults && !v.overlays.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_camera_overlay*>>(); for (const auto& x : v.overlays) { auto h27_owner = std::const_pointer_cast<kiln::foundation::capture::CameraOverlay>(x); auto* h27 = h27_owner ? kiln::capi::NewTransient<kiln_camera_overlay>() : nullptr; if (h27) { h27->ptr = h27_owner.get(); h27->owner = std::move(h27_owner); } l->push_back(h27); } c.overlays = l->data(); c.overlays_count = l->size(); }
     if (!defaults) { c.view_port = ([&]() -> const kiln_camera_view_port* { if (!(v.viewPort)) return nullptr;  return FromCppTransient((*(v.viewPort))); }()); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_camera_mix_options to write into needs kiln_camera_mix_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
@@ -2336,7 +2336,7 @@ KILN_API kiln_camera_overlay* kiln_remember_camera_overlay(kiln_key key, const k
             auto& h = c.Remember<kiln_camera_overlay>([] { return kiln_camera_overlay{}; });
             h.owner = std::const_pointer_cast<kiln::foundation::capture::CameraOverlay>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -2441,7 +2441,7 @@ KILN_API kiln_camera* kiln_remember_camera(kiln_key key, const char* camera_id, 
             auto& h = c.Remember<kiln_camera>([] { return kiln_camera{}; });
             h.ptr = const_cast<kiln::foundation::capture::Camera*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -2472,7 +2472,7 @@ KILN_API kiln_camera_pair* kiln_remember_camera_pair(kiln_key key, const char* f
             auto& h = c.Remember<kiln_camera_pair>([] { return kiln_camera_pair{}; });
             h.ptr = const_cast<kiln::foundation::capture::CameraPair*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -2494,7 +2494,7 @@ KILN_API kiln_camera_mix* kiln_remember_camera_mix(kiln_key key, const char* fir
             auto& h = c.Remember<kiln_camera_mix>([] { return kiln_camera_mix{}; });
             h.ptr = const_cast<kiln::foundation::capture::CameraMix*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})

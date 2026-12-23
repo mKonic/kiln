@@ -1140,7 +1140,7 @@ KILN_API kiln_adaptive_suite_state* kiln_adaptive_remember_suite_state(kiln_key 
             auto& h = c.Remember<kiln_adaptive_suite_state>([] { return kiln_adaptive_suite_state{}; });
             h.owner = std::const_pointer_cast<kiln::material3::adaptive::plain::SuiteState>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -1182,7 +1182,7 @@ KILN_API kiln_adaptive_panes* kiln_adaptive_remember_list_panes(kiln_key key, co
             auto& h = c.Remember<kiln_adaptive_panes>([] { return kiln_adaptive_panes{}; });
             h.ptr = const_cast<kiln::material3::adaptive::plain::Panes*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -1201,7 +1201,7 @@ KILN_API kiln_adaptive_panes* kiln_adaptive_remember_supporting_panes(kiln_key k
             auto& h = c.Remember<kiln_adaptive_panes>([] { return kiln_adaptive_panes{}; });
             h.ptr = const_cast<kiln::material3::adaptive::plain::Panes*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -1233,7 +1233,7 @@ KILN_API kiln_adaptive_back_stack* kiln_adaptive_remember_back_stack(kiln_key ke
             auto& h = c.Remember<kiln_adaptive_back_stack>([] { return kiln_adaptive_back_stack{}; });
             h.ptr = const_cast<kiln::material3::adaptive::plain::BackStack*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -1262,8 +1262,9 @@ KILN_API kiln_adaptive_link* kiln_adaptive_match_link(const char* uri, const cha
         for (size_t i = 0; patterns && i < patterns_count; ++i) a1.push_back(kiln::capi::ToString(patterns[i]));
         std::optional<std::remove_cvref_t<decltype(kiln::material3::adaptive::plain::MatchLink(a0, std::move(a1)))>> r;
         r.emplace(kiln::material3::adaptive::plain::MatchLink(a0, std::move(a1)));
-        auto* h0 = kiln::capi::NewTransient<kiln_adaptive_link>();
-        h0->owner = std::const_pointer_cast<kiln::material3::adaptive::plain::Link>(std::move(*r)); h0->ptr = h0->owner.get();
+        auto h0_owner = std::const_pointer_cast<kiln::material3::adaptive::plain::Link>(std::move(*r));
+        auto* h0 = h0_owner ? kiln::capi::NewTransient<kiln_adaptive_link>() : nullptr;
+        if (h0) { h0->ptr = h0_owner.get(); h0->owner = std::move(h0_owner); }
         return h0;
     } KILN_CAPI_CATCH({})
 }

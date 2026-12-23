@@ -1541,7 +1541,7 @@ KILN_API kiln_player* kiln_remember_player(kiln_key key) {
             auto& h = c.Remember<kiln_player>([] { return kiln_player{}; });
             h.ptr = const_cast<kiln::foundation::playback::Player*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -1629,7 +1629,7 @@ KILN_API kiln_media_session* kiln_remember_media_session(kiln_key key, kiln_play
             auto& h = c.Remember<kiln_media_session>([] { return kiln_media_session{}; });
             h.ptr = const_cast<kiln::foundation::playback::MediaSession*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})

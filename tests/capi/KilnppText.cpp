@@ -28,6 +28,9 @@ void kpp_text_screen() {
             return t;
         }));
         kpp::text(plain.text()).test_tag("plain is");
+        // A style of one's own is kept until the text shows.
+        kpp::text("Merged").style(kpp::merge(kpp::TextStyle().font_size(20).build(), kpp::TextStyle().bold().build()));
+        kpp::text("Built").style(kpp::TextStyle().italic().build());
 
         const auto card = kpp::remember_text_field_state();
         const auto shown = kpp::remember_state<int64_t>(0);

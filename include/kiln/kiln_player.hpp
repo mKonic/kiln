@@ -57,7 +57,7 @@ namespace kpp {
     class Cue : public Builder<kiln_cue, kiln_cue_init> {
     public:
         Cue& text(const kiln_annotated_string* v) { m_C.text = v; return *this; }
-        Cue& bitmap(const kiln_image_bitmap* v) { m_C.bitmap = v; return *this; }
+        Cue& bitmap(kpp::RefArg<kpp::ImageBitmap> v) { m_C.bitmap = this->keep().ref(std::move(v)); return *this; }
         Cue& bitmap_height(float v) { m_C.bitmap_height = v; return *this; }
         Cue& text_alignment(kiln_cue_alignment v) { m_C.text_alignment = this->keep().put(v); return *this; }
         Cue& multi_row_alignment(kiln_cue_alignment v) { m_C.multi_row_alignment = this->keep().put(v); return *this; }

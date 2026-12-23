@@ -59,7 +59,7 @@ fn screen(folder: String) {
         let authenticator = remember_authenticator(AuthenticationEvents::new().on_success(move |r| {
             said.set(r.output().iter().fold(format!("{}:", r.method()), |s, b| s + &format!(" {b}")));
         }));
-        button("unlock", move || authenticator.authenticate_with(BiometricPrompt::new().title("Unlock"), CryptoObject::new().key_alias("notes").input(&[1, 2, 3])));
+        button("unlock", move || authenticator.authenticate_with(BiometricPrompt::new().title("Unlock"), Some(CryptoObject::new().key_alias("notes").input(&[1, 2, 3]))));
         on_position(move |p| said.set(format!("{} {} {} {}", p.latitude(), p.longitude(), p.accuracy().unwrap(), p.provider())));
         let credentials = remember_credential_manager();
         button("sign in", move || credentials.request_with(
@@ -70,7 +70,7 @@ fn screen(folder: String) {
         let browser = remember_browser_session();
         button("browse", move || {
             browser.may_open("https://example.com/a");
-            browser.open_with("https://example.com/a", CustomTabsOptions::new().show_title(true), CustomTabColorSchemeParams::new(), CustomTabColorSchemeParams::new());
+            browser.open_with("https://example.com/a", CustomTabsOptions::new().show_title(true), None, None);
             said.set(if browser.is_connected() { "connected" } else { "not connected" }.to_string());
         });
         let folder = folder.clone();

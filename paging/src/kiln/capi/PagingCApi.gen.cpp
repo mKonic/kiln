@@ -101,7 +101,7 @@ KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_
             auto& h = c.Remember<kiln_paging_items>([] { return kiln_paging_items{}; });
             h.ptr = const_cast<kiln::paging::plain::Items*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})
@@ -125,7 +125,7 @@ KILN_API kiln_paging_items* kiln_paging_remember_remote_items(kiln_key key, cons
             auto& h = c.Remember<kiln_paging_items>([] { return kiln_paging_items{}; });
             h.ptr = const_cast<kiln::paging::plain::Items*>(r);
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})

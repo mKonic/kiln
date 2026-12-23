@@ -460,7 +460,7 @@ KILN_API kiln_glass_ink* kiln_glass_remember_ink(kiln_key key, const kiln_glass_
             auto& h = c.Remember<kiln_glass_ink>([] { return kiln_glass_ink{}; });
             h.owner = std::const_pointer_cast<kiln::glass::GlassInk>(*r); h.ptr = h.owner.get();
             h.scope = scope;
-            out_handle = &h;
+            out_handle = h.ptr ? &h : nullptr;
         });
         return out_handle;
     } KILN_CAPI_CATCH({})

@@ -969,7 +969,7 @@ namespace kpp::m3 {
         TopAppBar& subtitle(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.subtitle, std::move(v)); return *this; }
         TopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         TopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        TopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        TopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         TopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         TopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
         TopAppBar& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
@@ -986,7 +986,7 @@ namespace kpp::m3 {
         CenterAlignedTopAppBar& subtitle(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.subtitle, std::move(v)); return *this; }
         CenterAlignedTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         CenterAlignedTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        CenterAlignedTopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        CenterAlignedTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         CenterAlignedTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         CenterAlignedTopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
         CenterAlignedTopAppBar& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
@@ -1004,7 +1004,7 @@ namespace kpp::m3 {
         MediumTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         MediumTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         MediumTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        MediumTopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        MediumTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         MediumTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         MediumTopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
@@ -1021,7 +1021,7 @@ namespace kpp::m3 {
         MediumFlexibleTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         MediumFlexibleTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         MediumFlexibleTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        MediumFlexibleTopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        MediumFlexibleTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         MediumFlexibleTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         MediumFlexibleTopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
@@ -1038,7 +1038,7 @@ namespace kpp::m3 {
         LargeTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         LargeTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         LargeTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        LargeTopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        LargeTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         LargeTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         LargeTopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
@@ -1055,7 +1055,7 @@ namespace kpp::m3 {
         LargeFlexibleTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         LargeFlexibleTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         LargeFlexibleTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        LargeFlexibleTopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        LargeFlexibleTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         LargeFlexibleTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         LargeFlexibleTopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
@@ -1072,7 +1072,7 @@ namespace kpp::m3 {
         TwoRowsTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         TwoRowsTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         TwoRowsTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        TwoRowsTopAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        TwoRowsTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         TwoRowsTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         TwoRowsTopAppBar& scroll_behavior(kiln_m3_top_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
@@ -1088,7 +1088,7 @@ namespace kpp::m3 {
         BottomAppBar& content_color(kiln_color v) { m_options.content_color = v; return *this; }
         BottomAppBar& tonal_elevation(float v) { m_options.tonal_elevation = v; return *this; }
         BottomAppBar& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
-        BottomAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        BottomAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         BottomAppBar& scroll_behavior(kiln_m3_bottom_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
         kiln_fn m_actions;
@@ -1103,7 +1103,7 @@ namespace kpp::m3 {
         BottomAppBarContent& content_color(kiln_color v) { m_options.content_color = v; return *this; }
         BottomAppBarContent& tonal_elevation(float v) { m_options.tonal_elevation = v; return *this; }
         BottomAppBarContent& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
-        BottomAppBarContent& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        BottomAppBarContent& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         BottomAppBarContent& scroll_behavior(kiln_m3_bottom_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
         BottomAppBarContent& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -1119,7 +1119,7 @@ namespace kpp::m3 {
         FlexibleBottomAppBar& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
         FlexibleBottomAppBar& horizontal_arrangement(kpp::Arrange v) { m_options.horizontal_arrangement = v; return *this; }
         FlexibleBottomAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
-        FlexibleBottomAppBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        FlexibleBottomAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         FlexibleBottomAppBar& scroll_behavior(kiln_m3_bottom_app_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
         FlexibleBottomAppBar& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -2608,7 +2608,7 @@ namespace kpp::m3 {
         HorizontalFloatingToolbarWithFab& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         HorizontalFloatingToolbarWithFab& horizontal_fab_position(kiln_m3_floating_toolbar_horizontal_fab_position v) { m_options.horizontal_fab_position = v; return *this; }
         HorizontalFloatingToolbarWithFab& vertical_fab_position(kiln_m3_floating_toolbar_vertical_fab_position v) { m_options.vertical_fab_position = v; return *this; }
-        HorizontalFloatingToolbarWithFab& animation_spec(const kiln_anim_spec* v) { m_options.animation_spec = v; return *this; }
+        HorizontalFloatingToolbarWithFab& animation_spec(kpp::RefArg<kpp::AnimSpec> v) { m_options.animation_spec = this->m_Keep.ref(std::move(v)); return *this; }
         HorizontalFloatingToolbarWithFab& expanded_shadow_elevation(float v) { m_options.expanded_shadow_elevation = v; return *this; }
         HorizontalFloatingToolbarWithFab& collapsed_shadow_elevation(float v) { m_options.collapsed_shadow_elevation = v; return *this; }
         HorizontalFloatingToolbarWithFab& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
@@ -2628,7 +2628,7 @@ namespace kpp::m3 {
         VerticalFloatingToolbarWithFab& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         VerticalFloatingToolbarWithFab& horizontal_fab_position(kiln_m3_floating_toolbar_horizontal_fab_position v) { m_options.horizontal_fab_position = v; return *this; }
         VerticalFloatingToolbarWithFab& vertical_fab_position(kiln_m3_floating_toolbar_vertical_fab_position v) { m_options.vertical_fab_position = v; return *this; }
-        VerticalFloatingToolbarWithFab& animation_spec(const kiln_anim_spec* v) { m_options.animation_spec = v; return *this; }
+        VerticalFloatingToolbarWithFab& animation_spec(kpp::RefArg<kpp::AnimSpec> v) { m_options.animation_spec = this->m_Keep.ref(std::move(v)); return *this; }
         VerticalFloatingToolbarWithFab& expanded_shadow_elevation(float v) { m_options.expanded_shadow_elevation = v; return *this; }
         VerticalFloatingToolbarWithFab& collapsed_shadow_elevation(float v) { m_options.collapsed_shadow_elevation = v; return *this; }
         VerticalFloatingToolbarWithFab& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
@@ -2920,7 +2920,7 @@ namespace kpp::m3 {
         LoadingIndicatorAt(kpp::Callback<kiln_fn_to_float> progress, const kpp::Key& key) : kpp::Element<LoadingIndicatorAt<>>(key) { m_progress = progress.release(); kiln_m3_loading_indicator_options_init(&m_options); }
         ~LoadingIndicatorAt() { kiln_m3_loading_indicator_at(this->m_Key, m_progress, this->m_M, &m_options); }
         LoadingIndicatorAt& color(kiln_color v) { m_options.color = v; return *this; }
-        LoadingIndicatorAt& polygons(std::vector<const kiln_rounded_polygon*> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.list(std::move(v)); return *this; }
+        LoadingIndicatorAt& polygons(std::vector<kpp::RefArg<kpp::RoundedPolygon>> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.refs(std::move(v)); return *this; }
     private:
         kiln_fn_to_float m_progress;
         kiln_m3_loading_indicator_options m_options;
@@ -2930,7 +2930,7 @@ namespace kpp::m3 {
         explicit LoadingIndicator(const kpp::Key& key) : kpp::Element<LoadingIndicator<>>(key) { kiln_m3_loading_indicator_options_init(&m_options); }
         ~LoadingIndicator() { kiln_m3_loading_indicator(this->m_Key, this->m_M, &m_options); }
         LoadingIndicator& color(kiln_color v) { m_options.color = v; return *this; }
-        LoadingIndicator& polygons(std::vector<const kiln_rounded_polygon*> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.list(std::move(v)); return *this; }
+        LoadingIndicator& polygons(std::vector<kpp::RefArg<kpp::RoundedPolygon>> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.refs(std::move(v)); return *this; }
     private:
         kiln_m3_loading_indicator_options m_options;
     };
@@ -2941,7 +2941,7 @@ namespace kpp::m3 {
         ContainedLoadingIndicatorAt& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         ContainedLoadingIndicatorAt& indicator_color(kiln_color v) { m_options.indicator_color = v; return *this; }
         ContainedLoadingIndicatorAt& container_shape(kpp::ShapeArg v) { m_options.container_shape = this->m_Keep.shape(std::move(v)); return *this; }
-        ContainedLoadingIndicatorAt& polygons(std::vector<const kiln_rounded_polygon*> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.list(std::move(v)); return *this; }
+        ContainedLoadingIndicatorAt& polygons(std::vector<kpp::RefArg<kpp::RoundedPolygon>> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.refs(std::move(v)); return *this; }
     private:
         kiln_fn_to_float m_progress;
         kiln_m3_contained_loading_indicator_options m_options;
@@ -2953,7 +2953,7 @@ namespace kpp::m3 {
         ContainedLoadingIndicator& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         ContainedLoadingIndicator& indicator_color(kiln_color v) { m_options.indicator_color = v; return *this; }
         ContainedLoadingIndicator& container_shape(kpp::ShapeArg v) { m_options.container_shape = this->m_Keep.shape(std::move(v)); return *this; }
-        ContainedLoadingIndicator& polygons(std::vector<const kiln_rounded_polygon*> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.list(std::move(v)); return *this; }
+        ContainedLoadingIndicator& polygons(std::vector<kpp::RefArg<kpp::RoundedPolygon>> v) { m_options.polygons_count = v.size(); m_options.polygons = this->m_Keep.refs(std::move(v)); return *this; }
     private:
         kiln_m3_contained_loading_indicator_options m_options;
     };
@@ -3171,7 +3171,7 @@ namespace kpp::m3 {
         NavigationBar& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         NavigationBar& content_color(kiln_color v) { m_options.content_color = v; return *this; }
         NavigationBar& tonal_elevation(float v) { m_options.tonal_elevation = v; return *this; }
-        NavigationBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        NavigationBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         NavigationBar& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_m3_navigation_bar_options m_options;
@@ -3235,7 +3235,7 @@ namespace kpp::m3 {
         ModalDrawerSheet& drawer_container_color(kiln_color v) { m_options.drawer_container_color = v; return *this; }
         ModalDrawerSheet& drawer_content_color(kiln_color v) { m_options.drawer_content_color = v; return *this; }
         ModalDrawerSheet& drawer_tonal_elevation(float v) { m_options.drawer_tonal_elevation = kiln_opt_float{ true, v }; return *this; }
-        ModalDrawerSheet& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        ModalDrawerSheet& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         ModalDrawerSheet& drawer_state(kiln_m3_drawer_state* v) { m_drawer_state = v; return *this; }
         ModalDrawerSheet& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -3251,7 +3251,7 @@ namespace kpp::m3 {
         DismissibleDrawerSheet& drawer_container_color(kiln_color v) { m_options.drawer_container_color = v; return *this; }
         DismissibleDrawerSheet& drawer_content_color(kiln_color v) { m_options.drawer_content_color = v; return *this; }
         DismissibleDrawerSheet& drawer_tonal_elevation(float v) { m_options.drawer_tonal_elevation = kiln_opt_float{ true, v }; return *this; }
-        DismissibleDrawerSheet& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        DismissibleDrawerSheet& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         DismissibleDrawerSheet& drawer_state(kiln_m3_drawer_state* v) { m_drawer_state = v; return *this; }
         DismissibleDrawerSheet& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -3267,7 +3267,7 @@ namespace kpp::m3 {
         PermanentDrawerSheet& drawer_container_color(kiln_color v) { m_options.drawer_container_color = v; return *this; }
         PermanentDrawerSheet& drawer_content_color(kiln_color v) { m_options.drawer_content_color = v; return *this; }
         PermanentDrawerSheet& drawer_tonal_elevation(float v) { m_options.drawer_tonal_elevation = kiln_opt_float{ true, v }; return *this; }
-        PermanentDrawerSheet& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        PermanentDrawerSheet& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         PermanentDrawerSheet& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_m3_drawer_sheet_options m_options;
@@ -3296,7 +3296,7 @@ namespace kpp::m3 {
         NavigationRail& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         NavigationRail& content_color(kiln_color v) { m_options.content_color = v; return *this; }
         NavigationRail& header(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.header, std::move(v)); return *this; }
-        NavigationRail& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        NavigationRail& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         NavigationRail& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_m3_navigation_rail_options m_options;
@@ -3450,7 +3450,7 @@ namespace kpp::m3 {
         Scaffold& floating_action_button_position(kiln_m3_fab_position v) { m_options.floating_action_button_position = v; return *this; }
         Scaffold& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         Scaffold& content_color(kiln_color v) { m_options.content_color = v; return *this; }
-        Scaffold& content_window_insets(const kiln_window_insets* v) { m_options.content_window_insets = v; return *this; }
+        Scaffold& content_window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.content_window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         Scaffold& content(kpp::Callback<kiln_m3_fn_padding_values> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_m3_scaffold_options m_options;
@@ -3473,7 +3473,7 @@ namespace kpp::m3 {
         ScrollFieldItem(int32_t index, bool selected, const kpp::Key& key) : kpp::Element<ScrollFieldItem<>>(key) { m_index = index; m_selected = selected; }
         ~ScrollFieldItem() { kiln_m3_scroll_field_item(this->m_Key, m_index, m_selected, this->m_M, m_enabled, m_selection_animation_spec, m_colors); }
         ScrollFieldItem& enabled(bool v) { m_enabled = v; return *this; }
-        ScrollFieldItem& selection_animation_spec(const kiln_anim_spec* v) { m_selection_animation_spec = v; return *this; }
+        ScrollFieldItem& selection_animation_spec(kpp::RefArg<kpp::AnimSpec> v) { m_selection_animation_spec = this->m_Keep.ref(std::move(v)); return *this; }
         ScrollFieldItem& colors(kiln_m3_scroll_field_colors v) { m_colors = this->m_Keep.put(v); return *this; }
     private:
         int32_t m_index;
@@ -3493,7 +3493,7 @@ namespace kpp::m3 {
         ScrollField& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         ScrollField& field(kpp::Callback<kiln_m3_fn_int_bool_bool> v) { kpp::detail::put(m_options.field, std::move(v)); return *this; }
         ScrollField& fling_behavior(const kiln_fling_behavior* v) { m_options.fling_behavior = v; return *this; }
-        ScrollField& selection_animation_spec(const kiln_anim_spec* v) { m_options.selection_animation_spec = v; return *this; }
+        ScrollField& selection_animation_spec(kpp::RefArg<kpp::AnimSpec> v) { m_options.selection_animation_spec = this->m_Keep.ref(std::move(v)); return *this; }
         ScrollField& item_height(float v) { m_options.item_height = v; return *this; }
     private:
         kiln_m3_scroll_field_state* m_state;
@@ -3582,7 +3582,7 @@ namespace kpp::m3 {
         AppBarWithSearch& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         AppBarWithSearch& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
         AppBarWithSearch& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
-        AppBarWithSearch& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        AppBarWithSearch& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         AppBarWithSearch& scroll_behavior(kiln_m3_search_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
         kiln_m3_search_bar_state* m_state;
@@ -3597,7 +3597,7 @@ namespace kpp::m3 {
         TopSearchBar& colors(kiln_m3_search_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         TopSearchBar& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         TopSearchBar& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
-        TopSearchBar& window_insets(const kiln_window_insets* v) { m_window_insets = v; return *this; }
+        TopSearchBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         TopSearchBar& scroll_behavior(kiln_m3_search_bar_behavior* v) { m_scroll_behavior = v; return *this; }
     private:
         kiln_m3_search_bar_state* m_state;
@@ -3687,7 +3687,7 @@ namespace kpp::m3 {
         SearchBarExpanded& colors(kiln_m3_search_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SearchBarExpanded& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         SearchBarExpanded& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
-        SearchBarExpanded& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        SearchBarExpanded& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         SearchBarExpanded& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_fn m_input_field;
@@ -3705,7 +3705,7 @@ namespace kpp::m3 {
         DockedSearchBar& colors(kiln_m3_search_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         DockedSearchBar& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         DockedSearchBar& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
-        DockedSearchBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        DockedSearchBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         DockedSearchBar& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_fn m_input_field;
@@ -3778,7 +3778,7 @@ namespace kpp::m3 {
         ~ShortNavigationBar() { kiln_m3_short_navigation_bar(this->m_Key, this->m_M, &m_options, m_content); }
         ShortNavigationBar& container_color(kiln_color v) { m_options.container_color = v; return *this; }
         ShortNavigationBar& content_color(kiln_color v) { m_options.content_color = v; return *this; }
-        ShortNavigationBar& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        ShortNavigationBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         ShortNavigationBar& arrangement(kiln_m3_short_navigation_bar_arrangement v) { m_options.arrangement = v; return *this; }
         ShortNavigationBar& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -4375,7 +4375,7 @@ namespace kpp::m3 {
     };
     template<int = 0> class Icon : public kpp::Element<Icon<>> {
     public:
-        Icon(const kiln_image_vector* image_vector, const kpp::Key& key) : kpp::Element<Icon<>>(key) { m_image_vector = image_vector; }
+        Icon(kpp::RefArg<kpp::ImageVector> image_vector, const kpp::Key& key) : kpp::Element<Icon<>>(key) { m_image_vector = this->m_Keep.ref(std::move(image_vector)); }
         ~Icon() { kiln_m3_icon(this->m_Key, m_image_vector, m_content_description, this->m_M, m_tint); }
         Icon& content_description(kpp::Words v) { m_content_description = this->m_Keep.str(std::move(v)); return *this; }
         Icon& tint(kiln_color v) { m_tint = v; return *this; }
@@ -4386,7 +4386,7 @@ namespace kpp::m3 {
     };
     template<int = 0> class IconBitmap : public kpp::Element<IconBitmap<>> {
     public:
-        IconBitmap(const kiln_image_bitmap* bitmap, const kpp::Key& key) : kpp::Element<IconBitmap<>>(key) { m_bitmap = bitmap; }
+        IconBitmap(kpp::RefArg<kpp::ImageBitmap> bitmap, const kpp::Key& key) : kpp::Element<IconBitmap<>>(key) { m_bitmap = this->m_Keep.ref(std::move(bitmap)); }
         ~IconBitmap() { kiln_m3_icon_bitmap(this->m_Key, m_bitmap, m_content_description, this->m_M, m_tint); }
         IconBitmap& content_description(kpp::Words v) { m_content_description = this->m_Keep.str(std::move(v)); return *this; }
         IconBitmap& tint(kiln_color v) { m_tint = v; return *this; }
@@ -4582,7 +4582,7 @@ namespace kpp::m3 {
         WideRail& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         WideRail& colors(kiln_m3_wide_rail_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         WideRail& header(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.header, std::move(v)); return *this; }
-        WideRail& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        WideRail& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         WideRail& arrangement(kpp::Arrange v) { m_options.arrangement = v; return *this; }
         WideRail& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
         WideRail& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
@@ -4601,7 +4601,7 @@ namespace kpp::m3 {
         ModalWideRail& colors(kiln_m3_wide_rail_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         ModalWideRail& header(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.header, std::move(v)); return *this; }
         ModalWideRail& expanded_header_top_padding(float v) { m_options.expanded_header_top_padding = v; return *this; }
-        ModalWideRail& window_insets(const kiln_window_insets* v) { m_options.window_insets = v; return *this; }
+        ModalWideRail& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         ModalWideRail& arrangement(kpp::Arrange v) { m_options.arrangement = v; return *this; }
         ModalWideRail& expanded_properties(kiln_m3_modal_wide_rail_properties v) { m_options.expanded_properties = this->m_Keep.put(v); return *this; }
         ModalWideRail& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
@@ -4916,8 +4916,8 @@ namespace kpp::m3 {
     template<int = 0> elements::SecondaryScrollableTabRow<> secondary_scrollable_tab_row(int32_t selected_tab_index, kpp::Callback<kiln_fn> tabs, kpp::Key key = {}) { return elements::SecondaryScrollableTabRow<>(selected_tab_index, std::move(tabs), key); }
     template<int = 0> elements::Text<> text(kpp::Words text, kpp::Key key = {}) { return elements::Text<>(std::move(text), key); }
     template<int = 0> elements::AnnotatedText<> annotated_text(const kiln_annotated_string* text, kpp::Key key = {}) { return elements::AnnotatedText<>(text, key); }
-    template<int = 0> elements::Icon<> icon(const kiln_image_vector* image_vector, kpp::Key key = {}) { return elements::Icon<>(image_vector, key); }
-    template<int = 0> elements::IconBitmap<> icon_bitmap(const kiln_image_bitmap* bitmap, kpp::Key key = {}) { return elements::IconBitmap<>(bitmap, key); }
+    template<int = 0> elements::Icon<> icon(kpp::RefArg<kpp::ImageVector> image_vector, kpp::Key key = {}) { return elements::Icon<>(std::move(image_vector), key); }
+    template<int = 0> elements::IconBitmap<> icon_bitmap(kpp::RefArg<kpp::ImageBitmap> bitmap, kpp::Key key = {}) { return elements::IconBitmap<>(std::move(bitmap), key); }
     template<int = 0> elements::IconPainter<> icon_painter(kiln_painter* painter, kpp::Key key = {}) { return elements::IconPainter<>(painter, key); }
     template<int = 0> elements::IconPainterInColor<> icon_painter_in_color(kiln_painter* painter, kpp::Callback<kiln_fn_to_color> tint, kpp::Key key = {}) { return elements::IconPainterInColor<>(painter, std::move(tint), key); }
     template<int = 0> elements::TimePicker<> time_picker(kiln_m3_time_picker_state* state, kpp::Key key = {}) { return elements::TimePicker<>(state, key); }

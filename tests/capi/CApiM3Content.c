@@ -77,6 +77,7 @@ void capi_m3_show_snackbar(void) {
     kiln_m3_fn_snackbar_result done = { on_result, NULL, NULL };
     kiln_m3_snackbar_host_state_show(capi_snack_host, "Saved", "Undo", false, NULL, done);
 }
+int capi_m3_snackbar_showing(void) { return kiln_m3_snackbar_host_state_data(capi_snack_host) != NULL; }
 void capi_m3_dismiss_snackbar(void) {
     kiln_m3_snackbar_data* data = kiln_m3_snackbar_host_state_data(capi_snack_host);
     if (data) kiln_m3_snackbar_data_perform_action(data);

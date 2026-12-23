@@ -145,6 +145,7 @@ typedef enum kiln_arrangement_kind {
     KILN_ARRANGE_AUTO             /* the layout's default (lazy grids: top/start, bottom/end when
                                      reversed); elsewhere start */
 } kiln_arrangement_kind;
+struct kiln_arrangement_rule;   /* named here first: older Clangs lose the const below in bindings otherwise */
 typedef struct kiln_arrangement {
     kiln_arrangement_kind kind;
     float spacing;       /* KILN_ARRANGE_SPACED_BY */

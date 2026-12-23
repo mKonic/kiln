@@ -10156,6 +10156,7 @@ kiln_arrangement.rule	4 const struct kiln_arrangement_rule *
 kiln_arrangement.spacing	1 float
 kiln_arrangement_by	kiln_arrangement (float, kiln_fn_arrange)
 kiln_arrangement_kind	enum
+kiln_arrangement_rule	opaque
 kiln_aspect_ratio_fallback	enum
 kiln_async_image	void (kiln_key, const char *, const char *, const kiln_modifier *, const kiln_async_image_options *)
 kiln_async_image_by_load	void (kiln_key, const kiln_image_load *, const char *, const kiln_modifier *, const kiln_loaded_image_options *)

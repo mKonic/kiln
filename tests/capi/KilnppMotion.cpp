@@ -31,7 +31,7 @@ void kpp_motion_screen() {
                 const auto to = s.target_state().value == 1 ? KILN_SLIDE_DIRECTION_LEFT : KILN_SLIDE_DIRECTION_RIGHT;
                 return kpp::content_transform_of(s.slide_in(to, Straight(160), {}), s.slide_out(to, Straight(160), {}));
             });
-        kpp::transition_crossfade(t).content([](int64_t s) { kpp::text("Faded " + std::to_string(s)); });
+        kpp::transition_crossfade(t).spec(kpp::tween(300)).content([](int64_t s) { kpp::text("Faded " + std::to_string(s)); });
         kpp::shared_transition_area().content([=](kpp::SharedArea area) {
             kpp::transition_content(t).content([=](int64_t s) {
                 kpp::spacer().shared_element(area, "box", kpp::SharedElementOptions().bounds_transform([](kiln_rect, kiln_rect) { return Straight(200); }))

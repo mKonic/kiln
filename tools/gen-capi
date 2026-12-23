@@ -361,6 +361,12 @@ def qualname(cursor):
     return '::'.join(reversed(parts))
 
 
+# The start of a header that kilnpp.hpp includes; its end is an #endif.
+KILNPP_PART = ['#ifndef KILNPP_HPP   // a part of kilnpp.hpp, which includes it', '#include <kiln/kilnpp.hpp>', '#else', '#pragma once']
+# What kiln++ has a class for that owns it (Ref in kilnpp.hpp): a setting keeps it until its element has shown.
+KILNPP_REFS = {'kiln_anim_spec': 'AnimSpec', 'kiln_image_bitmap': 'ImageBitmap', 'kiln_image_vector': 'ImageVector',
+               'kiln_window_insets': 'WindowInsets', 'kiln_rounded_polygon': 'RoundedPolygon'}
+MAY_BE_NONE = {'kiln_m3_snackbar_host_state_data'}     # handles that a caller has to look at first: an Option in Rust
 RUST_BY_HAND = {'kiln_http_set_engine'}     # lib.rs: called on several threads
 # Material's shorter settings, written by hand in kilnpp_m3.hpp: name, parameter, elements.
 CPP_LABELLED = {'Button', 'ElevatedButton', 'FilledTonalButton', 'OutlinedButton', 'TextButton', 'Fab', 'SmallFab',
@@ -557,6 +563,7 @@ class Generator:
         self.base_sig = {}      # C name -> (param, C type) of its first overload
         self.returned_callbacks = set()
         self.optional_strings = {}   # C function -> its string parameters that may be NULL
+        self.optional_structs = {}   # and its structs for which NULL is none, not the default one
         self.filled_in = {}     # a function that fills in a struct of Material's values -> the struct
         self.overload = {}      # C++ function with names for its overloads -> how many it had
         self.defaults = {}      # C function -> {parameter: its C++ default}
@@ -734,8 +741,10 @@ class Generator:
         def from_ref(e, out, c=c, kind=kind):
             var = f'h{next(VAR_IDS)}'
             if kind in ('shared', 'shared_const'):
-                out.append(f'auto* {var} = kiln::capi::NewTransient<{c}>();')
-                out.append(f'{var}->owner = std::const_pointer_cast<{q}>({e}); {var}->ptr = {var}->owner.get();')
+                # C++'s null stays NULL.
+                out.append(f'auto {var}_owner = std::const_pointer_cast<{q}>({e});')
+                out.append(f'auto* {var} = {var}_owner ? kiln::capi::NewTransient<{c}>() : nullptr;')
+                out.append(f'if ({var}) {{ {var}->ptr = {var}_owner.get(); {var}->owner = std::move({var}_owner); }}')
             else:
                 out.append(f'auto* {var} = kiln::capi::HandleTo<{c}>({e});')
             return var
@@ -1276,7 +1285,7 @@ class Generator:
         """A free function (owner None) or a handle method."""
         qual = qualname(cur)
         params = list(cur.get_arguments())
-        optional_strings = set()
+        optional_strings, optional_structs = set(), set()
         defaults = {}
         scoped_task_param = None
         c_params = []
@@ -1305,6 +1314,8 @@ class Generator:
                 cname += '_'
             if m.c == 'const char*' and canon(strip_ref(p.type)[0]).startswith('std::optional<'):
                 optional_strings.add(cname)
+            if re.match(r'const \w+\*$', m.c) and m.c != 'const char*' and canon(strip_ref(p.type)[0]).startswith('std::optional<'):
+                optional_structs.add(cname)
             if m.c == 'kiln_fn_task':
                 scoped_task_param = cname
             c_params.append(f'{m.c} {cname}')
@@ -1440,9 +1451,12 @@ class Generator:
             c_ret = 'size_t'
         self.header_funcs.append((owner.c if owner else self.group_of(cur), f'KILN_API {c_ret} {cname}({", ".join(plain(sig_params)) or "void"});', cur))
         self.optional_strings[cname] = optional_strings
+        self.optional_structs[cname] = optional_structs
         if retm is not None and retm.c == 'const char*' and canon(ret_base).startswith('std::optional<'):
             self.optional_results.add(cname)
         if LIB.pre and retm is not None and canon(ret_base).startswith('std::optional<') and retm.c.removesuffix('*') in {h.c for h in self.handles.values()}:
+            self.optional_handles.add(cname)
+        if cname in MAY_BE_NONE:
             self.optional_handles.add(cname)
         self.defaults[cname] = defaults | LIB.defaults.get(cname, {})
         # Body.
@@ -1541,7 +1555,7 @@ class Generator:
         else:   # a copyable handle returned by value
             lines.append(f'    h.owner = std::make_shared<{h.qual}>(std::move(*r)); h.ptr = h.owner.get();')
         lines.append('    h.scope = scope;')
-        lines.append('    out_handle = &h;')
+        lines.append('    out_handle = h.ptr ? &h : nullptr;')
         return '\n'.join(lines)
 
     def call_target(self, cur, owner):
@@ -1937,6 +1951,8 @@ class Generator:
                     given.append((f'{rn}: Option<&str>', [f'{rn}.map_or(null(), |s| keep.str(s))'], self.default_value(name, n, t)))
                 else:
                     rt, e = value(t)
+                    if n in self.optional_structs.get(name, set()) and e == '{keep}.built({x})':
+                        rt, e = f'Option<{self.rust_path(bare)}>', f'{{x}}.map_or(null(), |v| {{keep}}.built::<{self.rust_path(bare)}>(v))'
                     if t in OPTS:
                         rt, e = f'Option<{OPTS[t][0]}>', f'{{x}}.map_or(Default::default(), |value| sys::{t} {{ set: true, value }})'
                     given.append((f'{rn}: {rt}', [e.replace('{x}', rn).replace('{keep}', 'keep')],
@@ -2385,6 +2401,8 @@ class Generator:
                 return 'kpp::ShapeArg', 'this->m_Keep.shape(std::move({x}))'
             if t == 'const kiln_text_style*':
                 return 'kpp::StyleArg', 'this->m_Keep.style(std::move({x}))'
+            if t.startswith('const ') and base in KILNPP_REFS:
+                return f'kpp::RefArg<kpp::{KILNPP_REFS[base]}>', 'this->m_Keep.ref(std::move({x}))'
             if t == 'kiln_text_unit':
                 return 'kpp::TextSize', '{x}'
             opt = structs.get(t)
@@ -2453,6 +2471,9 @@ class Generator:
                         if counted and item_type(ft) in self.builders():
                             methods.append(f'        {cls}& {ident(fn)}(kpp::BuiltList<{item_type(ft)}> v) {{ {slot}.{fn}_count = v.size(); '
                                            f'{slot}.{fn} = this->m_Keep.put(std::move(v))->data(); return *this; }}')
+                        elif counted and (ref := KILNPP_REFS.get(item_type(ft).removeprefix('const ').removesuffix('*'))):
+                            methods.append(f'        {cls}& {ident(fn)}(std::vector<kpp::RefArg<kpp::{ref}>> v) {{ {slot}.{fn}_count = v.size(); '
+                                           f'{slot}.{fn} = this->m_Keep.refs(std::move(v)); return *this; }}')
                         elif counted:
                             methods.append(f'        {cls}& {ident(fn)}(std::vector<{item_type(ft)}> v) {{ {slot}.{fn}_count = v.size(); '
                                            f'{slot}.{fn} = this->m_Keep.list(std::move(v)); return *this; }}')
@@ -2613,7 +2634,7 @@ class Generator:
                *(['// What shows something is an element, its settings chained (kilnpp_elements.hpp).'] if LIB.elements else []),
                '// Callbacks take callables, the key comes last (the call site by default), structs come back',
                '// by value, handles are small classes with their methods.',
-               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', *(['#include <kiln/kilnpp_widget.hpp>'] if LIB.name == 'kiln_widget' else []), '', 'namespace kpp {' if LIB.at_root else f'namespace kpp::{LIB.hpp[5:]} {{', '']
+               *(KILNPP_PART if LIB.at_root and LIB.name == 'kiln_base' else ['#pragma once']), '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', *(['#include <kiln/kilnpp_widget.hpp>'] if LIB.name == 'kiln_widget' else []), '', 'namespace kpp {' if LIB.at_root else f'namespace kpp::{LIB.hpp[5:]} {{', '']
         shared = [h for h in handles.values() if h.c in Shared.types]
         if LIB.pre:
             value, fields = self.cpp_value(cbs), self.struct_fields()
@@ -2756,7 +2777,7 @@ class Generator:
             else:
                 r, e = ret_wrap(ret, f'{name}({", ".join(args)})')
                 out.append(f'    inline {r} {short}({", ".join(decl)}) {{ return {e}; }}')
-        out += ['', '}', '']
+        out += ['', '}', *(['#endif'] if LIB.name == 'kiln_base' else []), '']
         if LIB.name == 'kiln_m3':
             out += ['#include <kiln/kilnpp_m3.hpp>', '']
         return '\n'.join(out)
@@ -2765,11 +2786,11 @@ class Generator:
         """The base layer's settings, which kilnpp_elements.hpp's Chain has."""
         return '\n'.join([
             '// Settings every element and Modifier has besides those written in kilnpp_elements.hpp, which includes this.',
-            '// Generated by tools/gen-capi: do not edit.', '#pragma once', '', '#include <kiln/kiln_base.h>', '', 'namespace kpp {', '',
+            '// Generated by tools/gen-capi: do not edit.', *KILNPP_PART, '', '#include <kiln/kiln_base.h>', '', 'namespace kpp {', '',
             '    template<typename D> class MoreSettings {', '        using R = std::conditional_t<std::same_as<D, Modifier>, Modifier, D&>;', '    public:',
             *self.cpp_settings,
             '    private:', '        kiln_modifier* m() const { return static_cast<const Chain<D>&>(*this).m(); }',
-            '        R on(const kiln_modifier* next) const { return static_cast<const Chain<D>&>(*this).on(const_cast<kiln_modifier*>(next)); }', '    };', '', '}', ''])
+            '        R on(const kiln_modifier* next) const { return static_cast<const Chain<D>&>(*this).on(const_cast<kiln_modifier*>(next)); }', '    };', '', '}', '#endif', ''])
 
     def glue(self, includes):
         out = [f'// Generated by tools/gen-capi from the {LIB.space.split("::")[-1]} headers: do not edit.', '',

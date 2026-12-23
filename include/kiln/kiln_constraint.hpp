@@ -12,7 +12,7 @@ namespace kpp::constraint {
     // The C structs, made with chained settings: MarqueeOptions().iterations(3).
     class LayoutOptions : public Builder<kiln_constraint_layout_options, kiln_constraint_layout_options_init> {
     public:
-        LayoutOptions& animation(const kiln_anim_spec* v) { m_C.animation = v; return *this; }
+        LayoutOptions& animation(kpp::RefArg<kpp::AnimSpec> v) { m_C.animation = this->keep().ref(std::move(v)); return *this; }
         LayoutOptions& on_animation_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_animation_end, std::move(v)); return *this; }
     };
     class MotionCarouselOptions : public Builder<kiln_motion_carousel_options, kiln_motion_carousel_options_init> {
@@ -216,7 +216,7 @@ namespace kpp::constraint {
     public:
         Layout(kiln_constraint_set* constraints, const kpp::Key& key) : kpp::Element<Layout<>>(key) { m_constraints = constraints; kiln_constraint_layout_options_init(&m_options); }
         ~Layout() { kiln_constraint_layout(this->m_Key, m_constraints, this->m_M, &m_options, m_content); }
-        Layout& animation(const kiln_anim_spec* v) { m_options.animation = v; return *this; }
+        Layout& animation(kpp::RefArg<kpp::AnimSpec> v) { m_options.animation = this->m_Keep.ref(std::move(v)); return *this; }
         Layout& on_animation_end(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.on_animation_end, std::move(v)); return *this; }
         Layout& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -254,7 +254,7 @@ namespace kpp::constraint {
         SceneLayoutTo(kiln_constraint_scene* scene, kpp::Words set, const kpp::Key& key) : kpp::Element<SceneLayoutTo<>>(key) { m_scene = scene; m_set = this->m_Keep.str(std::move(set)); kiln_constraint_layout_options_init(&m_options); }
         ~SceneLayoutTo() { kiln_constraint_scene_layout_to(this->m_Key, m_scene, m_set, this->m_M, m_content, &m_options); }
         SceneLayoutTo& content(kpp::Callback<kiln_constraint_fn_motion> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
-        SceneLayoutTo& animation(const kiln_anim_spec* v) { m_options.animation = v; return *this; }
+        SceneLayoutTo& animation(kpp::RefArg<kpp::AnimSpec> v) { m_options.animation = this->m_Keep.ref(std::move(v)); return *this; }
         SceneLayoutTo& on_animation_end(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.on_animation_end, std::move(v)); return *this; }
     private:
         kiln_constraint_scene* m_scene;

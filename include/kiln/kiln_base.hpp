@@ -2,6 +2,9 @@
 // What shows something is an element, its settings chained (kilnpp_elements.hpp).
 // Callbacks take callables, the key comes last (the call site by default), structs come back
 // by value, handles are small classes with their methods.
+#ifndef KILNPP_HPP   // a part of kilnpp.hpp, which includes it
+#include <kiln/kilnpp.hpp>
+#else
 #pragma once
 
 #include <kiln/kiln_base.h>
@@ -117,32 +120,32 @@ namespace kpp {
     class FadeConfig : public Builder<kiln_fade_config, kiln_fade_config_init> {
     public:
         FadeConfig& alpha(float v) { m_C.alpha = v; return *this; }
-        FadeConfig& spec(const kiln_anim_spec* v) { m_C.spec = v; return *this; }
+        FadeConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
     };
     class ScaleConfig : public Builder<kiln_scale_config, kiln_scale_config_init> {
     public:
         ScaleConfig& scale(float v) { m_C.scale = v; return *this; }
         ScaleConfig& origin_x(float v) { m_C.origin_x = v; return *this; }
         ScaleConfig& origin_y(float v) { m_C.origin_y = v; return *this; }
-        ScaleConfig& spec(const kiln_anim_spec* v) { m_C.spec = v; return *this; }
+        ScaleConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
     };
     class SlideConfig : public Builder<kiln_slide_config, kiln_slide_config_init> {
     public:
         SlideConfig& offset(kpp::Callback<kiln_fn_int_size_to_int_offset> v) { detail::put(m_C.offset, std::move(v)); return *this; }
-        SlideConfig& spec(const kiln_anim_spec* v) { m_C.spec = v; return *this; }
+        SlideConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
     };
     class ChangeSizeConfig : public Builder<kiln_change_size_config, kiln_change_size_config_init> {
     public:
         ChangeSizeConfig& alignment(kpp::Alignment v) { m_C.alignment = v; return *this; }
         ChangeSizeConfig& size_value(kpp::Callback<kiln_fn_int_size_to_int_size> v) { detail::put(m_C.size_value, std::move(v)); return *this; }
         ChangeSizeConfig& clip(bool v) { m_C.clip = v; return *this; }
-        ChangeSizeConfig& spec(const kiln_anim_spec* v) { m_C.spec = v; return *this; }
+        ChangeSizeConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
     };
     class VeilConfig : public Builder<kiln_veil_config, kiln_veil_config_init> {
     public:
         VeilConfig& initial_color(kiln_color v) { m_C.initial_color = v; return *this; }
         VeilConfig& target_color(kiln_color v) { m_C.target_color = v; return *this; }
-        VeilConfig& spec(const kiln_anim_spec* v) { m_C.spec = v; return *this; }
+        VeilConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
         VeilConfig& match_parent_size(bool v) { m_C.match_parent_size = v; return *this; }
     };
     class EnterExitTransitionConfig : public Builder<kiln_enter_exit_transition_config, kiln_enter_exit_transition_config_init> {
@@ -584,7 +587,7 @@ namespace kpp {
         AnchoredDragOptions& overscroll(kiln_overscroll_effect* v) { m_C.overscroll = v; return *this; }
         AnchoredDragOptions& start_drag_immediately(bool v) { m_C.start_drag_immediately = kiln_opt_bool{ true, v }; return *this; }
         AnchoredDragOptions& positional_threshold(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.positional_threshold, std::move(v)); return *this; }
-        AnchoredDragOptions& snap_animation_spec(const kiln_anim_spec* v) { m_C.snap_animation_spec = v; return *this; }
+        AnchoredDragOptions& snap_animation_spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.snap_animation_spec = this->keep().ref(std::move(v)); return *this; }
         AnchoredDragOptions& velocity_threshold(float v) { m_C.velocity_threshold = kiln_opt_float{ true, v }; return *this; }
         AnchoredDragOptions& change_velocity(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.change_velocity, std::move(v)); return *this; }
         AnchoredDragOptions& on_settled(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_settled, std::move(v)); return *this; }
@@ -706,9 +709,9 @@ namespace kpp {
     };
     class LazyItemAnimationSpecs : public Builder<kiln_lazy_item_animation_specs, kiln_lazy_item_animation_specs_init> {
     public:
-        LazyItemAnimationSpecs& fade_in(const kiln_anim_spec* v) { m_C.fade_in = v; return *this; }
-        LazyItemAnimationSpecs& placement(const kiln_anim_spec* v) { m_C.placement = v; return *this; }
-        LazyItemAnimationSpecs& fade_out(const kiln_anim_spec* v) { m_C.fade_out = v; return *this; }
+        LazyItemAnimationSpecs& fade_in(kpp::RefArg<kpp::AnimSpec> v) { m_C.fade_in = this->keep().ref(std::move(v)); return *this; }
+        LazyItemAnimationSpecs& placement(kpp::RefArg<kpp::AnimSpec> v) { m_C.placement = this->keep().ref(std::move(v)); return *this; }
+        LazyItemAnimationSpecs& fade_out(kpp::RefArg<kpp::AnimSpec> v) { m_C.fade_out = this->keep().ref(std::move(v)); return *this; }
     };
     class SnapPositionItem : public Builder<kiln_snap_position_item, kiln_snap_position_item_init> {
     public:
@@ -2928,7 +2931,7 @@ namespace kpp {
     public:
         Crossfade(kpp::Key target, const kpp::Key& key) : kpp::Element<Crossfade<>>(key) { m_target = target; }
         ~Crossfade() { kiln_crossfade(this->m_Key, m_target, this->m_M, m_spec, m_content); }
-        Crossfade& spec(const kiln_anim_spec* v) { m_spec = v; return *this; }
+        Crossfade& spec(kpp::RefArg<kpp::AnimSpec> v) { m_spec = this->m_Keep.ref(std::move(v)); return *this; }
         Crossfade& content(kpp::Callback<kiln_fn_key> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_key m_target;
@@ -3049,7 +3052,7 @@ namespace kpp {
     public:
         TransitionCrossfade(kiln_transition* transition, const kpp::Key& key) : kpp::Element<TransitionCrossfade<>>(key) { m_transition = transition; }
         ~TransitionCrossfade() { kiln_transition_crossfade(this->m_Key, m_transition, this->m_M, m_spec, m_content_key, m_content); }
-        TransitionCrossfade& spec(const kiln_anim_spec* v) { m_spec = v; return *this; }
+        TransitionCrossfade& spec(kpp::RefArg<kpp::AnimSpec> v) { m_spec = this->m_Keep.ref(std::move(v)); return *this; }
         TransitionCrossfade& content_key(kpp::Callback<kiln_fn_i64_to_i64> v) { kpp::detail::put(m_content_key, std::move(v)); return *this; }
         TransitionCrossfade& content(kpp::Callback<kiln_fn_i64> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -3882,3 +3885,4 @@ namespace kpp {
     inline kiln_offset unspecified_centroid() { return kiln_unspecified_centroid(); }
 
 }
+#endif

@@ -81,7 +81,7 @@ namespace kpp::adaptive {
         PanesOptions& start(std::vector<Built<kiln_adaptive_destination>> v) { m_C.start_count = v.size(); m_C.start = this->keep().all(std::move(v)); return *this; }
         PanesOptions& anchors(std::vector<Built<kiln_adaptive_anchor>> v) { m_C.anchors_count = v.size(); m_C.anchors = this->keep().all(std::move(v)); return *this; }
         PanesOptions& start_anchor(int32_t v) { m_C.start_anchor = v; return *this; }
-        PanesOptions& anchor_spec(const kiln_anim_spec* v) { m_C.anchor_spec = v; return *this; }
+        PanesOptions& anchor_spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.anchor_spec = this->keep().ref(std::move(v)); return *this; }
         PanesOptions& fling(const kiln_fling_behavior* v) { m_C.fling = v; return *this; }
         PanesOptions& take_drag(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.take_drag, std::move(v)); return *this; }
     };
@@ -95,7 +95,7 @@ namespace kpp::adaptive {
         PaneLook& shape(kpp::ShapeArg v) { m_C.shape = this->keep().shape(std::move(v)); return *this; }
         PaneLook& enter(kpp::Built<kiln_enter_transition> v) { m_C.enter = this->keep().put(std::move(v))->get(); return *this; }
         PaneLook& exit(kpp::Built<kiln_exit_transition> v) { m_C.exit = this->keep().put(std::move(v))->get(); return *this; }
-        PaneLook& bounds(const kiln_anim_spec* v) { m_C.bounds = v; return *this; }
+        PaneLook& bounds(kpp::RefArg<kpp::AnimSpec> v) { m_C.bounds = this->keep().ref(std::move(v)); return *this; }
         PaneLook& still(bool v) { m_C.still = v; return *this; }
     };
     class PanesLookOptions : public Builder<kiln_adaptive_panes_look_options, kiln_adaptive_panes_look_options_init> {

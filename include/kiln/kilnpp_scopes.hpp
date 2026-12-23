@@ -3,9 +3,10 @@
 //
 // The scopes are made from the C pointers a callback gets, so naming one as the parameter is enough:
 // kpp::canvas([](kpp::Draw d) { d.draw_circle(red, 50, 50, 20); });
-#pragma once
-
+#ifndef KILNPP_HPP   // a part of kilnpp.hpp, which includes it
 #include <kiln/kilnpp.hpp>
+#else
+#pragma once
 
 #include <span>
 
@@ -422,3 +423,4 @@ namespace kpp {
     };
 
 }
+#endif
