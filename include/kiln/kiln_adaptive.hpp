@@ -74,16 +74,16 @@ namespace kpp::adaptive {
         PanesOptions& column_gap(float v) { m_C.column_gap = kiln_opt_float{ true, v }; return *this; }
         PanesOptions& row_gap(float v) { m_C.row_gap = kiln_opt_float{ true, v }; return *this; }
         PanesOptions& focus_current(bool v) { m_C.focus_current = kiln_opt_bool{ true, v }; return *this; }
-        PanesOptions& main(kpp::Built<kiln_adaptive_adapt> v) { m_C.main = this->keep().put(std::move(v))->get(); return *this; }
-        PanesOptions& side(kpp::Built<kiln_adaptive_adapt> v) { m_C.side = this->keep().put(std::move(v))->get(); return *this; }
-        PanesOptions& extra(kpp::Built<kiln_adaptive_adapt> v) { m_C.extra = this->keep().put(std::move(v))->get(); return *this; }
+        PanesOptions& main(kpp::Built<kiln_adaptive_adapt> v) { this->part(m_C.main, std::move(v)); return *this; }
+        PanesOptions& side(kpp::Built<kiln_adaptive_adapt> v) { this->part(m_C.side, std::move(v)); return *this; }
+        PanesOptions& extra(kpp::Built<kiln_adaptive_adapt> v) { this->part(m_C.extra, std::move(v)); return *this; }
         PanesOptions& history_aware(bool v) { m_C.history_aware = v; return *this; }
-        PanesOptions& start(std::vector<Built<kiln_adaptive_destination>> v) { m_C.start_count = v.size(); m_C.start = this->keep().all(std::move(v)); return *this; }
-        PanesOptions& anchors(std::vector<Built<kiln_adaptive_anchor>> v) { m_C.anchors_count = v.size(); m_C.anchors = this->keep().all(std::move(v)); return *this; }
+        PanesOptions& start(std::vector<Built<kiln_adaptive_destination>> v) { m_C.start_count = v.size(); this->parts(m_C.start, std::move(v)); return *this; }
+        PanesOptions& anchors(std::vector<Built<kiln_adaptive_anchor>> v) { m_C.anchors_count = v.size(); this->parts(m_C.anchors, std::move(v)); return *this; }
         PanesOptions& start_anchor(int32_t v) { m_C.start_anchor = v; return *this; }
         PanesOptions& anchor_spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.anchor_spec = this->keep().ref(std::move(v)); return *this; }
         PanesOptions& fling(const kiln_fling_behavior* v) { m_C.fling = v; return *this; }
-        PanesOptions& take_drag(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.take_drag, std::move(v)); return *this; }
+        PanesOptions& take_drag(kpp::Callback<kiln_fn_float_to_float> v) { this->own(m_C.take_drag, std::move(v)); return *this; }
     };
     class PaneLook : public Builder<kiln_adaptive_pane_look, kiln_adaptive_pane_look_init> {
     public:
@@ -93,16 +93,16 @@ namespace kpp::adaptive {
         PaneLook& height_part(float v) { m_C.height_part = kiln_opt_float{ true, v }; return *this; }
         PaneLook& margin(float v) { m_C.margin = v; return *this; }
         PaneLook& shape(kpp::ShapeArg v) { m_C.shape = this->keep().shape(std::move(v)); return *this; }
-        PaneLook& enter(kpp::Built<kiln_enter_transition> v) { m_C.enter = this->keep().put(std::move(v))->get(); return *this; }
-        PaneLook& exit(kpp::Built<kiln_exit_transition> v) { m_C.exit = this->keep().put(std::move(v))->get(); return *this; }
+        PaneLook& enter(kpp::Built<kiln_enter_transition> v) { this->part(m_C.enter, std::move(v)); return *this; }
+        PaneLook& exit(kpp::Built<kiln_exit_transition> v) { this->part(m_C.exit, std::move(v)); return *this; }
         PaneLook& bounds(kpp::RefArg<kpp::AnimSpec> v) { m_C.bounds = this->keep().ref(std::move(v)); return *this; }
         PaneLook& still(bool v) { m_C.still = v; return *this; }
     };
     class PanesLookOptions : public Builder<kiln_adaptive_panes_look_options, kiln_adaptive_panes_look_options_init> {
     public:
-        PanesLookOptions& main_look(kpp::Built<kiln_adaptive_pane_look> v) { m_C.main_look = this->keep().put(std::move(v))->get(); return *this; }
-        PanesLookOptions& side_look(kpp::Built<kiln_adaptive_pane_look> v) { m_C.side_look = this->keep().put(std::move(v))->get(); return *this; }
-        PanesLookOptions& extra_look(kpp::Built<kiln_adaptive_pane_look> v) { m_C.extra_look = this->keep().put(std::move(v))->get(); return *this; }
+        PanesLookOptions& main_look(kpp::Built<kiln_adaptive_pane_look> v) { this->part(m_C.main_look, std::move(v)); return *this; }
+        PanesLookOptions& side_look(kpp::Built<kiln_adaptive_pane_look> v) { this->part(m_C.side_look, std::move(v)); return *this; }
+        PanesLookOptions& extra_look(kpp::Built<kiln_adaptive_pane_look> v) { this->part(m_C.extra_look, std::move(v)); return *this; }
         PanesLookOptions& drag_handle(bool v) { m_C.drag_handle = v; return *this; }
         PanesLookOptions& back_until(kiln_adaptive_back_until v) { m_C.back_until = v; return *this; }
         PanesLookOptions& order(kiln_adaptive_pane_order v) { m_C.order = v; return *this; }
@@ -113,21 +113,21 @@ namespace kpp::adaptive {
         DisplayOptions& list_panes(bool v) { m_C.list_panes = v; return *this; }
         DisplayOptions& supporting_panes(bool v) { m_C.supporting_panes = v; return *this; }
         DisplayOptions& panes_when_single(bool v) { m_C.panes_when_single = v; return *this; }
-        DisplayOptions& panes(kpp::Built<kiln_adaptive_panes_options> v) { m_C.panes = this->keep().put(std::move(v))->get(); return *this; }
+        DisplayOptions& panes(kpp::Built<kiln_adaptive_panes_options> v) { this->part(m_C.panes, std::move(v)); return *this; }
         DisplayOptions& drag_handle(bool v) { m_C.drag_handle = v; return *this; }
-        DisplayOptions& size_transform(kpp::Built<kiln_size_transform> v) { m_C.size_transform = this->keep().put(std::move(v))->get(); return *this; }
+        DisplayOptions& size_transform(kpp::Built<kiln_size_transform> v) { this->part(m_C.size_transform, std::move(v)); return *this; }
         DisplayOptions& shared_screens(bool v) { m_C.shared_screens = v; return *this; }
-        DisplayOptions& enter(kpp::Built<kiln_enter_transition> v) { m_C.enter = this->keep().put(std::move(v))->get(); return *this; }
-        DisplayOptions& pop_enter(kpp::Built<kiln_enter_transition> v) { m_C.pop_enter = this->keep().put(std::move(v))->get(); return *this; }
-        DisplayOptions& gesture_enter(kpp::Built<kiln_enter_transition> v) { m_C.gesture_enter = this->keep().put(std::move(v))->get(); return *this; }
-        DisplayOptions& exit(kpp::Built<kiln_exit_transition> v) { m_C.exit = this->keep().put(std::move(v))->get(); return *this; }
-        DisplayOptions& pop_exit(kpp::Built<kiln_exit_transition> v) { m_C.pop_exit = this->keep().put(std::move(v))->get(); return *this; }
-        DisplayOptions& gesture_exit(kpp::Built<kiln_exit_transition> v) { m_C.gesture_exit = this->keep().put(std::move(v))->get(); return *this; }
-        DisplayOptions& on_back(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_back, std::move(v)); return *this; }
-        DisplayOptions& on_removed(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_removed, std::move(v)); return *this; }
-        DisplayOptions& together(kpp::Callback<kiln_adaptive_fn_int_text_to_int> v) { detail::put(m_C.together, std::move(v)); return *this; }
-        DisplayOptions& arrange(kpp::Callback<kiln_adaptive_fn_together> v) { detail::put(m_C.arrange, std::move(v)); return *this; }
-        DisplayOptions& around(kpp::Callback<kiln_adaptive_fn_inner> v) { detail::put(m_C.around, std::move(v)); return *this; }
+        DisplayOptions& enter(kpp::Built<kiln_enter_transition> v) { this->part(m_C.enter, std::move(v)); return *this; }
+        DisplayOptions& pop_enter(kpp::Built<kiln_enter_transition> v) { this->part(m_C.pop_enter, std::move(v)); return *this; }
+        DisplayOptions& gesture_enter(kpp::Built<kiln_enter_transition> v) { this->part(m_C.gesture_enter, std::move(v)); return *this; }
+        DisplayOptions& exit(kpp::Built<kiln_exit_transition> v) { this->part(m_C.exit, std::move(v)); return *this; }
+        DisplayOptions& pop_exit(kpp::Built<kiln_exit_transition> v) { this->part(m_C.pop_exit, std::move(v)); return *this; }
+        DisplayOptions& gesture_exit(kpp::Built<kiln_exit_transition> v) { this->part(m_C.gesture_exit, std::move(v)); return *this; }
+        DisplayOptions& on_back(kpp::Callback<kiln_fn> v) { this->own(m_C.on_back, std::move(v)); return *this; }
+        DisplayOptions& on_removed(kpp::Callback<kiln_fn_text> v) { this->own(m_C.on_removed, std::move(v)); return *this; }
+        DisplayOptions& together(kpp::Callback<kiln_adaptive_fn_int_text_to_int> v) { this->own(m_C.together, std::move(v)); return *this; }
+        DisplayOptions& arrange(kpp::Callback<kiln_adaptive_fn_together> v) { this->own(m_C.arrange, std::move(v)); return *this; }
+        DisplayOptions& around(kpp::Callback<kiln_adaptive_fn_inner> v) { this->own(m_C.around, std::move(v)); return *this; }
     };
     class Window : public Builder<kiln_adaptive_window, kiln_adaptive_window_init> {
     public:

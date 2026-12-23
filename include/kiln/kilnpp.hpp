@@ -26,7 +26,7 @@
 #include <kiln/kiln_base.h>
 
 #include <algorithm>
-
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -45,6 +45,8 @@ namespace kpp {
     // --- Callbacks: any callable as any kiln_fn* struct ---------------------------------------
 
     namespace detail {
+        // How many hold a callable: the calls it was given to, and the settings it is in.
+        struct Counted { std::atomic<int> holders{ 1 }; };
         template<typename Call, typename H> struct Trampoline;
         template<typename R, typename... A, typename H>
         struct Trampoline<R (*)(void*, A...), H> {
@@ -85,8 +87,8 @@ namespace kpp {
                     *std::get<sizeof...(I)>(a) = r;
                 }
             }
-            template<bool O, typename Dummy = void> struct HeldOf { H f; std::shared_ptr<void> keep; };
-            template<typename Dummy> struct HeldOf<true, Dummy> { H f; std::optional<std::invoke_result_t<H&, A...>> last; };
+            template<bool O, typename Dummy = void> struct HeldOf : Counted { H f; std::shared_ptr<void> keep; };
+            template<typename Dummy> struct HeldOf<true, Dummy> : Counted { H f; std::optional<std::invoke_result_t<H&, A...>> last; };
             using Held = HeldOf<Owns>;
         };
         inline const char* Nz(const char* s) { return s ? s : ""; }
@@ -103,13 +105,18 @@ namespace kpp {
 
     // fn<kiln_fn_bool>([](bool v) { ... }): kiln owns the copy and destroys it when done with it.
     template<typename CFn, typename F>
-    CFn fn(F&& f) {
+    CFn fn(F&& f, detail::Counted** counted = nullptr) {
         using H = std::decay_t<F>;
         CFn out{};
         using T = detail::Trampoline<decltype(out.call), H>;
-        out.user = new typename T::Held{ std::forward<F>(f), {} };
+        auto* held = new typename T::Held{ {}, std::forward<F>(f), {} };
+        if (counted) *counted = held;
+        out.user = held;
         out.call = &T::call;
-        out.drop = [](void* u) { delete static_cast<typename T::Held*>(u); };
+        out.drop = [](void* u) {
+            auto* h = static_cast<typename T::Held*>(u);
+            if (h->holders.fetch_sub(1, std::memory_order_acq_rel) == 1) delete h;
+        };
         return out;
     }
 
@@ -122,16 +129,28 @@ namespace kpp {
         Callback(CFn raw) : m_Fn(raw) {}
         template<typename F, typename = std::enable_if_t<!std::is_same_v<std::decay_t<F>, Callback> && !std::is_same_v<std::decay_t<F>, CFn>
                                                          && !std::is_same_v<std::decay_t<F>, std::nullptr_t>>>
-        Callback(F&& f) : m_Fn(fn<CFn>(std::forward<F>(f))) {}
-        Callback(Callback&& o) noexcept : m_Fn(o.m_Fn) { o.m_Fn = CFn{}; }
+        Callback(F&& f) : m_Fn(fn<CFn>(std::forward<F>(f), &m_Counted)) {}
+        Callback(Callback&& o) noexcept : m_Counted(o.m_Counted), m_Fn(o.m_Fn) { o.m_Fn = CFn{}; o.m_Counted = nullptr; }
         Callback(const Callback&) = delete;
         Callback& operator=(const Callback&) = delete;
-        Callback& operator=(Callback&& o) noexcept { std::swap(m_Fn, o.m_Fn); return *this; }
+        Callback& operator=(Callback&& o) noexcept { std::swap(m_Fn, o.m_Fn); std::swap(m_Counted, o.m_Counted); return *this; }
         explicit operator bool() const { return m_Fn.call != nullptr; }
         ~Callback() { if (m_Fn.drop) m_Fn.drop(m_Fn.user); }
         // Hands the callback to kiln (once).
-        CFn release() { CFn f = m_Fn; m_Fn = CFn{}; return f; }
+        CFn release() { CFn f = m_Fn; m_Fn = CFn{}; m_Counted = nullptr; return f; }
+        // Its count, for settings that hand it over more than once; null when nothing is to be dropped.
+        detail::Counted* counted() {
+            if (!m_Counted && m_Fn.drop) *this = Callback(Raw{ std::shared_ptr<void>(m_Fn.user, m_Fn.drop), std::exchange(m_Fn, CFn{}) });
+            return m_Counted;
+        }
     private:
+        // One made for C, which has no count.
+        struct Raw {
+            std::shared_ptr<void> user;
+            CFn fn;
+            template<typename... A> auto operator()(A... a) { return fn.call(fn.user, a...); }
+        };
+        detail::Counted* m_Counted = nullptr;   // before m_Fn, whose making sets it
         CFn m_Fn{};
     };
 

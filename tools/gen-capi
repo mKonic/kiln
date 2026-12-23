@@ -2691,13 +2691,13 @@ class Generator:
                         if t == 'const char* const*':
                             out.append(f'        {n}& {ident(f)}(std::vector<std::string> v) {{ m_C.{f}_count = v.size(); m_C.{f} = this->keep().strs(std::move(v)); return *this; }}')
                         elif item in order:
-                            out.append(f'        {n}& {ident(f)}(std::vector<Built<{item}>> v) {{ m_C.{f}_count = v.size(); m_C.{f} = this->keep().all(std::move(v)); return *this; }}')
+                            out.append(f'        {n}& {ident(f)}(std::vector<Built<{item}>> v) {{ m_C.{f}_count = v.size(); this->parts(m_C.{f}, std::move(v)); return *this; }}')
                         else:
                             out.append(f'        {n}& {ident(f)}(std::vector<{item}> v) {{ m_C.{f}_count = v.size(); m_C.{f} = this->keep().list(std::move(v)); return *this; }}')
                     else:
                         vt, e = value(t)
                         e = e.replace('{x}', 'v').replace('this->m_Keep', 'this->keep()')
-                        out.append(f'        {n}& {f if f == "key" else ident(f)}({vt} v) {{ ' + (f'detail::put(m_C.{f}, std::move(v));' if t in cbs else f'm_C.{f} = {e};') + ' return *this; }')
+                        out.append(f'        {n}& {f if f == "key" else ident(f)}({vt} v) {{ ' + (f'this->own(m_C.{f}, std::move(v));' if t in cbs else f'this->part(m_C.{f}, std::move(v));' if 'Built<' in vt else f'm_C.{f} = {e};') + ' return *this; }')
                 out.append('    };')
             out.append('')
         if self.kept():

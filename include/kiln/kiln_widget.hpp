@@ -41,7 +41,7 @@ namespace kpp::widget {
         Tap& receiver(kpp::Words v) { m_C.receiver = this->keep().str(std::move(v)); return *this; }
         Tap& service(kpp::Words v) { m_C.service = this->keep().str(std::move(v)); return *this; }
         Tap& foreground_service(bool v) { m_C.foreground_service = v; return *this; }
-        Tap& values(std::vector<Built<kiln_widget_tap_value>> v) { m_C.values_count = v.size(); m_C.values = this->keep().all(std::move(v)); return *this; }
+        Tap& values(std::vector<Built<kiln_widget_tap_value>> v) { m_C.values_count = v.size(); this->parts(m_C.values, std::move(v)); return *this; }
     };
     class LookOptions : public Builder<kiln_widget_look_options, kiln_widget_look_options_init> {
     public:
@@ -64,10 +64,10 @@ namespace kpp::widget {
         LookOptions& padding_end_resource(kpp::Words v) { m_C.padding_end_resource = this->keep().str(std::move(v)); return *this; }
         LookOptions& padding_bottom_resource(kpp::Words v) { m_C.padding_bottom_resource = this->keep().str(std::move(v)); return *this; }
         LookOptions& left_to_right(bool v) { m_C.left_to_right = v; return *this; }
-        LookOptions& background(kpp::Built<kiln_widget_paint> v) { m_C.background = this->keep().put(std::move(v))->get(); return *this; }
-        LookOptions& background_image(kpp::Built<kiln_widget_image> v) { m_C.background_image = this->keep().put(std::move(v))->get(); return *this; }
+        LookOptions& background(kpp::Built<kiln_widget_paint> v) { this->part(m_C.background, std::move(v)); return *this; }
+        LookOptions& background_image(kpp::Built<kiln_widget_image> v) { this->part(m_C.background_image, std::move(v)); return *this; }
         LookOptions& background_scale(kiln_widget_image_scale v) { m_C.background_scale = v; return *this; }
-        LookOptions& background_tint(kpp::Built<kiln_widget_paint> v) { m_C.background_tint = this->keep().put(std::move(v))->get(); return *this; }
+        LookOptions& background_tint(kpp::Built<kiln_widget_paint> v) { this->part(m_C.background_tint, std::move(v)); return *this; }
         LookOptions& background_alpha(float v) { m_C.background_alpha = v; return *this; }
         LookOptions& corner_radius(float v) { m_C.corner_radius = v; return *this; }
         LookOptions& corner_radius_resource(kpp::Words v) { m_C.corner_radius_resource = this->keep().str(std::move(v)); return *this; }
@@ -78,14 +78,14 @@ namespace kpp::widget {
         LookOptions& test_tag(kpp::Words v) { m_C.test_tag = this->keep().str(std::move(v)); return *this; }
         LookOptions& widget_background(bool v) { m_C.widget_background = v; return *this; }
         LookOptions& radio_group(bool v) { m_C.radio_group = v; return *this; }
-        LookOptions& on_click(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_click, std::move(v)); return *this; }
+        LookOptions& on_click(kpp::Callback<kiln_fn> v) { this->own(m_C.on_click, std::move(v)); return *this; }
         LookOptions& click_key(kpp::Words v) { m_C.click_key = this->keep().str(std::move(v)); return *this; }
-        LookOptions& tap(kpp::Built<kiln_widget_tap> v) { m_C.tap = this->keep().put(std::move(v))->get(); return *this; }
+        LookOptions& tap(kpp::Built<kiln_widget_tap> v) { this->part(m_C.tap, std::move(v)); return *this; }
         LookOptions& ripple(kpp::Words v) { m_C.ripple = this->keep().str(std::move(v)); return *this; }
     };
     class TextOptions : public Builder<kiln_widget_text_options, kiln_widget_text_options_init> {
     public:
-        TextOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
+        TextOptions& color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.color, std::move(v)); return *this; }
         TextOptions& font_size(float v) { m_C.font_size = v; return *this; }
         TextOptions& font_weight(kiln_widget_font_weight v) { m_C.font_weight = v; return *this; }
         TextOptions& italic(bool v) { m_C.italic = kiln_opt_bool{ true, v }; return *this; }
@@ -98,25 +98,25 @@ namespace kpp::widget {
     class ImageOptions : public Builder<kiln_widget_image_options, kiln_widget_image_options_init> {
     public:
         ImageOptions& scale(kiln_widget_image_scale v) { m_C.scale = v; return *this; }
-        ImageOptions& tint(kpp::Built<kiln_widget_paint> v) { m_C.tint = this->keep().put(std::move(v))->get(); return *this; }
+        ImageOptions& tint(kpp::Built<kiln_widget_paint> v) { this->part(m_C.tint, std::move(v)); return *this; }
         ImageOptions& alpha(float v) { m_C.alpha = v; return *this; }
     };
     class ProgressOptions : public Builder<kiln_widget_progress_options, kiln_widget_progress_options_init> {
     public:
         ProgressOptions& progress(float v) { m_C.progress = kiln_opt_float{ true, v }; return *this; }
-        ProgressOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
-        ProgressOptions& track(kpp::Built<kiln_widget_paint> v) { m_C.track = this->keep().put(std::move(v))->get(); return *this; }
+        ProgressOptions& color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.color, std::move(v)); return *this; }
+        ProgressOptions& track(kpp::Built<kiln_widget_paint> v) { this->part(m_C.track, std::move(v)); return *this; }
     };
     class SpinnerOptions : public Builder<kiln_widget_spinner_options, kiln_widget_spinner_options_init> {
     public:
-        SpinnerOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
+        SpinnerOptions& color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.color, std::move(v)); return *this; }
     };
     class ToggleOptions : public Builder<kiln_widget_toggle_options, kiln_widget_toggle_options_init> {
     public:
-        ToggleOptions& checked_color(kpp::Built<kiln_widget_paint> v) { m_C.checked_color = this->keep().put(std::move(v))->get(); return *this; }
-        ToggleOptions& unchecked_color(kpp::Built<kiln_widget_paint> v) { m_C.unchecked_color = this->keep().put(std::move(v))->get(); return *this; }
-        ToggleOptions& checked_track(kpp::Built<kiln_widget_paint> v) { m_C.checked_track = this->keep().put(std::move(v))->get(); return *this; }
-        ToggleOptions& unchecked_track(kpp::Built<kiln_widget_paint> v) { m_C.unchecked_track = this->keep().put(std::move(v))->get(); return *this; }
+        ToggleOptions& checked_color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.checked_color, std::move(v)); return *this; }
+        ToggleOptions& unchecked_color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.unchecked_color, std::move(v)); return *this; }
+        ToggleOptions& checked_track(kpp::Built<kiln_widget_paint> v) { this->part(m_C.checked_track, std::move(v)); return *this; }
+        ToggleOptions& unchecked_track(kpp::Built<kiln_widget_paint> v) { this->part(m_C.unchecked_track, std::move(v)); return *this; }
         ToggleOptions& label(kpp::Words v) { m_C.label = this->keep().str(std::move(v)); return *this; }
     };
     class ListOptions : public Builder<kiln_widget_list_options, kiln_widget_list_options_init> {
@@ -128,51 +128,51 @@ namespace kpp::widget {
     };
     class TitleOptions : public Builder<kiln_widget_title_options, kiln_widget_title_options_init> {
     public:
-        TitleOptions& icon_color(kpp::Built<kiln_widget_paint> v) { m_C.icon_color = this->keep().put(std::move(v))->get(); return *this; }
+        TitleOptions& icon_color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.icon_color, std::move(v)); return *this; }
         TitleOptions& own_icon_colors(bool v) { m_C.own_icon_colors = v; return *this; }
-        TitleOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
+        TitleOptions& color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.color, std::move(v)); return *this; }
         TitleOptions& font(kpp::Words v) { m_C.font = this->keep().str(std::move(v)); return *this; }
     };
     class LabelOptions : public Builder<kiln_widget_label_options, kiln_widget_label_options_init> {
     public:
-        LabelOptions& icon(kpp::Built<kiln_widget_image> v) { m_C.icon = this->keep().put(std::move(v))->get(); return *this; }
-        LabelOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
+        LabelOptions& icon(kpp::Built<kiln_widget_image> v) { this->part(m_C.icon, std::move(v)); return *this; }
+        LabelOptions& color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.color, std::move(v)); return *this; }
         LabelOptions& max_lines(int32_t v) { m_C.max_lines = v; return *this; }
     };
     class IconButtonOptions : public Builder<kiln_widget_icon_button_options, kiln_widget_icon_button_options_init> {
     public:
-        IconButtonOptions& color(kpp::Built<kiln_widget_paint> v) { m_C.color = this->keep().put(std::move(v))->get(); return *this; }
+        IconButtonOptions& color(kpp::Built<kiln_widget_paint> v) { this->part(m_C.color, std::move(v)); return *this; }
         IconButtonOptions& filled(bool v) { m_C.filled = v; return *this; }
     };
     class ThemeOptions : public Builder<kiln_widget_theme_options, kiln_widget_theme_options_init> {
     public:
-        ThemeOptions& primary(kpp::Built<kiln_widget_paint> v) { m_C.primary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_primary(kpp::Built<kiln_widget_paint> v) { m_C.on_primary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& primary_container(kpp::Built<kiln_widget_paint> v) { m_C.primary_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_primary_container(kpp::Built<kiln_widget_paint> v) { m_C.on_primary_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& secondary(kpp::Built<kiln_widget_paint> v) { m_C.secondary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_secondary(kpp::Built<kiln_widget_paint> v) { m_C.on_secondary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& secondary_container(kpp::Built<kiln_widget_paint> v) { m_C.secondary_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_secondary_container(kpp::Built<kiln_widget_paint> v) { m_C.on_secondary_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& tertiary(kpp::Built<kiln_widget_paint> v) { m_C.tertiary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_tertiary(kpp::Built<kiln_widget_paint> v) { m_C.on_tertiary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& tertiary_container(kpp::Built<kiln_widget_paint> v) { m_C.tertiary_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_tertiary_container(kpp::Built<kiln_widget_paint> v) { m_C.on_tertiary_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& error(kpp::Built<kiln_widget_paint> v) { m_C.error = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& error_container(kpp::Built<kiln_widget_paint> v) { m_C.error_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_error(kpp::Built<kiln_widget_paint> v) { m_C.on_error = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_error_container(kpp::Built<kiln_widget_paint> v) { m_C.on_error_container = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& background(kpp::Built<kiln_widget_paint> v) { m_C.background = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_background(kpp::Built<kiln_widget_paint> v) { m_C.on_background = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& surface(kpp::Built<kiln_widget_paint> v) { m_C.surface = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_surface(kpp::Built<kiln_widget_paint> v) { m_C.on_surface = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& surface_variant(kpp::Built<kiln_widget_paint> v) { m_C.surface_variant = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& on_surface_variant(kpp::Built<kiln_widget_paint> v) { m_C.on_surface_variant = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& outline(kpp::Built<kiln_widget_paint> v) { m_C.outline = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& inverse_on_surface(kpp::Built<kiln_widget_paint> v) { m_C.inverse_on_surface = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& inverse_surface(kpp::Built<kiln_widget_paint> v) { m_C.inverse_surface = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& inverse_primary(kpp::Built<kiln_widget_paint> v) { m_C.inverse_primary = this->keep().put(std::move(v))->get(); return *this; }
-        ThemeOptions& widget_background(kpp::Built<kiln_widget_paint> v) { m_C.widget_background = this->keep().put(std::move(v))->get(); return *this; }
+        ThemeOptions& primary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.primary, std::move(v)); return *this; }
+        ThemeOptions& on_primary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_primary, std::move(v)); return *this; }
+        ThemeOptions& primary_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.primary_container, std::move(v)); return *this; }
+        ThemeOptions& on_primary_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_primary_container, std::move(v)); return *this; }
+        ThemeOptions& secondary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.secondary, std::move(v)); return *this; }
+        ThemeOptions& on_secondary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_secondary, std::move(v)); return *this; }
+        ThemeOptions& secondary_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.secondary_container, std::move(v)); return *this; }
+        ThemeOptions& on_secondary_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_secondary_container, std::move(v)); return *this; }
+        ThemeOptions& tertiary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.tertiary, std::move(v)); return *this; }
+        ThemeOptions& on_tertiary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_tertiary, std::move(v)); return *this; }
+        ThemeOptions& tertiary_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.tertiary_container, std::move(v)); return *this; }
+        ThemeOptions& on_tertiary_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_tertiary_container, std::move(v)); return *this; }
+        ThemeOptions& error(kpp::Built<kiln_widget_paint> v) { this->part(m_C.error, std::move(v)); return *this; }
+        ThemeOptions& error_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.error_container, std::move(v)); return *this; }
+        ThemeOptions& on_error(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_error, std::move(v)); return *this; }
+        ThemeOptions& on_error_container(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_error_container, std::move(v)); return *this; }
+        ThemeOptions& background(kpp::Built<kiln_widget_paint> v) { this->part(m_C.background, std::move(v)); return *this; }
+        ThemeOptions& on_background(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_background, std::move(v)); return *this; }
+        ThemeOptions& surface(kpp::Built<kiln_widget_paint> v) { this->part(m_C.surface, std::move(v)); return *this; }
+        ThemeOptions& on_surface(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_surface, std::move(v)); return *this; }
+        ThemeOptions& surface_variant(kpp::Built<kiln_widget_paint> v) { this->part(m_C.surface_variant, std::move(v)); return *this; }
+        ThemeOptions& on_surface_variant(kpp::Built<kiln_widget_paint> v) { this->part(m_C.on_surface_variant, std::move(v)); return *this; }
+        ThemeOptions& outline(kpp::Built<kiln_widget_paint> v) { this->part(m_C.outline, std::move(v)); return *this; }
+        ThemeOptions& inverse_on_surface(kpp::Built<kiln_widget_paint> v) { this->part(m_C.inverse_on_surface, std::move(v)); return *this; }
+        ThemeOptions& inverse_surface(kpp::Built<kiln_widget_paint> v) { this->part(m_C.inverse_surface, std::move(v)); return *this; }
+        ThemeOptions& inverse_primary(kpp::Built<kiln_widget_paint> v) { this->part(m_C.inverse_primary, std::move(v)); return *this; }
+        ThemeOptions& widget_background(kpp::Built<kiln_widget_paint> v) { this->part(m_C.widget_background, std::move(v)); return *this; }
     };
     class Definition : public Builder<kiln_widget_definition, kiln_widget_definition_init> {
     public:
@@ -180,11 +180,11 @@ namespace kpp::widget {
         Definition& responsive_sizes(std::vector<kiln_size> v) { m_C.responsive_sizes_count = v.size(); m_C.responsive_sizes = this->keep().list(std::move(v)); return *this; }
         Definition& immediate(bool v) { m_C.immediate = v; return *this; }
         Definition& stateless(bool v) { m_C.stateless = v; return *this; }
-        Definition& on_load(kpp::Callback<kiln_widget_fn_loading> v) { detail::put(m_C.on_load, std::move(v)); return *this; }
-        Definition& on_delete(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.on_delete, std::move(v)); return *this; }
-        Definition& on_error(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_error, std::move(v)); return *this; }
+        Definition& on_load(kpp::Callback<kiln_widget_fn_loading> v) { this->own(m_C.on_load, std::move(v)); return *this; }
+        Definition& on_delete(kpp::Callback<kiln_fn_int> v) { this->own(m_C.on_delete, std::move(v)); return *this; }
+        Definition& on_error(kpp::Callback<kiln_fn_text> v) { this->own(m_C.on_error, std::move(v)); return *this; }
         Definition& error_layout(kpp::Words v) { m_C.error_layout = this->keep().str(std::move(v)); return *this; }
-        Definition& preview(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.preview, std::move(v)); return *this; }
+        Definition& preview(kpp::Callback<kiln_fn_int> v) { this->own(m_C.preview, std::move(v)); return *this; }
         Definition& preview_sizes(kiln_widget_sizes v) { m_C.preview_sizes = v; return *this; }
         Definition& preview_responsive_sizes(std::vector<kiln_size> v) { m_C.preview_responsive_sizes_count = v.size(); m_C.preview_responsive_sizes = this->keep().list(std::move(v)); return *this; }
     };

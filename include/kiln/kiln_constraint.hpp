@@ -13,7 +13,7 @@ namespace kpp::constraint {
     class LayoutOptions : public Builder<kiln_constraint_layout_options, kiln_constraint_layout_options_init> {
     public:
         LayoutOptions& animation(kpp::RefArg<kpp::AnimSpec> v) { m_C.animation = this->keep().ref(std::move(v)); return *this; }
-        LayoutOptions& on_animation_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_animation_end, std::move(v)); return *this; }
+        LayoutOptions& on_animation_end(kpp::Callback<kiln_fn> v) { this->own(m_C.on_animation_end, std::move(v)); return *this; }
     };
     class MotionCarouselOptions : public Builder<kiln_motion_carousel_options, kiln_motion_carousel_options_init> {
     public:
@@ -62,8 +62,8 @@ namespace kpp::constraint {
         GridOptions& vertical_gap(float v) { m_C.vertical_gap = v; return *this; }
         GridOptions& row_weights(std::vector<float> v) { m_C.row_weights_count = v.size(); m_C.row_weights = this->keep().list(std::move(v)); return *this; }
         GridOptions& column_weights(std::vector<float> v) { m_C.column_weights_count = v.size(); m_C.column_weights = this->keep().list(std::move(v)); return *this; }
-        GridOptions& skips(std::vector<Built<kiln_constraint_grid_cells>> v) { m_C.skips_count = v.size(); m_C.skips = this->keep().all(std::move(v)); return *this; }
-        GridOptions& spans(std::vector<Built<kiln_constraint_grid_cells>> v) { m_C.spans_count = v.size(); m_C.spans = this->keep().all(std::move(v)); return *this; }
+        GridOptions& skips(std::vector<Built<kiln_constraint_grid_cells>> v) { m_C.skips_count = v.size(); this->parts(m_C.skips, std::move(v)); return *this; }
+        GridOptions& spans(std::vector<Built<kiln_constraint_grid_cells>> v) { m_C.spans_count = v.size(); this->parts(m_C.spans, std::move(v)); return *this; }
         GridOptions& by_columns(bool v) { m_C.by_columns = v; return *this; }
         GridOptions& spans_first(bool v) { m_C.spans_first = v; return *this; }
         GridOptions& sub_grid_by_column_row(bool v) { m_C.sub_grid_by_column_row = v; return *this; }

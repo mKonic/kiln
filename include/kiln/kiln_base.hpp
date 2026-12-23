@@ -35,7 +35,7 @@ namespace kpp {
     class BlurRadiusSpec : public Builder<kiln_blur_radius_spec, kiln_blur_radius_spec_init> {
     public:
         BlurRadiusSpec& kind(kiln_blur_radius_spec_kind v) { m_C.kind = v; return *this; }
-        BlurRadiusSpec& stops(std::vector<Built<kiln_blur_stop>> v) { m_C.stops_count = v.size(); m_C.stops = this->keep().all(std::move(v)); return *this; }
+        BlurRadiusSpec& stops(std::vector<Built<kiln_blur_stop>> v) { m_C.stops_count = v.size(); this->parts(m_C.stops, std::move(v)); return *this; }
         BlurRadiusSpec& start(kiln_offset v) { m_C.start = this->keep().put(v); return *this; }
         BlurRadiusSpec& end(kiln_offset v) { m_C.end = this->keep().put(v); return *this; }
         BlurRadiusSpec& center(kiln_offset v) { m_C.center = this->keep().put(v); return *this; }
@@ -49,8 +49,8 @@ namespace kpp {
         RenderEffect& y(float v) { m_C.y = v; return *this; }
         RenderEffect& edge_treatment(kiln_tile_mode v) { m_C.edge_treatment = v; return *this; }
         RenderEffect& in_dp(bool v) { m_C.in_dp = v; return *this; }
-        RenderEffect& input(kpp::Built<kiln_render_effect> v) { m_C.input = this->keep().put(std::move(v))->get(); return *this; }
-        RenderEffect& spec(kpp::Built<kiln_blur_radius_spec> v) { m_C.spec = this->keep().put(std::move(v))->get(); return *this; }
+        RenderEffect& input(kpp::Built<kiln_render_effect> v) { this->part(m_C.input, std::move(v)); return *this; }
+        RenderEffect& spec(kpp::Built<kiln_blur_radius_spec> v) { this->part(m_C.spec, std::move(v)); return *this; }
         RenderEffect& grain_intensity(float v) { m_C.grain_intensity = v; return *this; }
     };
     class ColorFilter : public Builder<kiln_color_filter, kiln_color_filter_init> {
@@ -79,24 +79,24 @@ namespace kpp {
         GraphicsLayerParams& rotation_y(float v) { m_C.rotation_y = v; return *this; }
         GraphicsLayerParams& camera_distance(float v) { m_C.camera_distance = v; return *this; }
         GraphicsLayerParams& compositing_strategy(kiln_compositing_strategy v) { m_C.compositing_strategy = v; return *this; }
-        GraphicsLayerParams& render_effect(kpp::Built<kiln_render_effect> v) { m_C.render_effect = this->keep().put(std::move(v))->get(); return *this; }
-        GraphicsLayerParams& backdrop_render_effect(kpp::Built<kiln_render_effect> v) { m_C.backdrop_render_effect = this->keep().put(std::move(v))->get(); return *this; }
+        GraphicsLayerParams& render_effect(kpp::Built<kiln_render_effect> v) { this->part(m_C.render_effect, std::move(v)); return *this; }
+        GraphicsLayerParams& backdrop_render_effect(kpp::Built<kiln_render_effect> v) { this->part(m_C.backdrop_render_effect, std::move(v)); return *this; }
         GraphicsLayerParams& blend_mode(kiln_blend_mode v) { m_C.blend_mode = v; return *this; }
-        GraphicsLayerParams& color_filter(kpp::Built<kiln_color_filter> v) { m_C.color_filter = this->keep().put(std::move(v))->get(); return *this; }
+        GraphicsLayerParams& color_filter(kpp::Built<kiln_color_filter> v) { this->part(m_C.color_filter, std::move(v)); return *this; }
         GraphicsLayerParams& shadow_elevation(float v) { m_C.shadow_elevation = v; return *this; }
         GraphicsLayerParams& ambient_shadow_color(kiln_color v) { m_C.ambient_shadow_color = v; return *this; }
         GraphicsLayerParams& spot_shadow_color(kiln_color v) { m_C.spot_shadow_color = v; return *this; }
         GraphicsLayerParams& origin_x(float v) { m_C.origin_x = v; return *this; }
         GraphicsLayerParams& origin_y(float v) { m_C.origin_y = v; return *this; }
         GraphicsLayerParams& clip(bool v) { m_C.clip = v; return *this; }
-        GraphicsLayerParams& shape(kpp::Built<kiln_corner_shape> v) { m_C.shape = this->keep().put(std::move(v))->get(); return *this; }
+        GraphicsLayerParams& shape(kpp::Built<kiln_corner_shape> v) { this->part(m_C.shape, std::move(v)); return *this; }
         GraphicsLayerParams& clip_shape(kpp::ShapeArg v) { m_C.clip_shape = this->keep().shape(std::move(v)); return *this; }
         GraphicsLayerParams& size_value(kiln_size v) { m_C.size_value = v; return *this; }
-        GraphicsLayerParams& outsets(kpp::Built<kiln_layer_outsets> v) { m_C.outsets = this->keep().put(std::move(v))->get(); return *this; }
+        GraphicsLayerParams& outsets(kpp::Built<kiln_layer_outsets> v) { this->part(m_C.outsets, std::move(v)); return *this; }
     };
     class LayerBlockRefresh : public Builder<kiln_layer_block_refresh, kiln_layer_block_refresh_init> {
     public:
-        LayerBlockRefresh& refresh(kpp::Callback<kiln_fn> v) { detail::put(m_C.refresh, std::move(v)); return *this; }
+        LayerBlockRefresh& refresh(kpp::Callback<kiln_fn> v) { this->own(m_C.refresh, std::move(v)); return *this; }
     };
     class BlurredEdgeTreatment : public Builder<kiln_blurred_edge_treatment, kiln_blurred_edge_treatment_init> {
     public:
@@ -106,16 +106,16 @@ namespace kpp {
     class Blur : public Builder<kiln_blur, kiln_blur_init> {
     public:
         Blur& size_value(kiln_dp_size v) { m_C.size_value = v; return *this; }
-        Blur& blur_radius_spec(kpp::Built<kiln_blur_radius_spec> v) { m_C.blur_radius_spec = this->keep().put(std::move(v))->get(); return *this; }
-        Blur& edge_treatment(kpp::Built<kiln_blurred_edge_treatment> v) { m_C.edge_treatment = this->keep().put(std::move(v))->get(); return *this; }
+        Blur& blur_radius_spec(kpp::Built<kiln_blur_radius_spec> v) { this->part(m_C.blur_radius_spec, std::move(v)); return *this; }
+        Blur& edge_treatment(kpp::Built<kiln_blurred_edge_treatment> v) { this->part(m_C.edge_treatment, std::move(v)); return *this; }
         Blur& alpha(float v) { m_C.alpha = v; return *this; }
         Blur& grain_intensity(float v) { m_C.grain_intensity = v; return *this; }
     };
     class BackdropBlur : public Builder<kiln_backdrop_blur, kiln_backdrop_blur_init> {
     public:
         BackdropBlur& size_value(kiln_dp_size v) { m_C.size_value = v; return *this; }
-        BackdropBlur& blur_radius_spec(kpp::Built<kiln_blur_radius_spec> v) { m_C.blur_radius_spec = this->keep().put(std::move(v))->get(); return *this; }
-        BackdropBlur& edge_treatment(kpp::Built<kiln_blurred_edge_treatment> v) { m_C.edge_treatment = this->keep().put(std::move(v))->get(); return *this; }
+        BackdropBlur& blur_radius_spec(kpp::Built<kiln_blur_radius_spec> v) { this->part(m_C.blur_radius_spec, std::move(v)); return *this; }
+        BackdropBlur& edge_treatment(kpp::Built<kiln_blurred_edge_treatment> v) { this->part(m_C.edge_treatment, std::move(v)); return *this; }
         BackdropBlur& grain_intensity(float v) { m_C.grain_intensity = v; return *this; }
     };
     class FadeConfig : public Builder<kiln_fade_config, kiln_fade_config_init> {
@@ -132,13 +132,13 @@ namespace kpp {
     };
     class SlideConfig : public Builder<kiln_slide_config, kiln_slide_config_init> {
     public:
-        SlideConfig& offset(kpp::Callback<kiln_fn_int_size_to_int_offset> v) { detail::put(m_C.offset, std::move(v)); return *this; }
+        SlideConfig& offset(kpp::Callback<kiln_fn_int_size_to_int_offset> v) { this->own(m_C.offset, std::move(v)); return *this; }
         SlideConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
     };
     class ChangeSizeConfig : public Builder<kiln_change_size_config, kiln_change_size_config_init> {
     public:
         ChangeSizeConfig& alignment(kpp::Alignment v) { m_C.alignment = v; return *this; }
-        ChangeSizeConfig& size_value(kpp::Callback<kiln_fn_int_size_to_int_size> v) { detail::put(m_C.size_value, std::move(v)); return *this; }
+        ChangeSizeConfig& size_value(kpp::Callback<kiln_fn_int_size_to_int_size> v) { this->own(m_C.size_value, std::move(v)); return *this; }
         ChangeSizeConfig& clip(bool v) { m_C.clip = v; return *this; }
         ChangeSizeConfig& spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.spec = this->keep().ref(std::move(v)); return *this; }
     };
@@ -151,39 +151,39 @@ namespace kpp {
     };
     class EnterExitTransitionConfig : public Builder<kiln_enter_exit_transition_config, kiln_enter_exit_transition_config_init> {
     public:
-        EnterExitTransitionConfig& fade(kpp::Built<kiln_fade_config> v) { m_C.fade = this->keep().put(std::move(v))->get(); return *this; }
-        EnterExitTransitionConfig& scale(kpp::Built<kiln_scale_config> v) { m_C.scale = this->keep().put(std::move(v))->get(); return *this; }
-        EnterExitTransitionConfig& slide(kpp::Built<kiln_slide_config> v) { m_C.slide = this->keep().put(std::move(v))->get(); return *this; }
-        EnterExitTransitionConfig& change_size(kpp::Built<kiln_change_size_config> v) { m_C.change_size = this->keep().put(std::move(v))->get(); return *this; }
-        EnterExitTransitionConfig& veil(kpp::Built<kiln_veil_config> v) { m_C.veil = this->keep().put(std::move(v))->get(); return *this; }
+        EnterExitTransitionConfig& fade(kpp::Built<kiln_fade_config> v) { this->part(m_C.fade, std::move(v)); return *this; }
+        EnterExitTransitionConfig& scale(kpp::Built<kiln_scale_config> v) { this->part(m_C.scale, std::move(v)); return *this; }
+        EnterExitTransitionConfig& slide(kpp::Built<kiln_slide_config> v) { this->part(m_C.slide, std::move(v)); return *this; }
+        EnterExitTransitionConfig& change_size(kpp::Built<kiln_change_size_config> v) { this->part(m_C.change_size, std::move(v)); return *this; }
+        EnterExitTransitionConfig& veil(kpp::Built<kiln_veil_config> v) { this->part(m_C.veil, std::move(v)); return *this; }
         EnterExitTransitionConfig& hold(bool v) { m_C.hold = v; return *this; }
     };
     class EnterTransition : public Builder<kiln_enter_transition, kiln_enter_transition_init> {
     public:
-        EnterTransition& config(kpp::Built<kiln_enter_exit_transition_config> v) { m_C.config = this->keep().put(std::move(v))->get(); return *this; }
+        EnterTransition& config(kpp::Built<kiln_enter_exit_transition_config> v) { this->part(m_C.config, std::move(v)); return *this; }
     };
     class ExitTransition : public Builder<kiln_exit_transition, kiln_exit_transition_init> {
     public:
-        ExitTransition& config(kpp::Built<kiln_enter_exit_transition_config> v) { m_C.config = this->keep().put(std::move(v))->get(); return *this; }
+        ExitTransition& config(kpp::Built<kiln_enter_exit_transition_config> v) { this->part(m_C.config, std::move(v)); return *this; }
     };
     class MutableTransform : public Builder<kiln_mutable_transform, kiln_mutable_transform_init> {
     public:
         MutableTransform& veil_match_parent_size(bool v) { m_C.veil_match_parent_size = v; return *this; }
-        MutableTransform& offset_velocity(kpp::Callback<kiln_fn_to_offset> v) { detail::put(m_C.offset_velocity, std::move(v)); return *this; }
-        MutableTransform& block(kpp::Callback<kiln_fn_transform_int_size> v) { detail::put(m_C.block, std::move(v)); return *this; }
-        MutableTransform& shared_element_progress(kpp::Callback<kiln_fn_to_float> v) { detail::put(m_C.shared_element_progress, std::move(v)); return *this; }
+        MutableTransform& offset_velocity(kpp::Callback<kiln_fn_to_offset> v) { this->own(m_C.offset_velocity, std::move(v)); return *this; }
+        MutableTransform& block(kpp::Callback<kiln_fn_transform_int_size> v) { this->own(m_C.block, std::move(v)); return *this; }
+        MutableTransform& shared_element_progress(kpp::Callback<kiln_fn_to_float> v) { this->own(m_C.shared_element_progress, std::move(v)); return *this; }
     };
     class SizeTransform : public Builder<kiln_size_transform, kiln_size_transform_init> {
     public:
         SizeTransform& clip(bool v) { m_C.clip = v; return *this; }
-        SizeTransform& spec(kpp::Callback<kiln_fn_size_spec> v) { detail::put(m_C.spec, std::move(v)); return *this; }
+        SizeTransform& spec(kpp::Callback<kiln_fn_size_spec> v) { this->own(m_C.spec, std::move(v)); return *this; }
     };
     class ContentTransform : public Builder<kiln_content_transform, kiln_content_transform_init> {
     public:
-        ContentTransform& enter(kpp::Built<kiln_enter_transition> v) { m_C.enter = this->keep().put(std::move(v))->get(); return *this; }
-        ContentTransform& exit(kpp::Built<kiln_exit_transition> v) { m_C.exit = this->keep().put(std::move(v))->get(); return *this; }
+        ContentTransform& enter(kpp::Built<kiln_enter_transition> v) { this->part(m_C.enter, std::move(v)); return *this; }
+        ContentTransform& exit(kpp::Built<kiln_exit_transition> v) { this->part(m_C.exit, std::move(v)); return *this; }
         ContentTransform& target_content_z_index(float v) { m_C.target_content_z_index = v; return *this; }
-        ContentTransform& size_transform(kpp::Built<kiln_size_transform> v) { m_C.size_transform = this->keep().put(std::move(v))->get(); return *this; }
+        ContentTransform& size_transform(kpp::Built<kiln_size_transform> v) { this->part(m_C.size_transform, std::move(v)); return *this; }
     };
     class ContentScaling : public Builder<kiln_content_scaling, kiln_content_scaling_init> {
     public:
@@ -192,13 +192,13 @@ namespace kpp {
     };
     class BasicTextOptions : public Builder<kiln_basic_text_options, kiln_basic_text_options_init> {
     public:
-        BasicTextOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { detail::put(m_C.on_text_layout, std::move(v)); return *this; }
+        BasicTextOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { this->own(m_C.on_text_layout, std::move(v)); return *this; }
         BasicTextOptions& overflow(kiln_text_overflow v) { m_C.overflow = v; return *this; }
         BasicTextOptions& soft_wrap(bool v) { m_C.soft_wrap = v; return *this; }
         BasicTextOptions& max_lines(int32_t v) { m_C.max_lines = v; return *this; }
         BasicTextOptions& min_lines(int32_t v) { m_C.min_lines = v; return *this; }
         BasicTextOptions& inline_content(std::vector<kiln_inline_content> v) { m_C.inline_content_count = v.size(); m_C.inline_content = this->keep().list(std::move(v)); return *this; }
-        BasicTextOptions& color_by(kpp::Callback<kiln_fn_to_color> v) { detail::put(m_C.color_by, std::move(v)); return *this; }
+        BasicTextOptions& color_by(kpp::Callback<kiln_fn_to_color> v) { this->own(m_C.color_by, std::move(v)); return *this; }
         BasicTextOptions& auto_size(kiln_text_auto_size* v) { m_C.auto_size = v; return *this; }
     };
     class DialogProperties : public Builder<kiln_dialog_properties, kiln_dialog_properties_init> {
@@ -231,8 +231,8 @@ namespace kpp {
         RgbProfile& curve_d(double v) { m_C.curve_d = v; return *this; }
         RgbProfile& curve_e(double v) { m_C.curve_e = v; return *this; }
         RgbProfile& curve_f(double v) { m_C.curve_f = v; return *this; }
-        RgbProfile& encode(kpp::Callback<kiln_fn_f64_to_f64> v) { detail::put(m_C.encode, std::move(v)); return *this; }
-        RgbProfile& decode(kpp::Callback<kiln_fn_f64_to_f64> v) { detail::put(m_C.decode, std::move(v)); return *this; }
+        RgbProfile& encode(kpp::Callback<kiln_fn_f64_to_f64> v) { this->own(m_C.encode, std::move(v)); return *this; }
+        RgbProfile& decode(kpp::Callback<kiln_fn_f64_to_f64> v) { this->own(m_C.decode, std::move(v)); return *this; }
         RgbProfile& min(float v) { m_C.min = v; return *this; }
         RgbProfile& max(float v) { m_C.max = v; return *this; }
     };
@@ -261,8 +261,8 @@ namespace kpp {
         DrawPaint& color(kiln_color v) { m_C.color = v; return *this; }
         DrawPaint& brush(const kiln_brush* v) { m_C.brush = v; return *this; }
         DrawPaint& alpha(float v) { m_C.alpha = v; return *this; }
-        DrawPaint& stroke(kpp::Built<kiln_stroke> v) { m_C.stroke = this->keep().put(std::move(v))->get(); return *this; }
-        DrawPaint& color_filter(kpp::Built<kiln_color_filter> v) { m_C.color_filter = this->keep().put(std::move(v))->get(); return *this; }
+        DrawPaint& stroke(kpp::Built<kiln_stroke> v) { this->part(m_C.stroke, std::move(v)); return *this; }
+        DrawPaint& color_filter(kpp::Built<kiln_color_filter> v) { this->part(m_C.color_filter, std::move(v)); return *this; }
         DrawPaint& blend_mode(kiln_blend_mode v) { m_C.blend_mode = v; return *this; }
     };
     class PaintedMesh : public Builder<kiln_painted_mesh, kiln_painted_mesh_init> {
@@ -311,9 +311,9 @@ namespace kpp {
     };
     class ParticleRules : public Builder<kiln_particle_rules, kiln_particle_rules_init> {
     public:
-        ParticleRules& on_update(kpp::Callback<kiln_fn_update_particle> v) { detail::put(m_C.on_update, std::move(v)); return *this; }
+        ParticleRules& on_update(kpp::Callback<kiln_fn_update_particle> v) { this->own(m_C.on_update, std::move(v)); return *this; }
         ParticleRules& particles_per_second(float v) { m_C.particles_per_second = v; return *this; }
-        ParticleRules& on_spawn(kpp::Callback<kiln_fn_spawn_particle> v) { detail::put(m_C.on_spawn, std::move(v)); return *this; }
+        ParticleRules& on_spawn(kpp::Callback<kiln_fn_spawn_particle> v) { this->own(m_C.on_spawn, std::move(v)); return *this; }
         ParticleRules& blend_mode(kiln_blend_mode v) { m_C.blend_mode = v; return *this; }
     };
     class PolygonCornerRounding : public Builder<kiln_polygon_corner_rounding, kiln_polygon_corner_rounding_init> {
@@ -330,9 +330,9 @@ namespace kpp {
         ClickableOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         ClickableOptions& indication(kiln_indication* v) { m_C.indication = v; return *this; }
         ClickableOptions& use_local_indication(bool v) { m_C.use_local_indication = v; return *this; }
-        ClickableOptions& on_long_click(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_long_click, std::move(v)); return *this; }
+        ClickableOptions& on_long_click(kpp::Callback<kiln_fn> v) { this->own(m_C.on_long_click, std::move(v)); return *this; }
         ClickableOptions& on_long_click_label(kpp::Words v) { m_C.on_long_click_label = this->keep().str(std::move(v)); return *this; }
-        ClickableOptions& on_double_click(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_double_click, std::move(v)); return *this; }
+        ClickableOptions& on_double_click(kpp::Callback<kiln_fn> v) { this->own(m_C.on_double_click, std::move(v)); return *this; }
         ClickableOptions& haptic_feedback_enabled(bool v) { m_C.haptic_feedback_enabled = v; return *this; }
     };
     class DraggableOptions : public Builder<kiln_draggable_options, kiln_draggable_options_init> {
@@ -340,8 +340,8 @@ namespace kpp {
         DraggableOptions& enabled(bool v) { m_C.enabled = v; return *this; }
         DraggableOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         DraggableOptions& start_drag_immediately(bool v) { m_C.start_drag_immediately = v; return *this; }
-        DraggableOptions& on_drag_started(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag_started, std::move(v)); return *this; }
-        DraggableOptions& on_drag_stopped(kpp::Callback<kiln_fn_float> v) { detail::put(m_C.on_drag_stopped, std::move(v)); return *this; }
+        DraggableOptions& on_drag_started(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag_started, std::move(v)); return *this; }
+        DraggableOptions& on_drag_stopped(kpp::Callback<kiln_fn_float> v) { this->own(m_C.on_drag_stopped, std::move(v)); return *this; }
         DraggableOptions& reverse_direction(bool v) { m_C.reverse_direction = v; return *this; }
     };
     class Draggable2dOptions : public Builder<kiln_draggable_2d_options, kiln_draggable_2d_options_init> {
@@ -349,8 +349,8 @@ namespace kpp {
         Draggable2dOptions& enabled(bool v) { m_C.enabled = v; return *this; }
         Draggable2dOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         Draggable2dOptions& start_drag_immediately(bool v) { m_C.start_drag_immediately = v; return *this; }
-        Draggable2dOptions& on_drag_started(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag_started, std::move(v)); return *this; }
-        Draggable2dOptions& on_drag_stopped(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag_stopped, std::move(v)); return *this; }
+        Draggable2dOptions& on_drag_started(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag_started, std::move(v)); return *this; }
+        Draggable2dOptions& on_drag_stopped(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag_stopped, std::move(v)); return *this; }
         Draggable2dOptions& reverse_direction(bool v) { m_C.reverse_direction = v; return *this; }
     };
     class ScrollableOptions : public Builder<kiln_scrollable_options, kiln_scrollable_options_init> {
@@ -373,20 +373,20 @@ namespace kpp {
     };
     class TapGestures : public Builder<kiln_tap_gestures, kiln_tap_gestures_init> {
     public:
-        TapGestures& on_press(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_press, std::move(v)); return *this; }
-        TapGestures& on_press_end(kpp::Callback<kiln_fn_bool> v) { detail::put(m_C.on_press_end, std::move(v)); return *this; }
-        TapGestures& on_tap(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_tap, std::move(v)); return *this; }
-        TapGestures& on_double_tap(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_double_tap, std::move(v)); return *this; }
-        TapGestures& on_long_press(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_long_press, std::move(v)); return *this; }
+        TapGestures& on_press(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_press, std::move(v)); return *this; }
+        TapGestures& on_press_end(kpp::Callback<kiln_fn_bool> v) { this->own(m_C.on_press_end, std::move(v)); return *this; }
+        TapGestures& on_tap(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_tap, std::move(v)); return *this; }
+        TapGestures& on_double_tap(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_double_tap, std::move(v)); return *this; }
+        TapGestures& on_long_press(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_long_press, std::move(v)); return *this; }
     };
     class DragGestures : public Builder<kiln_drag_gestures, kiln_drag_gestures_init> {
     public:
         DragGestures& orientation(kiln_orientation v) { m_C.orientation = this->keep().put(v); return *this; }
         DragGestures& after_long_press(bool v) { m_C.after_long_press = v; return *this; }
-        DragGestures& on_drag_start(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag_start, std::move(v)); return *this; }
-        DragGestures& on_drag(kpp::Callback<kiln_fn_offset_offset> v) { detail::put(m_C.on_drag, std::move(v)); return *this; }
-        DragGestures& on_drag_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_end, std::move(v)); return *this; }
-        DragGestures& on_drag_cancel(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_cancel, std::move(v)); return *this; }
+        DragGestures& on_drag_start(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag_start, std::move(v)); return *this; }
+        DragGestures& on_drag(kpp::Callback<kiln_fn_offset_offset> v) { this->own(m_C.on_drag, std::move(v)); return *this; }
+        DragGestures& on_drag_end(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_end, std::move(v)); return *this; }
+        DragGestures& on_drag_cancel(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_cancel, std::move(v)); return *this; }
     };
     class TransformGesture : public Builder<kiln_transform_gesture, kiln_transform_gesture_init> {
     public:
@@ -417,7 +417,7 @@ namespace kpp {
         PointerSample& pan_delta(kiln_offset v) { m_C.pan_delta = v; return *this; }
         PointerSample& zoom(float v) { m_C.zoom = v; return *this; }
         PointerSample& pad_axis(kiln_touch_pad_axis v) { m_C.pad_axis = v; return *this; }
-        PointerSample& history(std::vector<Built<kiln_pointer_moment>> v) { m_C.history_count = v.size(); m_C.history = this->keep().all(std::move(v)); return *this; }
+        PointerSample& history(std::vector<Built<kiln_pointer_moment>> v) { m_C.history_count = v.size(); this->parts(m_C.history, std::move(v)); return *this; }
     };
     class DropEvent : public Builder<kiln_drop_event, kiln_drop_event_init> {
     public:
@@ -432,12 +432,12 @@ namespace kpp {
     class DropTarget : public Builder<kiln_drop_target, kiln_drop_target_init> {
     public:
         DropTarget& mime_types(std::vector<std::string> v) { m_C.mime_types_count = v.size(); m_C.mime_types = this->keep().strs(std::move(v)); return *this; }
-        DropTarget& on_started(kpp::Callback<kiln_fn_drop_event> v) { detail::put(m_C.on_started, std::move(v)); return *this; }
-        DropTarget& on_entered(kpp::Callback<kiln_fn_drop_event> v) { detail::put(m_C.on_entered, std::move(v)); return *this; }
-        DropTarget& on_moved(kpp::Callback<kiln_fn_drop_event> v) { detail::put(m_C.on_moved, std::move(v)); return *this; }
-        DropTarget& on_exited(kpp::Callback<kiln_fn_drop_event> v) { detail::put(m_C.on_exited, std::move(v)); return *this; }
-        DropTarget& on_ended(kpp::Callback<kiln_fn_drop_event> v) { detail::put(m_C.on_ended, std::move(v)); return *this; }
-        DropTarget& on_drop(kpp::Callback<kiln_fn_drop_event_to_bool> v) { detail::put(m_C.on_drop, std::move(v)); return *this; }
+        DropTarget& on_started(kpp::Callback<kiln_fn_drop_event> v) { this->own(m_C.on_started, std::move(v)); return *this; }
+        DropTarget& on_entered(kpp::Callback<kiln_fn_drop_event> v) { this->own(m_C.on_entered, std::move(v)); return *this; }
+        DropTarget& on_moved(kpp::Callback<kiln_fn_drop_event> v) { this->own(m_C.on_moved, std::move(v)); return *this; }
+        DropTarget& on_exited(kpp::Callback<kiln_fn_drop_event> v) { this->own(m_C.on_exited, std::move(v)); return *this; }
+        DropTarget& on_ended(kpp::Callback<kiln_fn_drop_event> v) { this->own(m_C.on_ended, std::move(v)); return *this; }
+        DropTarget& on_drop(kpp::Callback<kiln_fn_drop_event_to_bool> v) { this->own(m_C.on_drop, std::move(v)); return *this; }
     };
     class DragSource : public Builder<kiln_drag_source, kiln_drag_source_init> {
     public:
@@ -450,7 +450,7 @@ namespace kpp {
     class SemanticsAction : public Builder<kiln_semantics_action, kiln_semantics_action_init> {
     public:
         SemanticsAction& label(kpp::Words v) { m_C.label = this->keep().str(std::move(v)); return *this; }
-        SemanticsAction& action(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.action, std::move(v)); return *this; }
+        SemanticsAction& action(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.action, std::move(v)); return *this; }
     };
     class ProgressRange : public Builder<kiln_progress_range, kiln_progress_range_init> {
     public:
@@ -474,8 +474,8 @@ namespace kpp {
     };
     class ScrollRange : public Builder<kiln_scroll_range, kiln_scroll_range_init> {
     public:
-        ScrollRange& value(kpp::Callback<kiln_fn_to_float> v) { detail::put(m_C.value, std::move(v)); return *this; }
-        ScrollRange& max(kpp::Callback<kiln_fn_to_float> v) { detail::put(m_C.max, std::move(v)); return *this; }
+        ScrollRange& value(kpp::Callback<kiln_fn_to_float> v) { this->own(m_C.value, std::move(v)); return *this; }
+        ScrollRange& max(kpp::Callback<kiln_fn_to_float> v) { this->own(m_C.max, std::move(v)); return *this; }
         ScrollRange& reversed(bool v) { m_C.reversed = v; return *this; }
     };
     class FillValue : public Builder<kiln_fill_value, kiln_fill_value_init> {
@@ -510,12 +510,12 @@ namespace kpp {
         SemanticsProperties& is_traversal_group(bool v) { m_C.is_traversal_group = kiln_opt_bool{ true, v }; return *this; }
         SemanticsProperties& on_click_label(kpp::Words v) { m_C.on_click_label = this->keep().str(std::move(v)); return *this; }
         SemanticsProperties& on_long_click_label(kpp::Words v) { m_C.on_long_click_label = this->keep().str(std::move(v)); return *this; }
-        SemanticsProperties& on_click(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_click, std::move(v)); return *this; }
-        SemanticsProperties& on_long_click(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_long_click, std::move(v)); return *this; }
-        SemanticsProperties& on_dismiss(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_dismiss, std::move(v)); return *this; }
-        SemanticsProperties& on_expand(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_expand, std::move(v)); return *this; }
-        SemanticsProperties& on_collapse(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_collapse, std::move(v)); return *this; }
-        SemanticsProperties& custom_actions(std::vector<Built<kiln_semantics_action>> v) { m_C.custom_actions_count = v.size(); m_C.custom_actions = this->keep().all(std::move(v)); return *this; }
+        SemanticsProperties& on_click(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_click, std::move(v)); return *this; }
+        SemanticsProperties& on_long_click(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_long_click, std::move(v)); return *this; }
+        SemanticsProperties& on_dismiss(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_dismiss, std::move(v)); return *this; }
+        SemanticsProperties& on_expand(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_expand, std::move(v)); return *this; }
+        SemanticsProperties& on_collapse(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_collapse, std::move(v)); return *this; }
+        SemanticsProperties& custom_actions(std::vector<Built<kiln_semantics_action>> v) { m_C.custom_actions_count = v.size(); this->parts(m_C.custom_actions, std::move(v)); return *this; }
         SemanticsProperties& merge_descendants(bool v) { m_C.merge_descendants = v; return *this; }
         SemanticsProperties& clear_descendants(bool v) { m_C.clear_descendants = v; return *this; }
         SemanticsProperties& text(kpp::Words v) { m_C.text = this->keep().str(std::move(v)); return *this; }
@@ -525,31 +525,31 @@ namespace kpp {
         SemanticsProperties& max_text_length(int32_t v) { m_C.max_text_length = kiln_opt_int{ true, v }; return *this; }
         SemanticsProperties& text_selection(kiln_text_range v) { m_C.text_selection = this->keep().put(v); return *this; }
         SemanticsProperties& focused(bool v) { m_C.focused = kiln_opt_bool{ true, v }; return *this; }
-        SemanticsProperties& progress(kpp::Built<kiln_progress_range> v) { m_C.progress = this->keep().put(std::move(v))->get(); return *this; }
+        SemanticsProperties& progress(kpp::Built<kiln_progress_range> v) { this->part(m_C.progress, std::move(v)); return *this; }
         SemanticsProperties& content_types(std::vector<std::string> v) { m_C.content_types_count = v.size(); m_C.content_types = this->keep().strs(std::move(v)); return *this; }
         SemanticsProperties& is_sensitive_data(bool v) { m_C.is_sensitive_data = kiln_opt_bool{ true, v }; return *this; }
         SemanticsProperties& is_dialog(bool v) { m_C.is_dialog = v; return *this; }
         SemanticsProperties& is_popup(bool v) { m_C.is_popup = v; return *this; }
         SemanticsProperties& selectable_group(bool v) { m_C.selectable_group = v; return *this; }
-        SemanticsProperties& collection(kpp::Built<kiln_list_size> v) { m_C.collection = this->keep().put(std::move(v))->get(); return *this; }
-        SemanticsProperties& collection_item(kpp::Built<kiln_list_place> v) { m_C.collection_item = this->keep().put(std::move(v))->get(); return *this; }
-        SemanticsProperties& horizontal_scroll(kpp::Built<kiln_scroll_range> v) { m_C.horizontal_scroll = this->keep().put(std::move(v))->get(); return *this; }
-        SemanticsProperties& vertical_scroll(kpp::Built<kiln_scroll_range> v) { m_C.vertical_scroll = this->keep().put(std::move(v))->get(); return *this; }
-        SemanticsProperties& on_request_focus(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_request_focus, std::move(v)); return *this; }
-        SemanticsProperties& on_copy_text(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_copy_text, std::move(v)); return *this; }
-        SemanticsProperties& on_cut_text(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_cut_text, std::move(v)); return *this; }
-        SemanticsProperties& on_paste_text(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_paste_text, std::move(v)); return *this; }
-        SemanticsProperties& on_ime_action(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_ime_action, std::move(v)); return *this; }
-        SemanticsProperties& on_page_up(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_page_up, std::move(v)); return *this; }
-        SemanticsProperties& on_page_down(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_page_down, std::move(v)); return *this; }
-        SemanticsProperties& on_page_left(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_page_left, std::move(v)); return *this; }
-        SemanticsProperties& on_page_right(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_page_right, std::move(v)); return *this; }
-        SemanticsProperties& on_set_text(kpp::Callback<kiln_fn_text_to_bool> v) { detail::put(m_C.on_set_text, std::move(v)); return *this; }
-        SemanticsProperties& on_insert_text(kpp::Callback<kiln_fn_text_to_bool> v) { detail::put(m_C.on_insert_text, std::move(v)); return *this; }
-        SemanticsProperties& on_set_selection(kpp::Callback<kiln_fn_int_int_to_bool> v) { detail::put(m_C.on_set_selection, std::move(v)); return *this; }
-        SemanticsProperties& on_set_progress(kpp::Callback<kiln_fn_float_to_bool> v) { detail::put(m_C.on_set_progress, std::move(v)); return *this; }
-        SemanticsProperties& on_scroll_by(kpp::Callback<kiln_fn_float_float_to_bool> v) { detail::put(m_C.on_scroll_by, std::move(v)); return *this; }
-        SemanticsProperties& on_scroll_to_index(kpp::Callback<kiln_fn_int_to_bool> v) { detail::put(m_C.on_scroll_to_index, std::move(v)); return *this; }
+        SemanticsProperties& collection(kpp::Built<kiln_list_size> v) { this->part(m_C.collection, std::move(v)); return *this; }
+        SemanticsProperties& collection_item(kpp::Built<kiln_list_place> v) { this->part(m_C.collection_item, std::move(v)); return *this; }
+        SemanticsProperties& horizontal_scroll(kpp::Built<kiln_scroll_range> v) { this->part(m_C.horizontal_scroll, std::move(v)); return *this; }
+        SemanticsProperties& vertical_scroll(kpp::Built<kiln_scroll_range> v) { this->part(m_C.vertical_scroll, std::move(v)); return *this; }
+        SemanticsProperties& on_request_focus(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_request_focus, std::move(v)); return *this; }
+        SemanticsProperties& on_copy_text(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_copy_text, std::move(v)); return *this; }
+        SemanticsProperties& on_cut_text(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_cut_text, std::move(v)); return *this; }
+        SemanticsProperties& on_paste_text(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_paste_text, std::move(v)); return *this; }
+        SemanticsProperties& on_ime_action(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_ime_action, std::move(v)); return *this; }
+        SemanticsProperties& on_page_up(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_page_up, std::move(v)); return *this; }
+        SemanticsProperties& on_page_down(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_page_down, std::move(v)); return *this; }
+        SemanticsProperties& on_page_left(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_page_left, std::move(v)); return *this; }
+        SemanticsProperties& on_page_right(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_page_right, std::move(v)); return *this; }
+        SemanticsProperties& on_set_text(kpp::Callback<kiln_fn_text_to_bool> v) { this->own(m_C.on_set_text, std::move(v)); return *this; }
+        SemanticsProperties& on_insert_text(kpp::Callback<kiln_fn_text_to_bool> v) { this->own(m_C.on_insert_text, std::move(v)); return *this; }
+        SemanticsProperties& on_set_selection(kpp::Callback<kiln_fn_int_int_to_bool> v) { this->own(m_C.on_set_selection, std::move(v)); return *this; }
+        SemanticsProperties& on_set_progress(kpp::Callback<kiln_fn_float_to_bool> v) { this->own(m_C.on_set_progress, std::move(v)); return *this; }
+        SemanticsProperties& on_scroll_by(kpp::Callback<kiln_fn_float_float_to_bool> v) { this->own(m_C.on_scroll_by, std::move(v)); return *this; }
+        SemanticsProperties& on_scroll_to_index(kpp::Callback<kiln_fn_int_to_bool> v) { this->own(m_C.on_scroll_to_index, std::move(v)); return *this; }
         SemanticsProperties& on_dismiss_label(kpp::Words v) { m_C.on_dismiss_label = this->keep().str(std::move(v)); return *this; }
         SemanticsProperties& on_expand_label(kpp::Words v) { m_C.on_expand_label = this->keep().str(std::move(v)); return *this; }
         SemanticsProperties& on_collapse_label(kpp::Words v) { m_C.on_collapse_label = this->keep().str(std::move(v)); return *this; }
@@ -565,12 +565,12 @@ namespace kpp {
         SemanticsProperties& background_color(kiln_color v) { m_C.background_color = v; return *this; }
         SemanticsProperties& substitution(kpp::Words v) { m_C.substitution = this->keep().str(std::move(v)); return *this; }
         SemanticsProperties& substitution_shown(bool v) { m_C.substitution_shown = kiln_opt_bool{ true, v }; return *this; }
-        SemanticsProperties& on_set_substitution(kpp::Callback<kiln_fn_text_to_bool> v) { detail::put(m_C.on_set_substitution, std::move(v)); return *this; }
-        SemanticsProperties& on_show_substitution(kpp::Callback<kiln_fn_bool_to_bool> v) { detail::put(m_C.on_show_substitution, std::move(v)); return *this; }
-        SemanticsProperties& on_clear_substitution(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.on_clear_substitution, std::move(v)); return *this; }
-        SemanticsProperties& fill_value(kpp::Built<kiln_fill_value> v) { m_C.fill_value = this->keep().put(std::move(v))->get(); return *this; }
-        SemanticsProperties& on_fill(kpp::Callback<kiln_fn_fill_value_to_bool> v) { detail::put(m_C.on_fill, std::move(v)); return *this; }
-        SemanticsProperties& values(std::vector<Built<kiln_named_value>> v) { m_C.values_count = v.size(); m_C.values = this->keep().all(std::move(v)); return *this; }
+        SemanticsProperties& on_set_substitution(kpp::Callback<kiln_fn_text_to_bool> v) { this->own(m_C.on_set_substitution, std::move(v)); return *this; }
+        SemanticsProperties& on_show_substitution(kpp::Callback<kiln_fn_bool_to_bool> v) { this->own(m_C.on_show_substitution, std::move(v)); return *this; }
+        SemanticsProperties& on_clear_substitution(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.on_clear_substitution, std::move(v)); return *this; }
+        SemanticsProperties& fill_value(kpp::Built<kiln_fill_value> v) { this->part(m_C.fill_value, std::move(v)); return *this; }
+        SemanticsProperties& on_fill(kpp::Callback<kiln_fn_fill_value_to_bool> v) { this->own(m_C.on_fill, std::move(v)); return *this; }
+        SemanticsProperties& values(std::vector<Built<kiln_named_value>> v) { m_C.values_count = v.size(); this->parts(m_C.values, std::move(v)); return *this; }
     };
     class BackEvent : public Builder<kiln_back_event, kiln_back_event_init> {
     public:
@@ -587,11 +587,11 @@ namespace kpp {
         AnchoredDragOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         AnchoredDragOptions& overscroll(kiln_overscroll_effect* v) { m_C.overscroll = v; return *this; }
         AnchoredDragOptions& start_drag_immediately(bool v) { m_C.start_drag_immediately = kiln_opt_bool{ true, v }; return *this; }
-        AnchoredDragOptions& positional_threshold(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.positional_threshold, std::move(v)); return *this; }
+        AnchoredDragOptions& positional_threshold(kpp::Callback<kiln_fn_float_to_float> v) { this->own(m_C.positional_threshold, std::move(v)); return *this; }
         AnchoredDragOptions& snap_animation_spec(kpp::RefArg<kpp::AnimSpec> v) { m_C.snap_animation_spec = this->keep().ref(std::move(v)); return *this; }
         AnchoredDragOptions& velocity_threshold(float v) { m_C.velocity_threshold = kiln_opt_float{ true, v }; return *this; }
-        AnchoredDragOptions& change_velocity(kpp::Callback<kiln_fn_float_to_float> v) { detail::put(m_C.change_velocity, std::move(v)); return *this; }
-        AnchoredDragOptions& on_settled(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_settled, std::move(v)); return *this; }
+        AnchoredDragOptions& change_velocity(kpp::Callback<kiln_fn_float_to_float> v) { this->own(m_C.change_velocity, std::move(v)); return *this; }
+        AnchoredDragOptions& on_settled(kpp::Callback<kiln_fn> v) { this->own(m_C.on_settled, std::move(v)); return *this; }
     };
     class ImageHeader : public Builder<kiln_image_header, kiln_image_header_init> {
     public:
@@ -615,7 +615,7 @@ namespace kpp {
         ImageLoad& allow_other_size(bool v) { m_C.allow_other_size = v; return *this; }
         ImageLoad& max_width(int32_t v) { m_C.max_width = v; return *this; }
         ImageLoad& max_height(int32_t v) { m_C.max_height = v; return *this; }
-        ImageLoad& headers(std::vector<Built<kiln_image_header>> v) { m_C.headers_count = v.size(); m_C.headers = this->keep().all(std::move(v)); return *this; }
+        ImageLoad& headers(std::vector<Built<kiln_image_header>> v) { m_C.headers_count = v.size(); this->parts(m_C.headers, std::move(v)); return *this; }
         ImageLoad& memory(kiln_image_caching v) { m_C.memory = v; return *this; }
         ImageLoad& disk(kiln_image_caching v) { m_C.disk = v; return *this; }
         ImageLoad& network(kiln_image_caching v) { m_C.network = v; return *this; }
@@ -623,20 +623,20 @@ namespace kpp {
         ImageLoad& disk_key(kpp::Words v) { m_C.disk_key = this->keep().str(std::move(v)); return *this; }
         ImageLoad& placeholder_memory_key(kpp::Words v) { m_C.placeholder_memory_key = this->keep().str(std::move(v)); return *this; }
         ImageLoad& circle_crop(bool v) { m_C.circle_crop = v; return *this; }
-        ImageLoad& corners(kpp::Built<kiln_image_corners> v) { m_C.corners = this->keep().put(std::move(v))->get(); return *this; }
+        ImageLoad& corners(kpp::Built<kiln_image_corners> v) { this->part(m_C.corners, std::move(v)); return *this; }
         ImageLoad& change_key(kpp::Words v) { m_C.change_key = this->keep().str(std::move(v)); return *this; }
-        ImageLoad& change(kpp::Callback<kiln_fn_change_image> v) { detail::put(m_C.change, std::move(v)); return *this; }
+        ImageLoad& change(kpp::Callback<kiln_fn_change_image> v) { this->own(m_C.change, std::move(v)); return *this; }
     };
     class LoadedImageOptions : public Builder<kiln_loaded_image_options, kiln_loaded_image_options_init> {
     public:
         LoadedImageOptions& placeholder(kiln_painter* v) { m_C.placeholder = v; return *this; }
         LoadedImageOptions& error(kiln_painter* v) { m_C.error = v; return *this; }
         LoadedImageOptions& fallback(kiln_painter* v) { m_C.fallback = v; return *this; }
-        LoadedImageOptions& on_state(kpp::Callback<kiln_fn_loaded_image> v) { detail::put(m_C.on_state, std::move(v)); return *this; }
+        LoadedImageOptions& on_state(kpp::Callback<kiln_fn_loaded_image> v) { this->own(m_C.on_state, std::move(v)); return *this; }
         LoadedImageOptions& alignment(kpp::Alignment v) { m_C.alignment = v; return *this; }
-        LoadedImageOptions& content_scale(kpp::Built<kiln_content_scaling> v) { m_C.content_scale = this->keep().put(std::move(v))->get(); return *this; }
+        LoadedImageOptions& content_scale(kpp::Built<kiln_content_scaling> v) { this->part(m_C.content_scale, std::move(v)); return *this; }
         LoadedImageOptions& alpha(float v) { m_C.alpha = v; return *this; }
-        LoadedImageOptions& color_filter(kpp::Built<kiln_color_filter> v) { m_C.color_filter = this->keep().put(std::move(v))->get(); return *this; }
+        LoadedImageOptions& color_filter(kpp::Built<kiln_color_filter> v) { this->part(m_C.color_filter, std::move(v)); return *this; }
         LoadedImageOptions& filter_quality(kiln_filter_quality v) { m_C.filter_quality = v; return *this; }
         LoadedImageOptions& crossfade_ms(int32_t v) { m_C.crossfade_ms = v; return *this; }
     };
@@ -650,18 +650,18 @@ namespace kpp {
     };
     class NestedScrolling : public Builder<kiln_nested_scrolling, kiln_nested_scrolling_init> {
     public:
-        NestedScrolling& on_pre_scroll(kpp::Callback<kiln_fn_pre_scroll> v) { detail::put(m_C.on_pre_scroll, std::move(v)); return *this; }
-        NestedScrolling& on_post_scroll(kpp::Callback<kiln_fn_post_scroll> v) { detail::put(m_C.on_post_scroll, std::move(v)); return *this; }
-        NestedScrolling& on_pre_fling(kpp::Callback<kiln_fn_offset_to_offset> v) { detail::put(m_C.on_pre_fling, std::move(v)); return *this; }
-        NestedScrolling& on_post_fling(kpp::Callback<kiln_fn_offset_offset_to_offset> v) { detail::put(m_C.on_post_fling, std::move(v)); return *this; }
+        NestedScrolling& on_pre_scroll(kpp::Callback<kiln_fn_pre_scroll> v) { this->own(m_C.on_pre_scroll, std::move(v)); return *this; }
+        NestedScrolling& on_post_scroll(kpp::Callback<kiln_fn_post_scroll> v) { this->own(m_C.on_post_scroll, std::move(v)); return *this; }
+        NestedScrolling& on_pre_fling(kpp::Callback<kiln_fn_offset_to_offset> v) { this->own(m_C.on_pre_fling, std::move(v)); return *this; }
+        NestedScrolling& on_post_fling(kpp::Callback<kiln_fn_offset_offset_to_offset> v) { this->own(m_C.on_post_fling, std::move(v)); return *this; }
     };
     class ContentReceiving : public Builder<kiln_content_receiving, kiln_content_receiving_init> {
     public:
-        ContentReceiving& on_receive(kpp::Callback<kiln_fn_received_content> v) { detail::put(m_C.on_receive, std::move(v)); return *this; }
-        ContentReceiving& on_drag_start(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_start, std::move(v)); return *this; }
-        ContentReceiving& on_drag_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_end, std::move(v)); return *this; }
-        ContentReceiving& on_drag_enter(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_enter, std::move(v)); return *this; }
-        ContentReceiving& on_drag_exit(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_exit, std::move(v)); return *this; }
+        ContentReceiving& on_receive(kpp::Callback<kiln_fn_received_content> v) { this->own(m_C.on_receive, std::move(v)); return *this; }
+        ContentReceiving& on_drag_start(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_start, std::move(v)); return *this; }
+        ContentReceiving& on_drag_end(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_end, std::move(v)); return *this; }
+        ContentReceiving& on_drag_enter(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_enter, std::move(v)); return *this; }
+        ContentReceiving& on_drag_exit(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_exit, std::move(v)); return *this; }
     };
     class IndicationState : public Builder<kiln_indication_state, kiln_indication_state_init> {
     public:
@@ -674,37 +674,37 @@ namespace kpp {
     class IndirectDragGestures : public Builder<kiln_indirect_drag_gestures, kiln_indirect_drag_gestures_init> {
     public:
         IndirectDragGestures& orientation(kiln_orientation v) { m_C.orientation = v; return *this; }
-        IndirectDragGestures& on_drag_start(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag_start, std::move(v)); return *this; }
-        IndirectDragGestures& on_drag(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag, std::move(v)); return *this; }
-        IndirectDragGestures& on_drag_end(kpp::Callback<kiln_fn_offset> v) { detail::put(m_C.on_drag_end, std::move(v)); return *this; }
-        IndirectDragGestures& on_drag_cancel(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_drag_cancel, std::move(v)); return *this; }
+        IndirectDragGestures& on_drag_start(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag_start, std::move(v)); return *this; }
+        IndirectDragGestures& on_drag(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag, std::move(v)); return *this; }
+        IndirectDragGestures& on_drag_end(kpp::Callback<kiln_fn_offset> v) { this->own(m_C.on_drag_end, std::move(v)); return *this; }
+        IndirectDragGestures& on_drag_cancel(kpp::Callback<kiln_fn> v) { this->own(m_C.on_drag_cancel, std::move(v)); return *this; }
     };
     class TransformByHand : public Builder<kiln_transform_by_hand, kiln_transform_by_hand_init> {
     public:
-        TransformByHand& block(kpp::Callback<kiln_fn_transform_int_size> v) { detail::put(m_C.block, std::move(v)); return *this; }
-        TransformByHand& offset_velocity(kpp::Callback<kiln_fn_to_offset> v) { detail::put(m_C.offset_velocity, std::move(v)); return *this; }
-        TransformByHand& shared_element_progress(kpp::Callback<kiln_fn_to_float> v) { detail::put(m_C.shared_element_progress, std::move(v)); return *this; }
+        TransformByHand& block(kpp::Callback<kiln_fn_transform_int_size> v) { this->own(m_C.block, std::move(v)); return *this; }
+        TransformByHand& offset_velocity(kpp::Callback<kiln_fn_to_offset> v) { this->own(m_C.offset_velocity, std::move(v)); return *this; }
+        TransformByHand& shared_element_progress(kpp::Callback<kiln_fn_to_float> v) { this->own(m_C.shared_element_progress, std::move(v)); return *this; }
         TransformByHand& veil_matches_parent_size(bool v) { m_C.veil_matches_parent_size = v; return *this; }
     };
     class SharedElementOptions : public Builder<kiln_shared_element_options, kiln_shared_element_options_init> {
     public:
-        SharedElementOptions& bounds_transform(kpp::Callback<kiln_fn_rect_rect_to_animation_spec> v) { detail::put(m_C.bounds_transform, std::move(v)); return *this; }
+        SharedElementOptions& bounds_transform(kpp::Callback<kiln_fn_rect_rect_to_animation_spec> v) { this->own(m_C.bounds_transform, std::move(v)); return *this; }
         SharedElementOptions& placeholder_follows_animation(bool v) { m_C.placeholder_follows_animation = v; return *this; }
         SharedElementOptions& render_in_overlay(bool v) { m_C.render_in_overlay = v; return *this; }
         SharedElementOptions& z_index_in_overlay(float v) { m_C.z_index_in_overlay = v; return *this; }
         SharedElementOptions& clip_in_overlay(kpp::ShapeArg v) { m_C.clip_in_overlay = this->keep().shape(std::move(v)); return *this; }
-        SharedElementOptions& enabled(kpp::Callback<kiln_fn_to_bool> v) { detail::put(m_C.enabled, std::move(v)); return *this; }
+        SharedElementOptions& enabled(kpp::Callback<kiln_fn_to_bool> v) { this->own(m_C.enabled, std::move(v)); return *this; }
         SharedElementOptions& keep_enabled_for_ongoing_animation(bool v) { m_C.keep_enabled_for_ongoing_animation = v; return *this; }
         SharedElementOptions& deferred_transition_behavior(kiln_deferred_transition_behavior v) { m_C.deferred_transition_behavior = v; return *this; }
-        SharedElementOptions& target_bounds_after_removal(kpp::Callback<kiln_fn_rect_size_to_rect> v) { detail::put(m_C.target_bounds_after_removal, std::move(v)); return *this; }
+        SharedElementOptions& target_bounds_after_removal(kpp::Callback<kiln_fn_rect_size_to_rect> v) { this->own(m_C.target_bounds_after_removal, std::move(v)); return *this; }
         SharedElementOptions& visible(bool v) { m_C.visible = kiln_opt_bool{ true, v }; return *this; }
         SharedElementOptions& content(kiln_shared_content* v) { m_C.content = v; return *this; }
-        SharedElementOptions& placeholder_size(kpp::Callback<kiln_fn_int_size_int_size_to_int_size> v) { detail::put(m_C.placeholder_size, std::move(v)); return *this; }
+        SharedElementOptions& placeholder_size(kpp::Callback<kiln_fn_int_size_int_size_to_int_size> v) { this->own(m_C.placeholder_size, std::move(v)); return *this; }
     };
     class ResizeMode : public Builder<kiln_resize_mode, kiln_resize_mode_init> {
     public:
         ResizeMode& kind(kiln_resize_mode_kind v) { m_C.kind = v; return *this; }
-        ResizeMode& content_scale(kpp::Built<kiln_content_scaling> v) { m_C.content_scale = this->keep().put(std::move(v))->get(); return *this; }
+        ResizeMode& content_scale(kpp::Built<kiln_content_scaling> v) { this->part(m_C.content_scale, std::move(v)); return *this; }
         ResizeMode& alignment(kpp::Alignment v) { m_C.alignment = v; return *this; }
         ResizeMode& fade_on_scale_layer(bool v) { m_C.fade_on_scale_layer = v; return *this; }
     };
@@ -726,7 +726,7 @@ namespace kpp {
     class SnapPosition : public Builder<kiln_snap_position, kiln_snap_position_init> {
     public:
         SnapPosition& kind(kiln_snap_position_kind v) { m_C.kind = v; return *this; }
-        SnapPosition& custom(kpp::Callback<kiln_fn_item_to_int> v) { detail::put(m_C.custom, std::move(v)); return *this; }
+        SnapPosition& custom(kpp::Callback<kiln_fn_item_to_int> v) { this->own(m_C.custom, std::move(v)); return *this; }
     };
     class PopupProperties : public Builder<kiln_popup_properties, kiln_popup_properties_init> {
     public:
@@ -741,24 +741,24 @@ namespace kpp {
     };
     class LayoutRules : public Builder<kiln_layout_rules, kiln_layout_rules_init> {
     public:
-        LayoutRules& measure(kpp::Callback<kiln_fn_measure_children> v) { detail::put(m_C.measure, std::move(v)); return *this; }
-        LayoutRules& min_intrinsic_width(kpp::Callback<kiln_fn_measurables_int_to_int> v) { detail::put(m_C.min_intrinsic_width, std::move(v)); return *this; }
-        LayoutRules& max_intrinsic_width(kpp::Callback<kiln_fn_measurables_int_to_int> v) { detail::put(m_C.max_intrinsic_width, std::move(v)); return *this; }
-        LayoutRules& min_intrinsic_height(kpp::Callback<kiln_fn_measurables_int_to_int> v) { detail::put(m_C.min_intrinsic_height, std::move(v)); return *this; }
-        LayoutRules& max_intrinsic_height(kpp::Callback<kiln_fn_measurables_int_to_int> v) { detail::put(m_C.max_intrinsic_height, std::move(v)); return *this; }
+        LayoutRules& measure(kpp::Callback<kiln_fn_measure_children> v) { this->own(m_C.measure, std::move(v)); return *this; }
+        LayoutRules& min_intrinsic_width(kpp::Callback<kiln_fn_measurables_int_to_int> v) { this->own(m_C.min_intrinsic_width, std::move(v)); return *this; }
+        LayoutRules& max_intrinsic_width(kpp::Callback<kiln_fn_measurables_int_to_int> v) { this->own(m_C.max_intrinsic_width, std::move(v)); return *this; }
+        LayoutRules& min_intrinsic_height(kpp::Callback<kiln_fn_measurables_int_to_int> v) { this->own(m_C.min_intrinsic_height, std::move(v)); return *this; }
+        LayoutRules& max_intrinsic_height(kpp::Callback<kiln_fn_measurables_int_to_int> v) { this->own(m_C.max_intrinsic_height, std::move(v)); return *this; }
     };
     class LazyLayoutItems : public Builder<kiln_lazy_layout_items, kiln_lazy_layout_items_init> {
     public:
         LazyLayoutItems& count(int32_t v) { m_C.count = v; return *this; }
-        LazyLayoutItems& item(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.item, std::move(v)); return *this; }
-        LazyLayoutItems& item_key(kpp::Callback<kiln_fn_int_to_key> v) { detail::put(m_C.item_key, std::move(v)); return *this; }
-        LazyLayoutItems& content_type(kpp::Callback<kiln_fn_int_to_int> v) { detail::put(m_C.content_type, std::move(v)); return *this; }
+        LazyLayoutItems& item(kpp::Callback<kiln_fn_int> v) { this->own(m_C.item, std::move(v)); return *this; }
+        LazyLayoutItems& item_key(kpp::Callback<kiln_fn_int_to_key> v) { this->own(m_C.item_key, std::move(v)); return *this; }
+        LazyLayoutItems& content_type(kpp::Callback<kiln_fn_int_to_int> v) { this->own(m_C.content_type, std::move(v)); return *this; }
     };
     class Approach : public Builder<kiln_approach, kiln_approach_init> {
     public:
-        Approach& is_measuring(kpp::Callback<kiln_fn_int_size_to_bool> v) { detail::put(m_C.is_measuring, std::move(v)); return *this; }
-        Approach& is_placing(kpp::Callback<kiln_fn_offset_to_bool> v) { detail::put(m_C.is_placing, std::move(v)); return *this; }
-        Approach& measure(kpp::Callback<kiln_fn_measure_approach> v) { detail::put(m_C.measure, std::move(v)); return *this; }
+        Approach& is_measuring(kpp::Callback<kiln_fn_int_size_to_bool> v) { this->own(m_C.is_measuring, std::move(v)); return *this; }
+        Approach& is_placing(kpp::Callback<kiln_fn_offset_to_bool> v) { this->own(m_C.is_placing, std::move(v)); return *this; }
+        Approach& measure(kpp::Callback<kiln_fn_measure_approach> v) { this->own(m_C.measure, std::move(v)); return *this; }
     };
     class PopupPlace : public Builder<kiln_popup_place, kiln_popup_place_init> {
     public:
@@ -777,9 +777,9 @@ namespace kpp {
     };
     class SurfaceViewOptions : public Builder<kiln_surface_view_options, kiln_surface_view_options_init> {
     public:
-        SurfaceViewOptions& on_created(kpp::Callback<kiln_fn_void_int_int> v) { detail::put(m_C.on_created, std::move(v)); return *this; }
-        SurfaceViewOptions& on_changed(kpp::Callback<kiln_fn_void_int_int> v) { detail::put(m_C.on_changed, std::move(v)); return *this; }
-        SurfaceViewOptions& on_destroyed(kpp::Callback<kiln_fn_void> v) { detail::put(m_C.on_destroyed, std::move(v)); return *this; }
+        SurfaceViewOptions& on_created(kpp::Callback<kiln_fn_void_int_int> v) { this->own(m_C.on_created, std::move(v)); return *this; }
+        SurfaceViewOptions& on_changed(kpp::Callback<kiln_fn_void_int_int> v) { this->own(m_C.on_changed, std::move(v)); return *this; }
+        SurfaceViewOptions& on_destroyed(kpp::Callback<kiln_fn_void> v) { this->own(m_C.on_destroyed, std::move(v)); return *this; }
         SurfaceViewOptions& is_opaque(bool v) { m_C.is_opaque = v; return *this; }
         SurfaceViewOptions& buffer_size(kiln_int_size v) { m_C.buffer_size = v; return *this; }
         SurfaceViewOptions& transform(std::vector<float> v) { m_C.transform_count = v.size(); m_C.transform = this->keep().list(std::move(v)); return *this; }
@@ -796,7 +796,7 @@ namespace kpp {
         KeyboardOptions& ime_action(kiln_ime_action v) { m_C.ime_action = this->keep().put(v); return *this; }
         KeyboardOptions& show_keyboard_on_focus(bool v) { m_C.show_keyboard_on_focus = kiln_opt_bool{ true, v }; return *this; }
         KeyboardOptions& hint_locales(std::vector<std::string> v) { m_C.hint_locales_count = v.size(); m_C.hint_locales = this->keep().strs(std::move(v)); return *this; }
-        KeyboardOptions& platform_ime_options(kpp::Built<kiln_platform_ime_options> v) { m_C.platform_ime_options = this->keep().put(std::move(v))->get(); return *this; }
+        KeyboardOptions& platform_ime_options(kpp::Built<kiln_platform_ime_options> v) { this->part(m_C.platform_ime_options, std::move(v)); return *this; }
     };
     class TextFieldLineLimits : public Builder<kiln_text_field_line_limits, kiln_text_field_line_limits_init> {
     public:
@@ -810,21 +810,21 @@ namespace kpp {
         BasicTextFieldOptions& read_only(bool v) { m_C.read_only = v; return *this; }
         BasicTextFieldOptions& input_transformation(kiln_input_transformation* v) { m_C.input_transformation = v; return *this; }
         BasicTextFieldOptions& text_style(kpp::StyleArg v) { m_C.text_style = this->keep().style(std::move(v)); return *this; }
-        BasicTextFieldOptions& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_C.keyboard_options = this->keep().put(std::move(v))->get(); return *this; }
-        BasicTextFieldOptions& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { detail::put(m_C.on_keyboard_action, std::move(v)); return *this; }
-        BasicTextFieldOptions& line_limits(kpp::Built<kiln_text_field_line_limits> v) { m_C.line_limits = this->keep().put(std::move(v))->get(); return *this; }
-        BasicTextFieldOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { detail::put(m_C.on_text_layout, std::move(v)); return *this; }
+        BasicTextFieldOptions& keyboard_options(kpp::Built<kiln_keyboard_options> v) { this->part(m_C.keyboard_options, std::move(v)); return *this; }
+        BasicTextFieldOptions& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { this->own(m_C.on_keyboard_action, std::move(v)); return *this; }
+        BasicTextFieldOptions& line_limits(kpp::Built<kiln_text_field_line_limits> v) { this->part(m_C.line_limits, std::move(v)); return *this; }
+        BasicTextFieldOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { this->own(m_C.on_text_layout, std::move(v)); return *this; }
         BasicTextFieldOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         BasicTextFieldOptions& cursor_brush(const kiln_brush* v) { m_C.cursor_brush = v; return *this; }
         BasicTextFieldOptions& output_transformation(kiln_output_transformation* v) { m_C.output_transformation = v; return *this; }
-        BasicTextFieldOptions& decorator(kpp::Callback<kiln_fn_fn> v) { detail::put(m_C.decorator, std::move(v)); return *this; }
+        BasicTextFieldOptions& decorator(kpp::Callback<kiln_fn_fn> v) { this->own(m_C.decorator, std::move(v)); return *this; }
         BasicTextFieldOptions& scroll_state(kiln_scroll_state* v) { m_C.scroll_state = v; return *this; }
         BasicTextFieldOptions& spell_check(bool v) { m_C.spell_check = v; return *this; }
     };
     class TextHighlight : public Builder<kiln_text_highlight, kiln_text_highlight_init> {
     public:
         TextHighlight& color(kiln_color v) { m_C.color = v; return *this; }
-        TextHighlight& color_by(kpp::Callback<kiln_fn_to_color> v) { detail::put(m_C.color_by, std::move(v)); return *this; }
+        TextHighlight& color_by(kpp::Callback<kiln_fn_to_color> v) { this->own(m_C.color_by, std::move(v)); return *this; }
         TextHighlight& brush(const kiln_brush* v) { m_C.brush = v; return *this; }
         TextHighlight& corner_radius(float v) { m_C.corner_radius = v; return *this; }
         TextHighlight& spread_left(float v) { m_C.spread_left = v; return *this; }
@@ -834,7 +834,7 @@ namespace kpp {
         TextHighlight& merge_lines(bool v) { m_C.merge_lines = v; return *this; }
         TextHighlight& border_width(float v) { m_C.border_width = kiln_opt_float{ true, v }; return *this; }
         TextHighlight& border_color(kiln_color v) { m_C.border_color = v; return *this; }
-        TextHighlight& border_color_by(kpp::Callback<kiln_fn_to_color> v) { detail::put(m_C.border_color_by, std::move(v)); return *this; }
+        TextHighlight& border_color_by(kpp::Callback<kiln_fn_to_color> v) { this->own(m_C.border_color_by, std::move(v)); return *this; }
         TextHighlight& border_brush(const kiln_brush* v) { m_C.border_brush = v; return *this; }
         TextHighlight& alpha(float v) { m_C.alpha = v; return *this; }
     };
@@ -845,7 +845,7 @@ namespace kpp {
         TextLink& focused(kpp::StyleArg v) { m_C.focused = this->keep().style(std::move(v)); return *this; }
         TextLink& hovered(kpp::StyleArg v) { m_C.hovered = this->keep().style(std::move(v)); return *this; }
         TextLink& pressed(kpp::StyleArg v) { m_C.pressed = this->keep().style(std::move(v)); return *this; }
-        TextLink& on_click(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_click, std::move(v)); return *this; }
+        TextLink& on_click(kpp::Callback<kiln_fn_text> v) { this->own(m_C.on_click, std::move(v)); return *this; }
     };
     class TextBullet : public Builder<kiln_text_bullet, kiln_text_bullet_init> {
     public:
@@ -855,7 +855,7 @@ namespace kpp {
         TextBullet& padding(kpp::TextSize v) { m_C.padding = v; return *this; }
         TextBullet& brush(const kiln_brush* v) { m_C.brush = v; return *this; }
         TextBullet& alpha(float v) { m_C.alpha = v; return *this; }
-        TextBullet& draw_style(kpp::Built<kiln_text_draw_style> v) { m_C.draw_style = this->keep().put(std::move(v))->get(); return *this; }
+        TextBullet& draw_style(kpp::Built<kiln_text_draw_style> v) { this->part(m_C.draw_style, std::move(v)); return *this; }
         TextBullet& indentation(kpp::TextSize v) { m_C.indentation = v; return *this; }
     };
     class FontProvider : public Builder<kiln_font_provider, kiln_font_provider_init> {
@@ -876,24 +876,24 @@ namespace kpp {
     };
     class FontVariationSettings : public Builder<kiln_font_variation_settings, kiln_font_variation_settings_init> {
     public:
-        FontVariationSettings& settings(std::vector<Built<kiln_font_variation_setting>> v) { m_C.settings_count = v.size(); m_C.settings = this->keep().all(std::move(v)); return *this; }
+        FontVariationSettings& settings(std::vector<Built<kiln_font_variation_setting>> v) { m_C.settings_count = v.size(); this->parts(m_C.settings, std::move(v)); return *this; }
     };
     class Font : public Builder<kiln_font, kiln_font_init> {
     public:
         Font& source(kiln_font_source v) { m_C.source = v; return *this; }
         Font& loading_strategy(kiln_font_loading_strategy v) { m_C.loading_strategy = v; return *this; }
         Font& path(kpp::Words v) { m_C.path = this->keep().str(std::move(v)); return *this; }
-        Font& provider(kpp::Built<kiln_font_provider> v) { m_C.provider = this->keep().put(std::move(v))->get(); return *this; }
-        Font& weight(kpp::Built<kiln_font_weight> v) { m_C.weight = this->keep().put(std::move(v))->get(); return *this; }
+        Font& provider(kpp::Built<kiln_font_provider> v) { this->part(m_C.provider, std::move(v)); return *this; }
+        Font& weight(kpp::Built<kiln_font_weight> v) { this->part(m_C.weight, std::move(v)); return *this; }
         Font& style(kiln_font_style v) { m_C.style = v; return *this; }
         Font& variation_settings(kpp::Words v) { m_C.variation_settings = this->keep().str(std::move(v)); return *this; }
-        Font& variation(kpp::Built<kiln_font_variation_settings> v) { m_C.variation = this->keep().put(std::move(v))->get(); return *this; }
+        Font& variation(kpp::Built<kiln_font_variation_settings> v) { this->part(m_C.variation, std::move(v)); return *this; }
     };
     class FontFamily : public Builder<kiln_font_family, kiln_font_family_init> {
     public:
         FontFamily& kind(kiln_font_family_kind v) { m_C.kind = v; return *this; }
         FontFamily& name(kpp::Words v) { m_C.name = this->keep().str(std::move(v)); return *this; }
-        FontFamily& fonts(std::vector<Built<kiln_font>> v) { m_C.fonts_count = v.size(); m_C.fonts = this->keep().all(std::move(v)); return *this; }
+        FontFamily& fonts(std::vector<Built<kiln_font>> v) { m_C.fonts_count = v.size(); this->parts(m_C.fonts, std::move(v)); return *this; }
     };
     class TextGeometricTransform : public Builder<kiln_text_geometric_transform, kiln_text_geometric_transform_init> {
     public:
@@ -924,18 +924,18 @@ namespace kpp {
         TextStyleDetails& font_size(kiln_text_unit v) { m_C.font_size = this->keep().put(v); return *this; }
         TextStyleDetails& letter_spacing(kiln_text_unit v) { m_C.letter_spacing = this->keep().put(v); return *this; }
         TextStyleDetails& line_height(kiln_text_unit v) { m_C.line_height = this->keep().put(v); return *this; }
-        TextStyleDetails& font_family(kpp::Built<kiln_font_family> v) { m_C.font_family = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& font_family(kpp::Built<kiln_font_family> v) { this->part(m_C.font_family, std::move(v)); return *this; }
         TextStyleDetails& font_synthesis(kiln_font_synthesis v) { m_C.font_synthesis = this->keep().put(v); return *this; }
         TextStyleDetails& font_features(kpp::Words v) { m_C.font_features = this->keep().str(std::move(v)); return *this; }
         TextStyleDetails& baseline_shift(float v) { m_C.baseline_shift = kiln_opt_float{ true, v }; return *this; }
-        TextStyleDetails& transform(kpp::Built<kiln_text_geometric_transform> v) { m_C.transform = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& transform(kpp::Built<kiln_text_geometric_transform> v) { this->part(m_C.transform, std::move(v)); return *this; }
         TextStyleDetails& locales(kpp::Words v) { m_C.locales = this->keep().str(std::move(v)); return *this; }
-        TextStyleDetails& shadow(kpp::Built<kiln_text_shadow> v) { m_C.shadow = this->keep().put(std::move(v))->get(); return *this; }
-        TextStyleDetails& draw_style(kpp::Built<kiln_text_draw_style> v) { m_C.draw_style = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& shadow(kpp::Built<kiln_text_shadow> v) { this->part(m_C.shadow, std::move(v)); return *this; }
+        TextStyleDetails& draw_style(kpp::Built<kiln_text_draw_style> v) { this->part(m_C.draw_style, std::move(v)); return *this; }
         TextStyleDetails& direction(kiln_text_direction v) { m_C.direction = v; return *this; }
-        TextStyleDetails& indent(kpp::Built<kiln_text_indent> v) { m_C.indent = this->keep().put(std::move(v))->get(); return *this; }
-        TextStyleDetails& line_height_style(kpp::Built<kiln_line_height_style> v) { m_C.line_height_style = this->keep().put(std::move(v))->get(); return *this; }
-        TextStyleDetails& line_break(kpp::Built<kiln_line_break> v) { m_C.line_break = this->keep().put(std::move(v))->get(); return *this; }
+        TextStyleDetails& indent(kpp::Built<kiln_text_indent> v) { this->part(m_C.indent, std::move(v)); return *this; }
+        TextStyleDetails& line_height_style(kpp::Built<kiln_line_height_style> v) { this->part(m_C.line_height_style, std::move(v)); return *this; }
+        TextStyleDetails& line_break(kpp::Built<kiln_line_break> v) { this->part(m_C.line_break, std::move(v)); return *this; }
         TextStyleDetails& hyphens(kiln_hyphens v) { m_C.hyphens = v; return *this; }
         TextStyleDetails& motion(kiln_text_motion v) { m_C.motion = this->keep().put(v); return *this; }
         TextStyleDetails& include_font_padding(bool v) { m_C.include_font_padding = kiln_opt_bool{ true, v }; return *this; }
@@ -943,7 +943,7 @@ namespace kpp {
     };
     class InsetsContext : public Builder<kiln_insets_context, kiln_insets_context_init> {
     public:
-        InsetsContext& density(kpp::Built<kiln_density> v) { m_C.density = this->keep().put(std::move(v))->get(); return *this; }
+        InsetsContext& density(kpp::Built<kiln_density> v) { this->part(m_C.density, std::move(v)); return *this; }
         InsetsContext& direction(kiln_layout_direction v) { m_C.direction = v; return *this; }
     };
     class Scrollable2dOptions : public Builder<kiln_scrollable_2d_options, kiln_scrollable_2d_options_init> {
@@ -980,7 +980,7 @@ namespace kpp {
         Light& type(kiln_light_type v) { m_C.type = v; return *this; }
         Light& color(kiln_color v) { m_C.color = v; return *this; }
         Light& intensity(float v) { m_C.intensity = v; return *this; }
-        Light& position(kpp::Built<kiln_light_position> v) { m_C.position = this->keep().put(std::move(v))->get(); return *this; }
+        Light& position(kpp::Built<kiln_light_position> v) { this->part(m_C.position, std::move(v)); return *this; }
         Light& direction_x(float v) { m_C.direction_x = v; return *this; }
         Light& direction_y(float v) { m_C.direction_y = v; return *this; }
         Light& direction_z(float v) { m_C.direction_z = v; return *this; }
@@ -992,9 +992,9 @@ namespace kpp {
     };
     class Illumination : public Builder<kiln_illumination, kiln_illumination_init> {
     public:
-        Illumination& lights(std::vector<Built<kiln_light>> v) { m_C.lights_count = v.size(); m_C.lights = this->keep().all(std::move(v)); return *this; }
-        Illumination& surface_material(kpp::Built<kiln_surface_material> v) { m_C.surface_material = this->keep().put(std::move(v))->get(); return *this; }
-        Illumination& surface_geometry_spec(kpp::Built<kiln_surface_geometry_spec> v) { m_C.surface_geometry_spec = this->keep().put(std::move(v))->get(); return *this; }
+        Illumination& lights(std::vector<Built<kiln_light>> v) { m_C.lights_count = v.size(); this->parts(m_C.lights, std::move(v)); return *this; }
+        Illumination& surface_material(kpp::Built<kiln_surface_material> v) { this->part(m_C.surface_material, std::move(v)); return *this; }
+        Illumination& surface_geometry_spec(kpp::Built<kiln_surface_geometry_spec> v) { this->part(m_C.surface_geometry_spec, std::move(v)); return *this; }
     };
     class FlowOptions : public Builder<kiln_flow_options, kiln_flow_options_init> {
     public:
@@ -1034,9 +1034,9 @@ namespace kpp {
     };
     class MagnifierParams : public Builder<kiln_magnifier_params, kiln_magnifier_params_init> {
     public:
-        MagnifierParams& source_center(kpp::Callback<kiln_fn_density_to_offset> v) { detail::put(m_C.source_center, std::move(v)); return *this; }
-        MagnifierParams& magnifier_center(kpp::Callback<kiln_fn_density_to_offset> v) { detail::put(m_C.magnifier_center, std::move(v)); return *this; }
-        MagnifierParams& on_size_changed(kpp::Callback<kiln_fn_float_size> v) { detail::put(m_C.on_size_changed, std::move(v)); return *this; }
+        MagnifierParams& source_center(kpp::Callback<kiln_fn_density_to_offset> v) { this->own(m_C.source_center, std::move(v)); return *this; }
+        MagnifierParams& magnifier_center(kpp::Callback<kiln_fn_density_to_offset> v) { this->own(m_C.magnifier_center, std::move(v)); return *this; }
+        MagnifierParams& on_size_changed(kpp::Callback<kiln_fn_float_size> v) { this->own(m_C.on_size_changed, std::move(v)); return *this; }
         MagnifierParams& zoom(float v) { m_C.zoom = v; return *this; }
         MagnifierParams& use_text_default(bool v) { m_C.use_text_default = v; return *this; }
         MagnifierParams& width(float v) { m_C.width = v; return *this; }
@@ -1066,7 +1066,7 @@ namespace kpp {
         MarqueeOptions& animation_mode(kiln_marquee_animation_mode v) { m_C.animation_mode = v; return *this; }
         MarqueeOptions& repeat_delay_ms(int32_t v) { m_C.repeat_delay_ms = v; return *this; }
         MarqueeOptions& initial_delay_ms(int32_t v) { m_C.initial_delay_ms = v; return *this; }
-        MarqueeOptions& spacing(kpp::Built<kiln_marquee_spacing> v) { m_C.spacing = this->keep().put(std::move(v))->get(); return *this; }
+        MarqueeOptions& spacing(kpp::Built<kiln_marquee_spacing> v) { this->part(m_C.spacing, std::move(v)); return *this; }
         MarqueeOptions& velocity(float v) { m_C.velocity = v; return *this; }
     };
     class Shadow : public Builder<kiln_shadow, kiln_shadow_init> {
@@ -1095,12 +1095,12 @@ namespace kpp {
         BasicSecureTextFieldOptions& read_only(bool v) { m_C.read_only = v; return *this; }
         BasicSecureTextFieldOptions& input_transformation(kiln_input_transformation* v) { m_C.input_transformation = v; return *this; }
         BasicSecureTextFieldOptions& text_style(kpp::StyleArg v) { m_C.text_style = this->keep().style(std::move(v)); return *this; }
-        BasicSecureTextFieldOptions& keyboard_options(kpp::Built<kiln_keyboard_options> v) { m_C.keyboard_options = this->keep().put(std::move(v))->get(); return *this; }
-        BasicSecureTextFieldOptions& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { detail::put(m_C.on_keyboard_action, std::move(v)); return *this; }
-        BasicSecureTextFieldOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { detail::put(m_C.on_text_layout, std::move(v)); return *this; }
+        BasicSecureTextFieldOptions& keyboard_options(kpp::Built<kiln_keyboard_options> v) { this->part(m_C.keyboard_options, std::move(v)); return *this; }
+        BasicSecureTextFieldOptions& on_keyboard_action(kpp::Callback<kiln_fn_fn> v) { this->own(m_C.on_keyboard_action, std::move(v)); return *this; }
+        BasicSecureTextFieldOptions& on_text_layout(kpp::Callback<kiln_fn_text_layout> v) { this->own(m_C.on_text_layout, std::move(v)); return *this; }
         BasicSecureTextFieldOptions& interaction_source(kiln_interaction_source* v) { m_C.interaction_source = v; return *this; }
         BasicSecureTextFieldOptions& cursor_brush(const kiln_brush* v) { m_C.cursor_brush = v; return *this; }
-        BasicSecureTextFieldOptions& decorator(kpp::Callback<kiln_fn_fn> v) { detail::put(m_C.decorator, std::move(v)); return *this; }
+        BasicSecureTextFieldOptions& decorator(kpp::Callback<kiln_fn_fn> v) { this->own(m_C.decorator, std::move(v)); return *this; }
         BasicSecureTextFieldOptions& text_obfuscation_mode(kiln_text_obfuscation_mode v) { m_C.text_obfuscation_mode = v; return *this; }
         BasicSecureTextFieldOptions& text_obfuscation_character(uint32_t v) { m_C.text_obfuscation_character = v; return *this; }
         BasicSecureTextFieldOptions& scroll_state(kiln_scroll_state* v) { m_C.scroll_state = v; return *this; }

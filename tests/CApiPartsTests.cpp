@@ -19,11 +19,13 @@
 #include "kiln/ui/Semantics.h"
 
 #include <chrono>
+#include <cstdio>
 #include <string>
 #include <thread>
 
 using namespace kiln;
 
+const char* kpp_settings_are_reused();   // capi/KilnppPlatform.cpp
 extern "C" {
     extern char parts_log[1024];
     extern kiln_nav_controller* parts_nav;
@@ -202,6 +204,13 @@ TEST(CApiConstraintLayoutPlacesByNames) {
     CHECK(a->PositionInRoot() == (ui::Offset{ 20, 10 }));
     CHECK(b->PositionInRoot() == (ui::Offset{ 65, 40 }));   // past the barrier, below a
     CHECK_EQ(b->Size().width, 135);
+}
+
+// kiln owns a callback from the call that takes it: settings give each call one of its own.
+TEST(KilnppSettingsArePassedOnManyTimes) {
+    const char* wrong = kpp_settings_are_reused();
+    if (wrong) std::printf("  %s\n", wrong);
+    CHECK(!wrong);
 }
 
 TEST(KilnppNavigationAndViewModels) {

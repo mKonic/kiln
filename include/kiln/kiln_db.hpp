@@ -14,31 +14,31 @@ namespace kpp::db {
     public:
         Migration& from(int32_t v) { m_C.from = v; return *this; }
         Migration& to(int32_t v) { m_C.to = v; return *this; }
-        Migration& migrate(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.migrate, std::move(v)); return *this; }
+        Migration& migrate(kpp::Callback<kiln_db_fn_connection> v) { this->own(m_C.migrate, std::move(v)); return *this; }
     };
     class Options : public Builder<kiln_db_options, kiln_db_options_init> {
     public:
         Options& name(kpp::Words v) { m_C.name = this->keep().str(std::move(v)); return *this; }
         Options& path(kpp::Words v) { m_C.path = this->keep().str(std::move(v)); return *this; }
         Options& version(int32_t v) { m_C.version = v; return *this; }
-        Options& on_create(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_create, std::move(v)); return *this; }
-        Options& migrations(std::vector<Built<kiln_db_migration>> v) { m_C.migrations_count = v.size(); m_C.migrations = this->keep().all(std::move(v)); return *this; }
-        Options& on_open(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_open, std::move(v)); return *this; }
+        Options& on_create(kpp::Callback<kiln_db_fn_connection> v) { this->own(m_C.on_create, std::move(v)); return *this; }
+        Options& migrations(std::vector<Built<kiln_db_migration>> v) { m_C.migrations_count = v.size(); this->parts(m_C.migrations, std::move(v)); return *this; }
+        Options& on_open(kpp::Callback<kiln_db_fn_connection> v) { this->own(m_C.on_open, std::move(v)); return *this; }
         Options& destructive_migration(bool v) { m_C.destructive_migration = v; return *this; }
         Options& destructive_migration_on_downgrade(bool v) { m_C.destructive_migration_on_downgrade = v; return *this; }
         Options& destructive_migration_from(std::vector<int32_t> v) { m_C.destructive_migration_from_count = v.size(); m_C.destructive_migration_from = this->keep().list(std::move(v)); return *this; }
-        Options& on_destructive_migration(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_destructive_migration, std::move(v)); return *this; }
+        Options& on_destructive_migration(kpp::Callback<kiln_db_fn_connection> v) { this->own(m_C.on_destructive_migration, std::move(v)); return *this; }
         Options& create_from_asset(kpp::Words v) { m_C.create_from_asset = this->keep().str(std::move(v)); return *this; }
         Options& create_from_file(kpp::Words v) { m_C.create_from_file = this->keep().str(std::move(v)); return *this; }
-        Options& create_from_bytes(kpp::Callback<kiln_db_fn_file_bytes> v) { detail::put(m_C.create_from_bytes, std::move(v)); return *this; }
-        Options& on_open_prepackaged(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_open_prepackaged, std::move(v)); return *this; }
+        Options& create_from_bytes(kpp::Callback<kiln_db_fn_file_bytes> v) { this->own(m_C.create_from_bytes, std::move(v)); return *this; }
+        Options& on_open_prepackaged(kpp::Callback<kiln_db_fn_connection> v) { this->own(m_C.on_open_prepackaged, std::move(v)); return *this; }
         Options& journal_mode(kiln_journal_mode v) { m_C.journal_mode = v; return *this; }
         Options& max_readers(int32_t v) { m_C.max_readers = v; return *this; }
         Options& single_connection(bool v) { m_C.single_connection = v; return *this; }
         Options& connection_pool_timeout_ms(int32_t v) { m_C.connection_pool_timeout_ms = v; return *this; }
         Options& allow_data_loss_on_recovery(bool v) { m_C.allow_data_loss_on_recovery = v; return *this; }
         Options& auto_close_timeout_ms(int32_t v) { m_C.auto_close_timeout_ms = v; return *this; }
-        Options& on_open_failed(kpp::Callback<kiln_fn_text_to_bool> v) { detail::put(m_C.on_open_failed, std::move(v)); return *this; }
+        Options& on_open_failed(kpp::Callback<kiln_fn_text_to_bool> v) { this->own(m_C.on_open_failed, std::move(v)); return *this; }
     };
 
     class Connection;

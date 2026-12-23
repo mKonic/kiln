@@ -20,14 +20,14 @@ namespace kpp {
     };
     class PlayerEvents : public Builder<kiln_player_events, kiln_player_events_init> {
     public:
-        PlayerEvents& on_item(kpp::Callback<kiln_fn_int_media_item_transition_reason> v) { detail::put(m_C.on_item, std::move(v)); return *this; }
-        PlayerEvents& on_jump(kpp::Callback<kiln_fn_player_jump> v) { detail::put(m_C.on_jump, std::move(v)); return *this; }
-        PlayerEvents& on_error(kpp::Callback<kiln_fn_int_text> v) { detail::put(m_C.on_error, std::move(v)); return *this; }
-        PlayerEvents& on_playlist_details(kpp::Callback<kiln_fn_media_details> v) { detail::put(m_C.on_playlist_details, std::move(v)); return *this; }
-        PlayerEvents& on_first_frame(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_first_frame, std::move(v)); return *this; }
-        PlayerEvents& on_cues(kpp::Callback<kiln_fn_cue_list> v) { detail::put(m_C.on_cues, std::move(v)); return *this; }
-        PlayerEvents& on_state(kpp::Callback<kiln_fn_playback_state> v) { detail::put(m_C.on_state, std::move(v)); return *this; }
-        PlayerEvents& on_playing(kpp::Callback<kiln_fn_bool> v) { detail::put(m_C.on_playing, std::move(v)); return *this; }
+        PlayerEvents& on_item(kpp::Callback<kiln_fn_int_media_item_transition_reason> v) { this->own(m_C.on_item, std::move(v)); return *this; }
+        PlayerEvents& on_jump(kpp::Callback<kiln_fn_player_jump> v) { this->own(m_C.on_jump, std::move(v)); return *this; }
+        PlayerEvents& on_error(kpp::Callback<kiln_fn_int_text> v) { this->own(m_C.on_error, std::move(v)); return *this; }
+        PlayerEvents& on_playlist_details(kpp::Callback<kiln_fn_media_details> v) { this->own(m_C.on_playlist_details, std::move(v)); return *this; }
+        PlayerEvents& on_first_frame(kpp::Callback<kiln_fn> v) { this->own(m_C.on_first_frame, std::move(v)); return *this; }
+        PlayerEvents& on_cues(kpp::Callback<kiln_fn_cue_list> v) { this->own(m_C.on_cues, std::move(v)); return *this; }
+        PlayerEvents& on_state(kpp::Callback<kiln_fn_playback_state> v) { this->own(m_C.on_state, std::move(v)); return *this; }
+        PlayerEvents& on_playing(kpp::Callback<kiln_fn_bool> v) { this->own(m_C.on_playing, std::move(v)); return *this; }
     };
     class CaptionStyle : public Builder<kiln_caption_style, kiln_caption_style_init> {
     public:
@@ -40,7 +40,7 @@ namespace kpp {
     };
     class SubtitleViewOptions : public Builder<kiln_subtitle_view_options, kiln_subtitle_view_options_init> {
     public:
-        SubtitleViewOptions& style(kpp::Built<kiln_caption_style> v) { m_C.style = this->keep().put(std::move(v))->get(); return *this; }
+        SubtitleViewOptions& style(kpp::Built<kiln_caption_style> v) { this->part(m_C.style, std::move(v)); return *this; }
         SubtitleViewOptions& fractional_text_size(float v) { m_C.fractional_text_size = kiln_opt_float{ true, v }; return *this; }
         SubtitleViewOptions& apply_embedded_styles(bool v) { m_C.apply_embedded_styles = v; return *this; }
         SubtitleViewOptions& apply_embedded_font_sizes(bool v) { m_C.apply_embedded_font_sizes = v; return *this; }
@@ -51,7 +51,7 @@ namespace kpp {
     public:
         VideoSurfaceOptions& keep_aspect_ratio(bool v) { m_C.keep_aspect_ratio = v; return *this; }
         VideoSurfaceOptions& show_subtitles(bool v) { m_C.show_subtitles = v; return *this; }
-        VideoSurfaceOptions& subtitles(kpp::Built<kiln_subtitle_view_options> v) { m_C.subtitles = this->keep().put(std::move(v))->get(); return *this; }
+        VideoSurfaceOptions& subtitles(kpp::Built<kiln_subtitle_view_options> v) { this->part(m_C.subtitles, std::move(v)); return *this; }
         VideoSurfaceOptions& protected_playback(bool v) { m_C.protected_playback = v; return *this; }
     };
     class Cue : public Builder<kiln_cue, kiln_cue_init> {
@@ -77,7 +77,7 @@ namespace kpp {
     };
     class CueOptions : public Builder<kiln_cue_options, kiln_cue_options_init> {
     public:
-        CueOptions& cues(std::vector<Built<kiln_cue>> v) { m_C.cues_count = v.size(); m_C.cues = this->keep().all(std::move(v)); return *this; }
+        CueOptions& cues(std::vector<Built<kiln_cue>> v) { m_C.cues_count = v.size(); this->parts(m_C.cues, std::move(v)); return *this; }
     };
     class Rating : public Builder<kiln_rating, kiln_rating_init> {
     public:
@@ -89,13 +89,13 @@ namespace kpp {
     };
     class MediaSessionOptions : public Builder<kiln_media_session_options, kiln_media_session_options_init> {
     public:
-        MediaSessionOptions& on_skip_to_previous(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_skip_to_previous, std::move(v)); return *this; }
-        MediaSessionOptions& on_skip_to_next(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_skip_to_next, std::move(v)); return *this; }
+        MediaSessionOptions& on_skip_to_previous(kpp::Callback<kiln_fn> v) { this->own(m_C.on_skip_to_previous, std::move(v)); return *this; }
+        MediaSessionOptions& on_skip_to_next(kpp::Callback<kiln_fn> v) { this->own(m_C.on_skip_to_next, std::move(v)); return *this; }
         MediaSessionOptions& activity_uri(kpp::Words v) { m_C.activity_uri = this->keep().str(std::move(v)); return *this; }
         MediaSessionOptions& notification(bool v) { m_C.notification = v; return *this; }
-        MediaSessionOptions& on_custom_command(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_custom_command, std::move(v)); return *this; }
-        MediaSessionOptions& on_rating(kpp::Callback<kiln_fn_rating> v) { detail::put(m_C.on_rating, std::move(v)); return *this; }
-        MediaSessionOptions& on_items_wanted(kpp::Callback<kiln_fn_media_items_wanted> v) { detail::put(m_C.on_items_wanted, std::move(v)); return *this; }
+        MediaSessionOptions& on_custom_command(kpp::Callback<kiln_fn_text> v) { this->own(m_C.on_custom_command, std::move(v)); return *this; }
+        MediaSessionOptions& on_rating(kpp::Callback<kiln_fn_rating> v) { this->own(m_C.on_rating, std::move(v)); return *this; }
+        MediaSessionOptions& on_items_wanted(kpp::Callback<kiln_fn_media_items_wanted> v) { this->own(m_C.on_items_wanted, std::move(v)); return *this; }
     };
     class LicenseHeader : public Builder<kiln_license_header, kiln_license_header_init> {
     public:
@@ -106,7 +106,7 @@ namespace kpp {
     public:
         License& scheme(kpp::Words v) { m_C.scheme = this->keep().str(std::move(v)); return *this; }
         License& url(kpp::Words v) { m_C.url = this->keep().str(std::move(v)); return *this; }
-        License& headers(std::vector<Built<kiln_license_header>> v) { m_C.headers_count = v.size(); m_C.headers = this->keep().all(std::move(v)); return *this; }
+        License& headers(std::vector<Built<kiln_license_header>> v) { m_C.headers_count = v.size(); this->parts(m_C.headers, std::move(v)); return *this; }
         License& force_url(bool v) { m_C.force_url = v; return *this; }
         License& key_set_id(std::vector<uint8_t> v) { m_C.key_set_id_count = v.size(); m_C.key_set_id = this->keep().list(std::move(v)); return *this; }
         License& multi_session(bool v) { m_C.multi_session = v; return *this; }
@@ -167,8 +167,8 @@ namespace kpp {
         MediaMetadata& subtitle(kpp::Words v) { m_C.subtitle = this->keep().str(std::move(v)); return *this; }
         MediaMetadata& description(kpp::Words v) { m_C.description = this->keep().str(std::move(v)); return *this; }
         MediaMetadata& duration_ms(int64_t v) { m_C.duration_ms = kiln_opt_i64{ true, v }; return *this; }
-        MediaMetadata& user_rating(kpp::Built<kiln_rating> v) { m_C.user_rating = this->keep().put(std::move(v))->get(); return *this; }
-        MediaMetadata& overall_rating(kpp::Built<kiln_rating> v) { m_C.overall_rating = this->keep().put(std::move(v))->get(); return *this; }
+        MediaMetadata& user_rating(kpp::Built<kiln_rating> v) { this->part(m_C.user_rating, std::move(v)); return *this; }
+        MediaMetadata& overall_rating(kpp::Built<kiln_rating> v) { this->part(m_C.overall_rating, std::move(v)); return *this; }
         MediaMetadata& artwork_uri(kpp::Words v) { m_C.artwork_uri = this->keep().str(std::move(v)); return *this; }
         MediaMetadata& artwork_data(std::vector<uint8_t> v) { m_C.artwork_data_count = v.size(); m_C.artwork_data = this->keep().list(std::move(v)); return *this; }
         MediaMetadata& artwork_data_type(int32_t v) { m_C.artwork_data_type = kiln_opt_int{ true, v }; return *this; }
@@ -225,11 +225,11 @@ namespace kpp {
         MediaItem& uri(kpp::Words v) { m_C.uri = this->keep().str(std::move(v)); return *this; }
         MediaItem& id(kpp::Words v) { m_C.id = this->keep().str(std::move(v)); return *this; }
         MediaItem& mime_type(kpp::Words v) { m_C.mime_type = this->keep().str(std::move(v)); return *this; }
-        MediaItem& metadata(kpp::Built<kiln_media_metadata> v) { m_C.metadata = this->keep().put(std::move(v))->get(); return *this; }
-        MediaItem& clip(kpp::Built<kiln_media_item_clipping_configuration> v) { m_C.clip = this->keep().put(std::move(v))->get(); return *this; }
-        MediaItem& subtitles(std::vector<Built<kiln_media_item_subtitle_configuration>> v) { m_C.subtitles_count = v.size(); m_C.subtitles = this->keep().all(std::move(v)); return *this; }
-        MediaItem& live(kpp::Built<kiln_media_item_live_configuration> v) { m_C.live = this->keep().put(std::move(v))->get(); return *this; }
-        MediaItem& license(kpp::Built<kiln_license> v) { m_C.license = this->keep().put(std::move(v))->get(); return *this; }
+        MediaItem& metadata(kpp::Built<kiln_media_metadata> v) { this->part(m_C.metadata, std::move(v)); return *this; }
+        MediaItem& clip(kpp::Built<kiln_media_item_clipping_configuration> v) { this->part(m_C.clip, std::move(v)); return *this; }
+        MediaItem& subtitles(std::vector<Built<kiln_media_item_subtitle_configuration>> v) { m_C.subtitles_count = v.size(); this->parts(m_C.subtitles, std::move(v)); return *this; }
+        MediaItem& live(kpp::Built<kiln_media_item_live_configuration> v) { this->part(m_C.live, std::move(v)); return *this; }
+        MediaItem& license(kpp::Built<kiln_license> v) { this->part(m_C.license, std::move(v)); return *this; }
         MediaItem& request_uri(kpp::Words v) { m_C.request_uri = this->keep().str(std::move(v)); return *this; }
         MediaItem& search_query(kpp::Words v) { m_C.search_query = this->keep().str(std::move(v)); return *this; }
     };
@@ -297,7 +297,7 @@ namespace kpp {
         TrackSelectionParameters& select_text_by_default(bool v) { m_C.select_text_by_default = v; return *this; }
         TrackSelectionParameters& use_preferred_text_languages_and_role_flags_from_captioning_manager(bool v) { m_C.use_preferred_text_languages_and_role_flags_from_captioning_manager = v; return *this; }
         TrackSelectionParameters& disabled_track_types(std::vector<kiln_track_type> v) { m_C.disabled_track_types_count = v.size(); m_C.disabled_track_types = this->keep().list(std::move(v)); return *this; }
-        TrackSelectionParameters& overrides(std::vector<Built<kiln_track_selection_override>> v) { m_C.overrides_count = v.size(); m_C.overrides = this->keep().all(std::move(v)); return *this; }
+        TrackSelectionParameters& overrides(std::vector<Built<kiln_track_selection_override>> v) { m_C.overrides_count = v.size(); this->parts(m_C.overrides, std::move(v)); return *this; }
     };
     class CuePlace : public Builder<kiln_cue_place, kiln_cue_place_init> {
     public:

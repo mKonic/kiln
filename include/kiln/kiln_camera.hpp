@@ -25,9 +25,9 @@ namespace kpp {
     };
     class CameraSessionQuestion : public Builder<kiln_camera_session_question, kiln_camera_session_question_init> {
     public:
-        CameraSessionQuestion& streams(std::vector<Built<kiln_camera_session_stream>> v) { m_C.streams_count = v.size(); m_C.streams = this->keep().all(std::move(v)); return *this; }
+        CameraSessionQuestion& streams(std::vector<Built<kiln_camera_session_stream>> v) { m_C.streams_count = v.size(); this->parts(m_C.streams, std::move(v)); return *this; }
         CameraSessionQuestion& stabilization(kiln_stabilization_mode v) { m_C.stabilization = this->keep().put(v); return *this; }
-        CameraSessionQuestion& frame_rates(kpp::Built<kiln_frame_rates> v) { m_C.frame_rates = this->keep().put(std::move(v))->get(); return *this; }
+        CameraSessionQuestion& frame_rates(kpp::Built<kiln_frame_rates> v) { this->part(m_C.frame_rates, std::move(v)); return *this; }
         CameraSessionQuestion& high_speed(bool v) { m_C.high_speed = v; return *this; }
     };
     class CameraOverlayTargets : public Builder<kiln_camera_overlay_targets, kiln_camera_overlay_targets_init> {
@@ -46,9 +46,9 @@ namespace kpp {
     public:
         CameraSizeChoice& aspect(kiln_resolution_aspect_ratio v) { m_C.aspect = v; return *this; }
         CameraSizeChoice& aspect_fallback(kiln_aspect_ratio_fallback v) { m_C.aspect_fallback = v; return *this; }
-        CameraSizeChoice& near(kpp::Built<kiln_resolution_strategy> v) { m_C.near = this->keep().put(std::move(v))->get(); return *this; }
+        CameraSizeChoice& near(kpp::Built<kiln_resolution_strategy> v) { this->part(m_C.near, std::move(v)); return *this; }
         CameraSizeChoice& prefer_higher_resolution(bool v) { m_C.prefer_higher_resolution = v; return *this; }
-        CameraSizeChoice& rank(kpp::Callback<kiln_fn_int_size_int_to_int> v) { detail::put(m_C.rank, std::move(v)); return *this; }
+        CameraSizeChoice& rank(kpp::Callback<kiln_fn_int_size_int_to_int> v) { this->own(m_C.rank, std::move(v)); return *this; }
     };
     class ImageCaptureOptions : public Builder<kiln_image_capture_options, kiln_image_capture_options_init> {
     public:
@@ -59,10 +59,10 @@ namespace kpp {
         ImageCaptureOptions& postview(bool v) { m_C.postview = v; return *this; }
         ImageCaptureOptions& format(kiln_image_capture_format v) { m_C.format = v; return *this; }
         ImageCaptureOptions& ultra_high_resolution(bool v) { m_C.ultra_high_resolution = v; return *this; }
-        ImageCaptureOptions& image_size(kpp::Built<kiln_camera_size_choice> v) { m_C.image_size = this->keep().put(std::move(v))->get(); return *this; }
-        ImageCaptureOptions& postview_size(kpp::Built<kiln_camera_size_choice> v) { m_C.postview_size = this->keep().put(std::move(v))->get(); return *this; }
-        ImageCaptureOptions& on_screen_flash(kpp::Callback<kiln_fn_i64_u64> v) { detail::put(m_C.on_screen_flash, std::move(v)); return *this; }
-        ImageCaptureOptions& on_screen_flash_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_screen_flash_end, std::move(v)); return *this; }
+        ImageCaptureOptions& image_size(kpp::Built<kiln_camera_size_choice> v) { this->part(m_C.image_size, std::move(v)); return *this; }
+        ImageCaptureOptions& postview_size(kpp::Built<kiln_camera_size_choice> v) { this->part(m_C.postview_size, std::move(v)); return *this; }
+        ImageCaptureOptions& on_screen_flash(kpp::Callback<kiln_fn_i64_u64> v) { this->own(m_C.on_screen_flash, std::move(v)); return *this; }
+        ImageCaptureOptions& on_screen_flash_end(kpp::Callback<kiln_fn> v) { this->own(m_C.on_screen_flash_end, std::move(v)); return *this; }
     };
     class ImageAnalysisOptions : public Builder<kiln_image_analysis_options, kiln_image_analysis_options_init> {
     public:
@@ -74,7 +74,7 @@ namespace kpp {
         ImageAnalysisOptions& coordinates(kiln_analysis_coordinates v) { m_C.coordinates = v; return *this; }
         ImageAnalysisOptions& viewfinder(kiln_camera_preview_stream v) { m_C.viewfinder = v; return *this; }
         ImageAnalysisOptions& one_pixel_shift(bool v) { m_C.one_pixel_shift = kiln_opt_bool{ true, v }; return *this; }
-        ImageAnalysisOptions& frame_size(kpp::Built<kiln_camera_size_choice> v) { m_C.frame_size = this->keep().put(std::move(v))->get(); return *this; }
+        ImageAnalysisOptions& frame_size(kpp::Built<kiln_camera_size_choice> v) { this->part(m_C.frame_size, std::move(v)); return *this; }
     };
     class AudioFormat : public Builder<kiln_audio_format, kiln_audio_format_init> {
     public:
@@ -84,10 +84,10 @@ namespace kpp {
     };
     class RecordedSoundStep : public Builder<kiln_recorded_sound_step, kiln_recorded_sound_step_init> {
     public:
-        RecordedSoundStep& on_start(kpp::Callback<kiln_fn_audio_format_to_bool> v) { detail::put(m_C.on_start, std::move(v)); return *this; }
-        RecordedSoundStep& on_sound(kpp::Callback<kiln_fn_recorded_sound> v) { detail::put(m_C.on_sound, std::move(v)); return *this; }
-        RecordedSoundStep& on_flush(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_flush, std::move(v)); return *this; }
-        RecordedSoundStep& on_end(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_end, std::move(v)); return *this; }
+        RecordedSoundStep& on_start(kpp::Callback<kiln_fn_audio_format_to_bool> v) { this->own(m_C.on_start, std::move(v)); return *this; }
+        RecordedSoundStep& on_sound(kpp::Callback<kiln_fn_recorded_sound> v) { this->own(m_C.on_sound, std::move(v)); return *this; }
+        RecordedSoundStep& on_flush(kpp::Callback<kiln_fn> v) { this->own(m_C.on_flush, std::move(v)); return *this; }
+        RecordedSoundStep& on_end(kpp::Callback<kiln_fn> v) { this->own(m_C.on_end, std::move(v)); return *this; }
     };
     class VideoCaptureOptions : public Builder<kiln_video_capture_options, kiln_video_capture_options_init> {
     public:
@@ -101,7 +101,7 @@ namespace kpp {
         VideoCaptureOptions& audio_sample_rate(int32_t v) { m_C.audio_sample_rate = v; return *this; }
         VideoCaptureOptions& video_mime_type(kpp::Words v) { m_C.video_mime_type = this->keep().str(std::move(v)); return *this; }
         VideoCaptureOptions& audio_mime_type(kpp::Words v) { m_C.audio_mime_type = this->keep().str(std::move(v)); return *this; }
-        VideoCaptureOptions& sound_steps(std::vector<Built<kiln_recorded_sound_step>> v) { m_C.sound_steps_count = v.size(); m_C.sound_steps = this->keep().all(std::move(v)); return *this; }
+        VideoCaptureOptions& sound_steps(std::vector<Built<kiln_recorded_sound_step>> v) { m_C.sound_steps_count = v.size(); this->parts(m_C.sound_steps, std::move(v)); return *this; }
         VideoCaptureOptions& hdr_profile_source(kiln_hdr_video_profile_source v) { m_C.hdr_profile_source = v; return *this; }
         VideoCaptureOptions& mirror(kiln_mirror_mode v) { m_C.mirror = v; return *this; }
     };
@@ -115,18 +115,18 @@ namespace kpp {
         CameraEffect& preview(bool v) { m_C.preview = v; return *this; }
         CameraEffect& video(bool v) { m_C.video = v; return *this; }
         CameraEffect& images(bool v) { m_C.images = v; return *this; }
-        CameraEffect& on_image(kpp::Callback<kiln_fn_image_bitmap_int_to_image_bitmap> v) { detail::put(m_C.on_image, std::move(v)); return *this; }
-        CameraEffect& on_start(kpp::Callback<kiln_fn_camera_effect_stream_to_void> v) { detail::put(m_C.on_start, std::move(v)); return *this; }
-        CameraEffect& on_stop(kpp::Callback<kiln_fn_camera_effect_stream> v) { detail::put(m_C.on_stop, std::move(v)); return *this; }
-        CameraEffect& on_transform(kpp::Callback<kiln_fn_camera_effect_stream_to_bool> v) { detail::put(m_C.on_transform, std::move(v)); return *this; }
-        CameraEffect& takes_range(kpp::Callback<kiln_fn_dynamic_range_to_bool> v) { detail::put(m_C.takes_range, std::move(v)); return *this; }
+        CameraEffect& on_image(kpp::Callback<kiln_fn_image_bitmap_int_to_image_bitmap> v) { this->own(m_C.on_image, std::move(v)); return *this; }
+        CameraEffect& on_start(kpp::Callback<kiln_fn_camera_effect_stream_to_void> v) { this->own(m_C.on_start, std::move(v)); return *this; }
+        CameraEffect& on_stop(kpp::Callback<kiln_fn_camera_effect_stream> v) { this->own(m_C.on_stop, std::move(v)); return *this; }
+        CameraEffect& on_transform(kpp::Callback<kiln_fn_camera_effect_stream_to_bool> v) { this->own(m_C.on_transform, std::move(v)); return *this; }
+        CameraEffect& takes_range(kpp::Callback<kiln_fn_dynamic_range_to_bool> v) { this->own(m_C.takes_range, std::move(v)); return *this; }
         CameraEffect& crops_output(bool v) { m_C.crops_output = v; return *this; }
-        CameraEffect& on_share(kpp::Callback<kiln_fn_camera_effect_stream_to_void> v) { detail::put(m_C.on_share, std::move(v)); return *this; }
-        CameraEffect& on_share_output(kpp::Callback<kiln_fn_camera_effect_stream_to_bool> v) { detail::put(m_C.on_share_output, std::move(v)); return *this; }
-        CameraEffect& on_share_transform(kpp::Callback<kiln_fn_camera_effect_stream_to_bool> v) { detail::put(m_C.on_share_transform, std::move(v)); return *this; }
-        CameraEffect& on_share_output_end(kpp::Callback<kiln_fn_i64_bool_bool> v) { detail::put(m_C.on_share_output_end, std::move(v)); return *this; }
-        CameraEffect& on_share_end(kpp::Callback<kiln_fn_i64> v) { detail::put(m_C.on_share_end, std::move(v)); return *this; }
-        CameraEffect& on_error(kpp::Callback<kiln_fn_text> v) { detail::put(m_C.on_error, std::move(v)); return *this; }
+        CameraEffect& on_share(kpp::Callback<kiln_fn_camera_effect_stream_to_void> v) { this->own(m_C.on_share, std::move(v)); return *this; }
+        CameraEffect& on_share_output(kpp::Callback<kiln_fn_camera_effect_stream_to_bool> v) { this->own(m_C.on_share_output, std::move(v)); return *this; }
+        CameraEffect& on_share_transform(kpp::Callback<kiln_fn_camera_effect_stream_to_bool> v) { this->own(m_C.on_share_transform, std::move(v)); return *this; }
+        CameraEffect& on_share_output_end(kpp::Callback<kiln_fn_i64_bool_bool> v) { this->own(m_C.on_share_output_end, std::move(v)); return *this; }
+        CameraEffect& on_share_end(kpp::Callback<kiln_fn_i64> v) { this->own(m_C.on_share_end, std::move(v)); return *this; }
+        CameraEffect& on_error(kpp::Callback<kiln_fn_text> v) { this->own(m_C.on_error, std::move(v)); return *this; }
         CameraEffect& input_is_surface_texture(bool v) { m_C.input_is_surface_texture = v; return *this; }
     };
     class PhysicalCameraOutputs : public Builder<kiln_physical_camera_outputs, kiln_physical_camera_outputs_init> {
@@ -139,13 +139,13 @@ namespace kpp {
     };
     class HighSpeedOptions : public Builder<kiln_high_speed_options, kiln_high_speed_options_init> {
     public:
-        HighSpeedOptions& frame_rates(kpp::Built<kiln_frame_rates> v) { m_C.frame_rates = this->keep().put(std::move(v))->get(); return *this; }
+        HighSpeedOptions& frame_rates(kpp::Built<kiln_frame_rates> v) { this->part(m_C.frame_rates, std::move(v)); return *this; }
         HighSpeedOptions& with_preview(bool v) { m_C.with_preview = v; return *this; }
         HighSpeedOptions& slow_motion(bool v) { m_C.slow_motion = v; return *this; }
     };
     class HdrVideoOptions : public Builder<kiln_hdr_video_options, kiln_hdr_video_options_init> {
     public:
-        HdrVideoOptions& range(kpp::Built<kiln_dynamic_range> v) { m_C.range = this->keep().put(std::move(v))->get(); return *this; }
+        HdrVideoOptions& range(kpp::Built<kiln_dynamic_range> v) { this->part(m_C.range, std::move(v)); return *this; }
         HdrVideoOptions& with_sdr_preview(bool v) { m_C.with_sdr_preview = v; return *this; }
     };
     class CameraFeature : public Builder<kiln_camera_feature, kiln_camera_feature_init> {
@@ -166,24 +166,24 @@ namespace kpp {
     };
     class CameraOptions : public Builder<kiln_camera_options, kiln_camera_options_init> {
     public:
-        CameraOptions& images(kpp::Built<kiln_image_capture_options> v) { m_C.images = this->keep().put(std::move(v))->get(); return *this; }
-        CameraOptions& analysis(kpp::Built<kiln_image_analysis_options> v) { m_C.analysis = this->keep().put(std::move(v))->get(); return *this; }
-        CameraOptions& video(kpp::Built<kiln_video_capture_options> v) { m_C.video = this->keep().put(std::move(v))->get(); return *this; }
-        CameraOptions& effects(std::vector<Built<kiln_camera_effect>> v) { m_C.effects_count = v.size(); m_C.effects = this->keep().all(std::move(v)); return *this; }
+        CameraOptions& images(kpp::Built<kiln_image_capture_options> v) { this->part(m_C.images, std::move(v)); return *this; }
+        CameraOptions& analysis(kpp::Built<kiln_image_analysis_options> v) { this->part(m_C.analysis, std::move(v)); return *this; }
+        CameraOptions& video(kpp::Built<kiln_video_capture_options> v) { this->part(m_C.video, std::move(v)); return *this; }
+        CameraOptions& effects(std::vector<Built<kiln_camera_effect>> v) { m_C.effects_count = v.size(); this->parts(m_C.effects, std::move(v)); return *this; }
         CameraOptions& overlays(std::vector<kiln_camera_overlay*> v) { m_C.overlays_count = v.size(); m_C.overlays = this->keep().list(std::move(v)); return *this; }
         CameraOptions& extension(kiln_extension_mode v) { m_C.extension = v; return *this; }
-        CameraOptions& physical_cameras(kpp::Built<kiln_physical_camera_outputs> v) { m_C.physical_cameras = this->keep().put(std::move(v))->get(); return *this; }
+        CameraOptions& physical_cameras(kpp::Built<kiln_physical_camera_outputs> v) { this->part(m_C.physical_cameras, std::move(v)); return *this; }
         CameraOptions& auto_rotation(bool v) { m_C.auto_rotation = v; return *this; }
-        CameraOptions& high_speed(kpp::Built<kiln_high_speed_options> v) { m_C.high_speed = this->keep().put(std::move(v))->get(); return *this; }
-        CameraOptions& hdr_video(kpp::Built<kiln_hdr_video_options> v) { m_C.hdr_video = this->keep().put(std::move(v))->get(); return *this; }
+        CameraOptions& high_speed(kpp::Built<kiln_high_speed_options> v) { this->part(m_C.high_speed, std::move(v)); return *this; }
+        CameraOptions& hdr_video(kpp::Built<kiln_hdr_video_options> v) { this->part(m_C.hdr_video, std::move(v)); return *this; }
         CameraOptions& preview_stabilization(bool v) { m_C.preview_stabilization = kiln_opt_bool{ true, v }; return *this; }
-        CameraOptions& frame_rates(kpp::Built<kiln_frame_rates> v) { m_C.frame_rates = this->keep().put(std::move(v))->get(); return *this; }
-        CameraOptions& required(std::vector<Built<kiln_camera_feature>> v) { m_C.required_count = v.size(); m_C.required = this->keep().all(std::move(v)); return *this; }
-        CameraOptions& preferred(std::vector<Built<kiln_camera_feature>> v) { m_C.preferred_count = v.size(); m_C.preferred = this->keep().all(std::move(v)); return *this; }
+        CameraOptions& frame_rates(kpp::Built<kiln_frame_rates> v) { this->part(m_C.frame_rates, std::move(v)); return *this; }
+        CameraOptions& required(std::vector<Built<kiln_camera_feature>> v) { m_C.required_count = v.size(); this->parts(m_C.required, std::move(v)); return *this; }
+        CameraOptions& preferred(std::vector<Built<kiln_camera_feature>> v) { m_C.preferred_count = v.size(); this->parts(m_C.preferred, std::move(v)); return *this; }
         CameraOptions& video_only(bool v) { m_C.video_only = v; return *this; }
-        CameraOptions& preview_size(kpp::Built<kiln_camera_size_choice> v) { m_C.preview_size = this->keep().put(std::move(v))->get(); return *this; }
+        CameraOptions& preview_size(kpp::Built<kiln_camera_size_choice> v) { this->part(m_C.preview_size, std::move(v)); return *this; }
         CameraOptions& size_rotation_degrees(int32_t v) { m_C.size_rotation_degrees = v; return *this; }
-        CameraOptions& view_port(kpp::Built<kiln_camera_view_port> v) { m_C.view_port = this->keep().put(std::move(v))->get(); return *this; }
+        CameraOptions& view_port(kpp::Built<kiln_camera_view_port> v) { this->part(m_C.view_port, std::move(v)); return *this; }
         CameraOptions& preview_mirror(kiln_mirror_mode v) { m_C.preview_mirror = v; return *this; }
         CameraOptions& open_retry_ms(int64_t v) { m_C.open_retry_ms = kiln_opt_i64{ true, v }; return *this; }
         CameraOptions& force_repeating_stream(bool v) { m_C.force_repeating_stream = kiln_opt_bool{ true, v }; return *this; }
@@ -192,7 +192,7 @@ namespace kpp {
     public:
         CameraViewfinderOptions& tap_to_focus(bool v) { m_C.tap_to_focus = v; return *this; }
         CameraViewfinderOptions& pinch_to_zoom(bool v) { m_C.pinch_to_zoom = v; return *this; }
-        CameraViewfinderOptions& on_tap_to_focus(kpp::Callback<kiln_fn_bool> v) { detail::put(m_C.on_tap_to_focus, std::move(v)); return *this; }
+        CameraViewfinderOptions& on_tap_to_focus(kpp::Callback<kiln_fn_bool> v) { this->own(m_C.on_tap_to_focus, std::move(v)); return *this; }
         CameraViewfinderOptions& stream(kiln_camera_preview_stream v) { m_C.stream = v; return *this; }
     };
     class CameraCompositionSettings : public Builder<kiln_camera_composition_settings, kiln_camera_composition_settings_init> {
@@ -209,13 +209,13 @@ namespace kpp {
     };
     class CameraMixOptions : public Builder<kiln_camera_mix_options, kiln_camera_mix_options_init> {
     public:
-        CameraMixOptions& video(kpp::Built<kiln_video_capture_options> v) { m_C.video = this->keep().put(std::move(v))->get(); return *this; }
-        CameraMixOptions& first(kpp::Built<kiln_camera_composition_settings> v) { m_C.first = this->keep().put(std::move(v))->get(); return *this; }
-        CameraMixOptions& second(kpp::Built<kiln_camera_composition_settings> v) { m_C.second = this->keep().put(std::move(v))->get(); return *this; }
+        CameraMixOptions& video(kpp::Built<kiln_video_capture_options> v) { this->part(m_C.video, std::move(v)); return *this; }
+        CameraMixOptions& first(kpp::Built<kiln_camera_composition_settings> v) { this->part(m_C.first, std::move(v)); return *this; }
+        CameraMixOptions& second(kpp::Built<kiln_camera_composition_settings> v) { this->part(m_C.second, std::move(v)); return *this; }
         CameraMixOptions& auto_rotation(bool v) { m_C.auto_rotation = v; return *this; }
-        CameraMixOptions& effects(std::vector<Built<kiln_camera_effect>> v) { m_C.effects_count = v.size(); m_C.effects = this->keep().all(std::move(v)); return *this; }
+        CameraMixOptions& effects(std::vector<Built<kiln_camera_effect>> v) { m_C.effects_count = v.size(); this->parts(m_C.effects, std::move(v)); return *this; }
         CameraMixOptions& overlays(std::vector<kiln_camera_overlay*> v) { m_C.overlays_count = v.size(); m_C.overlays = this->keep().list(std::move(v)); return *this; }
-        CameraMixOptions& view_port(kpp::Built<kiln_camera_view_port> v) { m_C.view_port = this->keep().put(std::move(v))->get(); return *this; }
+        CameraMixOptions& view_port(kpp::Built<kiln_camera_view_port> v) { this->part(m_C.view_port, std::move(v)); return *this; }
     };
     class FocusPoint : public Builder<kiln_focus_point, kiln_focus_point_init> {
     public:
@@ -266,7 +266,7 @@ namespace kpp {
     public:
         CameraOutputNumbers& open(bool v) { m_C.open = v; return *this; }
         CameraOutputNumbers& buffer_size(kiln_int_size v) { m_C.buffer_size = v; return *this; }
-        CameraOutputNumbers& crop(kpp::Built<kiln_int_rect> v) { m_C.crop = this->keep().put(std::move(v))->get(); return *this; }
+        CameraOutputNumbers& crop(kpp::Built<kiln_int_rect> v) { this->part(m_C.crop, std::move(v)); return *this; }
         CameraOutputNumbers& rotation_degrees(int32_t v) { m_C.rotation_degrees = v; return *this; }
     };
     class GalleryValue : public Builder<kiln_gallery_value, kiln_gallery_value_init> {
@@ -281,13 +281,13 @@ namespace kpp {
     class GalleryEntry : public Builder<kiln_gallery_entry, kiln_gallery_entry_init> {
     public:
         GalleryEntry& collection(kpp::Words v) { m_C.collection = this->keep().str(std::move(v)); return *this; }
-        GalleryEntry& values(std::vector<Built<kiln_gallery_value>> v) { m_C.values_count = v.size(); m_C.values = this->keep().all(std::move(v)); return *this; }
+        GalleryEntry& values(std::vector<Built<kiln_gallery_value>> v) { m_C.values_count = v.size(); this->parts(m_C.values, std::move(v)); return *this; }
     };
     class ImagePlace : public Builder<kiln_image_place, kiln_image_place_init> {
     public:
         ImagePlace& file(kpp::Words v) { m_C.file = this->keep().str(std::move(v)); return *this; }
-        ImagePlace& gallery(kpp::Built<kiln_gallery_entry> v) { m_C.gallery = this->keep().put(std::move(v))->get(); return *this; }
-        ImagePlace& write(kpp::Callback<kiln_fn_image_bytes_to_bool> v) { detail::put(m_C.write, std::move(v)); return *this; }
+        ImagePlace& gallery(kpp::Built<kiln_gallery_entry> v) { this->part(m_C.gallery, std::move(v)); return *this; }
+        ImagePlace& write(kpp::Callback<kiln_fn_image_bytes_to_bool> v) { this->own(m_C.write, std::move(v)); return *this; }
     };
     class ImageLocation : public Builder<kiln_image_location, kiln_image_location_init> {
     public:
@@ -300,19 +300,19 @@ namespace kpp {
     };
     class TakeImageOptions : public Builder<kiln_take_image_options, kiln_take_image_options_init> {
     public:
-        TakeImageOptions& place(kpp::Built<kiln_image_place> v) { m_C.place = this->keep().put(std::move(v))->get(); return *this; }
-        TakeImageOptions& raw_place(kpp::Built<kiln_image_place> v) { m_C.raw_place = this->keep().put(std::move(v))->get(); return *this; }
+        TakeImageOptions& place(kpp::Built<kiln_image_place> v) { this->part(m_C.place, std::move(v)); return *this; }
+        TakeImageOptions& raw_place(kpp::Built<kiln_image_place> v) { this->part(m_C.raw_place, std::move(v)); return *this; }
         TakeImageOptions& mirrored(bool v) { m_C.mirrored = v; return *this; }
         TakeImageOptions& upside_down(bool v) { m_C.upside_down = v; return *this; }
-        TakeImageOptions& location(kpp::Built<kiln_image_location> v) { m_C.location = this->keep().put(std::move(v))->get(); return *this; }
+        TakeImageOptions& location(kpp::Built<kiln_image_location> v) { this->part(m_C.location, std::move(v)); return *this; }
         TakeImageOptions& display_rotation(int32_t v) { m_C.display_rotation = v; return *this; }
     };
     class TakeImageEvents : public Builder<kiln_take_image_events, kiln_take_image_events_init> {
     public:
-        TakeImageEvents& on_started(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_started, std::move(v)); return *this; }
-        TakeImageEvents& on_progress(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.on_progress, std::move(v)); return *this; }
-        TakeImageEvents& on_postview(kpp::Callback<kiln_fn_image_bitmap> v) { detail::put(m_C.on_postview, std::move(v)); return *this; }
-        TakeImageEvents& on_done(kpp::Callback<kiln_fn_taken_image> v) { detail::put(m_C.on_done, std::move(v)); return *this; }
+        TakeImageEvents& on_started(kpp::Callback<kiln_fn> v) { this->own(m_C.on_started, std::move(v)); return *this; }
+        TakeImageEvents& on_progress(kpp::Callback<kiln_fn_int> v) { this->own(m_C.on_progress, std::move(v)); return *this; }
+        TakeImageEvents& on_postview(kpp::Callback<kiln_fn_image_bitmap> v) { this->own(m_C.on_postview, std::move(v)); return *this; }
+        TakeImageEvents& on_done(kpp::Callback<kiln_fn_taken_image> v) { this->own(m_C.on_done, std::move(v)); return *this; }
     };
     class RecordingLocation : public Builder<kiln_recording_location, kiln_recording_location_init> {
     public:
@@ -323,20 +323,20 @@ namespace kpp {
     public:
         RecordingOptions& file(kpp::Words v) { m_C.file = this->keep().str(std::move(v)); return *this; }
         RecordingOptions& descriptor(int32_t v) { m_C.descriptor = kiln_opt_int{ true, v }; return *this; }
-        RecordingOptions& gallery(kpp::Built<kiln_gallery_entry> v) { m_C.gallery = this->keep().put(std::move(v))->get(); return *this; }
+        RecordingOptions& gallery(kpp::Built<kiln_gallery_entry> v) { this->part(m_C.gallery, std::move(v)); return *this; }
         RecordingOptions& with_sound(bool v) { m_C.with_sound = v; return *this; }
         RecordingOptions& muted(bool v) { m_C.muted = v; return *this; }
         RecordingOptions& display_rotation(int32_t v) { m_C.display_rotation = v; return *this; }
         RecordingOptions& max_bytes(int64_t v) { m_C.max_bytes = v; return *this; }
         RecordingOptions& max_duration_ms(int64_t v) { m_C.max_duration_ms = v; return *this; }
-        RecordingOptions& location(kpp::Built<kiln_recording_location> v) { m_C.location = this->keep().put(std::move(v))->get(); return *this; }
+        RecordingOptions& location(kpp::Built<kiln_recording_location> v) { this->part(m_C.location, std::move(v)); return *this; }
         RecordingOptions& persistent(bool v) { m_C.persistent = v; return *this; }
     };
     class CameraNumbers : public Builder<kiln_camera_numbers, kiln_camera_numbers_init> {
     public:
         CameraNumbers& facing(kiln_lens_facing v) { m_C.facing = v; return *this; }
         CameraNumbers& sensor_orientation(int32_t v) { m_C.sensor_orientation = v; return *this; }
-        CameraNumbers& active_array(kpp::Built<kiln_int_rect> v) { m_C.active_array = this->keep().put(std::move(v))->get(); return *this; }
+        CameraNumbers& active_array(kpp::Built<kiln_int_rect> v) { this->part(m_C.active_array, std::move(v)); return *this; }
         CameraNumbers& min_zoom_ratio(float v) { m_C.min_zoom_ratio = v; return *this; }
         CameraNumbers& max_zoom_ratio(float v) { m_C.max_zoom_ratio = v; return *this; }
         CameraNumbers& exposure_compensation_min(int32_t v) { m_C.exposure_compensation_min = v; return *this; }
@@ -369,7 +369,7 @@ namespace kpp {
     };
     class CameraDynamicRangeProfile : public Builder<kiln_camera_dynamic_range_profile, kiln_camera_dynamic_range_profile_init> {
     public:
-        CameraDynamicRangeProfile& range(kpp::Built<kiln_dynamic_range> v) { m_C.range = this->keep().put(std::move(v))->get(); return *this; }
+        CameraDynamicRangeProfile& range(kpp::Built<kiln_dynamic_range> v) { this->part(m_C.range, std::move(v)); return *this; }
         CameraDynamicRangeProfile& id(uint64_t v) { m_C.id = v; return *this; }
         CameraDynamicRangeProfile& companion_mask(uint64_t v) { m_C.companion_mask = v; return *this; }
         CameraDynamicRangeProfile& extra_latency(bool v) { m_C.extra_latency = v; return *this; }

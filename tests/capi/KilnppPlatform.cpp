@@ -2,6 +2,7 @@
 #include <kiln/kiln_platform.hpp>
 
 #include <cmath>
+#include <memory>
 #include <string>
 
 
@@ -92,4 +93,47 @@ void kpp_platform_screen(const char* path) {
             say(s + (at.find("note.txt") ? "" : ", gone"));
         });
     });
+}
+
+// Settings with callbacks, passed on any number of times: what was wrong, or null.
+const char* kpp_settings_are_reused() {
+    using Action = kpp::PictureInPictureAction;
+    using Params = kpp::PictureInPictureParams;
+    const auto token = std::make_shared<int>(0);
+    const auto count = [&] { return token.use_count() - 1; };
+    const auto counts = [&] { return [token] { ++*token; }; };
+    static int dropped, called;
+    dropped = called = 0;
+    { const auto unused = Params().close_action(Action().id("a").on_click(counts())); }
+    if (count()) return "unused settings keep their callback";
+    {
+        auto action = Action().id("a").on_click(counts());
+        action.on_click(counts());
+        if (count() != 1) return "a callback that was replaced stays";
+        auto how = Params().actions({ action, Action().id("b").on_click(counts()) }).close_action(action);
+        kpp::picture_in_picture_set(how);
+        kpp::picture_in_picture_set(how);
+        kpp::picture_in_picture_enter(how);
+        auto other = how;
+        other.actions({}).title("other");
+        kpp::picture_in_picture_set(other);
+        kpp::picture_in_picture_set(how);
+        const auto given = action.c().on_click;
+        given.call(given.user);
+        given.drop(given.user);
+        if (*token != 1) return "a callback was not called";
+    }
+    kpp::picture_in_picture_set(Params());
+    if (count()) return "a callback stays after its last call";
+    {
+        const kiln_fn raw{ [](void*) { ++called; }, nullptr, [](void*) { ++dropped; } };
+        const auto how = Params().close_action(Action().id("raw").on_click(raw));
+        kpp::picture_in_picture_set(how);
+        kpp::picture_in_picture_set(how);
+        const auto action = Action().on_click(kiln_fn{ [](void*) { ++called; }, nullptr, nullptr });
+        action.c().on_click.call(action.c().on_click.user);
+        if (dropped) return "a callback of C's was dropped early";
+    }
+    kpp::picture_in_picture_set(Params());
+    return dropped != 1 ? "a callback of C's was not dropped once" : called != 1 ? "a callback of C's was not called" : nullptr;
 }

@@ -179,7 +179,47 @@ namespace kpp {
             slot = v.release();
         }
         template<typename O> O init(void (*f)(O*)) { O o; f(&o); return o; }
+
+        // The callbacks in a struct's settings, by where they are in it. Each call a struct is passed to
+        // owns them from then on, so each is given a hold of its own; one is the settings'.
+        class Callbacks {
+            struct Hold {
+                Hold(Counted* c, void* u, void (*d)(void*)) : counted(c), user(u), drop(d) {}
+                Hold(const Hold&) = delete;
+                Hold& operator=(const Hold&) = delete;
+                ~Hold() { drop(user); }
+                Counted* counted;
+                void* user;
+                void (*drop)(void*);
+            };
+            struct At { ptrdiff_t where; std::shared_ptr<const Hold> own; std::vector<std::shared_ptr<const Callbacks>> parts; };
+        public:
+            template<typename C> C put(ptrdiff_t where, Callback<C> v) {
+                Clear(where);
+                Counted* counted = v.counted();
+                C c = v.release();
+                if (counted) m_All.push_back({ where, std::make_shared<const Hold>(counted, c.user, c.drop), {} });
+                return c;
+            }
+            void parts(ptrdiff_t where, std::vector<std::shared_ptr<const Callbacks>> v) {
+                Clear(where);
+                std::erase(v, nullptr);
+                if (!v.empty()) m_All.push_back({ where, nullptr, std::move(v) });
+            }
+            // For one more call.
+            void give() const {
+                for (const At& a : m_All) {
+                    if (a.own) a.own->counted->holders.fetch_add(1, std::memory_order_relaxed);
+                    for (const auto& p : a.parts) p->give();
+                }
+            }
+            bool empty() const { return m_All.empty(); }
+        private:
+            void Clear(ptrdiff_t where) { std::erase_if(m_All, [&](const At& a) { return a.where == where; }); }
+            std::vector<At> m_All;
+        };
     }
+    template<typename T> class Built;
 
     // A C struct made with chained settings (MarqueeOptions, TapGestures, ...), and what it points to.
     template<typename T, void (*Init)(T*)>
@@ -187,14 +227,34 @@ namespace kpp {
     public:
         using C = T;
         Builder() : m_Keep(std::make_shared<detail::Keep>()) { Init(&m_C); }
-        // The struct, for C; valid as long as this is.
-        const T& c() const { return m_C; }
+        // The struct, for one call of C's; valid as long as this is.
+        const T& c() const { m_Callbacks.give(); return m_C; }
         const std::shared_ptr<detail::Keep>& kept() const { return m_Keep; }
     protected:
+        friend class Built<T>;
         detail::Keep& keep() { return *m_Keep; }
+        // A callback, a struct and a list of structs of its settings.
+        template<typename C> void own(C& slot, Callback<std::type_identity_t<C>> v) { slot = m_Callbacks.put(Where(&slot), std::move(v)); }
+        template<typename S> void part(const S*& slot, Built<std::type_identity_t<S>> v) {
+            m_Callbacks.parts(Where(&slot), { v.m_Callbacks });
+            slot = m_Keep->put(std::move(v))->Raw();
+        }
+        template<typename S> void parts(const S*& slot, std::vector<Built<std::type_identity_t<S>>> v) {
+            std::vector<std::shared_ptr<const detail::Callbacks>> held;
+            std::vector<S> all;
+            for (const auto& b : v) {
+                held.push_back(b.m_Callbacks);
+                all.push_back(*b.Raw());
+            }
+            m_Callbacks.parts(Where(&slot), std::move(held));
+            m_Keep->put(std::move(v));
+            slot = m_Keep->list(std::move(all));
+        }
         T m_C;
     private:
+        ptrdiff_t Where(const void* slot) const { return static_cast<const char*>(slot) - reinterpret_cast<const char*>(&m_C); }
         std::shared_ptr<detail::Keep> m_Keep;
+        detail::Callbacks m_Callbacks;
     };
     // A struct setting: from a Builder, a function that returned the struct, or a pointer that
     // outlives the call. {}: the defaults.
@@ -206,18 +266,29 @@ namespace kpp {
         Built(const T& v) : m_C(v), m_P(nullptr), m_Own(true) {}
         Built(const T* p) : m_P(p) {}
         template<typename B> requires std::same_as<typename B::C, T>
-        Built(const B& b) : m_C(b.c()), m_P(nullptr), m_Keep(b.kept()), m_Own(true) {}
+        Built(const B& b) : m_C(b.m_C), m_P(nullptr), m_Keep(b.kept()), m_Own(true) {
+            if (!b.m_Callbacks.empty()) m_Callbacks = std::make_shared<const detail::Callbacks>(b.m_Callbacks);
+        }
         // A colour is a fill, a number of dp a breadth.
         Built(kiln_color c) requires std::same_as<T, kiln_style_fill> : m_Own(true) { kiln_style_fill_init(&m_C); m_C.color = c; }
         Built(float dp) requires std::same_as<T, kiln_style_breadth> : m_Own(true) { kiln_style_breadth_init(&m_C); m_C.distance = dp; }
         // What a library says stands for its struct: a name for a picture, a role for a colour.
         template<typename V> requires requires(T& c, const V& v, detail::Keep& k) { detail::Stands<T>::set(c, v, k); }
         Built(const V& v) : m_Keep(std::make_shared<detail::Keep>()), m_Own(true) { detail::Stands<T>::set(m_C, v, *m_Keep); }
-        const T* get() const { return m_Own ? &m_C : m_P; }
+        // For the one call it was made for.
+        const T* get() const {
+            if (m_Callbacks && !m_Given) m_Callbacks->give();
+            m_Given = true;
+            return Raw();
+        }
     private:
+        template<typename S, void (*Init)(S*)> friend class Builder;
+        const T* Raw() const { return m_Own ? &m_C : m_P; }
         T m_C;
         const T* m_P = nullptr;
         std::shared_ptr<detail::Keep> m_Keep;
+        std::shared_ptr<const detail::Callbacks> m_Callbacks;
+        mutable bool m_Given = false;
         bool m_Own = false;
     };
     template<typename T>
