@@ -278,6 +278,8 @@ KILN_API bool kiln_test_node_press_key(kiln_test_node* n, int32_t keyCode, uint3
 KILN_API bool kiln_test_node_rotate(kiln_test_node* n, float dx, float dy) {
     const float d = n->t->ui->Density();
     return Act(n, [&](auto node) {
+        auto& owner = n->t->ui->Owner();
+        if (!owner.ActiveFocus() || !owner.IsWindowFocused()) throw test::AssertionError("rotate: nothing has the focus");
         node.PerformRotaryScrollInput([&](test::RotaryInjectionScope& s) {
             if (dx != 0) s.RotateToScrollHorizontally(dx * d);
             if (dy != 0) s.RotateToScrollVertically(dy * d);
@@ -300,7 +302,8 @@ KILN_API bool kiln_test_node_drop(kiln_test_node* n, const char* mimeType, const
             ui::ClipItem item;
             if (text) item.text = text;
             if (uri) item.uri = uri;
-            e.clip = ui::ClipEntry{ { std::move(item) } };
+            e.metadata = ui::ClipMetadata{ {}, e.mimeTypes };
+            e.clip = ui::ClipEntry{ { std::move(item) }, *e.metadata };
             taken = send(ui::DragAndDropEvent::Action::Drop);
         }
         send(ui::DragAndDropEvent::Action::Ended);

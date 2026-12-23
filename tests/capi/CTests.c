@@ -541,11 +541,17 @@ static bool on_dial(void* user, const kiln_rotary_scroll_event* e) {
     kiln_state_text_set(hears.dial, text);
     return true;
 }
+static bool before_keyboard(void* user, const kiln_key_event* e) {
+    (void)user;
+    if (e->key_code != 4) return false;   /* Back */
+    kiln_state_text_set(hears.key, "before the keyboard");
+    return true;
+}
 static void on_receive(void* user, kiln_received_content* c) {
     (void)user;
     const char* text = kiln_received_content_text(c, 0);
     const char* uri = kiln_received_content_uri(c, 0);
-    kiln_state_text_set(hears.dropped, text ? text : uri ? uri : "?");
+    kiln_state_text_set(hears.dropped, !kiln_received_content_has(c, text ? "text/plain" : "image/*") ? "of no type" : text ? text : uri ? uri : "?");
     kiln_received_content_take(c, 0);
 }
 static bool on_pad(void* user, kiln_indirect_pointer_event_type type, const kiln_pointer_sample_list* pad) {
@@ -565,6 +571,7 @@ static void hearing(void* user) {
     m = kiln_mod_focus_requester(m, hears_focus);
     m = kiln_mod_on_indirect_pointer_events(m, (kiln_fn_indirect_pointer_event){ .call = on_pad });
     m = kiln_mod_on_key_event(m, (kiln_fn_key_event_to_bool){ .call = on_key }, (kiln_fn_key_event_to_bool){ 0 });
+    m = kiln_mod_on_intercept_key_before_soft_keyboard(m, (kiln_fn_key_event_to_bool){ .call = before_keyboard }, (kiln_fn_key_event_to_bool){ 0 });
     m = kiln_mod_on_rotary_scroll_event(m, (kiln_fn_rotary_scroll_event_to_bool){ .call = on_dial }, (kiln_fn_rotary_scroll_event_to_bool){ 0 });
     m = kiln_mod_receive_content(m, &receiving);
     kiln_spacer(KILN_HERE, kiln_mod_focusable(m, true));
@@ -577,11 +584,16 @@ KILN_TEST(CTest_keysDialsDropsAndPads) {
     kiln_test* t = kiln_test_open(&o);
     kiln_test_set_content(t, (kiln_fn){ .call = hearing });
     kiln_test_node* ears = kiln_test_tag(t, "ears");
+    kiln_test_set_on_failure(t, (kiln_fn_text){ .call = remember_failure });
+    KILN_CHECK(!kiln_test_node_rotate(ears, 0, 30) && strstr(failure, "focus"));
+    kiln_test_set_on_failure(t, (kiln_fn_text){ 0 });
     kiln_focus_requester_request(hears_focus);
     KILN_CHECK(kiln_test_node_press_key(ears, 31, 0));
     KILN_CHECK(strcmp(kiln_state_text_value(hears.key), "c") == 0);
     KILN_CHECK(kiln_test_node_press_key(ears, 31, 0x1000));
     KILN_CHECK(strcmp(kiln_state_text_value(hears.key), "copy") == 0);
+    KILN_CHECK(kiln_test_node_press_key(ears, 4, 0));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.key), "before the keyboard") == 0);
     KILN_CHECK(kiln_test_node_rotate(ears, 0, 30));
     KILN_CHECK(strcmp(kiln_state_text_value(hears.dial), "60") == 0);
     KILN_CHECK(kiln_test_node_drop(ears, "text/plain", "words", NULL));

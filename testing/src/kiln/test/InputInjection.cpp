@@ -267,7 +267,7 @@ namespace kiln::test {
                 for (const auto& event : batch) std::visit([this](const auto& e) {
                     test.MainClock().AdvanceTimeBy(e.uptimeMillis - test.MainClock().CurrentTime(), true);
                     using T = std::decay_t<decltype(e)>;
-                    if constexpr (std::is_same_v<T, ui::KeyEvent>) test.Owner().DispatchKeyEvent(e);
+                    if constexpr (std::is_same_v<T, ui::KeyEvent>) (void)(test.Owner().DispatchInterceptedSoftKeyboardEvent(e) || test.Owner().DispatchKeyEvent(e));
                     else if constexpr (std::is_same_v<T, ui::RotaryScrollEvent>) test.Owner().DispatchRotaryEvent(e);
                     else if constexpr (std::is_same_v<T, ui::RawIndirectPointerEvent>) {
                         ui::IndirectPointerEvent indirect;
@@ -751,7 +751,7 @@ namespace kiln::test {
 
     bool SemanticsNodeInteraction::PerformKeyPress(const ui::KeyEvent& event) {
         FetchSemanticsNode("Failed to send key " + std::to_string(event.keyCode) + ".");
-        const bool handled = m_Test->Owner().DispatchKeyEvent(event);
+        const bool handled = m_Test->Owner().DispatchInterceptedSoftKeyboardEvent(event) || m_Test->Owner().DispatchKeyEvent(event);
         m_Test->WaitForIdleImplicitly();
         return handled;
     }
