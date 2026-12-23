@@ -666,7 +666,7 @@ foundation/foundation/Lighting.h
     SurfaceMaterial: Diffuse Fresnel IsDiffuseEnabled IsFresnelEnabled IsSpecularEnabled Specular
 
 foundation/foundation/Marquee.h
-    MarqueeSpacing: Calculate calculate
+    MarqueeSpacing: Calculate
 
 foundation/foundation/MeshGradient.h
     MeshGradientPainter: Draw IntrinsicSize

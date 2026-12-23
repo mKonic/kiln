@@ -10375,6 +10375,7 @@ kiln_blur_radius_spec.center	6 const kiln_offset *
 kiln_blur_radius_spec.end	5 const kiln_offset *
 kiln_blur_radius_spec.fall_off	7 kiln_opt_float
 kiln_blur_radius_spec.kind	1 kiln_blur_radius_spec_kind
+kiln_blur_radius_spec.shader	8 const kiln_blur_shader *
 kiln_blur_radius_spec.size	0 size_t
 kiln_blur_radius_spec.start	4 const kiln_offset *
 kiln_blur_radius_spec.stops	2 const kiln_blur_stop *
@@ -10392,6 +10393,9 @@ kiln_blur_radius_spec_shader	void (float, kiln_fn_density_size_to_brush, kiln_bl
 kiln_blur_radius_spec_uniform	void (float, kiln_blur_radius_spec *)
 kiln_blur_radius_spec_vertical	void (float, float, kiln_blur_radius_spec *)
 kiln_blur_radius_spec_vertical_stops	void (const kiln_blur_stop *, size_t, kiln_blur_radius_spec *)
+kiln_blur_shader	opaque
+kiln_blur_shader_free	void (kiln_blur_shader *)
+kiln_blur_shader_keep	kiln_blur_shader *(const kiln_blur_shader *)
 kiln_blur_stop	struct
 kiln_blur_stop.fraction	1 float
 kiln_blur_stop.radius	2 float
@@ -13841,6 +13845,7 @@ kiln_light_position	struct
 kiln_light_position.kind	1 kiln_light_position_kind
 kiln_light_position.offset	2 kiln_dp_offset
 kiln_light_position.size	0 size_t
+kiln_light_position.state	3 kiln_light_anchor_state *
 kiln_light_position_anchored	void (kiln_light_anchor_state *, kiln_dp_offset, kiln_light_position *)
 kiln_light_position_global	void (kiln_dp_offset, kiln_light_position *)
 kiln_light_position_init	void (kiln_light_position *)
@@ -17350,6 +17355,9 @@ kiln_magnifier_params_init	void (kiln_magnifier_params *)
 kiln_magnifier_params_init_sized	void (kiln_magnifier_params *, size_t)
 kiln_main	void (kiln_app *)
 kiln_marquee_animation_mode	enum
+kiln_marquee_calculation	opaque
+kiln_marquee_calculation_free	void (kiln_marquee_calculation *)
+kiln_marquee_calculation_keep	kiln_marquee_calculation *(const kiln_marquee_calculation *)
 kiln_marquee_default_spacing	void (kiln_marquee_spacing *)
 kiln_marquee_options	struct
 kiln_marquee_options.animation_mode	2 kiln_marquee_animation_mode
@@ -17362,6 +17370,7 @@ kiln_marquee_options.velocity	6 float
 kiln_marquee_options_init	void (kiln_marquee_options *)
 kiln_marquee_options_init_sized	void (kiln_marquee_options *, size_t)
 kiln_marquee_spacing	struct
+kiln_marquee_spacing.calculate	1 const kiln_marquee_calculation *
 kiln_marquee_spacing.size	0 size_t
 kiln_marquee_spacing_fraction_of_container	void (float, kiln_marquee_spacing *)
 kiln_marquee_spacing_init	void (kiln_marquee_spacing *)
@@ -20036,6 +20045,7 @@ kiln_test_node_bounds	kiln_rect (kiln_test_node *)
 kiln_test_node_click	_Bool (kiln_test_node *)
 kiln_test_node_content	const char *(kiln_test_node *)
 kiln_test_node_count	int32_t (kiln_test_node *)
+kiln_test_node_drop	_Bool (kiln_test_node *, const char *, const char *, const char *)
 kiln_test_node_exists	_Bool (kiln_test_node *)
 kiln_test_node_inside	kiln_test_node *(kiln_test_node *, kiln_test_node *)
 kiln_test_node_is_enabled	_Bool (kiln_test_node *)
@@ -20044,6 +20054,8 @@ kiln_test_node_is_on	_Bool (kiln_test_node *)
 kiln_test_node_is_selected	_Bool (kiln_test_node *)
 kiln_test_node_is_shown	_Bool (kiln_test_node *)
 kiln_test_node_long_click	_Bool (kiln_test_node *)
+kiln_test_node_press_key	_Bool (kiln_test_node *, int32_t, uint32_t)
+kiln_test_node_rotate	_Bool (kiln_test_node *, float, float)
 kiln_test_node_scroll_to	_Bool (kiln_test_node *)
 kiln_test_node_scroll_to_index	_Bool (kiln_test_node *, int32_t)
 kiln_test_node_set_text	_Bool (kiln_test_node *, const char *)
@@ -20066,6 +20078,7 @@ kiln_test_set_clock_stopped	void (kiln_test *, _Bool)
 kiln_test_set_content	void (kiln_test *, kiln_fn)
 kiln_test_set_on_failure	void (kiln_test *, kiln_fn_text)
 kiln_test_sound	void (kiln_test *, const char *, int64_t)
+kiln_test_swipe_pad	_Bool (kiln_test *, kiln_touch_pad_axis, kiln_int_size, kiln_offset, kiln_offset)
 kiln_test_tag	kiln_test_node *(kiln_test *, const char *)
 kiln_test_text	kiln_test_node *(kiln_test *, const char *)
 kiln_test_text_part	kiln_test_node *(kiln_test *, const char *)

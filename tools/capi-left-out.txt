@@ -117,6 +117,7 @@ What kiln draws and measures with, below the functions apps draw with.
     core/graphics/Exif.h: OrientationFromTag ReadExifOrientation FindExifOrientation ApplyExifOrientation ExifOrientation
     core/graphics/Image.h: PixelMap
     core/graphics/Matrix4.h: Matrix4
+    core/graphics/Shape.h: Same
     core/graphics/Path.h: StrokeToPolygons Polyline
     core/graphics/PathGeometry.h: AddOutline
     core/graphics/PathShadow.h: MakePathShadow ShadowProjection ShadowMeshVertex PathShadow

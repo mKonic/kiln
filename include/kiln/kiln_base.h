@@ -92,10 +92,12 @@ typedef struct kiln_velocity_meter kiln_velocity_meter;
 typedef struct kiln_viewport kiln_viewport;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
 typedef struct kiln_anim_easing kiln_anim_easing;
+typedef struct kiln_blur_shader kiln_blur_shader;
 typedef struct kiln_brush kiln_brush;
 typedef struct kiln_decay_spec kiln_decay_spec;
 typedef struct kiln_indication kiln_indication;
 typedef struct kiln_input_transformation kiln_input_transformation;
+typedef struct kiln_marquee_calculation kiln_marquee_calculation;
 typedef struct kiln_output_transformation kiln_output_transformation;
 typedef struct kiln_path_effect kiln_path_effect;
 typedef struct kiln_popup_position_provider kiln_popup_position_provider;
@@ -103,6 +105,8 @@ typedef struct kiln_style kiln_style;
 /* One that is kept for longer: free it when done. */
 KILN_API kiln_anim_easing* kiln_anim_easing_keep(const kiln_anim_easing* it);
 KILN_API void kiln_anim_easing_free(kiln_anim_easing* it);
+KILN_API kiln_blur_shader* kiln_blur_shader_keep(const kiln_blur_shader* it);
+KILN_API void kiln_blur_shader_free(kiln_blur_shader* it);
 KILN_API kiln_brush* kiln_brush_keep(const kiln_brush* it);
 KILN_API void kiln_brush_free(kiln_brush* it);
 KILN_API kiln_decay_spec* kiln_decay_spec_keep(const kiln_decay_spec* it);
@@ -111,6 +115,8 @@ KILN_API kiln_indication* kiln_indication_keep(const kiln_indication* it);
 KILN_API void kiln_indication_free(kiln_indication* it);
 KILN_API kiln_input_transformation* kiln_input_transformation_keep(const kiln_input_transformation* it);
 KILN_API void kiln_input_transformation_free(kiln_input_transformation* it);
+KILN_API kiln_marquee_calculation* kiln_marquee_calculation_keep(const kiln_marquee_calculation* it);
+KILN_API void kiln_marquee_calculation_free(kiln_marquee_calculation* it);
 KILN_API kiln_output_transformation* kiln_output_transformation_keep(const kiln_output_transformation* it);
 KILN_API void kiln_output_transformation_free(kiln_output_transformation* it);
 KILN_API kiln_path_effect* kiln_path_effect_keep(const kiln_path_effect* it);
@@ -1013,6 +1019,7 @@ struct kiln_blur_radius_spec {
     const kiln_offset* end;
     const kiln_offset* center;
     kiln_opt_float fall_off;
+    const kiln_blur_shader* shader;
 };
 KILN_API void kiln_blur_radius_spec_init_sized(kiln_blur_radius_spec* s, size_t size);
 KILN_INLINE void kiln_blur_radius_spec_init(kiln_blur_radius_spec* s) { kiln_blur_radius_spec_init_sized(s, sizeof(*s)); }
@@ -2148,6 +2155,7 @@ struct kiln_light_position {
     size_t size;
     kiln_light_position_kind kind;
     kiln_dp_offset offset;
+    kiln_light_anchor_state* state;
 };
 KILN_API void kiln_light_position_init_sized(kiln_light_position* s, size_t size);
 KILN_INLINE void kiln_light_position_init(kiln_light_position* s) { kiln_light_position_init_sized(s, sizeof(*s)); }
@@ -2272,6 +2280,7 @@ KILN_API void kiln_lookahead_debug_config_init_sized(kiln_lookahead_debug_config
 KILN_INLINE void kiln_lookahead_debug_config_init(kiln_lookahead_debug_config* s) { kiln_lookahead_debug_config_init_sized(s, sizeof(*s)); }
 struct kiln_marquee_spacing {
     size_t size;
+    const kiln_marquee_calculation* calculate;
 };
 KILN_API void kiln_marquee_spacing_init_sized(kiln_marquee_spacing* s, size_t size);
 KILN_INLINE void kiln_marquee_spacing_init(kiln_marquee_spacing* s) { kiln_marquee_spacing_init_sized(s, sizeof(*s)); }

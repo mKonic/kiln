@@ -5,6 +5,7 @@ mod parts;
 mod screen;
 mod input;
 mod layout;
+mod looks;
 mod detail;
 mod extras;
 mod scroll;

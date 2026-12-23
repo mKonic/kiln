@@ -524,3 +524,71 @@ KILN_TEST(CTest_asksTheContentsClipboard) {
     KILN_CHECK(!strcmp(kiln_clip_text(kiln_screen_paste(clip_screen)), "mine"));
     kiln_test_close(t);
 }
+
+typedef struct heard { kiln_state_text *key, *dial, *dropped, *pad; } heard;
+static heard hears;
+static kiln_focus_requester* hears_focus;
+static bool on_key(void* user, const kiln_key_event* e) {
+    (void)user;
+    if (e->type != KILN_KEY_EVENT_TYPE_KEY_DOWN || e->key_code != 31) return false;   /* C */
+    kiln_state_text_set(hears.key, e->meta_state & 0x1000 ? "copy" : "c");
+    return true;
+}
+static bool on_dial(void* user, const kiln_rotary_scroll_event* e) {
+    (void)user;
+    char text[40];
+    snprintf(text, sizeof text, "%.0f", (double)e->vertical_scroll_pixels);
+    kiln_state_text_set(hears.dial, text);
+    return true;
+}
+static void on_receive(void* user, kiln_received_content* c) {
+    (void)user;
+    const char* text = kiln_received_content_text(c, 0);
+    const char* uri = kiln_received_content_uri(c, 0);
+    kiln_state_text_set(hears.dropped, text ? text : uri ? uri : "?");
+    kiln_received_content_take(c, 0);
+}
+static bool on_pad(void* user, kiln_indirect_pointer_event_type type, const kiln_pointer_sample_list* pad) {
+    (void)user; (void)type;
+    if (pad->count && pad->items[0].pad_axis == KILN_TOUCH_PAD_AXIS_Y && pad->items[0].position.y > 200) kiln_state_text_set(hears.pad, "down");
+    return true;
+}
+static void hearing(void* user) {
+    (void)user;
+    hears = (heard){ kiln_remember_state_text(KILN_HERE, "-"), kiln_remember_state_text(KILN_HERE, "-"),
+                     kiln_remember_state_text(KILN_HERE, "-"), kiln_remember_state_text(KILN_HERE, "-") };
+    hears_focus = kiln_remember_focus_requester(KILN_HERE);
+    kiln_content_receiving receiving;
+    kiln_content_receiving_init(&receiving);
+    receiving.on_receive = (kiln_fn_received_content){ .call = on_receive };
+    kiln_modifier* m = kiln_mod_test_tag(kiln_mod_size(NULL, 100, 100), "ears");
+    m = kiln_mod_focus_requester(m, hears_focus);
+    m = kiln_mod_on_indirect_pointer_events(m, (kiln_fn_indirect_pointer_event){ .call = on_pad });
+    m = kiln_mod_on_key_event(m, (kiln_fn_key_event_to_bool){ .call = on_key }, (kiln_fn_key_event_to_bool){ 0 });
+    m = kiln_mod_on_rotary_scroll_event(m, (kiln_fn_rotary_scroll_event_to_bool){ .call = on_dial }, (kiln_fn_rotary_scroll_event_to_bool){ 0 });
+    m = kiln_mod_receive_content(m, &receiving);
+    kiln_spacer(KILN_HERE, kiln_mod_focusable(m, true));
+}
+
+KILN_TEST(CTest_keysDialsDropsAndPads) {
+    kiln_test_options o;
+    kiln_test_options_init(&o);
+    o.density = 2;
+    kiln_test* t = kiln_test_open(&o);
+    kiln_test_set_content(t, (kiln_fn){ .call = hearing });
+    kiln_test_node* ears = kiln_test_tag(t, "ears");
+    kiln_focus_requester_request(hears_focus);
+    KILN_CHECK(kiln_test_node_press_key(ears, 31, 0));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.key), "c") == 0);
+    KILN_CHECK(kiln_test_node_press_key(ears, 31, 0x1000));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.key), "copy") == 0);
+    KILN_CHECK(kiln_test_node_rotate(ears, 0, 30));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.dial), "60") == 0);
+    KILN_CHECK(kiln_test_node_drop(ears, "text/plain", "words", NULL));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.dropped), "words") == 0);
+    KILN_CHECK(kiln_test_node_drop(ears, "image/png", NULL, "content://picture"));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.dropped), "content://picture") == 0);
+    KILN_CHECK(kiln_test_swipe_pad(t, KILN_TOUCH_PAD_AXIS_Y, (kiln_int_size){ 400, 250 }, (kiln_offset){ 100, 40 }, (kiln_offset){ 100, 220 }));
+    KILN_CHECK(strcmp(kiln_state_text_value(hears.pad), "down") == 0);
+    kiln_test_close(t);
+}

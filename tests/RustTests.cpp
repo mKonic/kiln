@@ -1,5 +1,6 @@
 // Content written in Rust with the kiln crate (tests/rust), shown and touched here.
 #include "Check.h"
+#include "capi/LooksScreen.h"
 #include "capi/LanguageScreen.h"
 #include "capi/SystemScreen.h"
 #include "capi/ExtrasScreen.h"
@@ -36,6 +37,7 @@ extern "C" {
     void rust_drawing_screen();
     void rust_text_screen();
     void rust_style_screen();
+    void rust_looks_screen();
     void rust_layout_screen();
     void rust_scroll_screen();
     void rust_detail_screen();
@@ -228,6 +230,7 @@ TEST(RustDrawing) { CheckDrawingScreen([] { rust_drawing_screen(); }); }
 TEST(RustEditingAndStylingText) { CheckTextScreen([] { rust_text_screen(); }); }
 
 TEST(RustStyles) { CheckStyleScreen([] { rust_style_screen(); }); }
+TEST(RustLooks) { CheckLooksScreen([] { rust_looks_screen(); }); }
 
 TEST(RustLayouts) { CheckLayoutScreen([] { rust_layout_screen(); }); }
 TEST(RustScrolling) { CheckScrollScreen([] { rust_scroll_screen(); }); }

@@ -209,3 +209,37 @@ fn keeps_a_chosen_time() {
         assert!(t.text("23:59 after 1").is_shown());
     });
 }
+
+fn ears() {
+    let said = remember_state(String::new());
+    let focus = remember_focus_requester();
+    spacer().size(100, 100).test_tag("ears").focus_requester(focus)
+        .on_key_event(move |e: &sys::kiln_key_event| { if e.type_ == KeyEventType::KeyDown { said.set(format!("key {} {}", e.key_code, e.meta_state & 0x1000 != 0)); } true })
+        .on_rotary_scroll_event(move |e: &sys::kiln_rotary_scroll_event| { said.set(format!("dial {}", e.vertical_scroll_pixels)); true })
+        .receive_content(ContentReceiving::new().on_receive(move |c| { said.set(c.text(0).or(c.uri(0)).unwrap_or_default()); c.take(0); }))
+        .on_indirect_pointer_events(move |_, pad| { if pad[0].position.y > 200.0 { said.set("pad".into()); } true })
+        .focusable();
+    text("Listen").on_click(move || { focus.request(); });
+    text(said.get()).test_tag("said");
+}
+
+#[test]
+fn keys_dials_drops_and_pads() {
+    run(|t| {
+        t.show(|| { column().content(ears); });
+        t.text("Listen").click();
+        let (ears, said) = (t.tag("ears"), t.tag("said"));
+        ears.press_key(31);
+        said.assert_content("key 31 false");
+        ears.press_key_with(31, 0x1000);
+        said.assert_content("key 31 true");
+        ears.rotate(0.0, 30.0);
+        said.assert_content("dial 30");
+        ears.drop_text("words");
+        said.assert_content("words");
+        ears.drop_uri("image/png", "content://picture");
+        said.assert_content("content://picture");
+        t.swipe_pad(TouchPadAxis::Y, (400, 250), (100.0, 40.0), (100.0, 220.0));
+        said.assert_content("pad");
+    });
+}

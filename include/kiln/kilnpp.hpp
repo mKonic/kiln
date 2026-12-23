@@ -66,6 +66,10 @@ namespace kpp {
                     else return *h.last ? R(&**h.last) : nullptr;                            // or nothing
                 } else if constexpr (std::is_void_v<R> && !std::is_invocable_v<H&, A...>) {
                     Give(h, std::tuple<A...>(a...), std::make_index_sequence<sizeof...(A) - 1>{});
+                } else if constexpr (std::is_void_v<R> && requires { h.f(a...).kept(); *std::get<sizeof...(A) - 1>(std::tuple<A...>(a...)) = h.f(a...).c(); }) {
+                    auto r = h.f(a...);          // the struct it was given, with its settings
+                    *std::get<sizeof...(A) - 1>(std::tuple<A...>(a...)) = r.c();
+                    h.keep = r.kept();
                 } else {
                     return h.f(a...);
                 }

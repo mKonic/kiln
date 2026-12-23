@@ -268,6 +268,12 @@ Permissions are held, as on the desktop, unless you say what the user answers wh
 save is yours too: `t.picks(&["file:///tmp/list.txt"])`, `kiln_test_picks`, `ui.AnswerPickers(...)`;
 without it they go back. The app's folders are empty ones that are gone after the test.
 
+Keys, a watch's dial and a touch pad go to what has the focus: `node.press_key(31)`,
+`node.press_key_with(31, 0x1000)` with Ctrl held, `node.rotate(0.0, 30.0)` and `t.swipe_pad(...)`.
+`node.drop_text("words")` and `node.drop_uri("image/png", "content://picture")` drop something on
+an element. In C these are `kiln_test_node_press_key`, `kiln_test_node_rotate`, `kiln_test_swipe_pad`
+and `kiln_test_node_drop`.
+
 What follows is the C++ one, which kiln++ apps use too. The other two have the parts of it that an
 app's tests need most.
 

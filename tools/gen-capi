@@ -306,6 +306,13 @@ BY_HAND = {'kiln_basic_text_field', 'kiln_basic_text', 'kiln_basic_annotated_tex
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
 CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_text', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
 # Fields that are set some other way.
+# Functions a value holds: an object that goes from the call that makes the value into the one that uses it.
+KEPT_FUNCTIONS = {
+    ('kiln::foundation::BlurRadiusSpec', 'shader'): 'kiln_blur_shader',
+    ('kiln::foundation::MarqueeSpacing', 'calculate'): 'kiln_marquee_calculation',
+}
+# Fields that point to an object C has a handle of.
+HANDLE_FIELDS = {('kiln::foundation::LightPosition', 'state')}
 OMITTED_FIELDS = {
     ('kiln::ui::CustomTabsOptions', 'session'): 'BrowserSession::Open sets it',
     ('kiln::ui::CustomTabsOptions', 'colorSchemeParams'): 'given beside the options',
@@ -569,6 +576,7 @@ class Generator:
         self.opaques = {}       # C name -> C++ type (opaque shared handles)
         self.base_sig = {}      # C name -> (param, C type) of its first overload
         self.returned_callbacks = set()
+        self.given_out = {}         # structs that functions give: their callbacks go with them
         self.optional_strings = {}   # C function -> its string parameters that may be NULL
         self.optional_structs = {}   # and its structs for which NULL is none, not the default one
         self.filled_in = {}     # a function that fills in a struct of Material's values -> the struct
@@ -728,7 +736,16 @@ class Generator:
                 s.omitted.append((f.spelling, omitted))
                 continue
             try:
-                m = self.map(f.type, f.spelling, field_=True)
+                if kept := KEPT_FUNCTIONS.get((q, f.spelling)):
+                    of = re.match(r'std::shared_ptr<const (.*)>$', canon(f.type))[1]
+                    self.opaques[kept] = of
+                    m = Mapping(f'const {kept}*', lambda e, of=of: f'({e} ? std::static_pointer_cast<const {of}>({e}->p) : nullptr)',
+                                lambda e, o, kept=kept: f'kiln::capi::TransientOpaque<{kept}>({e})')
+                elif (q, f.spelling) in HANDLE_FIELDS:
+                    h = self.handle(canon(f.type.get_canonical().get_pointee())).c
+                    m = Mapping(f'{h}*', lambda e: f'({e} ? {e}->ptr : nullptr)', lambda e, o, h=h: f'({e} ? kiln::capi::HandleTo<{h}>(*{e}) : nullptr)')
+                else:
+                    m = self.map(f.type, f.spelling, field_=True)
                 s.fields.append((f.spelling, m, f.type.spelling))
             except Unmappable as e:
                 s.omitted.append((f.spelling, str(e)))
@@ -1377,6 +1394,8 @@ class Generator:
             if retm.from_cpp is None:
                 self.skipped.append(f'{qual}: result {ret.spelling} cannot be returned')
                 return
+            if retm.struct:
+                self.given_out[retm.struct.c] = retm.struct
         task_cb = None
         # A suspending free function runs where the state it is given was remembered.
         runs_in = None
@@ -1879,6 +1898,9 @@ class Generator:
                 r = 'keyed'
             elif r.startswith('*'):
                 r = 'kept ' + r
+            # A block that sets the fields of a struct may give the struct with its settings instead.
+            if LIB.pre and r == '()' and (one := re.fullmatch(r'\w+: &mut sys::(\w+)', args)) and one[1] in self.own_structs():
+                r = f'filled sys::{one[1]}'
             out.append(f'crate::__kiln_callback!(sys::{cb.c}, ({args}) -> {r});')
         core = (Path(ROOT) / 'bindings/rust/kiln/src/lib.rs').read_text()
         self.closures = {'kiln_fn_text': ('&str', '()')} | Shared.closures
@@ -2220,7 +2242,7 @@ class Generator:
             # A reference among them must be good for any life of it: only an Fn bound says so.
             if not args or not LIB.pre and '&' not in args and '<' not in args:
                 return m.group(0)
-            bound = 'crate::elements::Shown' if ret == '()' else f'crate::elements::Answer<{ret[5:]}>' if ret.startswith('kept ') \
+            bound = 'crate::elements::Shown' if ret == '()' else f'crate::elements::Filled<{ret[7:]}>' if ret.startswith('filled ') else f'crate::elements::Answer<{ret[5:]}>' if ret.startswith('kept ') \
                 else f"Into<{ret.split(', ')[1]}>" if ret.startswith('built ') else 'crate::ToKey' if ret == 'keyed' else None
             if bound:
                 ret = f'R{len(generics)}' if generics else 'R'
@@ -2822,6 +2844,16 @@ class Generator:
         for c in sorted(self.opaques):
             out.append(f'struct {c} {{ std::shared_ptr<const void> p; }};')
         out += ['', 'namespace {', '']
+        by_c = {cb.c: cb for cb in self.callbacks.values()}
+        for s in self.given_out.values():
+            for n, m, _ in s.fields:
+                cb = by_c.get(m.c)
+                if m.from_cpp is None and cb:
+                    if cb.ret_struct is None and (cb.ret is None or cb.ret.from_cpp) and all(a.to_cpp and (a.c.startswith('const ') or '*' not in a.c) for a, _ in cb.args):
+                        self.returned_callbacks.add(cb.adapter)
+                        m.from_cpp = lambda e, o, cb=cb: f'FromCpp_{cb.adapter}({e})'
+                    else:
+                        s.omitted.append((n, 'a callback that a function gives out'))
         # Struct converters: declarations, then definitions.
         for q in self.struct_order:
             s = self.structs[q]

@@ -188,6 +188,22 @@ macro_rules! __kiln_callback {
         }
         $crate::__kiln_callback!(@release $c);
     };
+    // Setting the fields of a struct: the closure does, or gives it with its settings.
+    ($c:ty, ($a:ident: $t:ty) -> filled $s:ty) => {
+        impl<F: FnMut($t) -> R + 'static, R: $crate::elements::Filled<$s>> $crate::IntoCallback<$c> for F {
+            fn into_callback(self) -> $c {
+                unsafe extern "C" fn call<F: FnMut(&mut $s) -> R, R: $crate::elements::Filled<$s>>(u: *mut ::std::ffi::c_void, a: *mut $s) {
+                    $crate::__guard(|| {
+                        let (f, last) = unsafe { &mut *(u as *mut (F, Option<R::Kept>)) };
+                        let a = unsafe { &mut *a };
+                        *last = Some(f(a).__fill(a));
+                    })
+                }
+                $crate::__kiln_callback!(@make $c, self, call::<F, R> as unsafe extern "C" fn(*mut ::std::ffi::c_void, *mut $s), (F, Option<R::Kept>))
+            }
+        }
+        $crate::__kiln_callback!(@release $c);
+    };
     // Returning a key: anything that makes one.
     ($c:ty, ($($a:ident: $t:ty),*) -> keyed) => {
         impl<F: FnMut($($t),*) -> R + 'static, R: $crate::ToKey> $crate::IntoCallback<$c> for F {

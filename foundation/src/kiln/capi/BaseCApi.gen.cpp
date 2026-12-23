@@ -142,10 +142,12 @@ struct kiln_turn : kiln::capi::Handle<kiln::foundation::Turn> {};
 struct kiln_velocity_meter : kiln::capi::Handle<kiln::foundation::VelocityMeter> {};
 struct kiln_viewport : kiln::capi::Handle<kiln::foundation::Viewport> {};
 struct kiln_anim_easing { std::shared_ptr<const void> p; };
+struct kiln_blur_shader { std::shared_ptr<const void> p; };
 struct kiln_brush { std::shared_ptr<const void> p; };
 struct kiln_decay_spec { std::shared_ptr<const void> p; };
 struct kiln_indication { std::shared_ptr<const void> p; };
 struct kiln_input_transformation { std::shared_ptr<const void> p; };
+struct kiln_marquee_calculation { std::shared_ptr<const void> p; };
 struct kiln_output_transformation { std::shared_ptr<const void> p; };
 struct kiln_path_effect { std::shared_ptr<const void> p; };
 struct kiln_popup_position_provider { std::shared_ptr<const void> p; };
@@ -676,6 +678,7 @@ kiln_rect CallCpp_kiln_fn_rect_size_to_rect(void*, kiln_rect, kiln_size);
 [[maybe_unused]] kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize, kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_int_size_to_int_size(kiln_fn_int_size_int_size_to_int_size f);
 kiln_int_size CallCpp_kiln_fn_int_size_int_size_to_int_size(void*, kiln_int_size, kiln_int_size);
 [[maybe_unused]] kiln::Function<int (const kiln::foundation::SnapPosition::Item &)> ToCpp_kiln_fn_item_to_int(kiln_fn_item_to_int f);
+int32_t CallCpp_kiln_fn_item_to_int(void*, const kiln_snap_position_item*);
 [[maybe_unused]] kiln::Function<std::shared_ptr<const kiln::anim::DecaySpec> ()> ToCpp_kiln_fn_to_decay_spec(kiln_fn_to_decay_spec f);
 kiln_decay_spec* CallCpp_kiln_fn_to_decay_spec(void*);
 [[maybe_unused]] kiln::Function<kiln::ui::MeasureResult (kiln::ui::MeasureScope &, kiln::foundation::Measurables &, kiln::ui::Constraints)> ToCpp_kiln_fn_measure_children(kiln_fn_measure_children f);
@@ -1522,6 +1525,7 @@ kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize, kiln::ui::IntSize)> ToCpp_k
     };
 }
 kiln::Function<int (const kiln::foundation::SnapPosition::Item &)> ToCpp_kiln_fn_item_to_int(kiln_fn_item_to_int f) {
+    if (f.call == CallCpp_kiln_fn_item_to_int && !f.drop) return *static_cast<kiln::Function<int (const kiln::foundation::SnapPosition::Item &)>*>(f.user);
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](const kiln::foundation::SnapPosition::Item & x0) -> int {
@@ -3198,6 +3202,29 @@ kiln_int_size CallCpp_kiln_fn_int_size_int_size_to_int_size(void* u, kiln_int_si
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
+int32_t CallCpp_kiln_fn_item_to_int(void* u, const kiln_snap_position_item* a0) {
+    using F = kiln::Function<int (const kiln::foundation::SnapPosition::Item &)>;
+    const auto r = (*static_cast<F*>(u))(ToCpp(a0));
+    return int32_t(r);
+}
+[[maybe_unused]] kiln_fn_item_to_int FromCpp_kiln_fn_item_to_int(kiln::Function<int (const kiln::foundation::SnapPosition::Item &)> fn) {
+    using F = kiln::Function<int (const kiln::foundation::SnapPosition::Item &)>;
+    kiln_fn_item_to_int c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_item_to_int;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_item_to_int Lend_kiln_fn_item_to_int(kiln::Function<int (const kiln::foundation::SnapPosition::Item &)> fn) {
+    kiln_fn_item_to_int c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<int (const kiln::foundation::SnapPosition::Item &)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_item_to_int;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
 kiln_decay_spec* CallCpp_kiln_fn_to_decay_spec(void* u) {
     using F = kiln::Function<std::shared_ptr<const kiln::anim::DecaySpec> ()>;
     const auto r = (*static_cast<F*>(u))();
@@ -3669,6 +3696,7 @@ kiln::foundation::BlurRadiusSpec ToCpp(const kiln_blur_radius_spec* in) {
     if (c.end) v.end = (c.end ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*c.end).x, (*c.end).y }) : std::nullopt);
     if (c.center) v.center = (c.center ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*c.center).x, (*c.center).y }) : std::nullopt);
     if (c.fall_off.set) v.fallOff = (c.fall_off.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(c.fall_off.value)) : std::nullopt);
+    if (c.shader) v.shader = (c.shader ? std::static_pointer_cast<const kiln::Function<kiln::gfx::Brush (const kiln::ui::Density &, kiln::ui::Size)>>(c.shader->p) : nullptr);
     return v;
 }
 void FromCpp(const kiln::foundation::BlurRadiusSpec& v, kiln_blur_radius_spec* out, bool defaults) {
@@ -3682,6 +3710,7 @@ void FromCpp(const kiln::foundation::BlurRadiusSpec& v, kiln_blur_radius_spec* o
     if (!defaults) { c.end = ([&]() -> const kiln_offset* { if (!(v.end)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_offset>(); *p = kiln_offset{ ((*(v.end))).x, ((*(v.end))).y }; return p; }()); }
     if (!defaults) { c.center = ([&]() -> const kiln_offset* { if (!(v.center)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_offset>(); *p = kiln_offset{ ((*(v.center))).x, ((*(v.center))).y }; return p; }()); }
     c.fall_off = kiln_opt_float{ (v.fallOff).has_value(), (v.fallOff) ? (v.fallOff)->value : 0.0f };
+    if (!defaults) { c.shader = kiln::capi::TransientOpaque<kiln_blur_shader>(v.shader); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_blur_radius_spec to write into needs kiln_blur_radius_spec_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -6299,6 +6328,7 @@ void FromCpp(const kiln::foundation::SnapPosition& v, kiln_snap_position* out, b
     kiln_snap_position c{};
     c.size = sizeof(c);
     c.kind = kiln_snap_position_kind(v.kind);
+    if (!defaults) c.custom = Lend_kiln_fn_item_to_int(v.custom);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_snap_position to write into needs kiln_snap_position_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -7243,6 +7273,7 @@ kiln::foundation::LightPosition ToCpp(const kiln_light_position* in) {
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.kind = kiln::foundation::LightPosition::Kind(c.kind);
     v.offset = kiln::ui::DpOffset{ kiln::ui::Dp(c.offset.x), kiln::ui::Dp(c.offset.y) };
+    if (c.state) v.state = (c.state ? c.state->ptr : nullptr);
     return v;
 }
 void FromCpp(const kiln::foundation::LightPosition& v, kiln_light_position* out, bool defaults) {
@@ -7252,6 +7283,7 @@ void FromCpp(const kiln::foundation::LightPosition& v, kiln_light_position* out,
     c.size = sizeof(c);
     c.kind = kiln_light_position_kind(v.kind);
     c.offset = kiln_dp_offset{ (v.offset).x.value, (v.offset).y.value };
+    if (!defaults) { c.state = (v.state ? kiln::capi::HandleTo<kiln_light_anchor_state>(*v.state) : nullptr); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_light_position to write into needs kiln_light_position_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -7657,6 +7689,7 @@ kiln::foundation::MarqueeSpacing ToCpp(const kiln_marquee_spacing* in) {
     kiln_marquee_spacing c;
     kiln_marquee_spacing_init(&c);
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.calculate) v.calculate = (c.calculate ? std::static_pointer_cast<const kiln::Function<int (const kiln::ui::Density &, int, int)>>(c.calculate->p) : nullptr);
     return v;
 }
 void FromCpp(const kiln::foundation::MarqueeSpacing& v, kiln_marquee_spacing* out, bool defaults) {
@@ -7664,6 +7697,7 @@ void FromCpp(const kiln::foundation::MarqueeSpacing& v, kiln_marquee_spacing* ou
     if (!out) return;
     kiln_marquee_spacing c{};
     c.size = sizeof(c);
+    if (!defaults) { c.calculate = kiln::capi::TransientOpaque<kiln_marquee_calculation>(v.calculate); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_marquee_spacing to write into needs kiln_marquee_spacing_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -8985,6 +9019,8 @@ KILN_API void kiln_style_breadth_init_sized(kiln_style_breadth* s, size_t size) 
 
 KILN_API kiln_anim_easing* kiln_anim_easing_keep(const kiln_anim_easing* it) { return it ? new kiln_anim_easing(*it) : nullptr; }
 KILN_API void kiln_anim_easing_free(kiln_anim_easing* it) { delete it; }
+KILN_API kiln_blur_shader* kiln_blur_shader_keep(const kiln_blur_shader* it) { return it ? new kiln_blur_shader(*it) : nullptr; }
+KILN_API void kiln_blur_shader_free(kiln_blur_shader* it) { delete it; }
 KILN_API kiln_brush* kiln_brush_keep(const kiln_brush* it) { return it ? new kiln_brush(*it) : nullptr; }
 KILN_API void kiln_brush_free(kiln_brush* it) { delete it; }
 KILN_API kiln_decay_spec* kiln_decay_spec_keep(const kiln_decay_spec* it) { return it ? new kiln_decay_spec(*it) : nullptr; }
@@ -8993,6 +9029,8 @@ KILN_API kiln_indication* kiln_indication_keep(const kiln_indication* it) { retu
 KILN_API void kiln_indication_free(kiln_indication* it) { delete it; }
 KILN_API kiln_input_transformation* kiln_input_transformation_keep(const kiln_input_transformation* it) { return it ? new kiln_input_transformation(*it) : nullptr; }
 KILN_API void kiln_input_transformation_free(kiln_input_transformation* it) { delete it; }
+KILN_API kiln_marquee_calculation* kiln_marquee_calculation_keep(const kiln_marquee_calculation* it) { return it ? new kiln_marquee_calculation(*it) : nullptr; }
+KILN_API void kiln_marquee_calculation_free(kiln_marquee_calculation* it) { delete it; }
 KILN_API kiln_output_transformation* kiln_output_transformation_keep(const kiln_output_transformation* it) { return it ? new kiln_output_transformation(*it) : nullptr; }
 KILN_API void kiln_output_transformation_free(kiln_output_transformation* it) { delete it; }
 KILN_API kiln_path_effect* kiln_path_effect_keep(const kiln_path_effect* it) { return it ? new kiln_path_effect(*it) : nullptr; }

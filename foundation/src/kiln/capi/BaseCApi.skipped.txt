@@ -18,11 +18,8 @@ kiln::foundation::Scrollable2DState::AliveToken: result: type std::weak_ptr<cons
 kiln::foundation::Scrollable2DState::Scroll: parameter block: type kiln::rt::Task<void>
 kiln::foundation::TransformableState::Transform: parameter block: type kiln::rt::Task<void>
 kiln::foundation::WindowInsets::FromState: parameter state: type std::shared_ptr<const kiln::rt::State<kiln::foundation::WindowInsets>>
-kiln::foundation::BlurRadiusSpec::shader: field left at its default: type std::shared_ptr<const kiln::Function<kiln::gfx::Brush (const kiln::ui::Density &, kiln::ui::Size)>>
 kiln::foundation::GraphicsLayerParams::outsetsPx: field left at its default: type std::array<int, 4>
 kiln::foundation::BasicTextOptions::styleProvider: field left at its default: type kiln::text::TextStyleScope
 kiln::foundation::BasicTextFieldOptions::codepointTransformation: field left at its default: the secure text field sets it
 kiln::foundation::BasicTextFieldOptions::isPassword: field left at its default: the secure text field sets it
 kiln::foundation::InsetsContext::holder: field left at its default: pointer const ui::WindowInsetsHolder *
-kiln::foundation::LightPosition::state: field left at its default: pointer LightAnchorState *
-kiln::foundation::MarqueeSpacing::calculate: field left at its default: type std::shared_ptr<const kiln::Function<int (const kiln::ui::Density &, int, int)>>

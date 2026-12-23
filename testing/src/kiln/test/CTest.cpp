@@ -264,6 +264,56 @@ KILN_API bool kiln_test_node_submit(kiln_test_node* n) {
         node.PerformImeAction();
     });
 }
+KILN_API bool kiln_test_node_press_key(kiln_test_node* n, int32_t keyCode, uint32_t metaState) {
+    return Act(n, [&](auto node) {
+        node.PerformKeyInput([&](test::KeyInjectionScope& s) {
+            std::vector<int> held;   // KEYCODE_SHIFT_LEFT, _ALT_LEFT, _CTRL_LEFT, _META_LEFT
+            for (const auto& [meta, key] : { std::pair{ ui::kMetaShift, 59 }, { ui::kMetaAlt, 57 }, { ui::kMetaCtrl, 113 }, { ui::kMetaMeta, 117 } })
+                if (metaState & meta) held.push_back(key);
+            if (held.empty()) s.PressKey(keyCode);
+            else s.WithKeysDown(held, [&](test::KeyInjectionScope& with) { with.PressKey(keyCode); });
+        });
+    });
+}
+KILN_API bool kiln_test_node_rotate(kiln_test_node* n, float dx, float dy) {
+    const float d = n->t->ui->Density();
+    return Act(n, [&](auto node) {
+        node.PerformRotaryScrollInput([&](test::RotaryInjectionScope& s) {
+            if (dx != 0) s.RotateToScrollHorizontally(dx * d);
+            if (dy != 0) s.RotateToScrollVertically(dy * d);
+        });
+    });
+}
+KILN_API bool kiln_test_node_drop(kiln_test_node* n, const char* mimeType, const char* text, const char* uri) {
+    return Act(n, [&](auto node) {
+        const ui::Rect at = node.FetchSemanticsNode().boundsInRoot;
+        ui::DragAndDropEvent e;
+        e.mimeTypes = { Text(mimeType) };
+        e.positionInRoot = { (at.left + at.right) / 2, (at.top + at.bottom) / 2 };
+        auto& target = n->t->ui->Owner().DragAndDrop();
+        const auto send = [&](ui::DragAndDropEvent::Action action) { e.action = action; return target.OnDrag(e); };
+        const bool wanted = send(ui::DragAndDropEvent::Action::Started);
+        bool taken = false;
+        if (wanted) {
+            send(ui::DragAndDropEvent::Action::Entered);
+            send(ui::DragAndDropEvent::Action::Location);
+            ui::ClipItem item;
+            if (text) item.text = text;
+            if (uri) item.uri = uri;
+            e.clip = ui::ClipEntry{ { std::move(item) } };
+            taken = send(ui::DragAndDropEvent::Action::Drop);
+        }
+        send(ui::DragAndDropEvent::Action::Ended);
+        if (!taken) throw test::AssertionError("drop: nothing here takes " + Text(mimeType));
+    });
+}
+KILN_API bool kiln_test_swipe_pad(kiln_test* t, kiln_touch_pad_axis axis, kiln_int_size pad, kiln_offset from, kiln_offset to) {
+    return t->Try([&] {
+        t->ui->SendIndirectPointerInput(ui::IndirectPointerEventPrimaryDirectionalMotionAxis(axis), { pad.width, pad.height }, [&](test::IndirectPointerInjectionScope& s) {
+            s.Swipe({ from.x, from.y }, { to.x, to.y });
+        });
+    });
+}
 KILN_API bool kiln_test_node_wait(kiln_test_node* n, int64_t timeoutMs) {
     return n->t->Try([&] {
         n->t->ui->WaitUntil([&] { return !Found(n).empty(); }, timeoutMs, n->what.Description() + " is there");

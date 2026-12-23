@@ -40,6 +40,7 @@ namespace kpp {
         BlurRadiusSpec& end(kiln_offset v) { m_C.end = this->keep().put(v); return *this; }
         BlurRadiusSpec& center(kiln_offset v) { m_C.center = this->keep().put(v); return *this; }
         BlurRadiusSpec& fall_off(float v) { m_C.fall_off = kiln_opt_float{ true, v }; return *this; }
+        BlurRadiusSpec& shader(const kiln_blur_shader* v) { m_C.shader = v; return *this; }
     };
     class RenderEffect : public Builder<kiln_render_effect, kiln_render_effect_init> {
     public:
@@ -957,6 +958,7 @@ namespace kpp {
     public:
         LightPosition& kind(kiln_light_position_kind v) { m_C.kind = v; return *this; }
         LightPosition& offset(kiln_dp_offset v) { m_C.offset = v; return *this; }
+        LightPosition& state(kiln_light_anchor_state* v) { m_C.state = v; return *this; }
     };
     class SurfaceMaterial : public Builder<kiln_surface_material, kiln_surface_material_init> {
     public:
@@ -1056,6 +1058,7 @@ namespace kpp {
     };
     class MarqueeSpacing : public Builder<kiln_marquee_spacing, kiln_marquee_spacing_init> {
     public:
+        MarqueeSpacing& calculate(const kiln_marquee_calculation* v) { m_C.calculate = v; return *this; }
     };
     class MarqueeOptions : public Builder<kiln_marquee_options, kiln_marquee_options_init> {
     public:
@@ -1176,10 +1179,12 @@ namespace kpp {
 
     // Kept for longer than the callback that is running: Kept<kiln_brush> b(brush).
     template<> struct KeptBy<kiln_anim_easing> { static constexpr auto keep = kiln_anim_easing_keep; static constexpr auto free = kiln_anim_easing_free; };
+    template<> struct KeptBy<kiln_blur_shader> { static constexpr auto keep = kiln_blur_shader_keep; static constexpr auto free = kiln_blur_shader_free; };
     template<> struct KeptBy<kiln_brush> { static constexpr auto keep = kiln_brush_keep; static constexpr auto free = kiln_brush_free; };
     template<> struct KeptBy<kiln_decay_spec> { static constexpr auto keep = kiln_decay_spec_keep; static constexpr auto free = kiln_decay_spec_free; };
     template<> struct KeptBy<kiln_indication> { static constexpr auto keep = kiln_indication_keep; static constexpr auto free = kiln_indication_free; };
     template<> struct KeptBy<kiln_input_transformation> { static constexpr auto keep = kiln_input_transformation_keep; static constexpr auto free = kiln_input_transformation_free; };
+    template<> struct KeptBy<kiln_marquee_calculation> { static constexpr auto keep = kiln_marquee_calculation_keep; static constexpr auto free = kiln_marquee_calculation_free; };
     template<> struct KeptBy<kiln_output_transformation> { static constexpr auto keep = kiln_output_transformation_keep; static constexpr auto free = kiln_output_transformation_free; };
     template<> struct KeptBy<kiln_path_effect> { static constexpr auto keep = kiln_path_effect_keep; static constexpr auto free = kiln_path_effect_free; };
     template<> struct KeptBy<kiln_popup_position_provider> { static constexpr auto keep = kiln_popup_position_provider_keep; static constexpr auto free = kiln_popup_position_provider_free; };

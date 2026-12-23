@@ -10,8 +10,8 @@ use std::ptr::{null, null_mut};
 crate::__kiln_callback!(sys::kiln_fn_animation_end, (a0: sys::kiln_animation_end) -> ());
 crate::__kiln_callback!(sys::kiln_fn_appearance, (a0: *mut sys::kiln_appearance) -> ());
 crate::__kiln_callback!(sys::kiln_fn_back_event, (a0: &sys::kiln_back_event) -> ());
-crate::__kiln_callback!(sys::kiln_fn_backdrop_blur, (a0: &mut sys::kiln_backdrop_blur) -> ());
-crate::__kiln_callback!(sys::kiln_fn_blur, (a0: &mut sys::kiln_blur) -> ());
+crate::__kiln_callback!(sys::kiln_fn_backdrop_blur, (a0: &mut sys::kiln_backdrop_blur) -> filled sys::kiln_backdrop_blur);
+crate::__kiln_callback!(sys::kiln_fn_blur, (a0: &mut sys::kiln_blur) -> filled sys::kiln_blur);
 crate::__kiln_callback!(sys::kiln_fn_bool_to_bool, (a0: bool) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_bounds, (a0: *mut sys::kiln_bounds) -> ());
 crate::__kiln_callback!(sys::kiln_fn_cached_drawing, (a0: *mut sys::kiln_cached_drawing) -> ());
@@ -43,7 +43,7 @@ crate::__kiln_callback!(sys::kiln_fn_fn, (a0: sys::kiln_fn) -> ());
 crate::__kiln_callback!(sys::kiln_fn_focus_direction_to_bool, (a0: sys::kiln_focus_direction) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_focus_properties, (a0: *mut sys::kiln_focus_properties) -> ());
 crate::__kiln_callback!(sys::kiln_fn_focus_state, (a0: sys::kiln_focus_state) -> ());
-crate::__kiln_callback!(sys::kiln_fn_graphics_layer_params, (a0: &mut sys::kiln_graphics_layer_params) -> ());
+crate::__kiln_callback!(sys::kiln_fn_graphics_layer_params, (a0: &mut sys::kiln_graphics_layer_params) -> filled sys::kiln_graphics_layer_params);
 crate::__kiln_callback!(sys::kiln_fn_grid_scope, (a0: *mut sys::kiln_grid_scope) -> ());
 crate::__kiln_callback!(sys::kiln_fn_i64, (a0: i64) -> ());
 crate::__kiln_callback!(sys::kiln_fn_i64_to_bool, (a0: i64) -> bool);
@@ -57,7 +57,7 @@ crate::__kiln_callback!(sys::kiln_fn_i64_to_int_size, (a0: i64) -> sys::kiln_int
 crate::__kiln_callback!(sys::kiln_fn_i64_to_offset, (a0: i64) -> sys::kiln_offset);
 crate::__kiln_callback!(sys::kiln_fn_i64_to_rect, (a0: i64) -> sys::kiln_rect);
 crate::__kiln_callback!(sys::kiln_fn_i64_to_size, (a0: i64) -> sys::kiln_size);
-crate::__kiln_callback!(sys::kiln_fn_illumination, (a0: &mut sys::kiln_illumination) -> ());
+crate::__kiln_callback!(sys::kiln_fn_illumination, (a0: &mut sys::kiln_illumination) -> filled sys::kiln_illumination);
 crate::__kiln_callback!(sys::kiln_fn_indirect_pointer_event, (a0: sys::kiln_indirect_pointer_event_type, a1: &sys::kiln_pointer_sample_list) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_insets_context_int_to_int, (a0: &sys::kiln_insets_context, a1: i32) -> i32);
 crate::__kiln_callback!(sys::kiln_fn_int_int, (a0: i32, a1: i32) -> ());
@@ -106,7 +106,7 @@ crate::__kiln_callback!(sys::kiln_fn_rect_size_to_rect, (a0: sys::kiln_rect, a1:
 crate::__kiln_callback!(sys::kiln_fn_rect_to_rect, (a0: sys::kiln_rect) -> sys::kiln_rect);
 crate::__kiln_callback!(sys::kiln_fn_rotary_scroll_event_to_bool, (a0: &sys::kiln_rotary_scroll_event) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_saved_texts_to_i64, (a0: *mut sys::kiln_saved_texts) -> i64);
-crate::__kiln_callback!(sys::kiln_fn_shadow_scope, (a0: &mut sys::kiln_shadow_scope) -> ());
+crate::__kiln_callback!(sys::kiln_fn_shadow_scope, (a0: &mut sys::kiln_shadow_scope) -> filled sys::kiln_shadow_scope);
 crate::__kiln_callback!(sys::kiln_fn_shared_area, (a0: *mut sys::kiln_shared_area) -> ());
 crate::__kiln_callback!(sys::kiln_fn_size_spec, (a0: sys::kiln_int_size, a1: sys::kiln_int_size) -> kept *const sys::kiln_anim_spec);
 crate::__kiln_callback!(sys::kiln_fn_size_to_brush, (a0: sys::kiln_size) -> kept *const sys::kiln_brush);
@@ -147,6 +147,7 @@ pub type AnimatedFloat = sys::kiln_animated_float;
 pub type AnimatedTint = sys::kiln_animated_tint;
 pub type Appearance = sys::kiln_appearance;
 pub type AttachedDevices = sys::kiln_attached_devices;
+pub type BlurShader = sys::kiln_blur_shader;
 pub type Bounds = sys::kiln_bounds;
 pub type BringIntoViewRequester = sys::kiln_bring_into_view_requester;
 pub type BringIntoViewSpec = sys::kiln_bring_into_view_spec;
@@ -179,6 +180,7 @@ pub type LightAnchorState = sys::kiln_light_anchor_state;
 pub type LoadedImage = sys::kiln_loaded_image;
 pub type LoadedImageScope = sys::kiln_loaded_image_scope;
 pub type LookaheadArea = sys::kiln_lookahead_area;
+pub type MarqueeCalculation = sys::kiln_marquee_calculation;
 pub type Measurables = sys::kiln_measurables;
 pub type MeshGradient = sys::kiln_mesh_gradient;
 pub type MovableContent = sys::kiln_movable_content;
@@ -321,6 +323,7 @@ built! { BlurRadiusSpec kiln_blur_radius_spec kiln_blur_radius_spec_init
     pub fn end(mut self, v: sys::kiln_offset) -> Self { self.0.end = self.1.put(v); self }
     pub fn center(mut self, v: sys::kiln_offset) -> Self { self.0.center = self.1.put(v); self }
     pub fn fall_off(mut self, v: impl Num) -> Self { self.0.fall_off = sys::kiln_opt_float { set: true, value: v.num() }; self }
+    pub fn shader(mut self, v: impl crate::Handle<sys::kiln_blur_shader>) -> Self { self.0.shader = v.hold(&mut self.1); self }
 }
 built! { BlurStop kiln_blur_stop kiln_blur_stop_init
     pub fn fraction(mut self, v: impl Num) -> Self { self.0.fraction = v.num(); self }
@@ -704,6 +707,7 @@ built! { Light kiln_light kiln_light_init
 built! { LightPosition kiln_light_position kiln_light_position_init
     pub fn kind(mut self, v: impl Into<sys::kiln_light_position_kind>) -> Self { self.0.kind = v.into(); self }
     pub fn offset(mut self, v: impl crate::Coords<sys::kiln_dp_offset>) -> Self { self.0.offset = v.coords(); self }
+    pub fn state(mut self, v: *mut sys::kiln_light_anchor_state) -> Self { self.0.state = v; self }
 }
 built! { LineBreak kiln_line_break kiln_line_break_init
     pub fn strategy(mut self, v: u8) -> Self { self.0.strategy = v; self }
@@ -768,6 +772,7 @@ built! { MarqueeOptions kiln_marquee_options kiln_marquee_options_init
     pub fn velocity(mut self, v: impl Num) -> Self { self.0.velocity = v.num(); self }
 }
 built! { MarqueeSpacing kiln_marquee_spacing kiln_marquee_spacing_init
+    pub fn calculate(mut self, v: impl crate::Handle<sys::kiln_marquee_calculation>) -> Self { self.0.calculate = v.hold(&mut self.1); self }
 }
 built! { MeasureTextOptions kiln_measure_text_options kiln_measure_text_options_init
     pub fn overflow(mut self, v: impl Into<sys::kiln_text_overflow>) -> Self { self.0.overflow = v.into(); self }
@@ -1682,14 +1687,14 @@ pub trait MoreSettings: Chain {
     fn background_brush_with(self, brush: impl crate::Handle<sys::kiln_brush>, shape: impl Into<Shape>, alpha: impl Num) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_background_brush(m, brush.hold(&mut keep), keep.shape(shape), alpha.num()) as *mut _ }) }
     fn background_brush(self, brush: impl crate::Handle<sys::kiln_brush>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_background_brush(m, brush.hold(&mut keep), null(), 1.0) as *mut _ }) }
     fn graphics_layer(self, p: impl Into<crate::GraphicsLayerParams>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_graphics_layer(m, keep.built(p)) as *mut _ }) }
-    fn graphics_layer_scoped<R: crate::elements::Shown>(self, block: impl FnMut(&mut sys::kiln_graphics_layer_params) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_graphics_layer_scoped(m, block.into_callback()) as *mut _ }) }
+    fn graphics_layer_scoped<R: crate::elements::Filled<sys::kiln_graphics_layer_params>>(self, block: impl FnMut(&mut sys::kiln_graphics_layer_params) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_graphics_layer_scoped(m, block.into_callback()) as *mut _ }) }
     fn colored_shadow_with(self, elevation: impl Num, shape: impl Into<Shape>, clip: Option<bool>, ambient_color: sys::kiln_color, spot_color: sys::kiln_color) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_colored_shadow(m, elevation.num(), keep.shape(shape), clip.map_or(Default::default(), |value| sys::kiln_opt_bool { set: true, value }), ambient_color, spot_color) as *mut _ }) }
     fn colored_shadow(self, elevation: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_colored_shadow(m, elevation.num(), null(), Default::default(), Default::default(), Default::default()) as *mut _ }) }
     fn blur_xy_with(self, radius_x: impl Num, radius_y: impl Num, edge_treatment: impl Into<crate::BlurredEdgeTreatment>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_blur_xy(m, radius_x.num(), radius_y.num(), keep.built(edge_treatment)) as *mut _ }) }
     fn blur_xy(self, radius_x: impl Num, radius_y: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_blur_xy(m, radius_x.num(), radius_y.num(), null()) as *mut _ }) }
     fn blur_by_with(self, spec: impl Into<crate::BlurRadiusSpec>, edge_treatment: impl Into<crate::BlurredEdgeTreatment>, alpha: impl Num, grain_intensity: impl Num) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_blur_by(m, keep.built(spec), keep.built(edge_treatment), alpha.num(), grain_intensity.num()) as *mut _ }) }
     fn blur_by(self, spec: impl Into<crate::BlurRadiusSpec>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_blur_by(m, keep.built(spec), null(), 1.0, 0.0) as *mut _ }) }
-    fn blur_scoped<R: crate::elements::Shown>(self, block: impl FnMut(&mut sys::kiln_blur) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_blur_scoped(m, block.into_callback()) as *mut _ }) }
+    fn blur_scoped<R: crate::elements::Filled<sys::kiln_blur>>(self, block: impl FnMut(&mut sys::kiln_blur) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_blur_scoped(m, block.into_callback()) as *mut _ }) }
     fn blur_with(self, radius: impl Num, edge_treatment: impl Into<crate::BlurredEdgeTreatment>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_blur(m, radius.num(), keep.built(edge_treatment)) as *mut _ }) }
     fn blur(self, radius: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_blur(m, radius.num(), null()) as *mut _ }) }
     fn backdrop_blur_xy_with(self, radius_x: impl Num, radius_y: impl Num, edge_treatment: impl Into<crate::BlurredEdgeTreatment>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_backdrop_blur_xy(m, radius_x.num(), radius_y.num(), keep.built(edge_treatment)) as *mut _ }) }
@@ -1698,7 +1703,7 @@ pub trait MoreSettings: Chain {
     fn backdrop_blur(self, radius: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_backdrop_blur(m, radius.num(), null()) as *mut _ }) }
     fn backdrop_blur_by_with(self, spec: impl Into<crate::BlurRadiusSpec>, edge_treatment: impl Into<crate::BlurredEdgeTreatment>, grain_intensity: impl Num) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_backdrop_blur_by(m, keep.built(spec), keep.built(edge_treatment), grain_intensity.num()) as *mut _ }) }
     fn backdrop_blur_by(self, spec: impl Into<crate::BlurRadiusSpec>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_backdrop_blur_by(m, keep.built(spec), null(), 0.0) as *mut _ }) }
-    fn backdrop_blur_scoped<R: crate::elements::Shown>(self, block: impl FnMut(&mut sys::kiln_backdrop_blur) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_backdrop_blur_scoped(m, block.into_callback()) as *mut _ }) }
+    fn backdrop_blur_scoped<R: crate::elements::Filled<sys::kiln_backdrop_blur>>(self, block: impl FnMut(&mut sys::kiln_backdrop_blur) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_backdrop_blur_scoped(m, block.into_callback()) as *mut _ }) }
     fn clip_to_bounds(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_clip_to_bounds(m) as *mut _ }) }
     fn animate_content_size_with(self, spec: impl crate::Handle<sys::kiln_anim_spec>, alignment: crate::Alignment, finished_listener: impl IntoCallback<sys::kiln_fn_int_size_int_size>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_animate_content_size(m, spec.hold(&mut keep), alignment.c(), finished_listener.into_callback()) as *mut _ }) }
     fn animate_content_size(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_animate_content_size(m, null(), crate::Alignment::TopStart.c(), Default::default()) as *mut _ }) }
@@ -1806,8 +1811,8 @@ pub trait MoreSettings: Chain {
     #[track_caller] fn scrollable_2d(self, state: *mut sys::kiln_scrollable_2d_state) -> Self { let key = crate::here(); self.__c(|m| unsafe { sys::kiln_mod_scrollable_2d(key, m, state, null()) as *mut _ }) }
     fn illuminate_with(self, lights: impl IntoIterator<Item = crate::Light>, surface_material: impl Into<crate::SurfaceMaterial>, surface_geometry_spec: impl Into<crate::SurfaceGeometrySpec>, blend_mode: impl Into<sys::kiln_blend_mode>) -> Self { let mut keep = Keep::default(); let lights = keep.all(lights); self.__c(|m| unsafe { sys::kiln_mod_illuminate(m, lights.0, lights.1, keep.built(surface_material), keep.built(surface_geometry_spec), blend_mode.into()) as *mut _ }) }
     fn illuminate(self, lights: impl IntoIterator<Item = crate::Light>, surface_material: impl Into<crate::SurfaceMaterial>, surface_geometry_spec: impl Into<crate::SurfaceGeometrySpec>) -> Self { let mut keep = Keep::default(); let lights = keep.all(lights); self.__c(|m| unsafe { sys::kiln_mod_illuminate(m, lights.0, lights.1, keep.built(surface_material), keep.built(surface_geometry_spec), sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_OVER) as *mut _ }) }
-    fn illuminate_scoped_with<R: crate::elements::Shown>(self, block: impl FnMut(&mut sys::kiln_illumination) -> R + 'static, blend_mode: impl Into<sys::kiln_blend_mode>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_illuminate_scoped(m, block.into_callback(), blend_mode.into()) as *mut _ }) }
-    fn illuminate_scoped<R: crate::elements::Shown>(self, block: impl FnMut(&mut sys::kiln_illumination) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_illuminate_scoped(m, block.into_callback(), sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_OVER) as *mut _ }) }
+    fn illuminate_scoped_with<R: crate::elements::Filled<sys::kiln_illumination>>(self, block: impl FnMut(&mut sys::kiln_illumination) -> R + 'static, blend_mode: impl Into<sys::kiln_blend_mode>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_illuminate_scoped(m, block.into_callback(), blend_mode.into()) as *mut _ }) }
+    fn illuminate_scoped<R: crate::elements::Filled<sys::kiln_illumination>>(self, block: impl FnMut(&mut sys::kiln_illumination) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_illuminate_scoped(m, block.into_callback(), sys::kiln_blend_mode::KILN_BLEND_MODE_SRC_OVER) as *mut _ }) }
     fn light_anchor(self, state: *mut sys::kiln_light_anchor_state) -> Self { self.__c(|m| unsafe { sys::kiln_mod_light_anchor(m, state) as *mut _ }) }
     fn flex<R: crate::elements::Shown>(self, config: impl FnMut(*mut sys::kiln_flex_scope) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_flex(m, config.into_callback()) as *mut _ }) }
     fn focusable_as_with(self, f: impl Into<sys::kiln_focusability>, on_focus_change: impl IntoCallback<sys::kiln_fn_focus_state>, interaction_source: impl crate::Handle<sys::kiln_interaction_source>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_focusable_as(m, f.into(), on_focus_change.into_callback(), interaction_source.hold(&mut keep)) as *mut _ }) }
@@ -1849,9 +1854,9 @@ pub trait MoreSettings: Chain {
     fn progress_semantics(self, value: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_progress_semantics(m, value.num(), 0.0, 1.0, 0) as *mut _ }) }
     fn busy_semantics(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_busy_semantics(m) as *mut _ }) }
     fn drop_shadow(self, shape: impl Into<Shape>, shadow: impl Into<crate::Shadow>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_drop_shadow(m, keep.shape(shape), keep.built(shadow)) as *mut _ }) }
-    fn drop_shadow_scoped<R: crate::elements::Shown>(self, shape: impl Into<Shape>, block: impl FnMut(&mut sys::kiln_shadow_scope) -> R + 'static) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_drop_shadow_scoped(m, keep.shape(shape), block.into_callback()) as *mut _ }) }
+    fn drop_shadow_scoped<R: crate::elements::Filled<sys::kiln_shadow_scope>>(self, shape: impl Into<Shape>, block: impl FnMut(&mut sys::kiln_shadow_scope) -> R + 'static) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_drop_shadow_scoped(m, keep.shape(shape), block.into_callback()) as *mut _ }) }
     fn inner_shadow(self, shape: impl Into<Shape>, shadow: impl Into<crate::Shadow>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_inner_shadow(m, keep.shape(shape), keep.built(shadow)) as *mut _ }) }
-    fn inner_shadow_scoped<R: crate::elements::Shown>(self, shape: impl Into<Shape>, block: impl FnMut(&mut sys::kiln_shadow_scope) -> R + 'static) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_inner_shadow_scoped(m, keep.shape(shape), block.into_callback()) as *mut _ }) }
+    fn inner_shadow_scoped<R: crate::elements::Filled<sys::kiln_shadow_scope>>(self, shape: impl Into<Shape>, block: impl FnMut(&mut sys::kiln_shadow_scope) -> R + 'static) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_inner_shadow_scoped(m, keep.shape(shape), block.into_callback()) as *mut _ }) }
     fn handwriting_detector(self, callback: impl IntoCallback<sys::kiln_fn>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_handwriting_detector(m, callback.into_callback()) as *mut _ }) }
     fn handwriting_handler(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_handwriting_handler(m) as *mut _ }) }
 }
@@ -1902,10 +1907,12 @@ impl crate::Draw {
 }
 
 crate::__kiln_kept! { sys::kiln_anim_easing, kiln_anim_easing_keep, kiln_anim_easing_free }
+crate::__kiln_kept! { sys::kiln_blur_shader, kiln_blur_shader_keep, kiln_blur_shader_free }
 crate::__kiln_kept! { sys::kiln_brush, kiln_brush_keep, kiln_brush_free }
 crate::__kiln_kept! { sys::kiln_decay_spec, kiln_decay_spec_keep, kiln_decay_spec_free }
 crate::__kiln_kept! { sys::kiln_indication, kiln_indication_keep, kiln_indication_free }
 crate::__kiln_kept! { sys::kiln_input_transformation, kiln_input_transformation_keep, kiln_input_transformation_free }
+crate::__kiln_kept! { sys::kiln_marquee_calculation, kiln_marquee_calculation_keep, kiln_marquee_calculation_free }
 crate::__kiln_kept! { sys::kiln_output_transformation, kiln_output_transformation_keep, kiln_output_transformation_free }
 crate::__kiln_kept! { sys::kiln_path_effect, kiln_path_effect_keep, kiln_path_effect_free }
 crate::__kiln_kept! { sys::kiln_popup_position_provider, kiln_popup_position_provider_keep, kiln_popup_position_provider_free }
@@ -3694,8 +3701,8 @@ impl LayoutByRules {
     pub fn rules(mut self, v: impl Into<crate::LayoutRules>) -> Self { self.rules = self.keep.built(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
-pub fn place_in_layer_with<R: crate::elements::Shown>(scope: crate::Placement, placeable: crate::Placeable, x: i32, y: i32, block: impl FnMut(&mut sys::kiln_graphics_layer_params) -> R + 'static, z: impl Num) { unsafe { sys::kiln_place_in_layer(scope.0, placeable.0, x, y, block.into_callback(), z.num()) } }
-pub fn place_in_layer<R: crate::elements::Shown>(scope: crate::Placement, placeable: crate::Placeable, x: i32, y: i32, block: impl FnMut(&mut sys::kiln_graphics_layer_params) -> R + 'static) { unsafe { sys::kiln_place_in_layer(scope.0, placeable.0, x, y, block.into_callback(), 0.0) } }
+pub fn place_in_layer_with<R: crate::elements::Filled<sys::kiln_graphics_layer_params>>(scope: crate::Placement, placeable: crate::Placeable, x: i32, y: i32, block: impl FnMut(&mut sys::kiln_graphics_layer_params) -> R + 'static, z: impl Num) { unsafe { sys::kiln_place_in_layer(scope.0, placeable.0, x, y, block.into_callback(), z.num()) } }
+pub fn place_in_layer<R: crate::elements::Filled<sys::kiln_graphics_layer_params>>(scope: crate::Placement, placeable: crate::Placeable, x: i32, y: i32, block: impl FnMut(&mut sys::kiln_graphics_layer_params) -> R + 'static) { unsafe { sys::kiln_place_in_layer(scope.0, placeable.0, x, y, block.into_callback(), 0.0) } }
 #[track_caller] pub fn remember_slot_state_with(reused: i32) -> *mut sys::kiln_slot_state { unsafe { sys::kiln_remember_slot_state(crate::here(), reused) } }
 #[track_caller] pub fn remember_slot_state() -> *mut sys::kiln_slot_state { unsafe { sys::kiln_remember_slot_state(crate::here(), 0) } }
 element! { SubcomposeLayout subcompose_layout(measure: impl FnMut(crate::Measure, *mut sys::kiln_slot, sys::kiln_int_constraints) -> crate::MeasureResult + 'static) |keep| { measure: sys::kiln_fn_measure_slots = measure.into_callback() }

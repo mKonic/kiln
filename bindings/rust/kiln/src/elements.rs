@@ -126,6 +126,11 @@ impl Keep {
     }
 }
 
+/// What a closure that sets a struct's fields may end with: nothing, or the struct with its settings.
+#[doc(hidden)]
+pub trait Filled<C> { type Kept: 'static; fn __fill(self, c: &mut C) -> Self::Kept; }
+impl<C> Filled<C> for () { type Kept = (); fn __fill(self, _: &mut C) {} }
+
 /// What a closure may give where kiln takes a pointer: the pointer, or what owns it.
 #[doc(hidden)]
 pub trait Answer<T> { type Kept: 'static; fn __answer(self) -> (T, Self::Kept); }
@@ -170,6 +175,10 @@ macro_rules! __kiln_built {
             fn parts(self) -> (Self::C, $crate::elements::Keep) { (self.0, self.1) }
         }
         impl $crate::elements::CStruct for $crate::sys::$c {}
+        impl $crate::elements::Filled<$crate::sys::$c> for $name {
+            type Kept = $crate::elements::Keep;
+            fn __fill(self, c: &mut $crate::sys::$c) -> $crate::elements::Keep { *c = self.0; self.1 }
+        }
         impl $crate::elements::Answer<*const $crate::sys::$c> for $name {
             type Kept = (Box<$crate::sys::$c>, $crate::elements::Keep);
             fn __answer(self) -> (*const $crate::sys::$c, Self::Kept) { let c = Box::new(self.0); (&*c, (c, self.1)) }

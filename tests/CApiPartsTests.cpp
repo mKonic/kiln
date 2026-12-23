@@ -1,6 +1,7 @@
 // Navigation, the database, paging, constraint layouts and view models from C (capi/CApiParts.c)
 // and kiln++ (capi/KilnppParts.cpp).
 #include "Check.h"
+#include "capi/LooksScreen.h"
 #include "capi/LanguageScreen.h"
 #include "capi/SystemScreen.h"
 #include "capi/ExtrasScreen.h"
@@ -54,6 +55,7 @@ void kpp_motion_screen();
 void kpp_drawing_screen();
 void kpp_text_screen();
 void kpp_style_screen();
+void kpp_looks_screen();
 void kpp_layout_screen();
 void kpp_scroll_screen();
 void kpp_detail_screen();
@@ -251,6 +253,7 @@ TEST(KilnppDrawing) { CheckDrawingScreen(kpp_drawing_screen); }
 TEST(KilnppEditingAndStylingText) { CheckTextScreen(kpp_text_screen); }
 
 TEST(KilnppStyles) { CheckStyleScreen(kpp_style_screen); }
+TEST(KilnppLooks) { CheckLooksScreen(kpp_looks_screen); }
 
 TEST(KilnppLayouts) { CheckLayoutScreen(kpp_layout_screen); }
 TEST(KilnppScrolling) { CheckScrollScreen(kpp_scroll_screen); }

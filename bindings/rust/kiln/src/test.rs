@@ -148,6 +148,12 @@ impl Test {
     pub fn start_clock(&self) { unsafe { sys::kiln_test_set_clock_stopped(self.t, false) } }
     #[track_caller]
     pub fn advance(&self, ms: i64) { self.check(unsafe { sys::kiln_test_advance(self.t, ms) }) }
+    /// A finger's way across a touch pad beside the screen, of this size and in its own pixels, for what has the focus.
+    #[track_caller]
+    pub fn swipe_pad(&self, axis: impl Into<sys::kiln_touch_pad_axis>, pad: (i32, i32), from: (f32, f32), to: (f32, f32)) {
+        let at = |(x, y)| sys::kiln_offset { x, y };
+        self.check(unsafe { sys::kiln_test_swipe_pad(self.t, axis.into(), sys::kiln_int_size { width: pad.0, height: pad.1 }, at(from), at(to)) })
+    }
     /// For what another thread does; up to 5 seconds.
     #[track_caller]
     pub fn wait_until(&self, condition: impl FnMut() -> bool + 'static) {
@@ -225,6 +231,27 @@ impl<'t> Node<'t> {
     /// The keyboard's action key, which the field names with `ime_action`: Search, Done, ...
     #[track_caller]
     pub fn submit(self) -> Self { self.act(unsafe { sys::kiln_test_node_submit(self.n) }) }
+    /// Presses a key and lets it go, for what has the focus: one of Android's `KEYCODE_*` numbers.
+    #[track_caller]
+    pub fn press_key(self, key_code: i32) -> Self { self.press_key_with(key_code, 0) }
+    /// The same with Shift (0x1), Alt (0x2) or Ctrl (0x1000) held.
+    #[track_caller]
+    pub fn press_key_with(self, key_code: i32, meta_state: u32) -> Self { self.act(unsafe { sys::kiln_test_node_press_key(self.n, key_code, meta_state) }) }
+    /// Turns a watch's dial, for what has the focus: how far that scrolls, in dp.
+    #[track_caller]
+    pub fn rotate(self, dx: f32, dy: f32) -> Self { self.act(unsafe { sys::kiln_test_node_rotate(self.n, dx, dy) }) }
+    /// Drops a text on it.
+    #[track_caller]
+    pub fn drop_text(self, text: &str) -> Self {
+        let text = CString::new(text).unwrap();
+        self.act(unsafe { sys::kiln_test_node_drop(self.n, c"text/plain".as_ptr(), text.as_ptr(), std::ptr::null()) })
+    }
+    /// Drops what is at this address on it, as a picture: `drop_uri("image/png", "content://picture")`.
+    #[track_caller]
+    pub fn drop_uri(self, mime_type: &str, uri: &str) -> Self {
+        let (mime_type, uri) = (CString::new(mime_type).unwrap(), CString::new(uri).unwrap());
+        self.act(unsafe { sys::kiln_test_node_drop(self.n, mime_type.as_ptr(), std::ptr::null(), uri.as_ptr()) })
+    }
     /// Until it is there: for what another thread brings, up to 5 seconds.
     #[track_caller]
     pub fn wait(self) -> Self { self.act(unsafe { sys::kiln_test_node_wait(self.n, PATIENCE) }) }

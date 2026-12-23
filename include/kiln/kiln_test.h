@@ -106,6 +106,15 @@ KILN_API bool kiln_test_node_type(kiln_test_node* n, const char* text);
 KILN_API bool kiln_test_node_set_text(kiln_test_node* n, const char* text);
 /* The keyboard's action key, which the field names with ime_action: Search, Done, ... */
 KILN_API bool kiln_test_node_submit(kiln_test_node* n);
+/* Presses a key and lets it go, for what has the focus: one of Android's AKEYCODE_* numbers, with the AMETA_* that are
+ * held (Shift 0x1, Alt 0x2, Ctrl 0x1000). */
+KILN_API bool kiln_test_node_press_key(kiln_test_node* n, int32_t key_code, uint32_t meta_state);
+/* Turns a watch's dial, for what has the focus: how far that scrolls, in dp. */
+KILN_API bool kiln_test_node_rotate(kiln_test_node* n, float dx, float dy);
+/* Drops this text on it, or what is at this address (the other is NULL). */
+KILN_API bool kiln_test_node_drop(kiln_test_node* n, const char* mime_type, const char* text, const char* uri);
+/* A finger's way across a touch pad beside the screen, of this size and in its own pixels, for what has the focus. */
+KILN_API bool kiln_test_swipe_pad(kiln_test* t, kiln_touch_pad_axis axis, kiln_int_size pad, kiln_offset from, kiln_offset to);
 /* Until it is there, or no longer is: real time, up to timeout_ms. */
 KILN_API bool kiln_test_node_wait(kiln_test_node* n, int64_t timeout_ms);
 KILN_API bool kiln_test_node_wait_gone(kiln_test_node* n, int64_t timeout_ms);
