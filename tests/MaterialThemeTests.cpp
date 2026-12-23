@@ -16260,3 +16260,30 @@ TEST(SegmentedButtonsWithoutAShapeTakeTheOneOfTheirPlace) {
     rt::Composition::RecomposeAll(); h.owner.MeasureAndLayout({ 300, 300 });
     CHECK_EQ(corners(), std::string("()"));
 }
+
+// kiln: where Compose requires shapes, what gives none (C, kiln++, Rust) gets the usual ones.
+TEST(ItemsWithoutShapesHaveTheUsualOnes) {
+    for (int variant = 0; variant < 7; ++variant) {
+        Harness h;
+        h.Run([&] { MaterialTheme([&] { Column({}, [&] {
+            const auto content = [] { Box(SizeMod({}, 40_dp, 20_dp)); };
+            const kiln::Function<void()> click = [] {};
+            const kiln::Function<void(bool)> change = [](bool) {};
+            if (variant == 0) SegmentedListItem(ListItemShapes{}, {}, {}, content);
+            if (variant == 1) SegmentedListItem(click, ListItemShapes{}, {}, {}, content);
+            if (variant == 2) SegmentedListItem(true, click, ListItemShapes{}, {}, {}, content);
+            if (variant == 3) SegmentedListItem(true, change, ListItemShapes{}, {}, {}, content);
+            if (variant == 4) DropdownMenuGroup(MenuGroupShapes{}, {}, {}, content);
+            if (variant == 5) SelectableDropdownMenuItem(true, click, content, MenuItemShapes{}, {}, {}, {});
+            if (variant == 6) CheckableDropdownMenuItem(false, change, content, MenuItemShapes{}, {}, {}, {});
+        }); }); });
+        const auto tree = h.owner.BuildSemanticsTree();
+        std::shared_ptr<const gfx::Shape> shape;
+        const auto find = [&](auto& self, const auto& node) -> void {
+            if (!shape) shape = node.config.shape;
+            for (const auto& child : node.children) self(self, child);
+        };
+        find(find, tree);
+        CHECK(shape && shape != RectangleShape());
+    }
+}

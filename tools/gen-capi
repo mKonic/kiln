@@ -323,6 +323,29 @@ OMITTED_FIELDS = {
 }
 
 
+# Settings of a shared options struct that some of its functions do not use: kiln++ and Rust do not have them there, and the C header says so.
+UNUSED_FIELDS = {
+    'kiln_m3_icon_button': ('border',),
+    'kiln_m3_icon_toggle_button': ('border',),
+    'kiln_m3_suggestion_chip': ('trailing_icon',),
+    'kiln_m3_elevated_suggestion_chip': ('trailing_icon',),
+    'kiln_m3_filter_chip': ('avatar',),
+    'kiln_m3_elevated_filter_chip': ('avatar',),
+    'kiln_m3_center_aligned_top_app_bar': ('title_horizontal_alignment',),
+    'kiln_m3_medium_top_app_bar': ('subtitle', 'title_horizontal_alignment'),
+    'kiln_m3_large_top_app_bar': ('subtitle', 'title_horizontal_alignment'),
+    'kiln_m3_two_rows_top_app_bar': ('subtitle',),
+    'kiln_m3_docked_search_bar': ('window_insets',),
+    'kiln_m3_dropdown_menu_item_shape': ('selected_leading_icon',),
+    'kiln_m3_slider_centered_track': ('enable_corner_shrinking',),
+    'kiln_m3_range_slider_track': ('enable_corner_shrinking',),
+    'kiln_m3_segmented_list_item': ('shapes',),
+    'kiln_m3_segmented_list_item_on_click': ('shapes',),
+    'kiln_m3_segmented_list_item_selected': ('shapes',),
+    'kiln_m3_segmented_list_item_checked': ('shapes',),
+}
+
+
 # One word for one thing (design/c-api-rules.md), whatever the C++ says.
 WORDS = {'millis': 'ms', 'micros': 'us', 'nanos': 'ns', 'maximum': 'max', 'minimum': 'min', 'milliseconds': 'ms', 'picture': 'image', 'pictures': 'images', 'blob': 'bytes'}
 # Fields asked for something are `x_by`, and what gives it is not a `provider`.
@@ -1828,6 +1851,8 @@ class Generator:
             if g != group:
                 out.append(f'/* {g} */')
                 group = g
+            if unused := UNUSED_FIELDS.get(decl.split('(')[0].split()[-1]):
+                out.append(f'/* Of the options, this does not use {" and ".join(unused)}. */')
             out.append(decl)
         out += ['', '#ifdef __cplusplus', '}', '#endif', '', '#endif', '']
         return '\n'.join(out)
@@ -2226,9 +2251,12 @@ class Generator:
             or t == 'kiln_int_offset'
 
     @staticmethod
-    def option_fields(structs, bare):
+    def option_fields(structs, bare, function=None):
         """An options struct's settings: (type, name, whether it is a list with a <name>_count)."""
-        of = [f for f in structs[bare] if f[1] != 'size']
+        unused = UNUSED_FIELDS.get(function, ())
+        if wrong := set(unused) - {n for _, n in structs[bare]}:
+            sys.exit(f'UNUSED_FIELDS: {function} has no {", ".join(sorted(wrong))}')
+        of = [f for f in structs[bare] if f[1] != 'size' and f[1] not in unused]
         counted = {a[1] for a, b in zip(of, of[1:]) if b == ('size_t', a[1] + '_count')}
         return [(t, n, n in counted) for t, n in of if n.removesuffix('_count') not in counted or n in counted]
 
@@ -2393,7 +2421,7 @@ class Generator:
                 if bare in structs and re.search('_(options|args|properties)$', bare):
                     fields.append(f'{rn}: sys::{bare} = init(sys::{bare}_init)')
                     call.append(f'&s.{rn}')
-                    for ft, fn, counted in self.option_fields(structs, bare):
+                    for ft, fn, counted in self.option_fields(structs, bare, name):
                         slot = f'{rn}.{fn}_' if fn in RUST_RESERVED else f'{rn}.{fn}'      # as bindgen names it
                         if counted:
                             list_method(fn, ft, slot, f'{rn}.{fn}_count')
@@ -2508,7 +2536,7 @@ class Generator:
                     fields.append(f'{bare} {slot};')
                     setup.append(f'{bare}_init(&{slot});')
                     call.append(f'&{slot}')
-                    for ft, fn, counted in self.option_fields(structs, bare):
+                    for ft, fn, counted in self.option_fields(structs, bare, name):
                         if counted and item_type(ft) in self.builders():
                             methods.append(f'        {cls}& {ident(fn)}(kpp::BuiltList<{item_type(ft)}> v) {{ {slot}.{fn}_count = v.size(); '
                                            f'{slot}.{fn} = this->m_Keep.put(std::move(v))->data(); return *this; }}')

@@ -961,7 +961,6 @@ impl CenterAlignedTopAppBar {
     pub fn navigation_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.navigation_icon, v.into_callback()); self }
     pub fn actions(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.actions, v.into_callback()); self }
     pub fn subtitle(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.subtitle, v.into_callback()); self }
-    pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
     pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
@@ -971,10 +970,8 @@ impl CenterAlignedTopAppBar {
 element! { MediumTopAppBar medium_top_app_bar(title: impl IntoCallback<sys::kiln_fn>) |keep| { title: sys::kiln_fn = title.into_callback(), options: sys::kiln_m3_two_rows_top_app_bar_options = init(sys::kiln_m3_two_rows_top_app_bar_options_init) }
     |s| sys::kiln_m3_medium_top_app_bar(s.key, s.title, s.modifier.raw(), &s.options) }
 impl MediumTopAppBar {
-    pub fn subtitle(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.subtitle, v.into_callback()); self }
     pub fn navigation_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.navigation_icon, v.into_callback()); self }
     pub fn actions(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.actions, v.into_callback()); self }
-    pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
     pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
@@ -997,10 +994,8 @@ impl MediumFlexibleTopAppBar {
 element! { LargeTopAppBar large_top_app_bar(title: impl IntoCallback<sys::kiln_fn>) |keep| { title: sys::kiln_fn = title.into_callback(), options: sys::kiln_m3_two_rows_top_app_bar_options = init(sys::kiln_m3_two_rows_top_app_bar_options_init) }
     |s| sys::kiln_m3_large_top_app_bar(s.key, s.title, s.modifier.raw(), &s.options) }
 impl LargeTopAppBar {
-    pub fn subtitle(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.subtitle, v.into_callback()); self }
     pub fn navigation_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.navigation_icon, v.into_callback()); self }
     pub fn actions(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.actions, v.into_callback()); self }
-    pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
     pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
@@ -1023,7 +1018,6 @@ impl LargeFlexibleTopAppBar {
 element! { TwoRowsTopAppBar two_rows_top_app_bar(title: impl IntoCallback<sys::kiln_fn_bool>, subtitle: impl IntoCallback<sys::kiln_fn_bool>) |keep| { title: sys::kiln_fn_bool = title.into_callback(), subtitle: sys::kiln_fn_bool = subtitle.into_callback(), options: sys::kiln_m3_two_rows_top_app_bar_options = init(sys::kiln_m3_two_rows_top_app_bar_options_init) }
     |s| sys::kiln_m3_two_rows_top_app_bar(s.key, s.title, s.modifier.raw(), s.subtitle, &s.options) }
 impl TwoRowsTopAppBar {
-    pub fn subtitle_option(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.subtitle, v.into_callback()); self }
     pub fn navigation_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.navigation_icon, v.into_callback()); self }
     pub fn actions(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.actions, v.into_callback()); self }
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
@@ -1085,7 +1079,6 @@ impl IconButton {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn shapes(mut self, v: sys::kiln_m3_icon_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -1133,7 +1126,6 @@ impl IconToggleButton {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn shapes(mut self, v: sys::kiln_m3_icon_toggle_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_toggle_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -1757,7 +1749,6 @@ impl SuggestionChip {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
-    pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_chip_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_chip_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_chip_elevation { set: true, value: self.keep.put(v) }; self }
@@ -1772,7 +1763,6 @@ impl ElevatedSuggestionChip {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
-    pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_chip_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_chip_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_chip_elevation { set: true, value: self.keep.put(v) }; self }
@@ -1788,7 +1778,6 @@ impl FilterChip {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
-    pub fn avatar(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.avatar, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn shapes(mut self, v: sys::kiln_m3_chip_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_selectable_chip_colors) -> Self { self.options.colors = self.keep.put(v); self }
@@ -1805,7 +1794,6 @@ impl ElevatedFilterChip {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
-    pub fn avatar(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.avatar, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn shapes(mut self, v: sys::kiln_m3_chip_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_selectable_chip_colors) -> Self { self.options.colors = self.keep.put(v); self }
@@ -2575,7 +2563,6 @@ impl SegmentedListItem {
     pub fn overline_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.overline_content, v.into_callback()); self }
     pub fn supporting_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_content, v.into_callback()); self }
     pub fn vertical_alignment(mut self, v: impl IntoCallback<sys::kiln_m3_fn_int_int_to_int>) -> Self { put(&mut self.options.vertical_alignment, v.into_callback()); self }
-    pub fn shapes_option(mut self, v: sys::kiln_m3_list_item_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_list_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_list_item_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
@@ -2595,7 +2582,6 @@ impl SegmentedListItemOnClick {
     pub fn overline_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.overline_content, v.into_callback()); self }
     pub fn supporting_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_content, v.into_callback()); self }
     pub fn vertical_alignment(mut self, v: impl IntoCallback<sys::kiln_m3_fn_int_int_to_int>) -> Self { put(&mut self.options.vertical_alignment, v.into_callback()); self }
-    pub fn shapes_option(mut self, v: sys::kiln_m3_list_item_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_list_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_list_item_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
@@ -2615,7 +2601,6 @@ impl SegmentedListItemSelected {
     pub fn overline_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.overline_content, v.into_callback()); self }
     pub fn supporting_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_content, v.into_callback()); self }
     pub fn vertical_alignment(mut self, v: impl IntoCallback<sys::kiln_m3_fn_int_int_to_int>) -> Self { put(&mut self.options.vertical_alignment, v.into_callback()); self }
-    pub fn shapes_option(mut self, v: sys::kiln_m3_list_item_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_list_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_list_item_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
@@ -2635,7 +2620,6 @@ impl SegmentedListItemChecked {
     pub fn overline_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.overline_content, v.into_callback()); self }
     pub fn supporting_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_content, v.into_callback()); self }
     pub fn vertical_alignment(mut self, v: impl IntoCallback<sys::kiln_m3_fn_int_int_to_int>) -> Self { put(&mut self.options.vertical_alignment, v.into_callback()); self }
-    pub fn shapes_option(mut self, v: sys::kiln_m3_list_item_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_list_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_list_item_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
@@ -2871,7 +2855,6 @@ impl DropdownMenuItemShape {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.shape = self.keep.shape(v); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
-    pub fn selected_leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.selected_leading_icon, v.into_callback()); self }
     pub fn trailing_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_content, v.into_callback()); self }
     pub fn supporting_text(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_text, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
@@ -3373,7 +3356,6 @@ impl DockedSearchBar {
     pub fn colors(mut self, v: sys::kiln_m3_search_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller] pub fn color_scheme_from_seed_with(seed: sys::kiln_color, dark: bool, variant: impl Into<sys::kiln_m3_scheme_variant>, contrast_level: f64) -> sys::kiln_m3_color_scheme { let mut out: sys::kiln_m3_color_scheme = init(sys::kiln_m3_color_scheme_init); unsafe { sys::kiln_m3_color_scheme_from_seed(crate::here(), seed, dark, variant.into(), contrast_level, &mut out) }; out }
@@ -3516,7 +3498,6 @@ impl SliderCenteredTrack {
     pub fn thumb_track_gap_size(mut self, v: impl Num) -> Self { self.options.thumb_track_gap_size = v.num(); self }
     pub fn track_inside_corner_size(mut self, v: impl Num) -> Self { self.options.track_inside_corner_size = v.num(); self }
     pub fn track_corner_size(mut self, v: impl Num) -> Self { self.options.track_corner_size = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn enable_corner_shrinking(mut self, v: bool) -> Self { self.options.enable_corner_shrinking = v; self }
 }
 element! { RangeSliderTrack range_slider_track(state: *mut sys::kiln_m3_range_slider_state) |keep| { state: *mut sys::kiln_m3_range_slider_state = state, options: sys::kiln_m3_slider_track_options = init(sys::kiln_m3_slider_track_options_init) }
     |s| sys::kiln_m3_range_slider_track(s.key, s.state, s.modifier.raw(), &s.options) }
@@ -3528,7 +3509,6 @@ impl RangeSliderTrack {
     pub fn thumb_track_gap_size(mut self, v: impl Num) -> Self { self.options.thumb_track_gap_size = v.num(); self }
     pub fn track_inside_corner_size(mut self, v: impl Num) -> Self { self.options.track_inside_corner_size = v.num(); self }
     pub fn track_corner_size(mut self, v: impl Num) -> Self { self.options.track_corner_size = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn enable_corner_shrinking(mut self, v: bool) -> Self { self.options.enable_corner_shrinking = v; self }
 }
 #[track_caller] pub fn slider_draw_stop_indicator(draw: crate::Draw, offset: impl crate::Coords<sys::kiln_offset>, size: impl Num, color: sys::kiln_color) { unsafe { sys::kiln_m3_slider_draw_stop_indicator(crate::here(), draw.0, offset.coords(), size.num(), color) } }
 #[track_caller] pub fn split_button_outer_corner_size() -> sys::kiln_corner_size { unsafe { sys::kiln_m3_split_button_outer_corner_size(crate::here()) } }

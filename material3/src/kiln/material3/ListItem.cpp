@@ -49,12 +49,18 @@ namespace kiln::material3 {
             if (!(identity.shapes == shapes)) { identity.shapes = shapes; ++identity.version; }
             return internal::RememberAnimatedShape(std::dynamic_pointer_cast<const CornerBasedShape>(target), Value(MotionSchemeKeyTokens::FastSpatial), identity.version);
         }
+        // The shapes given, and the usual one for each that is not.
+        ListItemShapes Whole(const std::optional<ListItemShapes>& given, bool segmented) {
+            if (given && given->shape && given->selectedShape && given->pressedShape && given->focusedShape && given->hoveredShape && given->draggedShape) return *given;
+            const auto usual = segmented ? ListItemDefaults::segmentedShapes(0, 1) : ListItemDefaults::shapes();
+            return given ? usual.Copy(given->shape, given->selectedShape, given->pressedShape, given->focusedShape, given->hoveredShape, given->draggedShape) : usual;
+        }
         void Interactive(bool segmented, Selection selection, bool selected, Content click, const ui::Modifier& modifier, const ListItemOptions& o, Content content) {
             internal::Restartable([=] {
                 auto& c = rt::Composition::Here();
                 const auto source = click ? (o.interactionSource ? o.interactionSource : RememberInteractionSource()) : nullptr;
                 const auto colors = o.colors.value_or(segmented ? ListItemDefaults::segmentedColors() : ListItemDefaults::colors());
-                const auto shapes = o.shapes.value_or(ListItemDefaults::shapes());
+                const auto shapes = Whole(o.shapes, segmented);
                 const auto shape = AnimatedShape(shapes, selected, source);
                 const bool dragged = source && source->IsDragged();
                 auto& transition = UpdateTransition(ColorState{ o.enabled, selected, dragged });

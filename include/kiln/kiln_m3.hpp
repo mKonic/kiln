@@ -984,7 +984,6 @@ namespace kpp::m3 {
         CenterAlignedTopAppBar& navigation_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.navigation_icon, std::move(v)); return *this; }
         CenterAlignedTopAppBar& actions(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.actions, std::move(v)); return *this; }
         CenterAlignedTopAppBar& subtitle(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.subtitle, std::move(v)); return *this; }
-        CenterAlignedTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         CenterAlignedTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
         CenterAlignedTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         CenterAlignedTopAppBar& colors(kiln_m3_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
@@ -998,10 +997,8 @@ namespace kpp::m3 {
     public:
         MediumTopAppBar(kpp::Callback<kiln_fn> title, const kpp::Key& key) : kpp::Element<MediumTopAppBar<>>(key) { m_title = title.release(); kiln_m3_two_rows_top_app_bar_options_init(&m_options); }
         ~MediumTopAppBar() { kiln_m3_medium_top_app_bar(this->m_Key, m_title, this->m_M, &m_options); }
-        MediumTopAppBar& subtitle(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.subtitle, std::move(v)); return *this; }
         MediumTopAppBar& navigation_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.navigation_icon, std::move(v)); return *this; }
         MediumTopAppBar& actions(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.actions, std::move(v)); return *this; }
-        MediumTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         MediumTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         MediumTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
         MediumTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
@@ -1032,10 +1029,8 @@ namespace kpp::m3 {
     public:
         LargeTopAppBar(kpp::Callback<kiln_fn> title, const kpp::Key& key) : kpp::Element<LargeTopAppBar<>>(key) { m_title = title.release(); kiln_m3_two_rows_top_app_bar_options_init(&m_options); }
         ~LargeTopAppBar() { kiln_m3_large_top_app_bar(this->m_Key, m_title, this->m_M, &m_options); }
-        LargeTopAppBar& subtitle(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.subtitle, std::move(v)); return *this; }
         LargeTopAppBar& navigation_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.navigation_icon, std::move(v)); return *this; }
         LargeTopAppBar& actions(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.actions, std::move(v)); return *this; }
-        LargeTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
         LargeTopAppBar& collapsed_height(float v) { m_options.collapsed_height = v; return *this; }
         LargeTopAppBar& expanded_height(float v) { m_options.expanded_height = v; return *this; }
         LargeTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
@@ -1066,7 +1061,6 @@ namespace kpp::m3 {
     public:
         TwoRowsTopAppBar(kpp::Callback<kiln_fn_bool> title, kpp::Callback<kiln_fn_bool> subtitle, const kpp::Key& key) : kpp::Element<TwoRowsTopAppBar<>>(key) { m_title = title.release(); m_subtitle = subtitle.release(); kiln_m3_two_rows_top_app_bar_options_init(&m_options); }
         ~TwoRowsTopAppBar() { kiln_m3_two_rows_top_app_bar(this->m_Key, m_title, this->m_M, m_subtitle, &m_options); }
-        TwoRowsTopAppBar& subtitle_option(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.subtitle, std::move(v)); return *this; }
         TwoRowsTopAppBar& navigation_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.navigation_icon, std::move(v)); return *this; }
         TwoRowsTopAppBar& actions(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.actions, std::move(v)); return *this; }
         TwoRowsTopAppBar& title_horizontal_alignment(float v) { m_options.title_horizontal_alignment = v; return *this; }
@@ -1135,7 +1129,6 @@ namespace kpp::m3 {
         IconButton& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         IconButton& shapes(kiln_m3_icon_button_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         IconButton& colors(kiln_m3_icon_button_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
-        IconButton& border(kiln_border_stroke v) { m_options.border = kiln_m3_opt_border_stroke{ true, this->m_Keep.put(v) }; return *this; }
         IconButton& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         IconButton& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
         IconButton& icon(const char* icon);
@@ -1207,7 +1200,6 @@ namespace kpp::m3 {
         IconToggleButton& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         IconToggleButton& shapes(kiln_m3_icon_toggle_button_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         IconToggleButton& colors(kiln_m3_icon_toggle_button_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
-        IconToggleButton& border(kiln_border_stroke v) { m_options.border = kiln_m3_opt_border_stroke{ true, this->m_Keep.put(v) }; return *this; }
         IconToggleButton& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
         IconToggleButton& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
@@ -1868,7 +1860,6 @@ namespace kpp::m3 {
         SuggestionChip& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
         SuggestionChip& enabled(bool v) { m_options.enabled = v; return *this; }
         SuggestionChip& leading_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.leading_icon, std::move(v)); return *this; }
-        SuggestionChip& trailing_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.trailing_icon, std::move(v)); return *this; }
         SuggestionChip& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         SuggestionChip& colors(kiln_m3_chip_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SuggestionChip& elevation(kiln_m3_chip_elevation v) { m_options.elevation = kiln_m3_opt_chip_elevation{ true, this->m_Keep.put(v) }; return *this; }
@@ -1888,7 +1879,6 @@ namespace kpp::m3 {
         ElevatedSuggestionChip& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
         ElevatedSuggestionChip& enabled(bool v) { m_options.enabled = v; return *this; }
         ElevatedSuggestionChip& leading_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.leading_icon, std::move(v)); return *this; }
-        ElevatedSuggestionChip& trailing_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.trailing_icon, std::move(v)); return *this; }
         ElevatedSuggestionChip& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         ElevatedSuggestionChip& colors(kiln_m3_chip_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         ElevatedSuggestionChip& elevation(kiln_m3_chip_elevation v) { m_options.elevation = kiln_m3_opt_chip_elevation{ true, this->m_Keep.put(v) }; return *this; }
@@ -1909,7 +1899,6 @@ namespace kpp::m3 {
         FilterChip& enabled(bool v) { m_options.enabled = v; return *this; }
         FilterChip& leading_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.leading_icon, std::move(v)); return *this; }
         FilterChip& trailing_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.trailing_icon, std::move(v)); return *this; }
-        FilterChip& avatar(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.avatar, std::move(v)); return *this; }
         FilterChip& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         FilterChip& shapes(kiln_m3_chip_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         FilterChip& colors(kiln_m3_selectable_chip_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
@@ -1932,7 +1921,6 @@ namespace kpp::m3 {
         ElevatedFilterChip& enabled(bool v) { m_options.enabled = v; return *this; }
         ElevatedFilterChip& leading_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.leading_icon, std::move(v)); return *this; }
         ElevatedFilterChip& trailing_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.trailing_icon, std::move(v)); return *this; }
-        ElevatedFilterChip& avatar(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.avatar, std::move(v)); return *this; }
         ElevatedFilterChip& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
         ElevatedFilterChip& shapes(kiln_m3_chip_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         ElevatedFilterChip& colors(kiln_m3_selectable_chip_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
@@ -2822,7 +2810,6 @@ namespace kpp::m3 {
         SegmentedListItem& overline_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.overline_content, std::move(v)); return *this; }
         SegmentedListItem& supporting_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.supporting_content, std::move(v)); return *this; }
         SegmentedListItem& vertical_alignment(kpp::Callback<kiln_m3_fn_int_int_to_int> v) { kpp::detail::put(m_options.vertical_alignment, std::move(v)); return *this; }
-        SegmentedListItem& shapes_option(kiln_m3_list_item_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         SegmentedListItem& colors(kiln_m3_list_item_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SegmentedListItem& elevation(kiln_m3_list_item_elevation v) { m_options.elevation = this->m_Keep.put(v); return *this; }
         SegmentedListItem& content_padding(kiln_padding v) { m_options.content_padding = this->m_Keep.put(v); return *this; }
@@ -2847,7 +2834,6 @@ namespace kpp::m3 {
         SegmentedListItemOnClick& overline_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.overline_content, std::move(v)); return *this; }
         SegmentedListItemOnClick& supporting_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.supporting_content, std::move(v)); return *this; }
         SegmentedListItemOnClick& vertical_alignment(kpp::Callback<kiln_m3_fn_int_int_to_int> v) { kpp::detail::put(m_options.vertical_alignment, std::move(v)); return *this; }
-        SegmentedListItemOnClick& shapes_option(kiln_m3_list_item_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         SegmentedListItemOnClick& colors(kiln_m3_list_item_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SegmentedListItemOnClick& elevation(kiln_m3_list_item_elevation v) { m_options.elevation = this->m_Keep.put(v); return *this; }
         SegmentedListItemOnClick& content_padding(kiln_padding v) { m_options.content_padding = this->m_Keep.put(v); return *this; }
@@ -2873,7 +2859,6 @@ namespace kpp::m3 {
         SegmentedListItemSelected& overline_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.overline_content, std::move(v)); return *this; }
         SegmentedListItemSelected& supporting_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.supporting_content, std::move(v)); return *this; }
         SegmentedListItemSelected& vertical_alignment(kpp::Callback<kiln_m3_fn_int_int_to_int> v) { kpp::detail::put(m_options.vertical_alignment, std::move(v)); return *this; }
-        SegmentedListItemSelected& shapes_option(kiln_m3_list_item_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         SegmentedListItemSelected& colors(kiln_m3_list_item_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SegmentedListItemSelected& elevation(kiln_m3_list_item_elevation v) { m_options.elevation = this->m_Keep.put(v); return *this; }
         SegmentedListItemSelected& content_padding(kiln_padding v) { m_options.content_padding = this->m_Keep.put(v); return *this; }
@@ -2900,7 +2885,6 @@ namespace kpp::m3 {
         SegmentedListItemChecked& overline_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.overline_content, std::move(v)); return *this; }
         SegmentedListItemChecked& supporting_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.supporting_content, std::move(v)); return *this; }
         SegmentedListItemChecked& vertical_alignment(kpp::Callback<kiln_m3_fn_int_int_to_int> v) { kpp::detail::put(m_options.vertical_alignment, std::move(v)); return *this; }
-        SegmentedListItemChecked& shapes_option(kiln_m3_list_item_shapes v) { m_options.shapes = this->m_Keep.put(v); return *this; }
         SegmentedListItemChecked& colors(kiln_m3_list_item_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         SegmentedListItemChecked& elevation(kiln_m3_list_item_elevation v) { m_options.elevation = this->m_Keep.put(v); return *this; }
         SegmentedListItemChecked& content_padding(kiln_padding v) { m_options.content_padding = this->m_Keep.put(v); return *this; }
@@ -3081,7 +3065,6 @@ namespace kpp::m3 {
         DropdownMenuItemShape& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
         DropdownMenuItemShape& shape(kpp::ShapeArg v) { m_shape = this->m_Keep.shape(std::move(v)); return *this; }
         DropdownMenuItemShape& leading_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.leading_icon, std::move(v)); return *this; }
-        DropdownMenuItemShape& selected_leading_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.selected_leading_icon, std::move(v)); return *this; }
         DropdownMenuItemShape& trailing_content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.trailing_content, std::move(v)); return *this; }
         DropdownMenuItemShape& supporting_text(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.supporting_text, std::move(v)); return *this; }
         DropdownMenuItemShape& enabled(bool v) { m_options.enabled = v; return *this; }
@@ -3705,7 +3688,6 @@ namespace kpp::m3 {
         DockedSearchBar& colors(kiln_m3_search_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
         DockedSearchBar& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
         DockedSearchBar& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
-        DockedSearchBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         DockedSearchBar& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_fn m_input_field;
@@ -3893,7 +3875,6 @@ namespace kpp::m3 {
         SliderCenteredTrack& thumb_track_gap_size(float v) { m_options.thumb_track_gap_size = v; return *this; }
         SliderCenteredTrack& track_inside_corner_size(float v) { m_options.track_inside_corner_size = v; return *this; }
         SliderCenteredTrack& track_corner_size(float v) { m_options.track_corner_size = kiln_opt_float{ true, v }; return *this; }
-        SliderCenteredTrack& enable_corner_shrinking(bool v) { m_options.enable_corner_shrinking = v; return *this; }
     private:
         kiln_m3_slider_state* m_state;
         kiln_m3_slider_track_options m_options;
@@ -3909,7 +3890,6 @@ namespace kpp::m3 {
         RangeSliderTrack& thumb_track_gap_size(float v) { m_options.thumb_track_gap_size = v; return *this; }
         RangeSliderTrack& track_inside_corner_size(float v) { m_options.track_inside_corner_size = v; return *this; }
         RangeSliderTrack& track_corner_size(float v) { m_options.track_corner_size = kiln_opt_float{ true, v }; return *this; }
-        RangeSliderTrack& enable_corner_shrinking(bool v) { m_options.enable_corner_shrinking = v; return *this; }
     private:
         kiln_m3_range_slider_state* m_state;
         kiln_m3_slider_track_options m_options;

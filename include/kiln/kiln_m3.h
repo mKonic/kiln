@@ -2520,11 +2520,15 @@ KILN_API kiln_m3_top_app_bar_behavior* kiln_m3_top_app_bar_pinned_for_state(kiln
 KILN_API kiln_m3_top_app_bar_behavior* kiln_m3_top_app_bar_enter_always_for_state(kiln_key key, kiln_scrollable_state* scrollable_state, kiln_m3_top_app_bar_state* state, kiln_fn_to_bool can_scroll, const kiln_anim_spec* snap_animation_spec, kiln_decay_spec* fling_animation_spec);
 KILN_API kiln_m3_top_app_bar_behavior* kiln_m3_top_app_bar_exit_until_collapsed(kiln_key key, kiln_m3_top_app_bar_state* state, kiln_fn_to_bool can_scroll, const kiln_anim_spec* snap_animation_spec, kiln_decay_spec* fling_animation_spec);
 KILN_API void kiln_m3_top_app_bar(kiln_key key, kiln_fn title, const kiln_modifier* modifier, const kiln_m3_top_app_bar_options* options);
+/* Of the options, this does not use title_horizontal_alignment. */
 KILN_API void kiln_m3_center_aligned_top_app_bar(kiln_key key, kiln_fn title, const kiln_modifier* modifier, const kiln_m3_top_app_bar_options* options);
+/* Of the options, this does not use subtitle and title_horizontal_alignment. */
 KILN_API void kiln_m3_medium_top_app_bar(kiln_key key, kiln_fn title, const kiln_modifier* modifier, const kiln_m3_two_rows_top_app_bar_options* options);
 KILN_API void kiln_m3_medium_flexible_top_app_bar(kiln_key key, kiln_fn title, const kiln_modifier* modifier, const kiln_m3_two_rows_top_app_bar_options* options);
+/* Of the options, this does not use subtitle and title_horizontal_alignment. */
 KILN_API void kiln_m3_large_top_app_bar(kiln_key key, kiln_fn title, const kiln_modifier* modifier, const kiln_m3_two_rows_top_app_bar_options* options);
 KILN_API void kiln_m3_large_flexible_top_app_bar(kiln_key key, kiln_fn title, const kiln_modifier* modifier, const kiln_m3_two_rows_top_app_bar_options* options);
+/* Of the options, this does not use subtitle. */
 KILN_API void kiln_m3_two_rows_top_app_bar(kiln_key key, kiln_fn_bool title, const kiln_modifier* modifier, kiln_fn_bool subtitle, const kiln_m3_two_rows_top_app_bar_options* options);
 KILN_API kiln_m3_bottom_app_bar_state* kiln_m3_remember_bottom_app_bar_state(kiln_key key, float initial_height_offset_limit, float initial_height_offset, float initial_content_offset);
 KILN_API kiln_color kiln_m3_bottom_app_bar_container_color(kiln_key key);
@@ -2539,10 +2543,12 @@ KILN_API void kiln_m3_bottom_app_bar(kiln_key key, kiln_fn actions, const kiln_m
 KILN_API void kiln_m3_bottom_app_bar_content(kiln_key key, const kiln_modifier* modifier, const kiln_m3_bottom_app_bar_options* options, kiln_fn content);
 KILN_API void kiln_m3_flexible_bottom_app_bar(kiln_key key, const kiln_modifier* modifier, const kiln_m3_flexible_bottom_app_bar_options* options, kiln_fn content);
 /* IconButton.h */
+/* Of the options, this does not use border. */
 KILN_API void kiln_m3_icon_button(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_icon_button_options* options, kiln_fn content);
 KILN_API void kiln_m3_filled_icon_button(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_icon_button_options* options, kiln_fn content);
 KILN_API void kiln_m3_filled_tonal_icon_button(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_icon_button_options* options, kiln_fn content);
 KILN_API void kiln_m3_outlined_icon_button(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_icon_button_options* options, kiln_fn content);
+/* Of the options, this does not use border. */
 KILN_API void kiln_m3_icon_toggle_button(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* modifier, const kiln_m3_icon_toggle_button_options* options, kiln_fn content);
 KILN_API void kiln_m3_filled_icon_toggle_button(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* modifier, const kiln_m3_icon_toggle_button_options* options, kiln_fn content);
 KILN_API void kiln_m3_filled_tonal_icon_toggle_button(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* modifier, const kiln_m3_icon_toggle_button_options* options, kiln_fn content);
@@ -2747,9 +2753,13 @@ KILN_API void kiln_m3_checkbox_colors_of(kiln_key key, kiln_color checked_color,
 KILN_API float kiln_m3_chip_elevation_shadow(kiln_key key, const kiln_m3_chip_elevation* elevation, bool enabled, kiln_interaction_source* source);
 KILN_API void kiln_m3_assist_chip(kiln_key key, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_chip_options* options);
 KILN_API void kiln_m3_elevated_assist_chip(kiln_key key, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_chip_options* options);
+/* Of the options, this does not use trailing_icon. */
 KILN_API void kiln_m3_suggestion_chip(kiln_key key, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_chip_options* options);
+/* Of the options, this does not use trailing_icon. */
 KILN_API void kiln_m3_elevated_suggestion_chip(kiln_key key, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_chip_options* options);
+/* Of the options, this does not use avatar. */
 KILN_API void kiln_m3_filter_chip(kiln_key key, bool selected, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_selectable_chip_options* options);
+/* Of the options, this does not use avatar. */
 KILN_API void kiln_m3_elevated_filter_chip(kiln_key key, bool selected, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_selectable_chip_options* options);
 KILN_API void kiln_m3_input_chip(kiln_key key, bool selected, kiln_fn on_click, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_selectable_chip_options* options);
 KILN_API kiln_arrangement kiln_m3_assist_chip_arrangement(kiln_key key, float spacing);
@@ -2951,9 +2961,13 @@ KILN_API void kiln_m3_list_item(kiln_key key, const kiln_modifier* modifier, con
 KILN_API void kiln_m3_list_item_on_click(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
 KILN_API void kiln_m3_list_item_selected(kiln_key key, bool selected, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
 KILN_API void kiln_m3_list_item_checked(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
+/* Of the options, this does not use shapes. */
 KILN_API void kiln_m3_segmented_list_item(kiln_key key, const kiln_m3_list_item_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
+/* Of the options, this does not use shapes. */
 KILN_API void kiln_m3_segmented_list_item_on_click(kiln_key key, kiln_fn on_click, const kiln_m3_list_item_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
+/* Of the options, this does not use shapes. */
 KILN_API void kiln_m3_segmented_list_item_selected(kiln_key key, bool selected, kiln_fn on_click, const kiln_m3_list_item_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
+/* Of the options, this does not use shapes. */
 KILN_API void kiln_m3_segmented_list_item_checked(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_m3_list_item_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_list_item_options* options, kiln_fn content);
 KILN_API const kiln_shape* kiln_m3_list_item_shape(kiln_key key);
 KILN_API kiln_color kiln_m3_list_item_container_color(kiln_key key);
@@ -3087,6 +3101,7 @@ KILN_API void kiln_m3_menu_trailing_label_padding(kiln_key key, const kiln_modif
 KILN_API void kiln_m3_dropdown_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_request, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_options* options, kiln_fn content);
 KILN_API void kiln_m3_dropdown_menu_group(kiln_key key, const kiln_m3_menu_group_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_group_options* options, kiln_fn content);
 KILN_API void kiln_m3_dropdown_menu_item(kiln_key key, kiln_fn text, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_item_options* options);
+/* Of the options, this does not use selected_leading_icon. */
 KILN_API void kiln_m3_dropdown_menu_item_shape(kiln_key key, kiln_fn on_click, kiln_fn text, const kiln_shape* shape, const kiln_modifier* modifier, const kiln_m3_menu_item_options* options, const kiln_m3_menu_item_colors* colors);
 KILN_API void kiln_m3_checkable_dropdown_menu_item(kiln_key key, bool checked, kiln_fn_bool on_checked_change, kiln_fn text, const kiln_m3_menu_item_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_menu_item_options* options, const kiln_m3_selectable_menu_item_colors* colors);
 KILN_API void kiln_m3_selectable_dropdown_menu_item(kiln_key key, bool selected, kiln_fn on_click, kiln_fn text, const kiln_m3_menu_item_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_menu_item_options* options, const kiln_m3_selectable_menu_item_colors* colors);
@@ -3209,6 +3224,7 @@ KILN_API void kiln_m3_full_screen_contained_search_bar(kiln_key key, kiln_m3_sea
 KILN_API void kiln_m3_expanded_docked_search_bar(kiln_key key, kiln_m3_search_bar_state* state, kiln_fn input_field, const kiln_modifier* modifier, const kiln_m3_expanded_docked_search_bar_options* options, kiln_fn content);
 KILN_API void kiln_m3_expanded_docked_search_bar_with_gap(kiln_key key, kiln_m3_search_bar_state* state, kiln_fn input_field, const kiln_modifier* modifier, const kiln_m3_expanded_docked_search_bar_options* options, kiln_fn content);
 KILN_API void kiln_m3_search_bar_expanded(kiln_key key, kiln_fn input_field, bool expanded, kiln_fn_bool on_expanded_change, const kiln_modifier* modifier, const kiln_m3_expandable_search_bar_options* options, kiln_fn content);
+/* Of the options, this does not use window_insets. */
 KILN_API void kiln_m3_docked_search_bar(kiln_key key, kiln_fn input_field, bool expanded, kiln_fn_bool on_expanded_change, const kiln_modifier* modifier, const kiln_m3_expandable_search_bar_options* options, kiln_fn content);
 /* SeedColorScheme.h */
 KILN_API void kiln_m3_color_scheme_from_seed(kiln_key key, kiln_color seed, bool dark, kiln_m3_scheme_variant variant, double contrast_level, kiln_m3_color_scheme* out);
@@ -3239,7 +3255,9 @@ KILN_API void kiln_m3_range_slider(kiln_key key, kiln_m3_range_slider_state* sta
 KILN_API void kiln_m3_slider_default_colors(kiln_key key, kiln_m3_slider_colors* out);
 KILN_API void kiln_m3_slider_thumb(kiln_key key, kiln_interaction_source* interaction_source, const kiln_modifier* modifier, const kiln_m3_slider_thumb_options* options);
 KILN_API void kiln_m3_slider_track(kiln_key key, kiln_m3_slider_state* state, const kiln_modifier* modifier, const kiln_m3_slider_track_options* options);
+/* Of the options, this does not use enable_corner_shrinking. */
 KILN_API void kiln_m3_slider_centered_track(kiln_key key, kiln_m3_slider_state* state, const kiln_modifier* modifier, const kiln_m3_slider_track_options* options);
+/* Of the options, this does not use enable_corner_shrinking. */
 KILN_API void kiln_m3_range_slider_track(kiln_key key, kiln_m3_range_slider_state* state, const kiln_modifier* modifier, const kiln_m3_slider_track_options* options);
 KILN_API void kiln_m3_slider_draw_stop_indicator(kiln_key key, kiln_draw* draw, kiln_offset offset, float size, kiln_color color);
 /* SplitButton.h */

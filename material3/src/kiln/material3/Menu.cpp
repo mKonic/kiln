@@ -143,7 +143,7 @@ namespace kiln::material3 {
                 const anim::SpecPtr expandAndShrinkSpec = Value(MotionSchemeKeyTokens::FastSpatial), fadeSpec = Value(MotionSchemeKeyTokens::FastEffects),
                                     morphSpec = Value(MotionSchemeKeyTokens::FastSpatial), colorSpec = Value(MotionSchemeKeyTokens::FastEffects);
                 const Color container = AnimateColorAsState(colors.container, colorSpec);
-                const ShapePtr itemShape = ItemShapeByInteraction(shapes, selected, morphSpec);
+                const ShapePtr itemShape = ItemShapeByInteraction(shapes.shape && shapes.selectedShape ? shapes : MenuDefaults::itemShapes(shapes.shape, shapes.selectedShape), selected, morphSpec);
                 const bool hasLeadingIcon = bool(o.leadingIcon) || bool(o.selectedLeadingIcon);
                 const bool hasTrailingContent = bool(o.trailingContent);
                 Arrangement arrangement = o.horizontalArrangement ? *o.horizontalArrangement : MenuDefaults::DropdownMenuItemHorizontalArrangement();
@@ -485,7 +485,7 @@ void internal::DropdownMenuContent(const Modifier& modifier, MutableTransitionSt
         const bool hovered = source->IsHovered();
         auto& hasBeenHovered = c.RememberState(false);
         if (hovered && !hasBeenHovered.Peek()) hasBeenHovered.Set(true);
-        const ShapePtr groupShape = GroupShapeByInteraction(shapes, hasBeenHovered.Get(), hovered, Value(MotionSchemeKeyTokens::FastSpatial));
+        const ShapePtr groupShape = GroupShapeByInteraction(shapes.shape && shapes.inactiveShape ? shapes : MenuDefaults::groupShapes(shapes.shape, shapes.inactiveShape), hasBeenHovered.Get(), hovered, Value(MotionSchemeKeyTokens::FastSpatial));
         SurfaceOptions surface;
         surface.shape = groupShape;
         surface.color = o.containerColor ? *o.containerColor : MenuDefaults::groupStandardContainerColor();
