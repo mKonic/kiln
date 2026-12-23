@@ -256,3 +256,22 @@
         } catch (const CLParsingException& e) {
         }
     }
+    // Kiln's own: JSON5 needs no spaces. Upstream fails on a key that follows a number or a word directly.
+    TEST(ClParser_readsWithoutSpaces) {
+    using namespace kiln::constraintlayout::core;
+        for (const std::string spaced : {
+                 "{ a: { width: 60, height: 32, start: ['parent', 'start', 12], top: ['parent', 'top', 8] } }",
+                 "{ a: 1, b: true, c: null, d: 'x', e: -2.5, f: [1, [2, 3], { g: 4, h: false }], i: { j: { k: 5, l: 6 }, m: 7 }, n: 8 }",
+                 "{ a: { b: 1 }, c: { d: false }, e: [true, null], f: 2 }" }) {
+            std::string compact = spaced, lines = spaced;
+            std::erase(compact, ' ');
+            for (std::size_t at = 0; (at = lines.find(", ", at)) != std::string::npos;) lines.replace(at, 2, ",\n");
+            try {
+                CHECK_EQ(CLParser::parse(spaced)->toJSON(), spaced);
+                CHECK_EQ(CLParser::parse(compact)->toJSON(), spaced);
+                CHECK_EQ(CLParser::parse(lines)->toJSON(), spaced);
+            } catch (const CLParsingException& e) {
+                CHECK_EQ(e.reason(), "");
+            }
+        }
+    }

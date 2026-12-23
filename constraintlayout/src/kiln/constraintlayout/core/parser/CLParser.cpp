@@ -680,6 +680,9 @@ namespace kiln::constraintlayout::core {
                                 currentElement = containerOf(currentElement);
                                 currentElement->setEnd(i - 1);
                             }
+                        } else if (c == ',' && currentElement->getContainer() && currentElement->getContainer()->is(CLElement::KIND_KEY)) {
+                            // The key has its value: the next one may follow without a space. (Upstream takes it for this key's.)
+                            currentElement = containerOf(currentElement);
                         }
                     }
                 }
