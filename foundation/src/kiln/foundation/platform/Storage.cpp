@@ -2,6 +2,7 @@
 
 #include "kiln/Log.h"
 #include "kiln/security/SecureStore.h"
+#include "kiln/ui/AppDirectories.h"
 
 #include <map>
 #include <set>
@@ -17,8 +18,9 @@ namespace kiln::foundation::platform {
         }
         template<typename T, typename Make>
         T& Named(const std::string& name, Make make) {
-            static auto* all = new std::map<std::string, std::unique_ptr<T>>;
-            auto& slot = (*all)[name];
+            // One is never dropped: the app holds what it was given.
+            static auto* all = new std::map<std::pair<std::uint64_t, std::string>, std::unique_ptr<T>>;
+            auto& slot = (*all)[{ ui::AppDirectoriesRevision(), name }];
             if (!slot) slot = make();
             return *slot;
         }

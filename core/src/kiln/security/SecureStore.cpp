@@ -15,7 +15,7 @@ namespace kiln::security {
         struct Registry {
             std::mutex mutex;
             CipherHost host;
-            std::map<std::string, std::weak_ptr<SecureStore>> stores;
+            std::map<std::pair<std::uint64_t, std::string>, std::weak_ptr<SecureStore>> stores;   // by AppDirectoriesRevision and name
         };
         Registry& R() {
             KILN_PLATFORM_PART(security);
@@ -77,13 +77,14 @@ namespace kiln::security {
     }
 
     std::shared_ptr<SecureStore> SecureStore::Open(const std::string& name) {
+        const std::pair key(ui::AppDirectoriesRevision(), name);
         {
             std::lock_guard lock(R().mutex);
-            if (auto s = R().stores[name].lock()) return s;
+            if (auto s = R().stores[key].lock()) return s;
         }
         auto made = std::make_shared<SecureStore>(name);   // reads the host: outside the lock
         std::lock_guard lock(R().mutex);
-        auto& slot = R().stores[name];
+        auto& slot = R().stores[key];
         if (auto s = slot.lock()) return s;                 // another thread opened it meanwhile
         slot = made;
         return made;

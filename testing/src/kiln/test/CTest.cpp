@@ -6,6 +6,7 @@
 #include "kiln/test/InputInjection.h"
 #include "kiln/test/SilentPlayers.h"
 #include "kiln/ui/AppDirectories.h"
+#include "kiln/work/Work.h"
 
 #include <kiln/kiln_test.h>
 
@@ -77,6 +78,9 @@ struct kiln_test {
             ui::SetAppDirectories(path + "/files", path + "/cache", path + "/no_backup");
         }
         ~Folder() {
+            // On the desktop work is in memory: the next test starts without this one's.
+            work::CancelAllWork();
+            work::SetWorkHost({});
             ui::SetAppDirectories("", "", "");
             std::error_code ignored;
             std::filesystem::remove_all(path, ignored);

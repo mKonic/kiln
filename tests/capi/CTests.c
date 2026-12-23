@@ -394,3 +394,57 @@ KILN_TEST(CTest_asksOnlyWhatPlays) {
     KILN_CHECK(kiln_test_advance(t, 100) && asked == 1 && strcmp(kiln_test_node_content(now), "play") == 0);
     kiln_test_close(t);
 }
+
+static void keep_one(void* user, kiln_settings_changes* c) {
+    (void)user;
+    kiln_settings_changes_set_i64(c, "n", kiln_settings_changes_i64(c, "n", 0) + 1);
+}
+static const char* more(void* user, const char* now) {
+    (void)user;
+    static char text[40];
+    snprintf(text, sizeof text, "%.30s!", now);
+    return text;
+}
+static void work_later(void* user, kiln_work_run* run) { (void)user; (void)run; }
+static void keep_all(void* user) {
+    (void)user;
+    kiln_settings_edit(kiln_settings_open("kept"), (kiln_fn_settings_changes){ .call = keep_one }, (kiln_fn_bool){ 0 });
+    kiln_text_file_edit(kiln_text_file_open("kept.txt", "note"), (kiln_fn_text_to_text){ .call = more }, (kiln_fn_bool){ 0 });
+    kiln_secure_store_set_text(kiln_secure_store_open("kept"), "key", "value");
+    kiln_work w;
+    kiln_work_init(&w);
+    w.worker = "ctest-later";
+    w.initial_delay_ms = 3600000;
+    kiln_work_start(&w, "kept", KILN_EXISTING_WORK_POLICY_KEEP);
+    kiln_image_store pictures;
+    kiln_image_store_init(&pictures);
+    kiln_image_store_set_up("kept", &pictures);
+}
+static void kept_screen(void* user) {
+    (void)user;
+    char text[80];
+    snprintf(text, sizeof text, "%d %s %s %s", (int)kiln_settings_i64(kiln_settings_open("kept"), "n", 0),
+             kiln_text_file_content(kiln_text_file_open("kept.txt", "note")),
+             kiln_secure_store_text(kiln_secure_store_open("kept"), "key") ? "locked" : "open", kiln_work_is_scheduled("kept") ? "busy" : "idle");
+    kiln_m3_text(KILN_HERE, text, kiln_mod_test_tag(NULL, "kept"), NULL);
+    kiln_m3_text(KILN_HERE, "Keep", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = keep_all }), NULL);
+}
+
+/* What one test keeps by name, the next does not find. */
+KILN_TEST(CTest_startsWithNothingKept) {
+    kiln_work_register("ctest-later", (kiln_fn_work_run){ .call = work_later });
+    for (int i = 0; i < 2; i++) {
+        kiln_test* t = kiln_test_open(NULL);
+        kiln_test_set_content(t, (kiln_fn){ .call = kept_screen });
+        kiln_test_node* kept = kiln_test_tag(t, "kept");
+        KILN_CHECK(strcmp(kiln_test_node_content(kept), "0 note open idle") == 0);
+        kiln_image_store pictures;
+        kiln_image_store_init(&pictures);
+        KILN_CHECK(kiln_image_store_set_up("early", &pictures));
+        KILN_CHECK(kiln_test_node_click(kiln_test_text(t, "Keep")));
+        KILN_CHECK(kiln_test_node_wait(kiln_test_text_part(t, "1 note!"), 5000));
+        KILN_CHECK(kiln_work_is_scheduled("kept"));
+        KILN_CHECK(!kiln_image_store_set_up("kept", &pictures));
+        kiln_test_close(t);
+    }
+}

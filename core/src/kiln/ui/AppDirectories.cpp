@@ -1,5 +1,6 @@
 #include "kiln/ui/AppDirectories.h"
 
+#include <atomic>
 #include <cerrno>
 #include <cstdlib>
 #include <mutex>
@@ -16,6 +17,7 @@ namespace kiln::ui {
         struct Dirs {
             std::mutex mutex;
             std::string files, cache, noBackup, app, package;
+            std::atomic<std::uint64_t> revision{ 0 };
         };
         Dirs& D() {
             static Dirs* d = new Dirs;
@@ -66,10 +68,12 @@ namespace kiln::ui {
 
     void SetAppDirectories(std::string files, std::string cache, std::string noBackup) {
         std::lock_guard lock(D().mutex);
+        if (files != D().files || cache != D().cache || noBackup != D().noBackup) ++D().revision;
         D().files = std::move(files);
         D().cache = std::move(cache);
         D().noBackup = std::move(noBackup);
     }
+    std::uint64_t AppDirectoriesRevision() { return D().revision; }
     std::string PackageName() {
         std::lock_guard lock(D().mutex);
         return D().package.empty() ? AppName() : D().package;

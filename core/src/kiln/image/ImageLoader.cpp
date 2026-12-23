@@ -323,8 +323,20 @@ namespace kiln::image {
                    m_Options.memoryCacheWeakReferences) {}
 
     ImageLoader& ImageLoader::Default() {
-        static auto* loader = new ImageLoader();
-        return *loader;
+        static std::atomic<ImageLoader*> loader{ nullptr };
+        static std::atomic<std::uint64_t> revision{ 0 };
+        static std::mutex mutex;
+        const std::uint64_t now = ui::AppDirectoriesRevision() + 1;
+        if (revision.load(std::memory_order_acquire) == now) return *loader.load(std::memory_order_relaxed);
+        std::lock_guard lock(mutex);
+        if (revision.load(std::memory_order_relaxed) != now) {
+            // The earlier ones stay, for the loads they still have, without their pictures.
+            static auto& all = *new std::vector<std::unique_ptr<ImageLoader>>;
+            if (!all.empty()) all.back()->m_Memory.Clear();
+            loader.store(all.emplace_back(new ImageLoader()).get(), std::memory_order_relaxed);
+            revision.store(now, std::memory_order_release);
+        }
+        return *loader.load(std::memory_order_relaxed);
     }
 
     DiskCache& ImageLoader::Disk() {

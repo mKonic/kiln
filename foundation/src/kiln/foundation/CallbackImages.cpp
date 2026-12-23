@@ -52,8 +52,10 @@ namespace kiln::foundation {
             return r;
         }
         LoadedImage ImageOf(const AsyncImageState& s) { return LoadedImage(ImageLoadState(int(s.kind)), s.result); }
-        // The main thread's.
-        std::map<std::string, std::unique_ptr<image::ImageLoader>>& Stores() { static auto& s = *new std::map<std::string, std::unique_ptr<image::ImageLoader>>(); return s; }
+        // The main thread's, by AppDirectoriesRevision and name.
+        using StoreKey = std::pair<std::uint64_t, std::string>;
+        std::map<StoreKey, std::unique_ptr<image::ImageLoader>>& Stores() { static auto& s = *new std::map<StoreKey, std::unique_ptr<image::ImageLoader>>(); return s; }
+        StoreKey KeyOf(const std::string& store) { return { ui::AppDirectoriesRevision(), store }; }
         // Different for each name, whatever is in it.
         std::string FileNameOf(const std::string& name) {
             std::string out;
@@ -65,7 +67,7 @@ namespace kiln::foundation {
             return out;
         }
         image::ImageLoader& LoaderOf(const std::string& store) {
-            const auto it = Stores().find(store);
+            const auto it = Stores().find(KeyOf(store));
             return it == Stores().end() ? image::ImageLoader::Default() : *it->second;
         }
         AsyncImageOptions OptionsOf(const ImageLoad& load, const LoadedImageOptions& o) {
@@ -134,7 +136,7 @@ namespace kiln::foundation {
     }
 
     bool KeepPictures(const std::string& store, const PictureStore& o) {
-        if (store.empty() || Stores().count(store)) return false;
+        if (store.empty() || Stores().count(KeyOf(store))) return false;
         image::ImageLoader::Options l;
         l.memoryCacheBytes = o.memoryBytes > 0 ? std::size_t(o.memoryBytes) : 0;
         l.memoryCacheStrongReferences = o.keepInMemory;
@@ -142,7 +144,7 @@ namespace kiln::foundation {
         l.diskCacheDirectory = o.folder.empty() ? ui::CacheDir() + "/image_cache_" + FileNameOf(store) : o.folder;
         l.diskCacheBytes = o.diskBytes;
         if (Stores().empty()) ui::AddOnTrimMemoryListener([](int level) { for (auto& s : Stores()) s.second->TrimMemory(level); });
-        Stores().emplace(store, std::make_unique<image::ImageLoader>(std::move(l)));
+        Stores().emplace(KeyOf(store), std::make_unique<image::ImageLoader>(std::move(l)));
         return true;
     }
 
