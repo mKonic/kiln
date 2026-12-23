@@ -59,7 +59,6 @@ namespace kiln::foundation {
             anim::SpecPtr spec;
             anim::Vec initial{}, target{}, velocity{};
             int dims = 1;
-            // Live: a scaled spec's duration follows a distance layout measures later.
             std::int64_t Duration() const { return spec->DurationNanos(initial, target, velocity, dims); }
             bool IsFinished(std::int64_t t) const { return t >= Duration(); }
             anim::Vec Value(std::int64_t t) const { return IsFinished(t) ? target : spec->ValueAt(t, initial, target, velocity, dims); }
@@ -565,25 +564,31 @@ namespace kiln::foundation {
         // animate(transitionSpec, forcedInitialValue, forcedInitialVelocity, targetValueByState).
         const anim::Vec& Animate(SpecFor specFor, ValueOf valueOf, std::optional<anim::Vec> forcedInitial = std::nullopt,
                                  std::optional<anim::Vec> forcedVelocity = std::nullopt) {
+            Set(std::move(specFor), std::move(valueOf), forcedInitial, forcedVelocity);
+            return m_Child->value.Get();
+        }
+        // animate, its value not read here: for a measure whose placement alone follows it.
+        void Set(SpecFor specFor, ValueOf valueOf, std::optional<anim::Vec> forcedInitial = std::nullopt,
+                 std::optional<anim::Vec> forcedVelocity = std::nullopt) {
             m_SpecFor = std::move(specFor);
             m_ValueOf = std::move(valueOf);
             if (!m_Child) {
                 m_Child = std::make_unique<TransitionCore::Child>(m_ValueOf(m_Transition->CurrentState()), m_Dims, m_Transition->SegmentId());
-                m_Child->owner = m_Transition;
-                m_Child->label = "DeferredAnimation";
+                m_Child->owner = owner ? owner : m_Transition;
+                m_Child->label = label;
+                m_Child->roundTrip = roundTrip;
                 m_Core = &m_Transition->Core();
                 m_Core->Add(m_Child.get());
                 m_HasData.Set(true);
             }
             Update(forcedInitial, forcedVelocity);
-            return m_Child->value.Get();
         }
         // The value now (null before the first Animate).
         const anim::Vec* Value() const { return m_HasData.Get() ? &m_Child->value.Get() : nullptr; }
         // updateAnimationStates on a recomposition of the transition.
         void Update(std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt) {
             if (!m_Child || !m_ValueOf) return;
-            m_Child->owner = m_Transition;
+            m_Child->owner = owner ? owner : m_Transition;
             if (m_Transition->IsSeeking()) {
                 m_Child->segment = m_Transition->SegmentId();
                 m_Transition->Core().UpdateInitialAndTargetValue(*m_Child, m_ValueOf(m_Transition->CurrentState()), m_ValueOf(m_Transition->TargetState()),
@@ -593,6 +598,11 @@ namespace kiln::foundation {
             detail::UpdateChildTarget(*m_Transition, *m_Child, m_ValueOf(m_Transition->TargetState()), m_SpecFor, forcedInitial, forcedVelocity);
         }
         void Rebind(Transition<S>& t) { m_Transition = &t; }
+        // Its name in Transition.animations, the transition it is listed under (null: its own), and
+        // its value as its type holds it (an IntOffset rounds). Set before the first Animate.
+        std::string label = "DeferredAnimation";
+        const TransitionBase* owner = nullptr;
+        kiln::Function<anim::Vec(const anim::Vec&)> roundTrip;
 
     private:
         Transition<S>* m_Transition;

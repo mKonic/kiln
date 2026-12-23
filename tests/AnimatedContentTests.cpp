@@ -104,7 +104,7 @@ TEST(AnimatedContentPredictiveBackDuringForwardTransitionUsesUpdatedEnterAndExit
         CHECK(slide != animations.end());
         if (slide != animations.end()) {
             CHECK_EQ(slide->DurationNanos(), 500'000'000);
-            CHECK_EQ(slide->child->targetValue[0], i == 0 ? 1.f : 0.f);
+            CHECK_EQ(slide->child->targetValue[0], i == 0 ? 0.f : 200.f);
         }
     }
 }
@@ -311,6 +311,29 @@ TEST(AnimatedContentContentAlignment) {
             CHECK(offset1 == (ui::Offset{ 0, 0 }));
         });
     }
+}
+
+// DeferredAnimation: the slide begins where the container was then, however it grows meanwhile.
+TEST(AnimatedContentSlidesInFromWhereTheContainerBegan) {
+    rt::State<int> target(0);
+    ui::Offset a{}, b{};
+    ComposeUiTest rule;
+    rule.MainClock().autoAdvance = false;
+    rule.SetContent([&] {
+        AnimatedContent(rt::Key(target.Get()), {}, [&](rt::Key k) {
+            const bool second = k.value == rt::Key(1).value;
+            Box(PositionedAt(RequiredSize({}, Dp(second ? 80 : 40), Dp(second ? 40 : 20)), second ? &b : &a));
+        }, [](Scope& s) {
+            const auto spec = anim::Tween(160, 0, anim::Linear());
+            return TogetherWith(s.SlideIntoContainer(Scope::SlideDirection::Up, spec), s.SlideOutOfContainer(Scope::SlideDirection::Up, spec));
+        });
+    });
+    target.Set(1);
+    rule.MainClock().AdvanceTimeByFrame();
+    rule.MainClock().AdvanceTimeByFrame();
+    rule.MainClock().AdvanceTimeBy(64);
+    rule.WaitForIdle();
+    CHECK_EQ(b.y, 12.0f);   // 20 px below, two fifths of the way
 }
 
 TEST(AnimatedContentSlideInAndOutOfContainer) {

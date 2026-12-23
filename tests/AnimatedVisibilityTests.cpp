@@ -119,6 +119,34 @@ TEST(AnimatedVisibilityExpandShrink) {
     enterCheck();
 }
 
+// InterruptionHandlingOffset: an exit towards another side takes over where the enter was.
+TEST(AnimatedVisibilityShrinksToAnotherSideWithoutAJump) {
+    rt::State<bool> visible(false);
+    ui::Offset at;
+    ComposeUiTest rule;
+    rule.MainClock().autoAdvance = false;
+    rule.SetContent([&] {
+        AnimatedVisibility(visible.Get(), Modifier{}, [&] {
+            Box(OnGloballyPositioned(RequiredSize(Modifier{}, Dp(100), Dp(100)), [&](const LayoutCoordinates& co) { at = co.PositionInRoot(); }));
+        }, ExpandIn(anim::Tween(160, 0, anim::Linear()), Alignment::CenterEnd(), true, [](IntSize s) { return IntSize{ 0, s.height }; }),
+           ShrinkOut(anim::Tween(1600, 0, anim::Linear()), Alignment::CenterStart(), true, [](IntSize s) { return IntSize{ 0, s.height }; }));
+    });
+    visible.Set(true);
+    rule.MainClock().AdvanceTimeByFrame();
+    rule.MainClock().AdvanceTimeByFrame();
+    rule.MainClock().AdvanceTimeBy(80);
+    rule.WaitForIdle();
+    CHECK(Near(-50, at.x, 1));
+    visible.Set(false);
+    rule.MainClock().AdvanceTimeByFrame();
+    rule.MainClock().AdvanceTimeByFrame();
+    rule.WaitForIdle();
+    CHECK(Near(-50, at.x, 12));   // at the start side it would be 0
+    rule.MainClock().AdvanceTimeBy(1500);
+    rule.WaitForIdle();
+    CHECK(Near(0, at.x, 8));      // there in the end
+}
+
 TEST(AnimatedVisibilitySlide) {
     const float density = 2;
     Measured measured;
@@ -172,6 +200,35 @@ TEST(AnimatedVisibilitySlide) {
     rule.MainClock().AdvanceTimeByFrame();
     rule.MainClock().AdvanceTimeByFrame();
     enterCheck();
+}
+
+// The animations leave with the content: shown again it starts at the enter's values, not at the
+// exit's.
+TEST(AnimatedVisibilityEntersAgainFromTheEntersOwnValues) {
+    rt::State<bool> visible(false);
+    Transition<EnterExitState>* scope = nullptr;
+    ComposeUiTest rule;
+    rule.MainClock().autoAdvance = false;
+    const auto spec = anim::Tween(160, 0, anim::Linear());
+    rule.SetContent([&] {
+        AnimatedVisibility(visible.Get(), Modifier{}, [&] {
+            scope = rt::Composition::Current()->Read(LocalAnimatedVisibilityScope)->transition;
+            Box(RequiredSize(Modifier{}, Dp(100), Dp(100)));
+        }, FadeIn(spec, 0.2f) + ScaleIn(spec, 0.2f), FadeOut(spec, 0.6f) + ScaleOut(spec, 0.6f));
+    });
+    for (int round = 0; round < 2; ++round) {
+        visible.Set(true);
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeBy(80);
+        rule.WaitForIdle();
+        for (const char* label : { "Built-in alpha", "Built-in scale" })
+            CHECK(Near(0.6f, Find(*scope, label)->ValueAs<float>(), 0.01f));
+        rule.MainClock().AdvanceTimeBy(400);
+        visible.Set(false);
+        rule.MainClock().AdvanceTimeBy(400);
+        rule.WaitForIdle();
+    }
 }
 
 TEST(AnimatedVisibilityContentSizeChange) {

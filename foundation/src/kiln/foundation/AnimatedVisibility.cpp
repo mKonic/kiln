@@ -137,8 +137,33 @@ namespace kiln::foundation {
             // animation still knows its ends (trackActiveEnter / trackActiveExit).
             std::optional<EnterTransition> activeEnter;
             std::optional<ExitTransition> activeExit;
-            // The distances (px) the slide and size progress stand for, measured by the layout.
-            std::shared_ptr<float> slideDistance = std::make_shared<float>(0), sizeDistance = std::make_shared<float>(0);
+            // What the layout animates (EnterExitTransitionModifierNode): the ends of each part by
+            // state, at the content's full size as last measured, and the specs of the segment.
+            EnterExitState hidden = EnterExitState::PreEnter;   // what not visible is now
+            IntSize full;
+            anim::SpecPtr slideSpec, sizeSpec;
+            // The alignment of the segment, and the one the running animation began with: an
+            // interruption by a part aligned elsewhere moves over by an offset of its own.
+            std::optional<Alignment> alignment, currentAlignment;
+
+            anim::Vec SizeAt(bool visible) const {
+                const auto& part = hidden == EnterExitState::PreEnter ? activeEnter->config.changeSize : activeExit->config.changeSize;
+                const IntSize s = visible || !part || !part->size ? full : part->size(full);
+                return { float(s.width), float(s.height), 0, 0 };
+            }
+            anim::Vec SlideAt(bool visible) const {
+                const auto& part = hidden == EnterExitState::PreEnter ? activeEnter->config.slide : activeExit->config.slide;
+                const IntOffset o = visible || !part || !part->offset ? IntOffset{} : part->offset(full);
+                return { float(o.x), float(o.y), 0, 0 };
+            }
+            anim::Vec OffsetAt(bool visible) const {
+                if (visible || hidden == EnterExitState::PreEnter || !currentAlignment || !alignment || *currentAlignment == *alignment) return {};
+                const auto& part = activeExit->config.changeSize;
+                if (!part || !part->size) return {};
+                const IntSize end = part->size(full);
+                const IntOffset to = alignment->Align(full, end, ui::LayoutDirection::Ltr), from = currentAlignment->Align(full, end, ui::LayoutDirection::Ltr);
+                return { float(to.x - from.x), float(to.y - from.y), 0, 0 };
+            }
 
             void TrackActive(const EnterTransition& enter, const ExitTransition& exit, EnterExitState current, EnterExitState target, bool isSeeking) {
                 if (!activeEnter) activeEnter = enter;
@@ -189,11 +214,13 @@ namespace kiln::foundation {
     namespace {
         // The enter/exit layout: content measured at full size, reported at the animated size
         // (aligned by the expand alignment), shifted by the slide.
+        using PartAnimation = DeferredAnimation<bool>;
         struct EnterExitParams {
-            kiln::Function<IntSize(IntSize)> sizeAt;     // null: full size
-            kiln::Function<IntOffset(IntSize)> slideAt;  // null: none
-            Alignment alignment;
-            kiln::Function<void(IntSize full)> measured;   // the main pass's full size
+            std::shared_ptr<EnterExitTracker> tracker;
+            PartAnimation *size = nullptr, *offset = nullptr, *slide = nullptr;   // null: not animated
+            std::optional<anim::Vec> slideFrom, slideVelocity;   // a hand-set slide it goes on from
+            bool settled = false;
+            kiln::Function<IntOffset(IntOffset slide, IntSize measured)> combinedSlide;
             bool operator==(const EnterExitParams&) const { return false; }   // new lambdas each frame
         };
         struct EnterExitNode final : ModifierNode, LayoutModifier {
@@ -208,17 +235,37 @@ namespace kiln::foundation {
             MeasureResult Measure(MeasureScope& s, Measurable& m, const Constraints& c) override {
                 Placeable& p = m.Measure(c);
                 const IntSize measured{ p.Width(), p.Height() };
+                EnterExitTracker* t = params.tracker.get();
+                if (params.settled) t->currentAlignment.reset();
+                else if (!t->currentAlignment) t->currentAlignment = t->alignment.value_or(Alignment::TopStart());
                 if (s.IsLookingAhead()) {
                     lookaheadSize = measured;
                     return s.Layout(measured.width, measured.height, [&p](PlacementScope& place) { place.Place(p, 0, 0); });
                 }
-                const IntSize full = lookaheadSize.value_or(measured);
-                if (params.measured) params.measured(full);
-                const IntSize size = params.sizeAt ? c.Constrain(params.sizeAt(full)) : measured;
-                const IntOffset align = params.alignment.Align(full, size, s.Direction());
-                return s.Layout(size.width, size.height, [&p, align, full, this](PlacementScope& place) {
-                    const IntOffset slide = params.slideAt ? params.slideAt(full) : IntOffset{};
-                    place.Place(p, align.x + slide.x, align.y + slide.y);
+                const IntSize full = t->full = lookaheadSize.value_or(measured);
+                using Seg = Transition<bool>::Segment;
+                IntSize size = measured;
+                if (params.size) {
+                    const anim::Vec& v = params.size->Animate([t](const Seg&) { return t->sizeSpec; }, [t](const bool& visible) { return t->SizeAt(visible); });
+                    size = { int(v[0]), int(v[1]) };
+                }
+                size = c.Constrain(size);
+                if (params.offset) params.offset->Set([](const Seg&) { return DefaultSpatialEnterExitSpring(); }, [t](const bool& visible) { return t->OffsetAt(visible); });
+                if (params.slide)
+                    params.slide->Set([t](const Seg&) { return t->slideSpec; }, [t](const bool& visible) { return t->SlideAt(visible); },
+                                      params.slideFrom, params.slideVelocity);
+                return s.Layout(size.width, size.height, [&p, size, full, measured, t, this](PlacementScope& place) {
+                    const auto offsetOf = [](PartAnimation* a) {
+                        const anim::Vec* v = a ? a->Value() : nullptr;
+                        return v ? IntOffset{ int((*v)[0]), int((*v)[1]) } : IntOffset{};
+                    };
+                    IntOffset at = params.combinedSlide(offsetOf(params.slide), measured);
+                    if (t->currentAlignment) {
+                        const IntOffset aligned = t->currentAlignment->Align(full, size, ui::LayoutDirection::Ltr);
+                        at = { at.x + aligned.x, at.y + aligned.y };
+                    }
+                    const IntOffset delta = offsetOf(params.offset);
+                    place.Place(p, at.x + delta.x, at.y + delta.y);
                 });
             }
         };
@@ -242,9 +289,6 @@ namespace kiln::foundation {
             }
         };
 
-        IntSize Lerp(IntSize a, IntSize b, float t) {
-            return { int(std::lround(float(a.width) + float(b.width - a.width) * t)), int(std::lround(float(a.height) + float(b.height - a.height) * t)) };
-        }
     }
 
     Modifier detail::LookaheadHide(const Modifier& m, const Transition<bool>& t) {
@@ -418,6 +462,22 @@ namespace kiln::foundation {
         auto state = tracker->state;
         if (tracker->startCatchUp) c.LaunchedEffect({}, [state] { return SharedMutableTransformState::StartCatchUp(state); }, key);
 
+        // Gone unless visible somewhere, held, or pending to show. Its animations and what is
+        // tracked leave with the content, so the next enter starts from its own PreEnter values.
+        // KeepUntilTransitionsFinished (hold): an exited content stays until the whole
+        // transition it is part of ends.
+        const bool held = exitArg.config.hold && t.IsRunning();
+        if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || held || seeking)) {
+            tracker->hasBeenVisible = false;
+            tracker->childCurrent.reset();
+            tracker->childTarget.reset();
+            tracker->childPending.reset();
+            tracker->activeEnter.reset();
+            tracker->activeExit.reset();
+            tracker->currentAlignment.reset();
+            return;
+        }
+
         tracker->TrackActive(enterArg, exitArg, current, target, t.IsSeeking());
         const EnterTransition& enter = *tracker->activeEnter;
         const ExitTransition& exit = *tracker->activeExit;
@@ -478,111 +538,57 @@ namespace kiln::foundation {
         }, [&](const Seg&) { return specFor(&EnterExitTransitionConfig::veil, DefaultEnterExitSpring()); }, rt::Key("veil"),
             state->VeilHandoffValue() ? std::optional(OklabVec(*state->VeilHandoffValue())) : std::nullopt, std::nullopt, "Built-in veil", &veilBox);
         const Color veil = FromVec(veilV);
-        // Slide and size run as a 0..1 progress towards the side's own offset and size; a part
-        // the moving side does not have stays at rest, so it cannot keep the content alive
-        // (ExitTransition.None removes the content at once).
-        const auto progressOf = [&](auto part) {
-            return [&, part](bool s) { return byState(s, 1.0f, (enter.config.*part) ? 0.0f : 1.0f, (exit.config.*part) ? 0.0f : 1.0f); };
-        };
-        const auto slideSpec = DefaultSpatialEnterExitSpring();
-        const std::shared_ptr<const float> slideDistance = tracker->slideDistance, sizeDistance = tracker->sizeDistance;
-        // shouldAnimateSlide / shouldAnimateSizeChange: composed only while a side has the part,
-        // so one that appears later starts from its own initial value.
-        const bool animateSlide = enter.config.slide || exit.config.slide;
-        const bool animateSize = enter.config.changeSize || exit.config.changeSize;
-        const float slideP = !animateSlide ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::slide),
-                                                [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); },
-                                                rt::Key("slide"), std::nullopt, std::nullopt, "Built-in slide progress");
-        // A hand-off of a hand-set offset: the offset itself animates in layout (its targets
-        // come from the full size) from the last offset, with the hand-set velocity
-        // (slideAnimation.animate's forcedInitialValue / forcedInitialVelocity).
+        // shouldAnimateSlide / shouldAnimateSizeChange: composed only while a side has the part (or
+        // a hand-set slide is on its way back), so one that appears later starts from rest. Layout
+        // gives them their ends, which come from the full size.
         const std::optional<IntOffset> slideHandoff = state->SlideHandoffValue();
-        auto* slideHandoffAnim = &CreateDeferredAnimation(t, 2, rt::Key("slideHandoffOffset"));
-        const float sizeP = !animateSize ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::changeSize),
-                                               [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::changeSize, SizeSpring()), sizeDistance); },
-                                               rt::Key("size"), std::nullopt, std::nullopt, "Built-in shrink/expand progress");
+        const bool animateSlide = enter.config.slide || exit.config.slide || slideHandoff ||
+                                  (state->HasBlock() && state->transformScope.OffsetMutated()) || !(state->lastSlide == IntOffset{});
+        const bool animateSize = enter.config.changeSize || exit.config.changeSize;
+        tracker->hidden = stateOf(false);
+        tracker->slideSpec = specFor(&EnterExitTransitionConfig::slide, DefaultSpatialEnterExitSpring());
+        tracker->sizeSpec = specFor(&EnterExitTransitionConfig::changeSize, SizeSpring());
+        {
+            const auto &in = enter.config.changeSize, &out = exit.config.changeSize;
+            const bool entering = current == EnterExitState::PreEnter && target == EnterExitState::Visible;
+            const auto& first = entering ? in : out;
+            const auto& second = entering ? out : in;
+            tracker->alignment = first ? std::optional(first->alignment) : second ? std::optional(second->alignment) : std::nullopt;
+        }
+        const auto deferred = [&](bool wanted, std::string_view name, const auto& converter) -> PartAnimation* {
+            if (!wanted) return nullptr;
+            auto& a = CreateDeferredAnimation(t, 2, rt::Key(name));
+            a.label = name;
+            a.owner = &scopeTransition;
+            if (!a.roundTrip) a.roundTrip = [converter](const anim::Vec& v) { return converter.toVector(converter.fromVector(v)); };
+            return &a;
+        };
+        PartAnimation* slideAnimation = deferred(animateSlide, "Built-in slide", converters::IntOffset());
+        PartAnimation* sizeAnimation = deferred(animateSize, "Built-in shrink/expand", converters::IntSize());
+        PartAnimation* offsetAnimation = deferred(animateSize, "Built-in InterruptionHandlingOffset", converters::IntOffset());
 
         listedUnderScope.Release();
-        // Gone unless visible somewhere, held, or pending to show. Upstream remembers
-        // hasBeenVisible inside the part that leaves with the content, so the next enter starts
-        // from PreEnter.
-        // KeepUntilTransitionsFinished (hold): an exited content stays until the whole
-        // transition it is part of ends.
-        const bool held = exitArg.config.hold && t.IsRunning();
-        if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || held || seeking)) {
-            tracker->hasBeenVisible = false;
-            tracker->childCurrent.reset();
-            tracker->childTarget.reset();
-            tracker->childPending.reset();
-            return;
-        }
-
-        const bool towardsExit = target == EnterExitState::PostExit;
-        const auto& change = towardsExit ? exit.config.changeSize : enter.config.changeSize;
-        const auto& slide = towardsExit ? exit.config.slide : enter.config.slide;
         EnterExitParams p;
-        p.alignment = change ? change->alignment : Alignment::TopStart();
-        if (change) { auto f = change->size; p.sizeAt = [f, sizeP](IntSize full) { return Lerp(f(full), full, sizeP); }; }
-        kiln::Function<IntOffset(IntSize)> slideOffset;
-        if (slideHandoff) {
-            const IntOffset from = *slideHandoff;
-            const ui::Offset v = state->slideHandoffVelocity.value_or(ui::Offset{});
-            auto enterSlide = enter.config.slide ? enter.config.slide->offset : kiln::Function<IntOffset(IntSize)>();
-            auto exitSlide = exit.config.slide ? exit.config.slide->offset : kiln::Function<IntOffset(IntSize)>();
-            const EnterExitState hidden = stateOf(false);
-            const anim::SpecPtr spec = specFor(&EnterExitTransitionConfig::slide, slideSpec);
-            slideOffset = [slideHandoffAnim, from, v, enterSlide, exitSlide, hidden, spec](IntSize full) {
-                const anim::Vec& o = slideHandoffAnim->Animate([spec](const Seg&) { return spec; },
-                    [=](const bool& visible) {
-                        const auto& f = visible ? kiln::Function<IntOffset(IntSize)>() : hidden == EnterExitState::PreEnter ? enterSlide : exitSlide;
-                        const IntOffset at = f ? f(full) : IntOffset{};
-                        return anim::Vec{ float(at.x), float(at.y), 0, 0 };
-                    },
-                    anim::Vec{ float(from.x), float(from.y), 0, 0 }, anim::Vec{ v.x, v.y, 0, 0 });
-                return IntOffset{ int(std::lround(o[0])), int(std::lround(o[1])) };
-            };
-        } else if (slide) {
-            auto f = slide->offset;
-            slideOffset = [f, slideP](IntSize full) {
-                const IntOffset o = f(full);
-                return IntOffset{ int(std::lround(float(o.x) * (1 - slideP))), int(std::lround(float(o.y) * (1 - slideP))) };
-            };
-        }
+        p.tracker = tracker;
+        p.size = sizeAnimation;
+        p.offset = offsetAnimation;
+        p.slide = slideAnimation;
+        p.settled = current == target;
+        if (slideHandoff) p.slideFrom = anim::Vec{ float(slideHandoff->x), float(slideHandoff->y), 0, 0 };
+        if (state->slideHandoffVelocity) p.slideVelocity = anim::Vec{ state->slideHandoffVelocity->x, state->slideHandoffVelocity->y, 0, 0 };
         // combinedSlide runs the hand-set block in layout, then the layer reads its values.
         // Evaluate the gesture in placement, not measure. Refresh the container layer
         // before placing any in-place shared elements that query its transform.
         auto layerRefresh = c.Remember<std::shared_ptr<LayerBlockRefresh>>([] { return std::make_shared<LayerBlockRefresh>(); }, {}, key);
-        p.slideAt = [slideOffset, state, layerRefresh](IntSize full) {
+        p.combinedSlide = [state, layerRefresh](IntOffset slide, IntSize measured) {
             if (state->IsMutating()) {
-                state->EvaluateTransformBlock(full);
+                state->EvaluateTransformBlock(measured);
                 (*layerRefresh)();
             }
-            return state->CombinedSlide(slideOffset ? slideOffset(full) : IntOffset{});
+            return state->CombinedSlide(slide);
         };
-        // The distances the progress values stand for, from the full size.
-        {
-            auto slideTo = slide ? slide->offset : kiln::Function<IntOffset(IntSize)>();
-            auto sizeTo = change ? change->size : kiln::Function<IntSize(IntSize)>();
-            const std::optional<IntOffset> handoffFrom = slideHandoff;
-            const bool visibleTarget = target == EnterExitState::Visible;
-            auto sd = tracker->slideDistance, zd = tracker->sizeDistance;
-            p.measured = [slideTo, sizeTo, handoffFrom, visibleTarget, sd, zd](IntSize full) {
-                IntOffset d{};
-                if (handoffFrom) {
-                    const IntOffset end = visibleTarget || !slideTo ? IntOffset{} : slideTo(full);
-                    d = IntOffset{ end.x - handoffFrom->x, end.y - handoffFrom->y };
-                } else if (slideTo) {
-                    d = slideTo(full);
-                }
-                *sd = float(std::max(std::abs(d.x), std::abs(d.y)));
-                if (sizeTo) {
-                    const IntSize s = sizeTo(full);
-                    *zd = float(std::max(std::abs(full.width - s.width), std::abs(full.height - s.height)));
-                }
-            };
-        }
 
-        const bool clip = change && change->clip;
+        const bool clip = animateSize && !(enter.config.changeSize && !enter.config.changeSize->clip) && !(exit.config.changeSize && !exit.config.changeSize->clip);
         const auto& veilPart = enter.config.veil ? enter.config.veil : exit.config.veil;
         const bool veilMatchParent = veilPart ? veilPart->matchParentSize : (state->mutableData && state->mutableData->veilMatchParentSize);
         const auto drawVeil = [state, veil](ui::ContentDrawScope& d) {
