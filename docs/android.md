@@ -955,6 +955,8 @@ void SearchByVoice(rt::State<std::string>& query) {
   * `SetSpeechRate`, `SetPitch`, `SetLanguage` (a BCP 47 tag) and `SetVoice` (one of `Voices()`)
     change how later text sounds.
 * **Speech to text.** It needs `android.permission.RECORD_AUDIO`, requested at run time.
+  * A session is over when the result or the error comes. Don't wait for `onEndOfSpeech`: on some
+    phones it doesn't come before the result, and after the result it isn't passed on.
   * `Start` listens until the user stops speaking. The listener receives partial results while
     they talk, then the final candidates, most likely first.
   * `Stop` ends listening early and still delivers the results; `Cancel` delivers none.
