@@ -137,3 +137,29 @@ const char* kpp_settings_are_reused() {
     kpp::picture_in_picture_set(Params());
     return dropped != 1 ? "a callback of C's was not dropped once" : called != 1 ? "a callback of C's was not called" : nullptr;
 }
+
+// A text that is not there, for each way a callback can take it: what was wrong, or null.
+const char* kpp_missing_texts_are_empty() {
+    static std::string got;
+    const auto gives = [](auto f, const char* s) {
+        got = "?";
+        kpp::Callback<kiln_fn_text> c(std::move(f));
+        const auto raw = c.release();
+        raw.call(raw.user, s);
+        raw.drop(raw.user);
+        return got;
+    };
+    const auto text = [](std::string s) { got = s + "."; };
+    const auto ref = [](const std::string& s) { got = s + "."; };
+    const auto view = [](std::string_view s) { got = std::string(s) + "."; };
+    const auto pointer = [](const char* s) { got = s ? s : "null"; };
+    const auto any = [](auto s) { got = s == nullptr ? "null" : std::string("") + s; };
+    if (gives(text, nullptr) != "." || gives(text, "a") != "a.") return "std::string";
+    if (gives(ref, nullptr) != "." || gives(ref, "a") != "a.") return "const std::string&";
+    if (gives(view, nullptr) != "." || gives(view, "a") != "a.") return "std::string_view";
+    if (gives(std::function<void(std::string)>(text), nullptr) != ".") return "std::function";
+    if (gives(+text, nullptr) != ".") return "a function";
+    if (gives(pointer, nullptr) != "null" || gives(pointer, "a") != "a") return "const char*";
+    if (gives(any, nullptr) != "null" || gives(any, "a") != "a") return "auto";
+    return nullptr;
+}

@@ -85,7 +85,9 @@ void kiln_main(kiln_app* a) {
   calls between `kiln_pool_begin()` and `kiln_pool_end()`: what they gave goes at the end.
 * **What is yours.** What `_new` makes is yours until its `_free`, and what `_open` opens until its
   `_close`. What `kiln_remember_*` gives lives as long as its call stays in the content.
-* **Strings** you pass are UTF-8 and copied.
+* **Strings** you pass are UTF-8 and copied. A string a callback is given can be `NULL` when there is
+  none, such as the address when a sign-in was given up. In kiln++, a callback that takes a
+  `std::string` or a `std::string_view` gets an empty one.
 * **Callback objects.** What a callback receives (a draw scope, measurables and
   placeables, layout coordinates, a text layout result) is valid until it returns.
 * **Content only.** Composable calls work only inside content, on the main thread, and so do those that read

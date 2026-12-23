@@ -58,7 +58,21 @@ namespace kpp {
                 }
                 return false;
             }();
+            // A text that is not there is null in C: a callable that takes a std::string or a string_view gets "".
+            struct Pointer { operator const char*() const; };
+            template<size_t I, size_t... J>
+            static constexpr bool TakesPointer(std::index_sequence<J...>) {
+                return std::is_invocable_v<H&, std::conditional_t<J == I, Pointer, std::tuple_element_t<J, std::tuple<A...>>>...>;
+            }
+            static constexpr size_t Given = sizeof...(A) - (sizeof...(A) && !std::is_invocable_v<H&, A...>);
+            template<size_t I, typename T> static void Text(T& a) {
+                // Not asked of a generic lambda, whose body would have to compile for it.
+                if constexpr (std::is_same_v<T, const char*> && I < Given && (!std::is_class_v<H> || requires { &H::operator(); }))
+                    if constexpr (!TakesPointer<I>(std::make_index_sequence<Given>{}))
+                        if (!a) a = "";
+            }
             static R call(void* user, A... a) {
+                [&]<size_t... I>(std::index_sequence<I...>) { (Text<I>(a), ...); }(std::index_sequence_for<A...>{});
                 auto& h = *static_cast<Held*>(user);
                 if constexpr (Owns) {
                     h.last.emplace(h.f(a...));

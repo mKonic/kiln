@@ -25,6 +25,7 @@
 
 using namespace kiln;
 
+const char* kpp_missing_texts_are_empty();
 const char* kpp_settings_are_reused();   // capi/KilnppPlatform.cpp
 extern "C" {
     extern char parts_log[1024];
@@ -204,6 +205,12 @@ TEST(CApiConstraintLayoutPlacesByNames) {
     CHECK(a->PositionInRoot() == (ui::Offset{ 20, 10 }));
     CHECK(b->PositionInRoot() == (ui::Offset{ 65, 40 }));   // past the barrier, below a
     CHECK_EQ(b->Size().width, 135);
+}
+
+TEST(KilnppCallbacksGetAnEmptyTextForNone) {
+    const char* wrong = kpp_missing_texts_are_empty();
+    if (wrong) std::printf("  %s\n", wrong);
+    CHECK(!wrong);
 }
 
 // kiln owns a callback from the call that takes it: settings give each call one of its own.
