@@ -332,8 +332,10 @@ namespace kiln::test {
                 // The test activity hosts the content WRAP_CONTENT: it measures with loose
                 // constraints (up to the window) and sits at the top start.
                 m_Composition->Provide(ui::LocalDensity, density, [this, content] {
-                    m_Composition->Provide(lifecycle::LocalViewModelStoreOwner, lifecycle::ViewModelStoreOwnerPtr(m_Models),
+                    m_Composition->Provide(lifecycle::LocalViewModelStoreOwner, lifecycle::ViewModelStoreOwnerPtr(m_Models), [this, content] {
+                    m_Composition->Provide(lifecycle::LocalSavedStateRegistryOwner, lifecycle::SavedStateRegistryOwnerPtr(m_Models),
                                            [content] { foundation::Box({}, ui::Alignment::TopStart(), false, content); });
+                    });
                 });
             });
             });
@@ -345,6 +347,21 @@ namespace kiln::test {
         Pump();
         m_InFrame = false;
         WaitForIdle();
+    }
+
+    ComposeUiTest::Models::Models() {
+        registry.SetCurrentState(lifecycle::State::Created);
+        lifecycle::EnableSavedStateHandles(*this);
+        registry.SetCurrentState(lifecycle::State::Resumed);
+    }
+    lifecycle::ViewModelProvider::FactoryPtr ComposeUiTest::Models::DefaultViewModelProviderFactory() {
+        return lifecycle::SavedStateViewModelFactory::Instance();
+    }
+    lifecycle::MutableCreationExtras ComposeUiTest::Models::DefaultViewModelCreationExtras() {
+        lifecycle::MutableCreationExtras extras;
+        extras.Set(lifecycle::SavedStateRegistryOwnerKey, static_cast<lifecycle::SavedStateRegistryOwner*>(this));
+        extras.Set(lifecycle::ViewModelStoreOwnerKey, static_cast<lifecycle::ViewModelStoreOwner*>(this));
+        return extras;
     }
 
     bool ComposeUiTest::Pump() {

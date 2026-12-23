@@ -481,3 +481,23 @@ KILN_TEST(CTest_showsDialogs) {
         kiln_test_close(t);
     }
 }
+
+/* A view model with saved texts, in content without navigation. */
+static int64_t make_model(void* user, kiln_saved_texts* texts) {
+    (void)user;
+    kiln_saved_texts_set(texts, "id", "set");
+    const char* id = kiln_saved_texts_find(texts, "id");
+    return id && !strcmp(id, "set") ? 42 : 0;
+}
+static void model_screen(void* user) {
+    (void)user;
+    const int64_t model = kiln_remember_view_model(KILN_HERE, "model", (kiln_fn_saved_texts_to_i64){ .call = make_model }, (kiln_fn_i64){ 0 });
+    kiln_m3_text(KILN_HERE, model == 42 ? "Made" : "Missing", NULL, NULL);
+}
+
+KILN_TEST(CTest_keepsViewModels) {
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_set_content(t, (kiln_fn){ .call = model_screen });
+    KILN_CHECK(kiln_test_node_is_shown(kiln_test_text(t, "Made")));
+    kiln_test_close(t);
+}

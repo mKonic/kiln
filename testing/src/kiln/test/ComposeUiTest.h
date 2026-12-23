@@ -13,6 +13,7 @@
 // A failed assertion throws kiln::test::AssertionError, its message saying what was expected
 // and what the matching nodes look like (printToString).
 
+#include "kiln/lifecycle/SavedStateHandle.h"
 #include "kiln/lifecycle/ViewModelCompose.h"
 #include "kiln/runtime/ApplyObserver.h"
 #include "kiln/runtime/Task.h"
@@ -441,10 +442,17 @@ namespace kiln::test {
         std::vector<std::string> m_Picks;
         bool Holds(const std::string& permission) const;
         ui::ActivityResult AnswerTo(const ui::Intent& intent);
-        // The content's ViewModels, as the test activity's store has them.
-        struct Models final : lifecycle::ViewModelStoreOwner {
+        // The content's ViewModels and what they save, as the test activity has them: a resumed one.
+        struct Models final : lifecycle::SavedStateRegistryOwner, lifecycle::ViewModelStoreOwner, lifecycle::HasDefaultViewModelProviderFactory {
+            lifecycle::LifecycleRegistry registry{ *this };
             lifecycle::ViewModelStore store;
+            rt::SaveableStateRegistry saved;
+            Models();
+            lifecycle::Lifecycle& GetLifecycle() override { return registry; }
             lifecycle::ViewModelStore& GetViewModelStore() override { return store; }
+            rt::SaveableStateRegistry& SavedStateRegistry() override { return saved; }
+            lifecycle::ViewModelProvider::FactoryPtr DefaultViewModelProviderFactory() override;
+            lifecycle::MutableCreationExtras DefaultViewModelCreationExtras() override;
         };
         std::shared_ptr<Models> m_Models = std::make_shared<Models>();
         std::unique_ptr<rt::Composition> m_Composition;
