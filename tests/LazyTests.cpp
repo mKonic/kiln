@@ -1,6 +1,7 @@
 #include "Check.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/Snapping.h"
 #include "kiln/foundation/BringIntoView.h"
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Compose.h"
@@ -3000,6 +3001,45 @@ TEST(LazyListScrollsToAnItemAddedJustBefore) {
     h.Frames(2);
     const auto& visible = state.LayoutInfo().visibleItemsInfo;
     CHECK(!visible.empty() && visible.back().index == 20);
+}
+
+// calculateDistanceToDesiredSnapPosition gets the item's index and the number of items.
+TEST(CustomSnapPositionsKnowTheItemAndTheCount) {
+    LazyListState* list = nullptr;
+    LazyGridState* grid = nullptr;
+    int count = 0;
+    Harness h;
+    h.Run([&] {
+        Row(Modifier{}, [&] {
+            list = &RememberLazyListState(2, 10);
+            LazyColumn(SizeMod(Modifier{}, Dp(100), Dp(100)), *list, [](LazyListScope& s) { s.Items(20, [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(40))); }); });
+            grid = &RememberLazyGridState(2, 10);
+            LazyVerticalGrid(SizeMod(Modifier{}, Dp(100), Dp(100)), GridCells::Fixed(1), *grid, [](LazyGridScope& s) { s.Items(20, [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(40))); }); });
+        });
+    });
+    const auto position = SnapPosition::Custom([&](const SnapPosition::Item& it) { count = it.count; return it.index == 3 ? 20 : 5; });
+    for (const auto& provider : { MakeSnapLayoutInfoProvider(*list, position), MakeSnapLayoutInfoProvider(*grid, position) }) {
+        count = 0;
+        CHECK_EQ(provider->CalculateSnapOffset(0), 10.0f);
+        CHECK_EQ(provider->CalculateSnapOffset(1000), 10.0f);
+        CHECK_EQ(provider->CalculateSnapOffset(-1000), -15.0f);
+        CHECK_EQ(count, 20);
+    }
+}
+
+// A header held at the top is not among what a list snaps to.
+TEST(ListsDoNotSnapToAPinnedHeader) {
+    LazyListState* list = nullptr;
+    Harness h;
+    h.Run([&] {
+        list = &RememberLazyListState(2, 10);
+        LazyColumn(SizeMod(Modifier{}, Dp(100), Dp(100)), *list, [](LazyListScope& s) {
+            s.StickyHeader([](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(40))); });
+            s.Items(20, [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(40))); });
+        });
+    });
+    CHECK(list->LayoutInfo().visibleItemsInfo.front().pinned);
+    CHECK_EQ(MakeSnapLayoutInfoProvider(*list, SnapPosition::Start())->CalculateSnapOffset(-1000), -10.0f);
 }
 
 TEST(LazyListScrollBeforeAttachAndDataShrinking) {

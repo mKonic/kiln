@@ -97,11 +97,12 @@ namespace kiln::foundation {
         }
 
         // calculateFinalOffset over the visible items' distances to the snap position.
-        float FinalOffset(const std::vector<std::pair<int, int>>& items /* offset, size */, int viewport, int before, int after,
+        struct SnapItem { int index, offset, size; };
+        float FinalOffset(const std::vector<SnapItem>& items, int count, int viewport, int before, int after,
                           SnapPosition position, float velocity, float density) {
             float lower = -std::numeric_limits<float>::infinity(), upper = std::numeric_limits<float>::infinity();
-            for (const auto& [offset, size] : items) {
-                const float d = float(offset - position.Position(viewport, size, before, after));
+            for (const auto& [index, offset, size] : items) {
+                const float d = float(offset - position.Position(viewport, size, before, after, index, count));
                 if (d <= 0 && d > lower) lower = d;
                 if (d >= 0 && d < upper) upper = d;
             }
@@ -122,10 +123,11 @@ namespace kiln::foundation {
             }
             float CalculateSnapOffset(float velocity) override {
                 const auto& info = state.LayoutInfo();
-                std::vector<std::pair<int, int>> items;
-                for (const auto& it : info.visibleItemsInfo) items.push_back({ it.offset, it.size });
+                std::vector<SnapItem> items;
+                for (const auto& it : info.visibleItemsInfo)
+                    if (!it.pinned) items.push_back({ it.index, it.offset, it.size });
                 const int viewport = info.orientation == Orientation::Vertical ? info.viewportSize.height : info.viewportSize.width;
-                return FinalOffset(items, viewport, info.beforeContentPadding, info.afterContentPadding, position, velocity, state.Density());
+                return FinalOffset(items, info.totalItemsCount, viewport, info.beforeContentPadding, info.afterContentPadding, position, velocity, state.Density());
             }
             LazyListState& state;
             SnapPosition position;
@@ -149,11 +151,11 @@ namespace kiln::foundation {
             }
             float CalculateSnapOffset(float velocity) override {
                 const auto& info = state.LayoutInfo();
-                std::vector<std::pair<int, int>> items;
+                std::vector<SnapItem> items;
                 for (const auto& it : info.visibleItemsInfo)
-                    items.push_back(Vertical() ? std::pair{ it.offset.y, it.size.height } : std::pair{ it.offset.x, it.size.width });
+                    items.push_back(Vertical() ? SnapItem{ it.index, it.offset.y, it.size.height } : SnapItem{ it.index, it.offset.x, it.size.width });
                 const int viewport = Vertical() ? info.viewportSize.height : info.viewportSize.width;
-                return FinalOffset(items, viewport, info.beforeContentPadding, info.afterContentPadding, position, velocity, state.Density());
+                return FinalOffset(items, info.totalItemsCount, viewport, info.beforeContentPadding, info.afterContentPadding, position, velocity, state.Density());
             }
             LazyGridState& state;
             SnapPosition position;

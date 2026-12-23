@@ -2869,7 +2869,7 @@ namespace kiln::foundation {
         } else if (listState) {
             LazyListLayoutInfo info;
             // The sticking header precedes the items it covers (its index is lower).
-            if (sticking) info.visibleItemsInfo.push_back({ sticking->first, UserKey(sticking->first), infoOffset(stickingScreen, sticking->size), sticking->size, UserContentType(sticking->first) });
+            if (sticking) info.visibleItemsInfo.push_back({ sticking->first, UserKey(sticking->first), infoOffset(stickingScreen, sticking->size), sticking->size, UserContentType(sticking->first), true });
             for (std::size_t i = 0; i < lines.size(); ++i)
                 info.visibleItemsInfo.push_back({ lines[i].first, UserKey(lines[i].first), infoOffset(screen[i], lines[i].size), lines[i].size, UserContentType(lines[i].first) });
             info.viewportStartOffset = -before;

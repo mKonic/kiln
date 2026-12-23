@@ -28,6 +28,7 @@ namespace kiln::foundation {
         int offset = 0;
         int size = 0;
         std::optional<rt::Key> contentType;   // as given to the scope; unset when none was
+        bool pinned = false;                  // a sticky header held at the edge, not scrolling
         bool operator==(const LazyListItemInfo&) const = default;
     };
     struct LazyListLayoutInfo {
