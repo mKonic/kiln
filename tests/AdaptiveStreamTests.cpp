@@ -498,6 +498,29 @@ TEST(AdaptiveStream_hls_live_refreshesAndWaitsForSegments) {
     CHECK(stream.FirstPiece()->Next() == nullptr);   // one piece throughout
 }
 
+// The window is of the variant that plays, not of the first one: that one is not loaded again.
+TEST(AdaptiveStream_hls_live_windowFollowsThePlayingVariant) {
+    HlsFixture f;
+    for (const char* v : { "low", "high" }) f.http->Set(std::string("https://x/") + v + "/index.m3u8", MediaPlaylist(10, 4, false));
+    auto source = f.Open();
+    CHECK_EQ(source->Window().startUs, std::int64_t(0));
+    const auto group = source->Groups().at(0);
+    const auto high = std::ranges::find(group.formats, 1280, &Format::width) - group.formats.begin();
+    CHECK_EQ(source->Segments(0, int(high)).segments.front().startUs, std::int64_t(0));
+    for (int first : { 12, 15 }) {
+        f.http->Set("https://x/high/index.m3u8", MediaPlaylist(first, 4, false));
+        f.nowMs += 4000;
+        CHECK_EQ(source->Segments(0, int(high)).segments.front().startUs, std::int64_t(first - 10) * 4'000'000);
+        CHECK_EQ(source->Window().startUs, std::int64_t(first - 10) * 4'000'000);
+        CHECK(source->Window().dynamic);
+    }
+    // Back at the other one: on the same timeline, and it is what the window follows again.
+    f.http->Set("https://x/low/index.m3u8", MediaPlaylist(16, 4, false));
+    f.nowMs += 4000;
+    CHECK_EQ(source->Segments(0, 1 - int(high)).segments.front().startUs, std::int64_t(24'000'000));
+    CHECK_EQ(source->Window().startUs, std::int64_t(24'000'000));
+}
+
 TEST(AdaptiveStream_piece_readersAndEviction) {
     HlsFixture f;
     auto source = f.Open();

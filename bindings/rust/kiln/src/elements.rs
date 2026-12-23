@@ -628,7 +628,7 @@ impl Drop for RawTextStyle { fn drop(&mut self) { unsafe { sys::kiln_text_style_
 pub trait Styled: Sized {
     #[doc(hidden)]
     fn __style(&mut self) -> &mut TextStyle;
-    /// All of a style's settings, in place of those so far.
+    /// All of a style's settings, in place of those so far: before `font_size` and the like.
     fn style(mut self, s: impl Into<TextStyle>) -> Self { *self.__style() = s.into(); self }
     /// sp: it grows with the text size chosen in the phone's settings.
     fn font_size(mut self, sp: impl Num) -> Self { self.__style().0.font_size_sp = sp.num(); self }

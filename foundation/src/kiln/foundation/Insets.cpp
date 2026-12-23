@@ -241,6 +241,8 @@ namespace kiln::foundation {
             // Recalculate: the distance to the root's edges, set while placing with fixed
             // constraints (nullopt: the ancestors' consumption passes through).
             std::optional<WindowInsets> recalculated;
+            // Observe: what the block was last told.
+            std::optional<WindowInsets> told;
 
             bool Consumes() const {
                 return params.kind == ConsumeKind::Padding || params.kind == ConsumeKind::Union || params.kind == ConsumeKind::AddPadding ||
@@ -275,7 +277,10 @@ namespace kiln::foundation {
             MeasureResult Measure(MeasureScope& s, Measurable& m, const Constraints& c) override {
                 const InsetsContext ctx = ContextOf(*this);
                 const WindowInsets ancestor = AncestorConsumed();
-                if (params.kind == ConsumeKind::Observe && params.block && *params.block) (*params.block)(ancestor);
+                if (params.kind == ConsumeKind::Observe && params.block && *params.block && told != ancestor) {
+                    told = ancestor;
+                    (*params.block)(ancestor);
+                }
                 if (params.kind == ConsumeKind::Recalculate) return MeasureRecalculating(s, m, c);
                 if (params.kind != ConsumeKind::Padding && params.kind < ConsumeKind::TopHeight) {
                     Placeable& p = m.Measure(c);

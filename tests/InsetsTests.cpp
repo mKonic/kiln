@@ -165,6 +165,24 @@ TEST(RecalculateWindowInsetsConsumesWhatTheElementDoesNotOverlap) {
     CHECK(padded == (IntSize{ 400, 760 - 14 - 18 }));
 }
 
+// It tells of changes, so what it writes may be read around it.
+TEST(ConsumedWindowInsetsAreToldWhenTheyChange) {
+    Harness h;
+    rt::State<int> calls(0), top(7);
+    std::vector<int> told;
+    h.Run([&] {
+        Box(ConsumeWindowInsets(Modifier{}, WindowInsets::Fixed(3, top.Get(), 0, 0)), Alignment::TopStart(), false, [&] {
+            Box(SizeMod(OnConsumedWindowInsetsChanged(Modifier{}, [&](const WindowInsets& w) { told.push_back(w.Top(h.Ctx())); calls.Set(calls.Peek() + 1); }),
+                        Dp(float(10 + calls.Get())), Dp(10)));
+        });
+    });
+    for (int i = 0; i < 5; ++i) h.Pump();
+    CHECK(told == std::vector<int>{ 7 });
+    top.Set(9);
+    for (int i = 0; i < 5; ++i) h.Pump();
+    CHECK(told == (std::vector<int>{ 7, 9 }));
+}
+
 TEST(HidingSystemBarsReachesTheHostInOrder) {
     // WindowInsetsControllerCompat.hide / show and setSystemBarsBehavior: requests made before
     // the host exists are replayed when it is set, the behaviour first.

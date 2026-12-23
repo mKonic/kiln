@@ -655,7 +655,7 @@ namespace kpp {
                 if (m_Annotated) kiln_basic_annotated_text(m_Key, m_Annotated, m_M, style, &m_O);
                 else kiln_basic_text(m_Key, m_Text.c_str(), m_M, style, &m_O);
             }
-            // All of a style's settings, in place of those so far.
+            // All of a style's settings, in place of those so far: before font_size() and the like.
             Text& style(const TextStyle& s) { m_Style = s.options(); m_Ready = nullptr; return *this; }
             // One of the theme's, as it is.
             Text& style(const kiln_text_style* s) { m_Ready = s; return *this; }

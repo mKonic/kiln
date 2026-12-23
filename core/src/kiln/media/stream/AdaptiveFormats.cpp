@@ -64,6 +64,12 @@ namespace kiln::media::stream {
                 const std::string url = m_GroupUrls.at(std::size_t(group)).at(std::size_t(track));
                 std::shared_ptr<const HlsMediaPlaylist> playlist = Refresh(url, false);
                 std::lock_guard lock(m_Mutex);
+                // maybeSetPrimaryUrl: the window is the playing variant's, the one that is loaded
+                // again; of another it would stay as it was.
+                if (url != m_PrimaryUrl && !m_Primary->hasEndTag && IsVariantUrl(url)) {
+                    m_PrimaryUrl = url;
+                    m_Primary = playlist;
+                }
                 SegmentTimeline timeline;
                 timeline.ended = playlist->hasEndTag;
                 const std::int64_t playlistStartUs = playlist->startTimeUs - m_InitialStartTimeUs;
@@ -270,6 +276,10 @@ namespace kiln::media::stream {
                 return f;
             }
 
+            bool IsVariantUrl(const std::string& url) const {
+                return std::ranges::any_of(m_Multivariant->variants, [&](const auto& v) { return v.url == url; });
+            }
+
             // MediaPlaylistBundle.loadPlaylist / processLoadedPlaylist: loads the playlist when it
             // has none, or when it is live and due (or `force`), and keeps the latest snapshot.
             std::shared_ptr<const HlsMediaPlaylist> Refresh(const std::string& url, bool force) {
@@ -327,19 +337,17 @@ namespace kiln::media::stream {
             }
             std::int64_t LoadedStartTimeUs(const HlsMediaPlaylist* old, const HlsMediaPlaylist& loaded) const {
                 if (loaded.hasProgramDateTime) return loaded.startTimeUs;
-                const std::int64_t primaryStartUs = m_Primary ? m_Primary->startTimeUs : 0;
-                if (!old) {
-                    // A first load: upstream takes the primary snapshot's start. Variants share
-                    // media sequence numbers, so where the windows overlap the matching segment's
-                    // start is exact (a live window may have moved between the two loads, and the
-                    // first piece's start sets the timeline the timestamps map onto).
-                    if (m_Primary && &loaded != m_Primary.get())
-                        if (const auto* s = FirstOldOverlappingSegment(*m_Primary, loaded)) return m_Primary->startTimeUs + s->relativeStartTimeUs;
-                    return primaryStartUs;
+                if (old) {
+                    if (const auto* s = FirstOldOverlappingSegment(*old, loaded)) return old->startTimeUs + s->relativeStartTimeUs;
+                    if (std::int64_t(old->segments.size()) == loaded.mediaSequence - old->mediaSequence) return old->GetEndTimeUs();
                 }
-                if (const auto* s = FirstOldOverlappingSegment(*old, loaded)) return old->startTimeUs + s->relativeStartTimeUs;
-                if (std::int64_t(old->segments.size()) == loaded.mediaSequence - old->mediaSequence) return old->GetEndTimeUs();
-                return primaryStartUs;
+                // A first load, or one long after the last: upstream takes the primary snapshot's
+                // start. Variants share media sequence numbers, so where the windows overlap the
+                // matching segment's start is exact (a live window may have moved between the two
+                // loads, and the first piece's start sets the timeline the timestamps map onto).
+                if (!m_Primary) return 0;
+                if (const auto* s = FirstOldOverlappingSegment(*m_Primary, loaded)) return m_Primary->startTimeUs + s->relativeStartTimeUs;
+                return m_Primary->startTimeUs;
             }
             int LoadedDiscontinuitySequence(const HlsMediaPlaylist* old, const HlsMediaPlaylist& loaded) const {
                 if (loaded.hasDiscontinuitySequence) return loaded.discontinuitySequence;
