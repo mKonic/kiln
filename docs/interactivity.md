@@ -83,6 +83,15 @@ TextField(name, FocusRequesterModifier(Modifier{}, requester));
 requester.RequestFocus();
 ```
 
+`FocusPropertiesMod(m, set)` changes where the focus goes from an element. `set` gets a
+`FocusProperties`: `canFocus = false` skips the element, `right = &requester` names what is to its
+right, and `FocusProperties::Cancel()` stops the focus there. In C, kiln++ and Rust its fields are
+functions, such as `kiln_focus_properties_can_focus` and `kiln_focus_properties_go`, where no
+requester stops the focus.
+
+`FocusGroup(FocusRestorer(m))` gives the focus back to the child that had it last, as in a row of a
+TV app. The restorer goes before the group it is for.
+
 ### Turning off interaction
 
 `EnableUserInteraction(m, false)` keeps content visible but stops it taking input. Touches

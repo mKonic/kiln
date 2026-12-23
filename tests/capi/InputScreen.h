@@ -65,6 +65,27 @@ inline void CheckInputScreen(void (*content)()) {
     rule.WaitForIdle();
     CHECK_EQ(said("padded"), string("start end, events 8"));
 
+    using enum kiln::ui::FocusDirection;
+    const auto go = [&](kiln::ui::FocusDirection to) { rule.Owner().MoveFocus(to, false); rule.WaitForIdle(); return said("focus at"); };
+    click("to a");
+    CHECK_EQ(said("focus at"), string("a"));
+    CHECK_EQ(go(Down), string("a"));      // not from here
+    CHECK_EQ(go(Right), string("c"));
+    CHECK_EQ(go(Left), string("d"));      // where a line begins
+    CHECK_EQ(go(Right), string("d"));     // may not leave that way
+    CHECK_EQ(go(Left), string("a"));
+    CHECK_EQ(go(Right), string("c"));
+    CHECK_EQ(go(Left), string("c"));      // comes in once only
+
+    click("drag");
+    CHECK_EQ(said("dragged by"), string("5"));
+
+    CHECK_EQ(said("notified"), string("nothing"));
+    click("notify");
+    CHECK_EQ(said("notified"), string("Deleted, Undo, long"));
+    CHECK_EQ(said("day"), string("Mar 15, 2024"));
+    CHECK_EQ(said("page"), string("page 1"));
+
     // 40 px further, of the 60 there are; then only 20 are left.
     click("by");
     CHECK_EQ(said("went"), string("40"));

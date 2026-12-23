@@ -40,6 +40,7 @@ crate::__kiln_callback!(sys::kiln_fn_float_size, (a0: sys::kiln_size) -> ());
 crate::__kiln_callback!(sys::kiln_fn_float_to_bool, (a0: f32) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_float_to_float, (a0: f32) -> f32);
 crate::__kiln_callback!(sys::kiln_fn_fn, (a0: sys::kiln_fn) -> ());
+crate::__kiln_callback!(sys::kiln_fn_focus_direction_to_bool, (a0: sys::kiln_focus_direction) -> bool);
 crate::__kiln_callback!(sys::kiln_fn_focus_properties, (a0: *mut sys::kiln_focus_properties) -> ());
 crate::__kiln_callback!(sys::kiln_fn_focus_state, (a0: sys::kiln_focus_state) -> ());
 crate::__kiln_callback!(sys::kiln_fn_graphics_layer_params, (a0: &mut sys::kiln_graphics_layer_params) -> ());
@@ -1812,7 +1813,7 @@ pub trait MoreSettings: Chain {
     fn focusable_as_with(self, f: impl Into<sys::kiln_focusability>, on_focus_change: impl IntoCallback<sys::kiln_fn_focus_state>, interaction_source: impl crate::Handle<sys::kiln_interaction_source>) -> Self { let mut keep = Keep::default(); self.__c(|m| unsafe { sys::kiln_mod_focusable_as(m, f.into(), on_focus_change.into_callback(), interaction_source.hold(&mut keep)) as *mut _ }) }
     fn focusable_as(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focusable_as(m, sys::kiln_focusability::KILN_FOCUSABILITY_ALWAYS, Default::default(), null_mut()) as *mut _ }) }
     fn focus_properties<R: crate::elements::Shown>(self, properties: impl FnMut(*mut sys::kiln_focus_properties) -> R + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focus_properties(m, properties.into_callback()) as *mut _ }) }
-    fn focus_restorer_with(self, fallback: crate::FocusRequester) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focus_restorer(m, fallback.0) as *mut _ }) }
+    fn focus_restorer_with(self, fallback: impl Into<Option<crate::FocusRequester>>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focus_restorer(m, fallback.into().map_or(null_mut(), |r| r.0)) as *mut _ }) }
     fn focus_restorer(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focus_restorer(m, null_mut()) as *mut _ }) }
     fn focus_group(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focus_group(m) as *mut _ }) }
     fn on_key_event_with(self, on_key: impl FnMut(&sys::kiln_key_event) -> bool + 'static, on_preview: impl IntoCallback<sys::kiln_fn_key_event_to_bool>) -> Self { self.__c(|m| unsafe { sys::kiln_mod_on_key_event(m, on_key.into_callback(), on_preview.into_callback()) as *mut _ }) }
@@ -2115,15 +2116,15 @@ impl PolygonShapeTransformMethods for *mut sys::kiln_polygon_shape_transform {
 pub trait DraggableStateMethods: Copy {
     fn dispatch_raw_delta(self, delta: impl Num);
     fn is_dragging(self) -> bool;
-    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
-    fn drag<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static);
+    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(crate::Task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
+    fn drag<R: crate::elements::Shown>(self, block: impl FnMut(crate::Task) -> R + 'static);
     fn set_on_delta<R: crate::elements::Shown>(self, f: impl FnMut(f32) -> R + 'static);
 }
 impl DraggableStateMethods for *mut sys::kiln_draggable_state {
     fn dispatch_raw_delta(self, delta: impl Num) { unsafe { sys::kiln_draggable_state_dispatch_raw_delta(self, delta.num()) } }
     fn is_dragging(self) -> bool { unsafe { sys::kiln_draggable_state_is_dragging(self) } }
-    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
-    fn drag<R: crate::elements::Shown>(self, block: impl FnMut(*mut sys::kiln_task) -> R + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT, Default::default()) } }
+    fn drag_with<R: crate::elements::Shown>(self, block: impl FnMut(crate::Task) -> R + 'static, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
+    fn drag<R: crate::elements::Shown>(self, block: impl FnMut(crate::Task) -> R + 'static) { unsafe { sys::kiln_draggable_state_drag(self, block.into_callback(), sys::kiln_mutate_priority::KILN_MUTATE_PRIORITY_DEFAULT, Default::default()) } }
     fn set_on_delta<R: crate::elements::Shown>(self, f: impl FnMut(f32) -> R + 'static) { unsafe { sys::kiln_draggable_state_set_on_delta(self, f.into_callback()) } }
 }
 /// What a `*mut sys::kiln_draggable_2d_state` can do.
@@ -3873,6 +3874,13 @@ pub fn focus_requester_save_child(requester: crate::FocusRequester) -> bool { un
 pub fn focus_requester_restore_child(requester: crate::FocusRequester) -> bool { unsafe { sys::kiln_focus_requester_restore_child(requester.0) } }
 pub fn focus_requester_capture(requester: crate::FocusRequester) -> bool { unsafe { sys::kiln_focus_requester_capture(requester.0) } }
 pub fn focus_requester_let_go(requester: crate::FocusRequester) -> bool { unsafe { sys::kiln_focus_requester_let_go(requester.0) } }
+pub fn focus_properties_can_focus(of: *mut sys::kiln_focus_properties, can_focus: bool) { unsafe { sys::kiln_focus_properties_can_focus(of, can_focus) } }
+pub fn focus_properties_go(of: *mut sys::kiln_focus_properties, direction: impl Into<sys::kiln_focus_direction>, to: impl Into<Option<crate::FocusRequester>>) { unsafe { sys::kiln_focus_properties_go(of, direction.into(), to.into().map_or(null_mut(), |r| r.0)) } }
+pub fn focus_properties_go_start(of: *mut sys::kiln_focus_properties, to: impl Into<Option<crate::FocusRequester>>) { unsafe { sys::kiln_focus_properties_go_start(of, to.into().map_or(null_mut(), |r| r.0)) } }
+pub fn focus_properties_go_end(of: *mut sys::kiln_focus_properties, to: impl Into<Option<crate::FocusRequester>>) { unsafe { sys::kiln_focus_properties_go_end(of, to.into().map_or(null_mut(), |r| r.0)) } }
+pub fn focus_properties_on_enter(of: *mut sys::kiln_focus_properties, allow: impl FnMut(sys::kiln_focus_direction) -> bool + 'static) { unsafe { sys::kiln_focus_properties_on_enter(of, allow.into_callback()) } }
+pub fn focus_properties_on_exit(of: *mut sys::kiln_focus_properties, allow: impl FnMut(sys::kiln_focus_direction) -> bool + 'static) { unsafe { sys::kiln_focus_properties_on_exit(of, allow.into_callback()) } }
+pub fn focus_properties_rect(of: *mut sys::kiln_focus_properties, area: impl crate::Coords<sys::kiln_rect>) { unsafe { sys::kiln_focus_properties_rect(of, area.coords()) } }
 pub fn image_bitmap_pixels_with(image: impl crate::Handle<sys::kiln_image_bitmap>, left: i32, top: i32, width: i32, height: i32) -> Vec<sys::kiln_color> { let mut keep = Keep::default(); let image = image.hold(&mut keep); crate::listed(|items, capacity| unsafe { sys::kiln_image_bitmap_pixels(image, left, top, width, height, items, capacity) }) }
 pub fn image_bitmap_pixels(image: impl crate::Handle<sys::kiln_image_bitmap>) -> Vec<sys::kiln_color> { let mut keep = Keep::default(); let image = image.hold(&mut keep); crate::listed(|items, capacity| unsafe { sys::kiln_image_bitmap_pixels(image, 0, 0, -1, -1, items, capacity) }) }
 pub fn image_bitmap_scaled(image: impl crate::Handle<sys::kiln_image_bitmap>, width: i32, height: i32) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_image_bitmap_scaled(image.hold(&mut keep), width, height) }) }

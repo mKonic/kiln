@@ -163,7 +163,7 @@ kiln_camera.h and read what was chosen.
 Modifier and layout nodes and what they are kept in. C has the modifiers and layouts themselves (kiln_mod_*,
 kiln_layout), with callbacks.
     core/ui/DragAndDrop.h: DragAndDropStartTransferScope DragAndDropNode DragAndDropManager
-    core/ui/Focus.h: HasFocus IsBetterFocusCandidate FindNearestBeyondBoundsLayoutAncestor FocusTargetsBelow InvalidateFocusProperties RequestFocusForChildInLocalBounds RequestFocusForChildInRootBounds KeyInputModifier SoftKeyboardInterceptionModifier RotaryInputModifier FocusEnterExitScope FocusPropertiesModifier FocusTargetNode BeyondBoundsLayout FocusEventModifier
+    core/ui/Focus.h: HasFocus IsBetterFocusCandidate FindNearestBeyondBoundsLayoutAncestor FocusTargetsBelow InvalidateFocusProperties RequestFocusForChildInLocalBounds RequestFocusForChildInRootBounds KeyInputModifier SoftKeyboardInterceptionModifier RotaryInputModifier FocusPropertiesModifier FocusTargetNode BeyondBoundsLayout FocusEventModifier
     core/ui/Insets.h: InsetsValue InsetsAnimation InsetsRect InsetsControlListener WindowInsetsHolder
     core/ui/InsetsRulers.h: GetDisplayCutoutBounds ProvideWindowInsetsRulers WindowInsetsAnimationInfo
     core/ui/Layout.h: RulerData ApproachLayoutModifier
@@ -254,7 +254,7 @@ kiln_easing_by), and a callback for each frame.
     core/animation/Animatable.h: DurationScale
     core/animation/Animation.h: CalculateTargetValue SetInfiniteAnimationPolicy CurrentInfiniteAnimationPolicy WithInfiniteAnimationFrameNanos WithInfiniteAnimationFrameMillis TargetBasedAnimation DecayAnimation AnimationState AnimationScope InfiniteAnimationPolicy
     core/animation/Easing.h: PathEasing
-    core/animation/Spec.h: WithSpringVisibilityThreshold SpringVisibilityThreshold ScaledSpec TweenEasing SpringStep EstimateSpringDurationNanos InterruptionAwareSpec
+    core/animation/Spec.h: WithSpringVisibilityThreshold SpringVisibilityThreshold TweenEasing SpringStep EstimateSpringDurationNanos InterruptionAwareSpec
     core/animation/Spline.h: ArcSpline MonoSpline
     foundation/foundation/Animate.h: AnimateValueAsState VectorConverter AnimatedState
     foundation/foundation/AnimatedVisibility.h: AnimatedEnterExit

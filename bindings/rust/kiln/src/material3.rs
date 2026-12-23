@@ -108,10 +108,10 @@ impl From<ShortNavigationBarArrangement> for sys::kiln_m3_short_navigation_bar_a
 impl PartialEq<ShortNavigationBarArrangement> for sys::kiln_m3_short_navigation_bar_arrangement { fn eq(&self, other: &ShortNavigationBarArrangement) -> bool { *self == sys::kiln_m3_short_navigation_bar_arrangement::from(*other) } }
 impl From<sys::kiln_m3_short_navigation_bar_arrangement> for ShortNavigationBarArrangement { fn from(v: sys::kiln_m3_short_navigation_bar_arrangement) -> Self { match v { sys::kiln_m3_short_navigation_bar_arrangement::KILN_M3_SHORT_NAVIGATION_BAR_ARRANGEMENT_CENTERED => ShortNavigationBarArrangement::Centered, _ => ShortNavigationBarArrangement::EqualWeight } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SnackbarDuration { Short, I64, Indefinite }
-impl From<SnackbarDuration> for sys::kiln_m3_snackbar_duration { fn from(v: SnackbarDuration) -> Self { match v { SnackbarDuration::Short => Self::KILN_M3_SNACKBAR_DURATION_SHORT, SnackbarDuration::I64 => Self::KILN_M3_SNACKBAR_DURATION_I64, SnackbarDuration::Indefinite => Self::KILN_M3_SNACKBAR_DURATION_INDEFINITE } } }
+pub enum SnackbarDuration { Short, Long, Indefinite }
+impl From<SnackbarDuration> for sys::kiln_m3_snackbar_duration { fn from(v: SnackbarDuration) -> Self { match v { SnackbarDuration::Short => Self::KILN_M3_SNACKBAR_DURATION_SHORT, SnackbarDuration::Long => Self::KILN_M3_SNACKBAR_DURATION_LONG, SnackbarDuration::Indefinite => Self::KILN_M3_SNACKBAR_DURATION_INDEFINITE } } }
 impl PartialEq<SnackbarDuration> for sys::kiln_m3_snackbar_duration { fn eq(&self, other: &SnackbarDuration) -> bool { *self == sys::kiln_m3_snackbar_duration::from(*other) } }
-impl From<sys::kiln_m3_snackbar_duration> for SnackbarDuration { fn from(v: sys::kiln_m3_snackbar_duration) -> Self { match v { sys::kiln_m3_snackbar_duration::KILN_M3_SNACKBAR_DURATION_I64 => SnackbarDuration::I64, sys::kiln_m3_snackbar_duration::KILN_M3_SNACKBAR_DURATION_INDEFINITE => SnackbarDuration::Indefinite, _ => SnackbarDuration::Short } } }
+impl From<sys::kiln_m3_snackbar_duration> for SnackbarDuration { fn from(v: sys::kiln_m3_snackbar_duration) -> Self { match v { sys::kiln_m3_snackbar_duration::KILN_M3_SNACKBAR_DURATION_LONG => SnackbarDuration::Long, sys::kiln_m3_snackbar_duration::KILN_M3_SNACKBAR_DURATION_INDEFINITE => SnackbarDuration::Indefinite, _ => SnackbarDuration::Short } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnackbarResult { Dismissed, ActionPerformed }
 impl From<SnackbarResult> for sys::kiln_m3_snackbar_result { fn from(v: SnackbarResult) -> Self { match v { SnackbarResult::Dismissed => Self::KILN_M3_SNACKBAR_RESULT_DISMISSED, SnackbarResult::ActionPerformed => Self::KILN_M3_SNACKBAR_RESULT_ACTION_PERFORMED } } }
@@ -297,12 +297,12 @@ impl SheetStateMethods for *mut sys::kiln_m3_sheet_state {
 }
 /// What a `*mut sys::kiln_m3_snackbar_data` can do.
 pub trait SnackbarDataMethods: Copy {
-    fn visuals(self) -> sys::kiln_m3_snackbar_visuals;
+    fn visuals(self) -> crate::m3::SnackbarVisuals;
     fn perform_action(self);
     fn dismiss(self);
 }
 impl SnackbarDataMethods for *mut sys::kiln_m3_snackbar_data {
-    fn visuals(self) -> sys::kiln_m3_snackbar_visuals { let mut out: sys::kiln_m3_snackbar_visuals = init(sys::kiln_m3_snackbar_visuals_init); unsafe { sys::kiln_m3_snackbar_data_visuals(self, &mut out) }; out }
+    fn visuals(self) -> crate::m3::SnackbarVisuals { let mut out: sys::kiln_m3_snackbar_visuals = init(sys::kiln_m3_snackbar_visuals_init); unsafe { sys::kiln_m3_snackbar_data_visuals(self, &mut out) }; crate::m3::SnackbarVisuals::of(&out) }
     fn perform_action(self) { unsafe { sys::kiln_m3_snackbar_data_perform_action(self) } }
     fn dismiss(self) { unsafe { sys::kiln_m3_snackbar_data_dismiss(self) } }
 }
@@ -310,12 +310,12 @@ impl SnackbarDataMethods for *mut sys::kiln_m3_snackbar_data {
 pub trait SnackbarHostStateMethods: Copy {
     fn data(self) -> Option<*mut sys::kiln_m3_snackbar_data>;
     fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
-    fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
+    fn show_visuals(self, visuals: impl Into<crate::m3::SnackbarVisuals>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static);
 }
 impl SnackbarHostStateMethods for *mut sys::kiln_m3_snackbar_host_state {
     fn data(self) -> Option<*mut sys::kiln_m3_snackbar_data> { Some(unsafe { sys::kiln_m3_snackbar_host_state_data(self) }).filter(|p| !p.is_null()) }
     fn show(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: impl Into<sys::kiln_m3_snackbar_duration>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration.into()), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
-    fn show_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_visuals(self, keep.put(visuals), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
+    fn show_visuals(self, visuals: impl Into<crate::m3::SnackbarVisuals>, done: impl FnOnce(sys::kiln_m3_snackbar_result) + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_visuals(self, keep.built(visuals), { let mut f = Some(done); move |a0: sys::kiln_m3_snackbar_result| if let Some(f) = f.take() { f(a0); } }.into_callback()) } }
 }
 /// What a `*mut sys::kiln_m3_button_group_menu_state` can do.
 pub trait ButtonGroupMenuStateMethods: Copy {
@@ -359,7 +359,7 @@ pub trait CarouselStateMethods: Copy {
     fn dispatch_raw_delta(self, delta: impl Num) -> f32;
     fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static);
     fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static);
-    fn pager(self) -> *mut sys::kiln_pager_state;
+    fn pager(self) -> crate::PagerState;
 }
 impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
     fn current_item(self) -> i32 { unsafe { sys::kiln_m3_carousel_state_current_item(self) } }
@@ -368,7 +368,7 @@ impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
     fn dispatch_raw_delta(self, delta: impl Num) -> f32 { unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(self, delta.num()) } }
     fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: impl Into<sys::kiln_mutate_priority>, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority.into(), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl FnOnce() + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec.hold(&mut keep), { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
-    fn pager(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager(self) } }
+    fn pager(self) -> crate::PagerState { crate::PagerState(unsafe { sys::kiln_m3_carousel_state_pager(self) }) }
 }
 /// What a `*mut sys::kiln_m3_carousel_item` can do.
 pub trait CarouselItemMethods: Copy {
@@ -609,7 +609,7 @@ pub trait ScrollFieldStateMethods: Copy {
     fn animate_to_option(self, option: i32, done: impl FnOnce() + 'static);
     fn target_option(self) -> i32;
     fn is_scrolling(self) -> bool;
-    fn pager(self) -> *mut sys::kiln_pager_state;
+    fn pager(self) -> crate::PagerState;
 }
 impl ScrollFieldStateMethods for *mut sys::kiln_m3_scroll_field_state {
     fn item_count(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_item_count(self) } }
@@ -619,7 +619,7 @@ impl ScrollFieldStateMethods for *mut sys::kiln_m3_scroll_field_state {
     fn animate_to_option(self, option: i32, done: impl FnOnce() + 'static) { unsafe { sys::kiln_m3_scroll_field_state_animate_to_option(self, option, { let mut f = Some(done); move || if let Some(f) = f.take() { f(); } }.into_callback()) } }
     fn target_option(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_target_option(self) } }
     fn is_scrolling(self) -> bool { unsafe { sys::kiln_m3_scroll_field_state_is_scrolling(self) } }
-    fn pager(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_scroll_field_state_pager(self) } }
+    fn pager(self) -> crate::PagerState { crate::PagerState(unsafe { sys::kiln_m3_scroll_field_state_pager(self) }) }
 }
 /// What a `*mut sys::kiln_m3_search_bar_scroll_state` can do.
 pub trait SearchBarScrollStateMethods: Copy {

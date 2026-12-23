@@ -115,21 +115,21 @@ pub trait Glass: Chain {
     fn glass(self, style: Style, corners: Corners) -> Self {
         let (shape, key) = (corners.c(), crate::here());
         let c = style.c();
-        self.__c(|m| unsafe { sys::kiln_mod_glass(key, m, &c, &shape) }.cast_mut())
+        self.__c(|m| unsafe { sys::kiln_mod_glass(key, m, &c, &shape) })
     }
     /// The same; `ink` learns what is behind it.
     #[track_caller]
     fn glass_with_ink(self, style: Style, corners: Corners, ink: Ink) -> Self {
         let (shape, key) = (corners.c(), crate::here());
         let c = style.c();
-        self.__c(|m| unsafe { sys::kiln_mod_interactive_glass(key, m, &c, &shape, null_mut(), ink.0) }.cast_mut())
+        self.__c(|m| unsafe { sys::kiln_mod_interactive_glass(key, m, &c, &shape, null_mut(), ink.0) })
     }
     /// Draws the glass inside it together: much faster than each on its own, and pieces closer
     /// than `spacing` dp flow into one another (0: never).
     #[track_caller]
     fn glass_group(self, spacing: impl Num) -> Self {
         let key = crate::here();
-        self.__c(|m| unsafe { sys::kiln_mod_glass_group(key, m, spacing.num()) }.cast_mut())
+        self.__c(|m| unsafe { sys::kiln_mod_glass_group(key, m, spacing.num()) })
     }
 }
 impl<T: Chain> Glass for T {}

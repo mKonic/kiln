@@ -876,6 +876,7 @@ typedef struct kiln_fn_float_size { void (*call)(void* user, kiln_size a0); void
 typedef struct kiln_fn_float_to_bool { bool (*call)(void* user, float a0); void* user; void (*drop)(void* user); } kiln_fn_float_to_bool;
 typedef struct kiln_fn_float_to_float { float (*call)(void* user, float a0); void* user; void (*drop)(void* user); } kiln_fn_float_to_float;
 typedef struct kiln_fn_fn { void (*call)(void* user, kiln_fn a0); void* user; void (*drop)(void* user); } kiln_fn_fn;
+typedef struct kiln_fn_focus_direction_to_bool { bool (*call)(void* user, kiln_focus_direction a0); void* user; void (*drop)(void* user); } kiln_fn_focus_direction_to_bool;
 typedef struct kiln_fn_focus_properties { void (*call)(void* user, kiln_focus_properties* a0); void* user; void (*drop)(void* user); } kiln_fn_focus_properties;
 typedef struct kiln_fn_focus_state { void (*call)(void* user, kiln_focus_state a0); void* user; void (*drop)(void* user); } kiln_fn_focus_state;
 typedef struct kiln_fn_graphics_layer_params { void (*call)(void* user, kiln_graphics_layer_params* a0); void* user; void (*drop)(void* user); } kiln_fn_graphics_layer_params;
@@ -2901,6 +2902,13 @@ KILN_API bool kiln_focus_requester_save_child(kiln_focus_requester* requester);
 KILN_API bool kiln_focus_requester_restore_child(kiln_focus_requester* requester);
 KILN_API bool kiln_focus_requester_capture(kiln_focus_requester* requester);
 KILN_API bool kiln_focus_requester_let_go(kiln_focus_requester* requester);
+KILN_API void kiln_focus_properties_can_focus(kiln_focus_properties* of, bool can_focus);
+KILN_API void kiln_focus_properties_go(kiln_focus_properties* of, kiln_focus_direction direction, kiln_focus_requester* to);
+KILN_API void kiln_focus_properties_go_start(kiln_focus_properties* of, kiln_focus_requester* to);
+KILN_API void kiln_focus_properties_go_end(kiln_focus_properties* of, kiln_focus_requester* to);
+KILN_API void kiln_focus_properties_on_enter(kiln_focus_properties* of, kiln_fn_focus_direction_to_bool allow);
+KILN_API void kiln_focus_properties_on_exit(kiln_focus_properties* of, kiln_fn_focus_direction_to_bool allow);
+KILN_API void kiln_focus_properties_rect(kiln_focus_properties* of, kiln_rect area);
 KILN_API size_t kiln_image_bitmap_pixels(const kiln_image_bitmap* image, int32_t left, int32_t top, int32_t width, int32_t height, kiln_color* items, size_t capacity);
 KILN_API const kiln_image_bitmap* kiln_image_bitmap_scaled(const kiln_image_bitmap* image, int32_t width, int32_t height);
 /* Insets.h */

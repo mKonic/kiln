@@ -100,6 +100,48 @@ fn pad() {
     text(format!("{}, events {}", said.get(), events.get())).test_tag("padded");
 }
 
+// a goes right to c and not down, b is skipped, and what d is in lets the focus go back only to the left.
+fn focus_goes() {
+    let (a, c, d) = (remember_focus_requester(), remember_focus_requester(), remember_focus_requester());
+    let at = remember_state("");
+    let came = remember_state(0);
+    let item = move |name: &'static str| spacer().size(10, 10).on_focus_changed(move |has| if has { at.set(name) });
+    row().content(move || {
+        item("a").focus_requester(a).focus_properties(move |p| {
+            focus_properties_go(p, FocusDirection::Right, c);
+            focus_properties_go(p, FocusDirection::Down, None);
+        }).focusable();
+        item("b").focus_properties(|p| focus_properties_can_focus(p, false)).focusable();
+        item("c").focus_requester(c).focus_properties(move |p| focus_properties_go_start(p, d)).focusable();
+    });
+    row().focus_properties(move |p| {
+        focus_properties_on_enter(p, move |_| { came.set(came.get() + 1); came.get() < 2 });
+        focus_properties_on_exit(p, |to| to == FocusDirection::Left);
+    }).focus_group().content(move || {
+        item("d").focus_requester(d).focus_properties(move |p| { focus_properties_go_end(p, c); focus_properties_go(p, FocusDirection::Left, a); }).focusable();
+    });
+    text("To a").test_tag("to a").on_click(move || { a.request(); });
+    text(at.get()).test_tag("focus at");
+}
+
+fn dragging() {
+    let went = remember_state(0.0);
+    let state = remember_draggable_state(move |by| went.set(went.get() + by));
+    text("Drag").test_tag("drag").on_click(move || state.drag(|task| task.drag_by(5.0)));
+    text(format!("{}", went.get())).test_tag("dragged by");
+}
+
+fn material() {
+    let host = m3::remember_snackbar_host_state();
+    text("Notify").test_tag("notify").on_click(move || {
+        host.show_visuals(m3::SnackbarVisuals::new("Deleted").action_label("Undo").duration(m3::SnackbarDuration::Long), |_| ());
+    });
+    let shown = host.data().map(|d| d.visuals());
+    text(shown.map_or("nothing".to_string(), |v| format!("{}, {}{}", v.message, v.action_label.unwrap_or_default(), if v.duration == m3::SnackbarDuration::Long { ", long" } else { "" }))).test_tag("notified");
+    text(m3::date_picker_date_formatter().date(Some(1710460800000), "en-US").unwrap_or_default()).test_tag("day");
+    text(format!("page {}", m3::remember_carousel_state(1, || 3).pager().current_page())).test_tag("page");
+}
+
 fn by_an_amount() {
     let scroll = remember_scroll_state();
     let animator = remember_scroll_animator();
@@ -133,6 +175,9 @@ pub extern "C" fn rust_input_screen() {
         interacting();
         turns();
         pad();
+        focus_goes();
+        dragging();
+        material();
         by_an_amount();
         about();
     });

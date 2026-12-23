@@ -725,6 +725,8 @@ void CallCpp_kiln_fn_fn_adapter_2(void*, kiln_fn);
 [[maybe_unused]] kiln::Function<void (const std::basic_string<char> &, bool, kiln::foundation::TextRange)> ToCpp_kiln_fn_text_bool_text_range(kiln_fn_text_bool_text_range f);
 [[maybe_unused]] kiln::Function<void (const kiln::text::TextStyle &, bool, kiln::foundation::TextRange)> ToCpp_kiln_fn_text_style_bool_text_range(kiln_fn_text_style_bool_text_range f);
 [[maybe_unused]] kiln::Function<kiln::text::TextUnit (kiln::foundation::TextAutoSizeLayoutScope &, const kiln::ui::Constraints &, const kiln::text::AnnotatedString &)> ToCpp_kiln_fn_choose_text_size(kiln_fn_choose_text_size f);
+[[maybe_unused]] kiln::Function<bool (kiln::ui::FocusDirection)> ToCpp_kiln_fn_focus_direction_to_bool(kiln_fn_focus_direction_to_bool f);
+bool CallCpp_kiln_fn_focus_direction_to_bool(void*, kiln_focus_direction);
 [[maybe_unused]] kiln::Function<int (const kiln::foundation::InsetsContext &, int)> ToCpp_kiln_fn_insets_context_int_to_int(kiln_fn_insets_context_int_to_int f);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::WindowInsets &)> ToCpp_kiln_fn_window_insets(kiln_fn_window_insets f);
 [[maybe_unused]] kiln::Function<void (kiln::foundation::IlluminationScope &)> ToCpp_kiln_fn_illumination(kiln_fn_illumination f);
@@ -1881,6 +1883,16 @@ kiln::Function<kiln::text::TextUnit (kiln::foundation::TextAutoSizeLayoutScope &
         auto* h83 = kiln::capi::HandleTo<kiln_text_auto_size_layout>(x0);
         auto r = o->f.call(o->f.user, h83, kiln::capi::FromConstraints(x1), kiln::capi::TransientAnnotated(x2));
         return kiln::capi::ToTextUnit(r);
+    };
+}
+kiln::Function<bool (kiln::ui::FocusDirection)> ToCpp_kiln_fn_focus_direction_to_bool(kiln_fn_focus_direction_to_bool f) {
+    if (f.call == CallCpp_kiln_fn_focus_direction_to_bool && !f.drop) return *static_cast<kiln::Function<bool (kiln::ui::FocusDirection)>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::ui::FocusDirection x0) -> bool {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user, kiln_focus_direction(x0));
+        return r;
     };
 }
 kiln::Function<int (const kiln::foundation::InsetsContext &, int)> ToCpp_kiln_fn_insets_context_int_to_int(kiln_fn_insets_context_int_to_int f) {
@@ -3437,6 +3449,29 @@ void CallCpp_kiln_fn_fn_adapter_2(void* u, kiln_fn a0) {
     auto kept = std::make_shared<kiln::Function<void (const kiln::Function<void ()> &)>>(std::move(fn));
     c.user = kept.get();
     c.call = CallCpp_kiln_fn_fn_adapter_2;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+bool CallCpp_kiln_fn_focus_direction_to_bool(void* u, kiln_focus_direction a0) {
+    using F = kiln::Function<bool (kiln::ui::FocusDirection)>;
+    const auto r = (*static_cast<F*>(u))(kiln::ui::FocusDirection(a0));
+    return bool(r);
+}
+[[maybe_unused]] kiln_fn_focus_direction_to_bool FromCpp_kiln_fn_focus_direction_to_bool(kiln::Function<bool (kiln::ui::FocusDirection)> fn) {
+    using F = kiln::Function<bool (kiln::ui::FocusDirection)>;
+    kiln_fn_focus_direction_to_bool c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_focus_direction_to_bool;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_focus_direction_to_bool Lend_kiln_fn_focus_direction_to_bool(kiln::Function<bool (kiln::ui::FocusDirection)> fn) {
+    kiln_fn_focus_direction_to_bool c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<bool (kiln::ui::FocusDirection)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_focus_direction_to_bool;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -13613,6 +13648,56 @@ KILN_API bool kiln_focus_requester_let_go(kiln_focus_requester* requester) {
         r.emplace(kiln::foundation::FreeFocus(a0));
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_focus_properties_can_focus(kiln_focus_properties* of, bool can_focus) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = can_focus;
+        kiln::foundation::SetCanFocus(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_focus_properties_go(kiln_focus_properties* of, kiln_focus_direction direction, kiln_focus_requester* to) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = kiln::ui::FocusDirection(direction);
+        auto&& a2 = reinterpret_cast<kiln::ui::FocusRequester*>(to);
+        kiln::foundation::MoveFocusTo(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_focus_properties_go_start(kiln_focus_properties* of, kiln_focus_requester* to) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = reinterpret_cast<kiln::ui::FocusRequester*>(to);
+        kiln::foundation::MoveFocusToStart(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_focus_properties_go_end(kiln_focus_properties* of, kiln_focus_requester* to) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = reinterpret_cast<kiln::ui::FocusRequester*>(to);
+        kiln::foundation::MoveFocusToEnd(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_focus_properties_on_enter(kiln_focus_properties* of, kiln_fn_focus_direction_to_bool allow) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = ToCpp_kiln_fn_focus_direction_to_bool(allow);
+        kiln::foundation::OnFocusEnter(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_focus_properties_on_exit(kiln_focus_properties* of, kiln_fn_focus_direction_to_bool allow) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = ToCpp_kiln_fn_focus_direction_to_bool(allow);
+        kiln::foundation::OnFocusExit(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_focus_properties_rect(kiln_focus_properties* of, kiln_rect area) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *of->ptr;
+        auto&& a1 = kiln::ui::Rect{ area.left, area.top, area.right, area.bottom };
+        kiln::foundation::SetFocusRect(a0, a1);
+    } KILN_CAPI_CATCH()
 }
 KILN_API size_t kiln_image_bitmap_pixels(const kiln_image_bitmap* image, int32_t left, int32_t top, int32_t width, int32_t height, kiln_color* items, size_t capacity) {
     KILN_CAPI_TRY {

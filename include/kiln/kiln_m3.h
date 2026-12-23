@@ -300,7 +300,7 @@ typedef enum kiln_m3_short_navigation_bar_arrangement {
 } kiln_m3_short_navigation_bar_arrangement;
 typedef enum kiln_m3_snackbar_duration {
     KILN_M3_SNACKBAR_DURATION_SHORT = 0,
-    KILN_M3_SNACKBAR_DURATION_I64 = 1,
+    KILN_M3_SNACKBAR_DURATION_LONG = 1,
     KILN_M3_SNACKBAR_DURATION_INDEFINITE = 2,
 } kiln_m3_snackbar_duration;
 typedef enum kiln_m3_snackbar_result {
@@ -2737,7 +2737,7 @@ KILN_API void kiln_m3_horizontal_uncontained_carousel(kiln_key key, kiln_m3_caro
 KILN_API void kiln_m3_horizontal_centered_hero_carousel(kiln_key key, kiln_m3_carousel_state* state, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_int content, const kiln_m3_carousel_options* options, kiln_opt_float preferred_item_width, float min_small_item_width, float max_small_item_width);
 KILN_API kiln_m3_carousel_parallax_layout* kiln_m3_carousel_parallax_layout_of_list(kiln_key key, kiln_lazy_list_state* state);
 KILN_API kiln_m3_carousel_parallax_layout* kiln_m3_carousel_parallax_layout_of_grid(kiln_key key, kiln_lazy_grid_state* state);
-KILN_API const kiln_modifier* kiln_m3_carousel_parallax_scroll_effect(kiln_key key, const kiln_modifier* m, int32_t index, kiln_m3_carousel_parallax_layout* layout_info_provider, const kiln_shape* shape, const kiln_border_stroke* border);
+KILN_API kiln_modifier* kiln_m3_carousel_parallax_scroll_effect(kiln_key key, const kiln_modifier* m, int32_t index, kiln_m3_carousel_parallax_layout* layout_info_provider, const kiln_shape* shape, const kiln_border_stroke* border);
 /* Checkbox.h */
 KILN_API void kiln_m3_checkbox(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* modifier, const kiln_m3_checkbox_options* options);
 KILN_API void kiln_m3_tri_state_checkbox(kiln_key key, kiln_toggleable_state state, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_checkbox_options* options);
@@ -2804,7 +2804,7 @@ KILN_API kiln_padding kiln_m3_text_field_padding_without_label(kiln_key key, flo
 KILN_API void kiln_m3_text_field_default_colors(kiln_key key, kiln_m3_text_field_colors* out);
 KILN_API void kiln_m3_text_field_tonal_colors(kiln_key key, kiln_m3_text_field_colors* out);
 KILN_API void kiln_m3_text_field_container(kiln_key key, bool enabled, bool is_error, kiln_interaction_source* interaction_source, const kiln_modifier* modifier, const kiln_m3_text_field_colors* colors, const kiln_shape* shape, float focused_indicator_line_thickness, float unfocused_indicator_line_thickness);
-KILN_API const kiln_modifier* kiln_m3_text_field_indicator_line(kiln_key key, const kiln_modifier* m, bool enabled, bool is_error, kiln_interaction_source* interaction_source, const kiln_m3_text_field_colors* colors, const kiln_shape* text_field_shape, float focused_indicator_line_thickness, float unfocused_indicator_line_thickness);
+KILN_API kiln_modifier* kiln_m3_text_field_indicator_line(kiln_key key, const kiln_modifier* m, bool enabled, bool is_error, kiln_interaction_source* interaction_source, const kiln_m3_text_field_colors* colors, const kiln_shape* text_field_shape, float focused_indicator_line_thickness, float unfocused_indicator_line_thickness);
 KILN_API const kiln_shape* kiln_m3_outlined_text_field_shape(kiln_key key);
 KILN_API const kiln_shape* kiln_m3_outlined_text_field_rounded_shape(kiln_key key);
 KILN_API kiln_padding kiln_m3_outlined_field_padding_with_label(kiln_key key, float start, float top, float end, float bottom);
@@ -2887,7 +2887,7 @@ KILN_API kiln_color kiln_m3_fab_container_color(kiln_key key);
 KILN_API void kiln_m3_fab_default_elevation(kiln_key key, kiln_m3_fab_elevation* out);
 KILN_API void kiln_m3_fab_lowered_elevation(kiln_key key, kiln_m3_fab_elevation* out);
 KILN_API void kiln_m3_bottom_app_bar_fab_elevation(kiln_key key, kiln_m3_fab_elevation* out);
-KILN_API const kiln_modifier* kiln_m3_animate_fab(kiln_key key, const kiln_modifier* modifier, bool visible, kiln_alignment alignment, float target_scale, const kiln_anim_spec* scale_animation_spec, const kiln_anim_spec* alpha_animation_spec);
+KILN_API kiln_modifier* kiln_m3_animate_fab(kiln_key key, const kiln_modifier* modifier, bool visible, kiln_alignment alignment, float target_scale, const kiln_anim_spec* scale_animation_spec, const kiln_anim_spec* alpha_animation_spec);
 /* FloatingActionButtonMenu.h */
 KILN_API void kiln_m3_fab_menu(kiln_key key, bool expanded, kiln_fn button, const kiln_modifier* modifier, float horizontal_alignment, kiln_m3_fn_fab_menu_scope content);
 KILN_API void kiln_m3_fab_menu_item(kiln_key key, const kiln_m3_fab_menu_scope* scope, kiln_fn on_click, kiln_fn text, kiln_fn icon, const kiln_modifier* modifier, const kiln_m3_fab_menu_item_options* options);
@@ -2908,8 +2908,8 @@ KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_fab_icon_size(kiln_key key);
 KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_fab_icon_size_between(kiln_key key, float initial_size, float final_size);
 KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_fab_icon_size_medium(kiln_key key);
 KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_fab_icon_size_large(kiln_key key);
-KILN_API const kiln_modifier* kiln_m3_toggle_fab_animate_icon(kiln_key key, const kiln_modifier* modifier, float checked_progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size);
-KILN_API const kiln_modifier* kiln_m3_toggle_fab_animate_icon_by(kiln_key key, const kiln_modifier* modifier, kiln_fn_to_float progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size);
+KILN_API kiln_modifier* kiln_m3_toggle_fab_animate_icon(kiln_key key, const kiln_modifier* modifier, float checked_progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size);
+KILN_API kiln_modifier* kiln_m3_toggle_fab_animate_icon_by(kiln_key key, const kiln_modifier* modifier, kiln_fn_to_float progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size);
 /* FloatingToolbar.h */
 KILN_API kiln_m3_floating_toolbar_state* kiln_m3_remember_floating_toolbar_state(kiln_key key, float initial_offset_limit, float initial_offset, float initial_content_offset);
 KILN_API const kiln_shape* kiln_m3_floating_toolbar_container_shape(kiln_key key);
@@ -2923,7 +2923,7 @@ KILN_API void kiln_m3_standard_floating_toolbar_colors(kiln_key key, kiln_m3_flo
 KILN_API void kiln_m3_vibrant_floating_toolbar_colors(kiln_key key, kiln_m3_floating_toolbar_colors* out);
 KILN_API void kiln_m3_floating_toolbar_vibrant_fab(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_fab_options* options, kiln_fn content);
 KILN_API void kiln_m3_floating_toolbar_standard_fab(kiln_key key, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_fab_options* options, kiln_fn content);
-KILN_API const kiln_modifier* kiln_m3_floating_toolbar_vertical_nested_scroll(kiln_key key, const kiln_modifier* m, bool expanded, kiln_fn on_expand, kiln_fn on_collapse, float expand_scroll_distance_threshold, float collapse_scroll_distance_threshold, bool reverse_layout);
+KILN_API kiln_modifier* kiln_m3_floating_toolbar_vertical_nested_scroll(kiln_key key, const kiln_modifier* m, bool expanded, kiln_fn on_expand, kiln_fn on_collapse, float expand_scroll_distance_threshold, float collapse_scroll_distance_threshold, bool reverse_layout);
 KILN_API void kiln_m3_horizontal_floating_toolbar(kiln_key key, bool expanded, const kiln_modifier* modifier, const kiln_m3_floating_toolbar_options* options, kiln_fn content);
 KILN_API void kiln_m3_vertical_floating_toolbar(kiln_key key, bool expanded, const kiln_modifier* modifier, const kiln_m3_floating_toolbar_options* options, kiln_fn content);
 KILN_API void kiln_m3_horizontal_floating_toolbar_with_fab(kiln_key key, bool expanded, kiln_fn floating_action_button, const kiln_modifier* modifier, const kiln_m3_floating_toolbar_with_fab_options* options, kiln_fn content);
@@ -3051,7 +3051,7 @@ KILN_API void kiln_m3_material_expressive_theme(kiln_key key, const kiln_m3_mate
 KILN_API kiln_color kiln_m3_content_color_for(kiln_key key, kiln_color background_color);
 KILN_API void kiln_m3_with_text_style(kiln_key key, const kiln_text_style* value, kiln_fn content);
 KILN_API kiln_color kiln_m3_apply_tonal_elevation(kiln_key key, const kiln_m3_color_scheme* scheme, kiln_color background_color, float elevation);
-KILN_API const kiln_modifier* kiln_m3_min_interactive_component_size(kiln_key key, const kiln_modifier* m);
+KILN_API kiln_modifier* kiln_m3_min_interactive_component_size(kiln_key key, const kiln_modifier* m);
 /* Menu.h */
 KILN_API void kiln_m3_selectable_menu_item_colors_unspecified(kiln_key key, kiln_m3_selectable_menu_item_colors* out);
 KILN_API void kiln_m3_default_menu_properties(kiln_key key, kiln_popup_properties* out);
@@ -3149,7 +3149,7 @@ KILN_API kiln_color kiln_m3_pull_to_refresh_loading_color(kiln_key key);
 KILN_API void kiln_m3_pull_to_refresh_indicator_box(kiln_key key, kiln_m3_pull_to_refresh_state* state, bool is_refreshing, const kiln_modifier* modifier, const kiln_m3_pull_to_refresh_indicator_box_options* options, kiln_fn content);
 KILN_API void kiln_m3_pull_to_refresh_indicator(kiln_key key, kiln_m3_pull_to_refresh_state* state, bool is_refreshing, const kiln_modifier* modifier, const kiln_m3_pull_to_refresh_indicator_options* options);
 KILN_API void kiln_m3_pull_to_refresh_loading_indicator(kiln_key key, kiln_m3_pull_to_refresh_state* state, bool is_refreshing, const kiln_modifier* modifier, const kiln_m3_pull_to_refresh_indicator_options* options);
-KILN_API const kiln_modifier* kiln_m3_pull_to_refresh(kiln_key key, const kiln_modifier* m, bool is_refreshing, kiln_m3_pull_to_refresh_state* state, kiln_fn on_refresh, bool enabled, float threshold);
+KILN_API kiln_modifier* kiln_m3_pull_to_refresh(kiln_key key, const kiln_modifier* m, bool is_refreshing, kiln_m3_pull_to_refresh_state* state, kiln_fn on_refresh, bool enabled, float threshold);
 KILN_API void kiln_m3_pull_to_refresh_box(kiln_key key, bool is_refreshing, kiln_fn on_refresh, const kiln_modifier* modifier, const kiln_m3_pull_to_refresh_box_options* options, kiln_fn content);
 /* RadioButton.h */
 KILN_API void kiln_m3_radio_button(kiln_key key, bool selected, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_radio_button_options* options);
@@ -3177,9 +3177,9 @@ KILN_API const kiln_anim_spec* kiln_m3_scroll_field_overshoot_spec(kiln_key key)
 KILN_API void kiln_m3_scroll_field(kiln_key key, kiln_m3_scroll_field_state* state, const char* content_description, const kiln_modifier* modifier, const kiln_m3_scroll_field_options* options);
 /* Scrollbar.h */
 KILN_API kiln_color kiln_m3_non_interactive_scrollbar_thumb_color(kiln_key key);
-KILN_API const kiln_modifier* kiln_m3_non_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, const kiln_m3_non_interactive_scrollbar_options* options);
+KILN_API kiln_modifier* kiln_m3_non_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, const kiln_m3_non_interactive_scrollbar_options* options);
 KILN_API void kiln_m3_interactive_scrollbar_default_colors(kiln_key key, kiln_m3_interactive_scrollbar_colors* out);
-KILN_API const kiln_modifier* kiln_m3_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, kiln_fn_float on_thumb_drag, kiln_fn_float on_track_press, const kiln_m3_interactive_scrollbar_options* options);
+KILN_API kiln_modifier* kiln_m3_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, kiln_fn_float on_thumb_drag, kiln_fn_float on_track_press, const kiln_m3_interactive_scrollbar_options* options);
 /* SearchBar.h */
 KILN_API kiln_m3_search_bar_state* kiln_m3_remember_search_bar_state(kiln_key key, kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand, const kiln_anim_spec* animation_spec_for_collapse);
 KILN_API kiln_m3_search_bar_state* kiln_m3_remember_contained_search_bar_state(kiln_key key, kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand, const kiln_anim_spec* animation_spec_for_collapse, const kiln_anim_spec* animation_spec_for_content_fade_in, const kiln_anim_spec* animation_spec_for_content_fade_out);
@@ -3689,9 +3689,9 @@ KILN_API bool kiln_m3_button_group_menu_state_is_showing(const kiln_m3_button_gr
 KILN_API void kiln_m3_button_group_menu_state_dismiss(kiln_m3_button_group_menu_state* self);
 KILN_API void kiln_m3_button_group_menu_state_show(kiln_m3_button_group_menu_state* self);
 /* kiln_m3_button_group_scope */
-KILN_API const kiln_modifier* kiln_m3_button_group_scope_weight(const kiln_m3_button_group_scope* self, const kiln_modifier* m, float weight);
-KILN_API const kiln_modifier* kiln_m3_button_group_scope_animate_width(const kiln_m3_button_group_scope* self, const kiln_modifier* m, kiln_interaction_source* interaction_source, kiln_opt_float compression_limit);
-KILN_API const kiln_modifier* kiln_m3_button_group_scope_align(const kiln_m3_button_group_scope* self, const kiln_modifier* m, float alignment);
+KILN_API kiln_modifier* kiln_m3_button_group_scope_weight(const kiln_m3_button_group_scope* self, const kiln_modifier* m, float weight);
+KILN_API kiln_modifier* kiln_m3_button_group_scope_animate_width(const kiln_m3_button_group_scope* self, const kiln_modifier* m, kiln_interaction_source* interaction_source, kiln_opt_float compression_limit);
+KILN_API kiln_modifier* kiln_m3_button_group_scope_align(const kiln_m3_button_group_scope* self, const kiln_modifier* m, float alignment);
 KILN_API void kiln_m3_button_group_scope_clickable_item(kiln_m3_button_group_scope* self, kiln_fn on_click, const char* label, kiln_fn icon, float weight, bool enabled);
 KILN_API void kiln_m3_button_group_scope_toggleable_item(kiln_m3_button_group_scope* self, bool checked, const char* label, kiln_fn_bool on_checked_change, kiln_fn icon, float weight, bool enabled);
 KILN_API void kiln_m3_button_group_scope_custom_item(kiln_m3_button_group_scope* self, kiln_fn button_group_content, kiln_m3_fn_button_group_menu_state menu_content);
@@ -3705,8 +3705,8 @@ KILN_API void kiln_m3_carousel_state_animate_scroll_to_item(kiln_m3_carousel_sta
 KILN_API kiln_pager_state* kiln_m3_carousel_state_pager(kiln_m3_carousel_state* self);
 /* kiln_m3_carousel_item */
 KILN_API kiln_m3_carousel_item_measures* kiln_m3_carousel_item_current_measures(const kiln_m3_carousel_item* self);
-KILN_API const kiln_modifier* kiln_m3_carousel_item_mask_clip(const kiln_m3_carousel_item* self, const kiln_modifier* m, const kiln_shape* shape);
-KILN_API const kiln_modifier* kiln_m3_carousel_item_mask_border(const kiln_m3_carousel_item* self, const kiln_modifier* m, kiln_border_stroke border, const kiln_shape* shape);
+KILN_API kiln_modifier* kiln_m3_carousel_item_mask_clip(const kiln_m3_carousel_item* self, const kiln_modifier* m, const kiln_shape* shape);
+KILN_API kiln_modifier* kiln_m3_carousel_item_mask_border(const kiln_m3_carousel_item* self, const kiln_modifier* m, kiln_border_stroke border, const kiln_shape* shape);
 KILN_API const kiln_shape* kiln_m3_carousel_item_mask_shape(const kiln_m3_carousel_item* self, const kiln_shape* shape);
 /* kiln_m3_carousel_parallax_layout */
 KILN_API kiln_size kiln_m3_carousel_parallax_layout_viewport_size(const kiln_m3_carousel_parallax_layout* self);
@@ -3741,8 +3741,8 @@ KILN_API kiln_m3_selectable_dates* kiln_m3_date_range_picker_state_selectable_da
 KILN_API void kiln_m3_date_range_picker_state_set_selectable(kiln_m3_date_range_picker_state* self, kiln_m3_selectable_dates* s);
 KILN_API const char* kiln_m3_date_range_picker_state_locale(const kiln_m3_date_range_picker_state* self);
 /* kiln_m3_exposed_dropdown */
-KILN_API const kiln_modifier* kiln_m3_exposed_dropdown_menu_anchor(const kiln_m3_exposed_dropdown* self, const kiln_modifier* m, kiln_m3_exposed_dropdown_menu_anchor_type type, bool enabled);
-KILN_API const kiln_modifier* kiln_m3_exposed_dropdown_size(const kiln_m3_exposed_dropdown* self, const kiln_modifier* m, bool match_anchor_width);
+KILN_API kiln_modifier* kiln_m3_exposed_dropdown_menu_anchor(const kiln_m3_exposed_dropdown* self, const kiln_modifier* m, kiln_m3_exposed_dropdown_menu_anchor_type type, bool enabled);
+KILN_API kiln_modifier* kiln_m3_exposed_dropdown_size(const kiln_m3_exposed_dropdown* self, const kiln_modifier* m, bool match_anchor_width);
 KILN_API kiln_m3_exposed_dropdown_menu_anchor_type kiln_m3_exposed_dropdown_anchor_type(const kiln_m3_exposed_dropdown* self);
 KILN_API bool kiln_m3_exposed_dropdown_is_always_focusable(const kiln_m3_exposed_dropdown* self);
 /* kiln_m3_floating_toolbar_state */
@@ -3758,7 +3758,7 @@ KILN_API kiln_m3_floating_toolbar_state* kiln_m3_floating_toolbar_behavior_state
 KILN_API const kiln_anim_spec* kiln_m3_floating_toolbar_behavior_snap_spec(const kiln_m3_floating_toolbar_behavior* self);
 KILN_API kiln_decay_spec* kiln_m3_floating_toolbar_behavior_fling_spec(const kiln_m3_floating_toolbar_behavior* self);
 KILN_API kiln_nested_scroll_connection* kiln_m3_floating_toolbar_behavior_connection(const kiln_m3_floating_toolbar_behavior* self);
-KILN_API const kiln_modifier* kiln_m3_floating_toolbar_behavior_modifier(const kiln_m3_floating_toolbar_behavior* self, const kiln_modifier* m);
+KILN_API kiln_modifier* kiln_m3_floating_toolbar_behavior_modifier(const kiln_m3_floating_toolbar_behavior* self, const kiln_modifier* m);
 /* kiln_m3_tooltip */
 KILN_API const kiln_layout_coordinates* kiln_m3_tooltip_obtain_anchor_bounds(const kiln_m3_tooltip* self);
 KILN_API kiln_popup_position_provider* kiln_m3_tooltip_obtain_position_provider(const kiln_m3_tooltip* self);
@@ -3825,9 +3825,9 @@ KILN_API kiln_opt_int kiln_m3_search_bar_state_collapsed_width(const kiln_m3_sea
 /* kiln_m3_search_bar_behavior */
 KILN_API kiln_m3_search_bar_scroll_state* kiln_m3_search_bar_behavior_scroll_state(const kiln_m3_search_bar_behavior* self);
 KILN_API kiln_nested_scroll_connection* kiln_m3_search_bar_behavior_connection(const kiln_m3_search_bar_behavior* self);
-KILN_API const kiln_modifier* kiln_m3_search_bar_behavior_modifier(const kiln_m3_search_bar_behavior* self);
-KILN_API const kiln_modifier* kiln_m3_search_bar_behavior_drag_modifier(const kiln_m3_search_bar_behavior* self);
-KILN_API const kiln_modifier* kiln_m3_search_bar_behavior_content_modifier(const kiln_m3_search_bar_behavior* self);
+KILN_API kiln_modifier* kiln_m3_search_bar_behavior_modifier(const kiln_m3_search_bar_behavior* self);
+KILN_API kiln_modifier* kiln_m3_search_bar_behavior_drag_modifier(const kiln_m3_search_bar_behavior* self);
+KILN_API kiln_modifier* kiln_m3_search_bar_behavior_content_modifier(const kiln_m3_search_bar_behavior* self);
 KILN_API float kiln_m3_search_bar_behavior_overlapped_fraction(const kiln_m3_search_bar_behavior* self);
 /* kiln_m3_slider_state */
 KILN_API float kiln_m3_slider_state_value(const kiln_m3_slider_state* self);
@@ -3889,8 +3889,8 @@ KILN_API void kiln_m3_swipe_to_dismiss_state_reset(kiln_m3_swipe_to_dismiss_stat
 KILN_API void kiln_m3_swipe_to_dismiss_state_dismiss(kiln_m3_swipe_to_dismiss_state* self, kiln_m3_swipe_to_dismiss_value direction, kiln_fn done);
 KILN_API kiln_fn_float_to_float kiln_m3_swipe_to_dismiss_state_threshold(const kiln_m3_swipe_to_dismiss_state* self);
 /* kiln_m3_tab_indicator */
-KILN_API const kiln_modifier* kiln_m3_tab_indicator_layout(kiln_m3_tab_indicator* self, const kiln_modifier* m, kiln_m3_fn_measure_tab_indicator measure);
-KILN_API const kiln_modifier* kiln_m3_tab_indicator_offset(kiln_m3_tab_indicator* self, const kiln_modifier* m, int32_t selected_tab_index, bool match_content_size);
+KILN_API kiln_modifier* kiln_m3_tab_indicator_layout(kiln_m3_tab_indicator* self, const kiln_modifier* m, kiln_m3_fn_measure_tab_indicator measure);
+KILN_API kiln_modifier* kiln_m3_tab_indicator_offset(kiln_m3_tab_indicator* self, const kiln_modifier* m, int32_t selected_tab_index, bool match_content_size);
 /* kiln_m3_time_picker_state */
 KILN_API int32_t kiln_m3_time_picker_state_minute(const kiln_m3_time_picker_state* self);
 KILN_API void kiln_m3_time_picker_state_set_minute(kiln_m3_time_picker_state* self, int32_t minute);

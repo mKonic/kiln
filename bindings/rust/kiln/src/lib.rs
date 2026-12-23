@@ -280,8 +280,8 @@ __kiln_callback!(sys::kiln_fn_effect, () -> sys::kiln_fn);
 __kiln_callback!(sys::kiln_fn_volition_state, (f: *mut sys::kiln_volition_fields) -> ());
 __kiln_callback!(sys::kiln_fn_volition_lines, (l: *mut sys::kiln_volition_lines) -> ());
 __kiln_callback!(sys::kiln_fn_volition_go, (n: *const ::std::ffi::c_char, a: *const ::std::ffi::c_char) -> *const ::std::ffi::c_char);
-__kiln_callback!(sys::kiln_fn_task, (t: *mut sys::kiln_task) -> ());
-__kiln_callback!(sys::kiln_fn_task_frame, (t: *mut sys::kiln_task, time: i64) -> ());
+__kiln_callback!(sys::kiln_fn_task, (t: crate::Task) -> ());
+__kiln_callback!(sys::kiln_fn_task_frame, (t: crate::Task, time: i64) -> ());
 __kiln_callback!(sys::kiln_fn_constraints, (c: *const sys::kiln_constraints) -> ());
 __kiln_callback!(sys::kiln_fn_view_factory, (env: *mut ::std::ffi::c_void, context: *mut ::std::ffi::c_void) -> *mut ::std::ffi::c_void);
 __kiln_callback!(sys::kiln_fn_view, (env: *mut ::std::ffi::c_void, view: *mut ::std::ffi::c_void) -> ());
@@ -322,6 +322,14 @@ given_of! {
 /// What a `decorator` closure is given can be handed on.
 impl IntoCallback<sys::kiln_fn> for sys::kiln_fn {
     fn into_callback(self) -> sys::kiln_fn { self }
+}
+
+/// In place of a callback: none, so what it is for goes by its default.
+/// `slide_in_horizontally_with(NoCallback, tween(300))`
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoCallback;
+impl<C: Default> IntoCallback<C> for NoCallback {
+    fn into_callback(self) -> C { C::default() }
 }
 
 /// No callback.
@@ -582,6 +590,7 @@ impl StateValue for String {
 /// A type of your own that a [`State`] can hold: `impl kiln::Value for Note {}`. Lists, maps and options
 /// of such values are values too.
 pub trait Value: Clone + PartialEq + 'static {}
+impl Value for &'static str {}
 impl<T: Clone + PartialEq + 'static> Value for Vec<T> {}
 impl<T: Clone + PartialEq + 'static> Value for Option<T> {}
 impl<T: Clone + PartialEq + 'static> Value for std::rc::Rc<T> {}
@@ -778,18 +787,20 @@ pub fn disposable_effect<D: FnMut() + 'static>(keys: &[u64], mut effect: impl Fn
 }
 
 /// A launched effect's handle, valid during the step it is given to.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct Task(*mut sys::kiln_task);
 impl Task {
     /// `next` runs after `ms`, unless the effect is cancelled before.
     pub fn delay(&self, ms: i64, next: impl FnOnce(&Task) + 'static) {
         let mut next = Some(next);
-        let c = move |t: *mut sys::kiln_task| if let Some(next) = next.take() { next(&Task(t)) };
+        let c = move |t: Task| if let Some(next) = next.take() { next(&t) };
         unsafe { sys::kiln_task_delay(self.0, ms, c.into_callback()) }
     }
     /// `next(task, time)` runs before the next frame, with its time in nanoseconds.
     pub fn next_frame(&self, next: impl FnOnce(&Task, i64) + 'static) {
         let mut next = Some(next);
-        let c = move |t: *mut sys::kiln_task, time: i64| if let Some(next) = next.take() { next(&Task(t), time) };
+        let c = move |t: Task, time: i64| if let Some(next) = next.take() { next(&t, time) };
         unsafe { sys::kiln_task_next_frame(self.0, c.into_callback()) }
     }
     /// In a scroll of your own: moves so many px and gives how many it could.
@@ -801,7 +812,7 @@ impl Task {
 /// change. It goes on as long as each step asks for a next one.
 #[track_caller]
 pub fn launched_effect(keys: &[u64], mut start: impl FnMut(&Task) + 'static) {
-    let c = move |t: *mut sys::kiln_task| start(&Task(t));
+    let c = move |t: Task| start(&t);
     unsafe { sys::kiln_launched_effect(here(), keys.as_ptr(), keys.len(), c.into_callback()) }
 }
 
@@ -1136,7 +1147,7 @@ pub fn untracked<R>(read: impl FnOnce() -> R) -> R {
 /// for as long as each step asks for a next one, also with no screen up. Gives a number for [`task_stop`].
 pub fn task_start(start: impl FnOnce(&Task) + 'static) -> i64 {
     let mut start = Some(start);
-    let c = move |t: *mut sys::kiln_task| if let Some(start) = start.take() { start(&Task(t)) };
+    let c = move |t: Task| if let Some(start) = start.take() { start(&t) };
     unsafe { sys::kiln_task_start(c.into_callback()) }
 }
 /// Ends it, also from one of its steps.

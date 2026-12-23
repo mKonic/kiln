@@ -79,6 +79,31 @@ namespace kiln::foundation {
     bool SaveFocusedChild(FocusRequester& requester) { return requester.SaveFocusedChild(); }
     bool RestoreFocusedChild(FocusRequester& requester) { return requester.RestoreFocusedChild(); }
     bool CaptureFocus(FocusRequester& requester) { return requester.CaptureFocus(); }
+    namespace {
+        FocusRequester* OrStay(FocusRequester* to) { return to ? to : ui::FocusProperties::Cancel(); }
+        kiln::Function<void(ui::FocusEnterExitScope&)> Allowed(kiln::Function<bool(ui::FocusDirection)> allow) {
+            if (!allow) return {};
+            return [allow = std::move(allow)](ui::FocusEnterExitScope& s) { if (!allow(s.requestedFocusDirection)) s.CancelFocusChange(); };
+        }
+    }
+    void SetCanFocus(ui::FocusProperties& of, bool canFocus) { of.canFocus = canFocus; }
+    void MoveFocusTo(ui::FocusProperties& of, ui::FocusDirection direction, FocusRequester* to) {
+        using D = ui::FocusDirection;
+        switch (direction) {
+            case D::Next: of.next = OrStay(to); return;
+            case D::Previous: of.previous = OrStay(to); return;
+            case D::Left: of.left = OrStay(to); return;
+            case D::Right: of.right = OrStay(to); return;
+            case D::Up: of.up = OrStay(to); return;
+            case D::Down: of.down = OrStay(to); return;
+            default: throw std::invalid_argument("The focus moves next, previous, left, right, up or down; use OnFocusEnter and OnFocusExit for a group");
+        }
+    }
+    void MoveFocusToStart(ui::FocusProperties& of, FocusRequester* to) { of.start = OrStay(to); }
+    void MoveFocusToEnd(ui::FocusProperties& of, FocusRequester* to) { of.end = OrStay(to); }
+    void OnFocusEnter(ui::FocusProperties& of, kiln::Function<bool(ui::FocusDirection)> allow) { of.onEnter = Allowed(std::move(allow)); }
+    void OnFocusExit(ui::FocusProperties& of, kiln::Function<bool(ui::FocusDirection)> allow) { of.onExit = Allowed(std::move(allow)); }
+    void SetFocusRect(ui::FocusProperties& of, Rect area) { of.focusRect = area; }
     bool FreeFocus(FocusRequester& requester) { return requester.FreeFocus(); }
 
     std::vector<ui::Color> PicturePixels(const gfx::ImageBitmap& picture, int left, int top, int width, int height) {

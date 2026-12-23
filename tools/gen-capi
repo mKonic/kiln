@@ -332,14 +332,21 @@ def snake(name):
     return s.replace('pip', 'picture_in_picture') if 'pip' in s.split('_') else s
 
 
+SPANS = {'kiln_m3_snackbar_duration'}      # enums where Long is a time, not a type
+
+
 def enumerator(name, of=''):
     """What the constant of an enum (`of`: the enum's C name) ends in; the enum's last word is not said again."""
+    if of in SPANS:
+        return name.upper()
     n = {'STRING': 'TEXT'}.get(snake(name).upper(), snake(name).upper())
     return n.removeprefix(of.split('_')[-1].upper() + '_') if of else n
 
 
 def variant(name, of=''):
     """The same in Rust."""
+    if of in SPANS:
+        return name
     last = of.split('_')[-1].capitalize()
     if of and re.match(last + '[A-Z]', name):
         name = name[len(last):]
@@ -380,7 +387,7 @@ RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'rep
 RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', 'ScrollState', 'FocusRequester', 'TransitionState', 'TextStyle'}
 # Taken as the Rust types of handles.rs and scrolling.rs, or as raw pointers.
 # The core's own Rust types for what C gives a callback, or takes from it.
-RUST_GIVEN = {'kiln_draw*': 'crate::Draw', 'kiln_measure*': 'crate::Measure', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
+RUST_GIVEN = {'kiln_draw*': 'crate::Draw', 'kiln_task*': 'crate::Task', 'kiln_measure*': 'crate::Measure', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
               'kiln_placement*': 'crate::Placement', 'kiln_measure_result*': 'crate::MeasureResult', 'const kiln_intent*': 'crate::Intent'}
 RUST_HANDLES = {'kiln_anim_spec', 'kiln_window_insets', 'kiln_image_bitmap', 'kiln_image_vector', 'kiln_rounded_polygon', 'kiln_annotated_string',
                 'kiln_interaction_source', 'kiln_lazy_list_state', 'kiln_lazy_grid_state', 'kiln_staggered_grid_state', 'kiln_pager_state',
@@ -567,6 +574,7 @@ class Generator:
         self.filled_in = {}     # a function that fills in a struct of Material's values -> the struct
         self.overload = {}      # C++ function with names for its overloads -> how many it had
         self.defaults = {}      # C function -> {parameter: its C++ default}
+        self.optional_requesters = {}    # C function -> its focus requesters that may be NULL
         self.optional_handles = set()    # C functions whose handle may be NULL
         self.optional_results = set()    # C functions whose string result may be NULL
         self.other_callbacks = {}    # callback types another header declares: C name -> Callback
@@ -1285,7 +1293,7 @@ class Generator:
         """A free function (owner None) or a handle method."""
         qual = qualname(cur)
         params = list(cur.get_arguments())
-        optional_strings, optional_structs = set(), set()
+        optional_strings, optional_structs, optional_requesters = set(), set(), set()
         defaults = {}
         scoped_task_param = None
         c_params = []
@@ -1314,6 +1322,8 @@ class Generator:
                 cname += '_'
             if m.c == 'const char*' and canon(strip_ref(p.type)[0]).startswith('std::optional<'):
                 optional_strings.add(cname)
+            if m.c == 'kiln_focus_requester*' and strip_ref(p.type)[0].get_canonical().kind == ci.TypeKind.POINTER:
+                optional_requesters.add(cname)
             if re.match(r'const \w+\*$', m.c) and m.c != 'const char*' and canon(strip_ref(p.type)[0]).startswith('std::optional<'):
                 optional_structs.add(cname)
             if m.c == 'kiln_fn_task':
@@ -1336,7 +1346,7 @@ class Generator:
                 f'{cname} != KILN_COLOR_UNSPECIFIED' if m.c == 'kiln_color' else cname if m.c.endswith('*') else None
             # No shape draws nothing: C's NULL is a rectangle there.
             fallback = default or ('RectangleShape()' if LIB is BASE and m.to_cpp('x') == 'kiln::capi::ToShape(x)' else None)
-            if LIB.pre and fallback and given and fallback.replace(' ', '') not in ('{}', 'nullptr', 'std::nullopt'):
+            if fallback and given and fallback.replace(' ', '') not in ('{}', 'nullptr', 'std::nullopt'):
                 # Nothing given: the C++ default.
                 t = 'std::string' if m.c == 'const char*' else f'std::remove_cvref_t<{strip_ref(p.type)[0].get_canonical().spelling}>'
                 prelude.append(f'auto&& {var} = {given} ? {t}({m.to_cpp(cname)}) : [] {{ using namespace kiln; using namespace {namespace_of(cur)}; return {t}({fallback}); }}();')
@@ -1441,7 +1451,7 @@ class Generator:
             if retm.by_out:
                 sig_params.append(f'{retm.struct.c}* out')
             else:
-                c_ret = 'kiln_modifier*' if owner is None and setting else retm.c
+                c_ret = 'kiln_modifier*' if retm.c == 'const kiln_modifier*' else retm.c
         if is_task:
             sig_params.append(f'{task_cb.c if task_cb else "kiln_fn"} done')
         if vec_item is not None:
@@ -1452,6 +1462,7 @@ class Generator:
         self.header_funcs.append((owner.c if owner else self.group_of(cur), f'KILN_API {c_ret} {cname}({", ".join(plain(sig_params)) or "void"});', cur))
         self.optional_strings[cname] = optional_strings
         self.optional_structs[cname] = optional_structs
+        self.optional_requesters[cname] = optional_requesters
         if retm is not None and retm.c == 'const char*' and canon(ret_base).startswith('std::optional<'):
             self.optional_results.add(cname)
         if LIB.pre and retm is not None and canon(ret_base).startswith('std::optional<') and retm.c.removesuffix('*') in {h.c for h in self.handles.values()}:
@@ -1953,6 +1964,8 @@ class Generator:
                     rt, e = value(t)
                     if n in self.optional_structs.get(name, set()) and e == '{keep}.built({x})':
                         rt, e = f'Option<{self.rust_path(bare)}>', f'{{x}}.map_or(null(), |v| {{keep}}.built::<{self.rust_path(bare)}>(v))'
+                    if n in self.optional_requesters.get(name, set()):
+                        rt, e = f'impl Into<Option<{rt}>>', '{x}.into().map_or(null_mut(), |r| r.0)'
                     if t in OPTS:
                         rt, e = f'Option<{OPTS[t][0]}>', f'{{x}}.map_or(Default::default(), |value| sys::{t} {{ set: true, value }})'
                     given.append((f'{rn}: {rt}', [e.replace('{x}', rn).replace('{keep}', 'keep')],
@@ -1983,6 +1996,8 @@ class Generator:
                 elif out_struct:
                     body += [f'let mut out: sys::{out_struct} = init(sys::{out_struct}_init);', f'unsafe {{ sys::{name}({", ".join(call_args + ["&mut out"])}) }};', 'out']
                     rt = f' -> sys::{out_struct}'
+                    if out_struct == 'kiln_m3_snackbar_visuals':
+                        body[-1], rt = 'crate::m3::SnackbarVisuals::of(&out)', ' -> crate::m3::SnackbarVisuals'
                 else:
                     body.append(f'unsafe {{ sys::{name}({", ".join(call_args)}) }}')
                     if listed:
@@ -2016,7 +2031,10 @@ class Generator:
                         of = RUST_GIVEN.get(ret, 'crate::AlignmentLine')
                         body[-1] = f'{of}({body[-1]})'
                         rt = f' -> {of}'
-                    elif ret == 'const kiln_modifier*':
+                    elif ret == 'kiln_pager_state*':
+                        body[-1] = f'crate::PagerState({body[-1]})'
+                        rt = ' -> crate::PagerState'
+                    elif ret == 'kiln_modifier*':
                         body[-1] = f'crate::Modifier::of({body[-1]})'
                         rt = ' -> crate::Modifier'
                     elif ret == 'const kiln_layout_coordinates*':
@@ -2254,6 +2272,8 @@ class Generator:
                 return 'impl Num', '{x}.num()'
             if t in ('kiln_offset', 'kiln_size', 'kiln_dp_offset', 'kiln_dp_size', 'kiln_rect', 'kiln_int_offset', 'kiln_int_size', 'kiln_text_range'):
                 return f'impl crate::Coords<sys::{t}>', '{x}.coords()'
+            if t == 'const kiln_m3_snackbar_visuals*':
+                return 'impl Into<crate::m3::SnackbarVisuals>', '{keep}.built({x})'
             if t == 'const kiln_m3_slider_range*':
                 return f'impl crate::Coords<sys::{base}>', '{keep}.put({x}.coords())'
             if t == 'const char*':
@@ -2710,7 +2730,7 @@ class Generator:
                 return 'std::optional<kiln_offset>', f'kpp::detail::Opt({expr})'
             if r in OPTS:
                 return f'std::optional<{OPTS[r][1]}>', f'kpp::detail::Given({expr})'
-            if r == 'const kiln_modifier*':
+            if r == 'kiln_modifier*':
                 return 'kpp::Modifier', f'kpp::Modifier(const_cast<kiln_modifier*>({expr}))'
             return r, expr
 

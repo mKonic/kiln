@@ -318,13 +318,13 @@ namespace kpp {
     template<typename D> typename Chain<D>::R Chain<D>::glass(Key key) const { return glass(kpp::glass::Style{}, kpp::glass::Corners::pill(), key); }
     template<typename D> typename Chain<D>::R Chain<D>::glass(const kpp::glass::Style& style, const kpp::glass::Corners& corners, Key key) const {
         const auto c = style.c();
-        return on(const_cast<kiln_modifier*>(kiln_mod_glass(key, m(), &c, &corners.shape)));
+        return on(kiln_mod_glass(key, m(), &c, &corners.shape));
     }
     template<typename D> typename Chain<D>::R Chain<D>::glass(const kpp::glass::Style& style, const kpp::glass::Corners& corners, const kpp::glass::Ink& ink, Key key) const {
         const auto c = style.c();
-        return on(const_cast<kiln_modifier*>(kiln_mod_interactive_glass(key, m(), &c, &corners.shape, nullptr, ink)));
+        return on(kiln_mod_interactive_glass(key, m(), &c, &corners.shape, nullptr, ink));
     }
     template<typename D> typename Chain<D>::R Chain<D>::glass_group(float spacing, Key key) const {
-        return on(const_cast<kiln_modifier*>(kiln_mod_glass_group(key, m(), spacing)));
+        return on(kiln_mod_glass_group(key, m(), spacing));
     }
 }

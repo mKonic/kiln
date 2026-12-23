@@ -465,17 +465,17 @@ KILN_API kiln_glass_ink* kiln_glass_remember_ink(kiln_key key, const kiln_glass_
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_mod_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape) {
+KILN_API kiln_modifier* kiln_mod_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = ToCpp(style);
-        auto&& a2 = ToCpp(shape);
+        auto&& a2 = shape ? std::remove_cvref_t<kiln::foundation::CornerShape>(ToCpp(shape)) : [] { using namespace kiln; using namespace kiln::glass; return std::remove_cvref_t<kiln::foundation::CornerShape>(CornerShape :: Pill ( )); }();
         std::optional<std::remove_cvref_t<decltype(kiln::glass::Glass(a0, a1, a2))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::Glass(a0, a1, a2)); });
         return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_mod_interactive_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink) {
+KILN_API kiln_modifier* kiln_mod_interactive_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = ToCpp(style);
@@ -487,7 +487,7 @@ KILN_API const kiln_modifier* kiln_mod_interactive_glass(kiln_key key, const kil
         return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_mod_glass_group(kiln_key key, const kiln_modifier* m, float spacing) {
+KILN_API kiln_modifier* kiln_mod_glass_group(kiln_key key, const kiln_modifier* m, float spacing) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = kiln::capi::ToDp(spacing);

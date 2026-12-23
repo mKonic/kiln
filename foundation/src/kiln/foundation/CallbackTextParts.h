@@ -73,6 +73,20 @@ namespace kiln::foundation {
     bool CaptureFocus(FocusRequester& requester);
     bool FreeFocus(FocusRequester& requester);
 
+    // What the callback of FocusPropertiesMod sets. Whether it can have the focus at all:
+    void SetCanFocus(ui::FocusProperties& of, bool canFocus);
+    // Where the focus goes from it in that direction (next to down), in place of the nearest; null: it stays.
+    void MoveFocusTo(ui::FocusProperties& of, ui::FocusDirection direction, FocusRequester* to);
+    // Towards the side where a line begins or ends: left and right, or the other way in a right-to-left layout.
+    void MoveFocusToStart(ui::FocusProperties& of, FocusRequester* to);
+    void MoveFocusToEnd(ui::FocusProperties& of, FocusRequester* to);
+    // As the focus comes into the group, or leaves it, in that direction: false stops it. A focus asked for
+    // elsewhere in the callback goes there instead.
+    void OnFocusEnter(ui::FocusProperties& of, kiln::Function<bool(ui::FocusDirection direction)> allow);
+    void OnFocusExit(ui::FocusProperties& of, kiln::Function<bool(ui::FocusDirection direction)> allow);
+    // The part of it that a search for the nearest looks at, in px from its corner; unset: all of it.
+    void SetFocusRect(ui::FocusProperties& of, Rect area);
+
     // --- The pixels of a picture --------------------------------------------------------------------------
 
     // Of a part of it, row by row; -1: to its edge.

@@ -3783,6 +3783,13 @@ namespace kpp {
     inline bool focus_requester_restore_child(kiln_focus_requester* requester) { return kiln_focus_requester_restore_child(requester); }
     inline bool focus_requester_capture(kiln_focus_requester* requester) { return kiln_focus_requester_capture(requester); }
     inline bool focus_requester_let_go(kiln_focus_requester* requester) { return kiln_focus_requester_let_go(requester); }
+    inline void focus_properties_can_focus(kiln_focus_properties* of, bool can_focus) { kiln_focus_properties_can_focus(of, can_focus); }
+    inline void focus_properties_go(kiln_focus_properties* of, kiln_focus_direction direction, kiln_focus_requester* to) { kiln_focus_properties_go(of, direction, to); }
+    inline void focus_properties_go_start(kiln_focus_properties* of, kiln_focus_requester* to) { kiln_focus_properties_go_start(of, to); }
+    inline void focus_properties_go_end(kiln_focus_properties* of, kiln_focus_requester* to) { kiln_focus_properties_go_end(of, to); }
+    inline void focus_properties_on_enter(kiln_focus_properties* of, Callback<kiln_fn_focus_direction_to_bool> allow) { kiln_focus_properties_on_enter(of, allow.release()); }
+    inline void focus_properties_on_exit(kiln_focus_properties* of, Callback<kiln_fn_focus_direction_to_bool> allow) { kiln_focus_properties_on_exit(of, allow.release()); }
+    inline void focus_properties_rect(kiln_focus_properties* of, kiln_rect area) { kiln_focus_properties_rect(of, area); }
     inline std::vector<kiln_color> image_bitmap_pixels(const kiln_image_bitmap* image, int32_t left = 0, int32_t top = 0, int32_t width = -1, int32_t height = -1) { return kpp::detail::Listed<kiln_color, kiln_color>([&](kiln_color* items, size_t capacity) { return kiln_image_bitmap_pixels(image, left, top, width, height, items, capacity); }); }
     inline kpp::ImageBitmap image_bitmap_scaled(const kiln_image_bitmap* image, int32_t width, int32_t height) { return kpp::ImageBitmap::made([&] { return kiln_image_bitmap_scaled(image, width, height); }); }
     inline kiln_window_insets_sides window_insets_sides_start() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_start(&o); return o; }

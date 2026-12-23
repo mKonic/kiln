@@ -737,7 +737,7 @@ KILN_API kiln_modifier* kiln_mod_focus_requester(kiln_modifier* m, kiln_focus_re
 KILN_API kiln_modifier* kiln_mod_focusable(kiln_modifier* m, bool enabled);
 /* on_change gets whether the first focus target after it is focused. */
 KILN_API kiln_modifier* kiln_mod_on_focus_changed(kiln_modifier* m, kiln_fn_bool on_change);
-/* LocalFocusManager.clearFocus: valid inside content. */
+/* LocalFocusManager.clearFocus: valid inside content. In a click or another handler: kiln_screen_clear_focus. */
 KILN_API void kiln_focus_clear(bool force);
 /* Nested scrolling: a connection (a top app bar's scroll behaviour gives one) sees the scrolls of
  * the content below the modified element. */

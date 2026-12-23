@@ -1,4 +1,5 @@
 // The screen of InputScreen.h in kiln++.
+#include "kiln/kiln_m3.hpp"
 #include <kiln/kilnpp.hpp>
 
 #include <algorithm>
@@ -99,6 +100,54 @@ namespace {
         kpp::text(said.get() + ", events " + std::to_string(events.get())).test_tag("padded");
     }
 
+    // a goes right to c and not down, b is skipped, and what d is in lets the focus go back only to the left.
+    void focus_goes() {
+        const auto a = kpp::remember_focus_requester(), c = kpp::remember_focus_requester(), d = kpp::remember_focus_requester();
+        const auto at = kpp::remember_state(std::string());
+        const auto came = kpp::remember_state(0);
+        const auto item = [=](const char* name) { return kpp::Modifier().size(10, 10).on_focus_changed([=](bool has) { if (has) at.set(name); }); };
+        kpp::row().content([=] {
+            kpp::spacer().modifier(item("a")).focus_requester(a).focus_properties([=](kiln_focus_properties* p) {
+                kpp::focus_properties_go(p, KILN_FOCUS_DIRECTION_RIGHT, c);
+                kpp::focus_properties_go(p, KILN_FOCUS_DIRECTION_DOWN, nullptr);
+            }).focusable();
+            kpp::spacer().modifier(item("b")).focus_properties([](kiln_focus_properties* p) { kpp::focus_properties_can_focus(p, false); }).focusable();
+            kpp::spacer().modifier(item("c")).focus_requester(c).focus_properties([=](kiln_focus_properties* p) { kpp::focus_properties_go_start(p, d); }).focusable();
+        });
+        kpp::row().focus_properties([=](kiln_focus_properties* p) {
+            kpp::focus_properties_on_enter(p, [=](kiln_focus_direction) { came.set(came.get() + 1); return came.get() < 2; });
+            kpp::focus_properties_on_exit(p, [](kiln_focus_direction to) { return to == KILN_FOCUS_DIRECTION_LEFT; });
+        }).focus_group().content([=] {
+            kpp::spacer().modifier(item("d")).focus_requester(d).focus_properties([=](kiln_focus_properties* p) { kpp::focus_properties_go_end(p, c); kpp::focus_properties_go(p, KILN_FOCUS_DIRECTION_LEFT, a); }).focusable();
+        });
+        kpp::text("To a").test_tag("to a").on_click([=] { a.request(); });
+        kpp::text(at.get()).test_tag("focus at");
+    }
+
+    void dragging() {
+        const auto went = kpp::remember_state(0.0f);
+        const auto state = kpp::remember_draggable_state([=](float by) { went.set(went.get() + by); });
+        kpp::text("Drag").test_tag("drag").on_click([=] { state.drag([](kiln_task* t) { kiln_task_drag_by(t, 5); }); });
+        kpp::text(whole(went.get())).test_tag("dragged by");
+    }
+
+    void material() {
+        const auto host = kpp::m3::remember_snackbar_host_state();
+        kpp::text("Notify").test_tag("notify").on_click([=] {
+            kiln_m3_snackbar_visuals v;
+            kiln_m3_snackbar_visuals_init(&v);
+            v.message = "Deleted";
+            v.action_label = "Undo";
+            v.duration = KILN_M3_SNACKBAR_DURATION_LONG;
+            host.show_visuals(&v);
+        });
+        const auto data = host.data();
+        const auto shown = data ? std::optional(data.visuals()) : std::nullopt;
+        kpp::text(shown ? std::string(shown->message) + ", " + shown->action_label + (shown->duration == KILN_M3_SNACKBAR_DURATION_LONG ? ", long" : "") : "nothing").test_tag("notified");
+        kpp::text(kpp::m3::date_picker_date_formatter(nullptr, nullptr, nullptr).date(int64_t(1710460800000), "en-US", false).value_or("")).test_tag("day");
+        kpp::text("page " + std::to_string(kpp::PagerState(kpp::m3::remember_carousel_state(1, [] { return 3; }).pager()).current_page())).test_tag("page");
+    }
+
     void by_an_amount() {
         const auto scroll = kpp::remember_scroll_state();
         const auto animator = kpp::remember_scroll_animator();
@@ -132,6 +181,9 @@ void kpp_input_screen() {
         interacting();
         turns();
         pad();
+        focus_goes();
+        dragging();
+        material();
         by_an_amount();
         about();
     });

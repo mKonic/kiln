@@ -116,9 +116,9 @@ KILN_API bool kiln_glass_is_dark(kiln_key key);
 KILN_API void kiln_glass_theme(kiln_key key, const kiln_glass_look* look, kiln_opt_bool dark, float strength, kiln_fn content);
 KILN_API kiln_color kiln_glass_content_color(kiln_key key, const kiln_glass_style* style);
 KILN_API kiln_glass_ink* kiln_glass_remember_ink(kiln_key key, const kiln_glass_style* style);
-KILN_API const kiln_modifier* kiln_mod_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape);
-KILN_API const kiln_modifier* kiln_mod_interactive_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink);
-KILN_API const kiln_modifier* kiln_mod_glass_group(kiln_key key, const kiln_modifier* m, float spacing);
+KILN_API kiln_modifier* kiln_mod_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape);
+KILN_API kiln_modifier* kiln_mod_interactive_glass(kiln_key key, const kiln_modifier* m, const kiln_glass_style* style, const kiln_corner_shape* shape, kiln_interaction_source* source, kiln_glass_ink* ink);
+KILN_API kiln_modifier* kiln_mod_glass_group(kiln_key key, const kiln_modifier* m, float spacing);
 /* Parts.h */
 KILN_API void kiln_glass_text(kiln_key key, const char* text, float size, bool bold, const kiln_modifier* m);
 KILN_API void kiln_glass_button(kiln_key key, kiln_fn on_click, const kiln_modifier* m, const kiln_glass_button_options* options, kiln_fn content);

@@ -386,7 +386,7 @@ core/ui/Draw.h
     DrawScope::Ripple: color maxRadius origin progress radius resolution sparkleColor touch turbulencePhase
 
 core/ui/Focus.h
-    FocusProperties: Cancel canFocus down end focusRect left next onEnter onExit previous right start up
+    FocusEnterExitScope: canceled
     FocusRequester: Add AliveToken FindFocusTarget Remove
     KeyEvent: Alt Ctrl Meta Shift
 
@@ -629,7 +629,7 @@ foundation/foundation/LayoutConfig.h
 foundation/foundation/Layouts.h
     functions: Background*2 Clip GraphicsLayer
     BlurRadiusSpec: CreateRenderEffect
-    CornerShape: Pill Rounded
+    CornerShape: Rounded
     GraphicsLayerParams: outsetsPx
     LayerOutsets: All Symmetric Zero
     LayoutBoundsHolder: SetBounds
@@ -745,7 +745,7 @@ foundation/foundation/Transformable.h
 
 foundation/foundation/Transition.h
     functions: UpdateTransition
-    DeferredAnimation: Detach Rebind Update Value
+    DeferredAnimation: Detach Rebind Set Update Value label owner roundTrip
     DeferredTransitionState: m_Current m_Pending m_Target
     InfiniteTransition: playTime
     MutableTransitionState: m_Current m_Running m_Target
