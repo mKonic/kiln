@@ -885,6 +885,23 @@ rt::Task<> SavePassword(std::string user, std::string password) {
   registers a passkey: requestJson is the server's WebAuthn creation options, and the sheet
   shows its `user.name`. The response's `kBundleKeyRegistrationResponseJson` goes back to the
   server.
+* Passkeys belong to a website, and the website has to name your app. Otherwise the password
+  manager refuses, for example because it can't verify the relying party. Put this at
+  `https://example.com/.well-known/assetlinks.json`, where `example.com` is the `rp.id` (or
+  `rpId`) in the JSON. `apksigner verify --print-certs app.apk` prints the SHA-256 of the
+  certificate; write it in capitals with a colon after every two digits. With Play App Signing,
+  use the one that the Play Console shows. Passwords don't need this file.
+
+  ```json
+  [{
+    "relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.app",
+      "sha256_cert_fingerprints": ["AB:CD:..."]
+    }
+  }]
+  ```
 * `ClearCredentialState()` on sign-out tells providers to forget the session.
 * Failures throw `GetCredentialException`, `CreateCredentialException` or
   `ClearCredentialException`. `Type()` gives the platform's type: the user cancelled, no
