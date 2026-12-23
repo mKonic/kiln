@@ -940,8 +940,11 @@ namespace kiln::ui {
 
     private:
         friend class LayoutNode;
+        // By when they were attached: by address, the same app would lay out in another order from run to run.
+        struct ByAge { bool operator()(const LayoutNode* a, const LayoutNode* b) const {
+            return a->SemanticsId() != b->SemanticsId() ? a->SemanticsId() < b->SemanticsId() : a < b; } };
         struct ByDepth { bool operator()(const LayoutNode* a, const LayoutNode* b) const {
-            return a->Depth() != b->Depth() ? a->Depth() < b->Depth() : a < b; } };
+            return a->Depth() != b->Depth() ? a->Depth() < b->Depth() : ByAge{}(a, b); } };
         void OnMeasureRequested(LayoutNode& n);
         void OnLayoutRequested(LayoutNode& n);
         void OnDrawRequested() { RequestFrame(); }
@@ -955,7 +958,7 @@ namespace kiln::ui {
         // OnPositionedDispatcher: nodes with onGloballyPositioned modifiers, told after layout.
         void TrackPositionAware(LayoutNode& n);
         void DispatchGloballyPositioned();
-        std::set<LayoutNode*> m_PositionAware;
+        std::set<LayoutNode*, ByAge> m_PositionAware;
         bool m_LaidOutThisPass = false;
         bool m_LaidOut = false;
         kiln::Function<void(int)> m_Haptic;
@@ -1086,7 +1089,7 @@ namespace kiln::ui {
         std::uint64_t m_DrawGeneration = 1;
         bool m_HighContrastText = false, m_HighContrastTextBackground = false;
         std::set<LayoutNode*, ByDepth> m_MeasureDirty, m_LayoutDirty;
-        std::set<LayoutNode*> m_CoordinateReaders;   // nodes whose placement read their coordinates
+        std::set<LayoutNode*, ByAge> m_CoordinateReaders;   // nodes whose placement read their coordinates
         IntSize m_Window;
         kiln::Function<IntOffset()> m_ScreenOrigin;
         std::optional<gfx::ShadowLight> m_ShadowLight;
@@ -1104,7 +1107,7 @@ namespace kiln::ui {
         int m_DisabledInteractionCount = 0;
         std::vector<const ModifierNode*> m_Barriers;
         void CancelPointerInputInSubtree(LayoutNode& root);
-        std::set<LayoutNode*> m_FocusInvalid;
+        std::set<LayoutNode*, ByAge> m_FocusInvalid;
         bool m_FocusTargetLost = false;   // the focused node went away: every state changes
         bool m_FocusCaptured = false;
         rt::State<InputMode> m_InputMode{ InputMode::Touch };

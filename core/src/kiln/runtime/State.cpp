@@ -14,6 +14,7 @@ namespace kiln::rt {
             bool untracked = false;
             std::unordered_map<StateObject*, std::vector<Read>> readers;
             std::unordered_set<StateObject*> changed;
+            std::vector<StateObject*> inOrder;   // of the writes: readers are told in it, not by address
             std::vector<std::weak_ptr<ApplyObserver>> observers;
             kiln::Function<void()> listener;
             std::unordered_set<Subscriber*>* notifying = nullptr;
@@ -64,7 +65,7 @@ namespace kiln::rt {
     void Observation::OnWrite(StateObject* object) {
         Registry& r = R();
         const bool first = r.changed.empty();
-        r.changed.insert(object);
+        if (r.changed.insert(object).second) r.inOrder.push_back(object);
         if (!r.observers.empty()) {
             const auto observers = r.observers;
             for (const auto& weak : observers) if (auto o = weak.lock()) o->OnWrite(object);
@@ -78,7 +79,7 @@ namespace kiln::rt {
             for (const Read& read : it->second) read.subscriber->m_Reads.erase(object);
             r.readers.erase(it);
         }
-        r.changed.erase(object);
+        r.changed.erase(object);   // left in inOrder: without readers it is only an address
     }
 
     void Observation::Forget(Subscriber* subscriber) {
@@ -139,6 +140,7 @@ namespace kiln::rt {
         if (r.changed.empty()) return false;
         std::unordered_set<StateObject*> changed;
         changed.swap(r.changed);
+        const auto inOrder = std::exchange(r.inOrder, {});
         if (!r.observers.empty()) {
             const auto observers = r.observers;
             for (const auto& weak : observers) if (auto o = weak.lock()) o->OnApply(changed);
@@ -146,7 +148,7 @@ namespace kiln::rt {
         // Collect first: notifying can re-track subscribers and mutate the reader lists.
         std::vector<Subscriber*> notify;
         std::unordered_set<Subscriber*> seen;
-        for (StateObject* obj : changed)
+        for (StateObject* obj : inOrder)
             if (auto it = r.readers.find(obj); it != r.readers.end())
                 for (const auto& [s, version] : it->second)
                     if (version != obj->Version() && seen.insert(s).second) notify.push_back(s);

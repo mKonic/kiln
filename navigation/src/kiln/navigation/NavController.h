@@ -333,6 +333,7 @@ namespace kiln::navigation {
         std::map<std::string, std::deque<NavBackStackEntryState>> m_BackStackStates;
         std::optional<std::vector<NavBackStackEntryState>> m_BackStackToRestore;
         std::map<Navigator*, std::unique_ptr<NavigatorBackStack>> m_NavigatorState;
+        std::vector<NavigatorBackStack*> m_NavigatorOrder;   // as they were first used
         std::map<EntryPtr, bool> m_EntrySavedState;
         kiln::Function<void(const EntryPtr&)> m_AddHandler, m_PopHandler;
         std::vector<OnDestinationChanged> m_Listeners;

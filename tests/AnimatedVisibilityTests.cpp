@@ -758,3 +758,31 @@ TEST(AnimatedVisibilityAnimationSettleExactTime) {
     rule.MainClock().AdvanceTimeBy(1);
     CHECK(!isContentPresent);
 }
+
+// Two from one line, without keys: while one is gone, the other keeps its content when it comes back.
+TEST(AnimatedVisibilityInALoopKeepsItsOwnContent) {
+    rt::State<int> shown(0);
+    int made[2]{}, held[2]{};
+    ComposeUiTest rule;
+    rule.SetContent([&] {
+        for (int i = 0; i < 2; ++i)
+            AnimatedVisibility(shown.Get() == i, Modifier{}, [&, i] {
+                held[i] = rt::Composition::Current()->Remember<int>([&] { return 10 * i + ++made[i]; });
+                Box(SizeMod(Modifier{}, Dp(10), Dp(10)));
+            });
+    });
+    for (int round = 1; round < 4; ++round) {
+        shown.Set(1);
+        rule.WaitForIdle();
+        CHECK_EQ(held[1], 10 + round);
+        shown.Set(0);
+        rule.MainClock().autoAdvance = false;
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeByFrame();
+        CHECK_EQ(held[0], round + 1);   // made anew
+        CHECK_EQ(held[1], 10 + round);  // on its way out, and still its own
+        CHECK_EQ(made[1], round);
+        rule.MainClock().autoAdvance = true;
+        rule.WaitForIdle();
+    }
+}

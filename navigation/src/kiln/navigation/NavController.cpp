@@ -275,7 +275,10 @@ namespace kiln::navigation {
 
     NavController::NavigatorBackStack* NavController::StateFor(Navigator* navigator) {
         auto& s = m_NavigatorState[navigator];
-        if (!s) s = std::make_unique<NavigatorBackStack>(*this, navigator);
+        if (!s) {
+            s = std::make_unique<NavigatorBackStack>(*this, navigator);
+            m_NavigatorOrder.push_back(s.get());
+        }
         return s.get();
     }
 
@@ -607,7 +610,7 @@ namespace kiln::navigation {
 
     std::vector<EntryPtr> NavController::PopulateVisibleEntries() const {
         std::vector<EntryPtr> entries;
-        for (const auto& [n, state] : m_NavigatorState)
+        for (const NavigatorBackStack* state : m_NavigatorOrder)
             for (const auto& e : state->PeekTransitions())
                 if (!Contains(entries, e) && !AtLeast(e->MaxLifecycle(), LifecycleState::Started)) entries.push_back(e);
         for (const auto& e : m_BackQueue)

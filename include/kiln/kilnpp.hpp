@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -64,6 +65,17 @@ namespace kpp {
             static constexpr bool TakesPointer(std::index_sequence<J...>) {
                 return std::is_invocable_v<H&, std::conditional_t<J == I, Pointer, std::tuple_element_t<J, std::tuple<A...>>>...>;
             }
+            // Takes them all, or all but the last, which is where kiln wants the answer.
+            static constexpr bool Takes = std::is_invocable_v<H&, A...>;
+            template<size_t... I> static constexpr bool TakesFirst(std::index_sequence<I...>) {
+                using All = std::tuple<A...>;
+                if constexpr (!std::is_pointer_v<std::tuple_element_t<sizeof...(I), All>> || !std::is_invocable_v<H&, std::tuple_element_t<I, All>...>) return false;
+                else return !std::is_void_v<std::invoke_result_t<H&, std::tuple_element_t<I, All>...>>;
+            }
+            static constexpr bool Answers = [] {
+                if constexpr (std::is_void_v<R> && !Takes && sizeof...(A) > 0) return TakesFirst(std::make_index_sequence<sizeof...(A) - 1>{});
+                return false;
+            }();
             static constexpr size_t Given = sizeof...(A) - (sizeof...(A) && !std::is_invocable_v<H&, A...>);
             template<size_t I, typename T> static void Text(T& a) {
                 // Not asked of a generic lambda, whose body would have to compile for it.
@@ -72,6 +84,7 @@ namespace kpp {
                         if (!a) a = "";
             }
             static R call(void* user, A... a) {
+                static_assert(Takes || Answers, "this function takes other parameters than the callback it is given for");
                 [&]<size_t... I>(std::index_sequence<I...>) { (Text<I>(a), ...); }(std::index_sequence_for<A...>{});
                 auto& h = *static_cast<Held*>(user);
                 if constexpr (Owns) {
@@ -80,7 +93,9 @@ namespace kpp {
                     else if constexpr (requires { static_cast<R>(*h.last); }) return static_cast<R>(*h.last);
                     else if constexpr (requires { R(&*h.last); }) return &*h.last;           // the C struct itself
                     else return *h.last ? R(&**h.last) : nullptr;                            // or nothing
-                } else if constexpr (std::is_void_v<R> && !std::is_invocable_v<H&, A...>) {
+                } else if constexpr (!Takes && !Answers) {
+                    std::abort();   // said above: without the errors that follow from it
+                } else if constexpr (Answers) {
                     Give(h, std::tuple<A...>(a...), std::make_index_sequence<sizeof...(A) - 1>{});
                 } else if constexpr (std::is_void_v<R> && requires { h.f(a...).kept(); *std::get<sizeof...(A) - 1>(std::tuple<A...>(a...)) = h.f(a...).c(); }) {
                     auto r = h.f(a...);          // the struct it was given, with its settings

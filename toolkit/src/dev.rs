@@ -230,7 +230,7 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         ui::output(Command::new(root.join("tools/gen-capi")).arg("--check").current_dir(&root))?;
         ui::output(Command::new(root.join("tools/capi-reach")).arg("--check").current_dir(&root))?;
         ui::output(Command::new(root.join("tools/capi-names")).arg("--check").current_dir(&root))?;
-        for test in ["CApiNamesTests.py", "ApiAuditTests.py"] {
+        for test in ["CApiNamesTests.py", "ApiAuditTests.py", "CppErrorsTests.py"] {
             ui::output(Command::new("python3").arg(root.join("tests").join(test)))?;
         }
         ui::status("Checking the Rust crate with every feature");

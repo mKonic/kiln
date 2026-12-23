@@ -423,9 +423,9 @@ namespace kiln::foundation {
         };
     }
 
-    void AnimatedEnterExit(Transition<bool>& t, const Modifier& modifier, kiln::Function<void()> content,
-                           const EnterTransition& enterArg, const ExitTransition& exitArg, rt::Key key,
-                           std::shared_ptr<MutableTransform> mutableTransform, bool forceVisible, const Modifier& inner) {
+    static void EnterExitContent(Transition<bool>& t, const Modifier& modifier, kiln::Function<void()> content,
+                                 const EnterTransition& enterArg, const ExitTransition& exitArg, rt::Key key,
+                                 std::shared_ptr<MutableTransform> mutableTransform, bool forceVisible, const Modifier& inner) {
         auto& c = rt::Composition::Here();
         auto& tracker = c.Remember<std::shared_ptr<EnterExitTracker>>([] { return std::make_shared<EnterExitTracker>(); }, {}, key);
         // targetEnterExit: where each of the transition's states puts this content.
@@ -625,6 +625,16 @@ namespace kiln::foundation {
         // minimums included (a fixed-height parent stretches the content rather than top-aligning it).
         Box(m, Alignment::TopStart(), true, [scope, content = std::move(content)] {
             rt::Composition::Here().Provide(LocalAnimatedVisibilityScope, scope.get(), content);
+        }, key);
+    }
+
+    // A group of its own that stays while the content is gone: of two from the same place in the code, the one
+    // that comes back would otherwise take the other's content.
+    void AnimatedEnterExit(Transition<bool>& t, const Modifier& modifier, kiln::Function<void()> content,
+                           const EnterTransition& enterArg, const ExitTransition& exitArg, rt::Key key,
+                           std::shared_ptr<MutableTransform> mutableTransform, bool forceVisible, const Modifier& inner) {
+        rt::Composition::Here().Section([&] {
+            EnterExitContent(t, modifier, std::move(content), enterArg, exitArg, key, std::move(mutableTransform), forceVisible, inner);
         }, key);
     }
 

@@ -491,6 +491,7 @@ namespace kiln::foundation {
         }
         void SharedElement::OnSharedTransitionFinished() {
             m_PendingTargetBounds.Set(std::nullopt);
+            momentumInBounds = {};
             bool visible = false;
             for (SharedElementEntry* e : EnabledEntries()) if (e->boundsAnimation->Target()) visible = true;
             if (EnabledEntries().size() <= 1 || !visible) m_Machine.ResetState();
@@ -986,11 +987,13 @@ namespace kiln::foundation {
                 const LayoutCoordinates& root = *Root().root;
                 const bool removed = !Element().State()->ActiveMatchFound();
                 const ui::Offset inScope = root.LocalPositionOf(*c, {});
+                // The other content of the pair can have been placed first, with the momentum in it.
+                const Rect from = Translate(current, Element().momentumInBounds * -1.0f);
                 if (removed) {
-                    Entry().boundsAnimation->Animate(current, target.TargetBounds(), [](const Rect&, const Rect&) { return anim::Spring(1.0f, anim::spring::StiffnessMedium, 1.0f); },
+                    Entry().boundsAnimation->Animate(from, target.TargetBounds(), [](const Rect&, const Rect&) { return anim::Spring(1.0f, anim::spring::StiffnessMedium, 1.0f); },
                                                      forcedHandoffBounds, forcedHandoffVelocity);
                 } else {
-                    Entry().boundsAnimation->Animate(current, target.TargetBounds(), {}, forcedHandoffBounds, forcedHandoffVelocity);
+                    Entry().boundsAnimation->Animate(from, target.TargetBounds(), {}, forcedHandoffBounds, forcedHandoffVelocity);
                 }
                 // Capture the path at the start of the transition, even if the layer isn't
                 // drawn until a later frame. Rebuild it only when the destination changes.
@@ -1012,6 +1015,7 @@ namespace kiln::foundation {
                     const Rect bounds = sought ? *sought : base;
                     topLeft = TopLeft(bounds);
                     Element().State()->UpdateBounds(bounds);
+                    Element().momentumInBounds = animated && !sought ? Element().MomentumAnimationOffset() : ui::Offset{};
                     // Placement can run after the last apply of this frame. The overlay
                     // records the translation, not just the live child layer.
                     if (bounds != current && Root().invalidateOverlay) Root().invalidateOverlay();

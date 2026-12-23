@@ -185,6 +185,8 @@ namespace kiln::foundation::detail {
         void UpdateMatch();
         void UpdateExitVelocity(Offset velocity);
         Offset MomentumAnimationOffset();
+        // The momentum's part of the state's current bounds: an animation that starts from them adds it itself.
+        Offset momentumInBounds;
         void InvalidateTargetBoundsProvider() { m_Machine.InvalidateTargetBoundsProvider(); }
         std::optional<Rect> TryInitializingCurrentBounds() { return m_Machine.TryInitializingCurrentBounds(); }
         void OnSharedTransitionFinished();

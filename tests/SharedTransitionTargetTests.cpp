@@ -425,3 +425,47 @@ TEST(SharedTransitionInitialVelocityFollowsTheIncomingSpring) {
         rule.WaitForIdle();
     }
 }
+
+// Both contents of a pair move together when thrown, whichever of them is placed first (the one less deep).
+TEST(SharedTransitionInitialVelocityMovesBothContentsAlike) {
+    for (int deep : { 0, 1 }) {
+        rt::State<int> shown(0);
+        SharedContentState* states[2]{};
+        std::optional<float> at[2];
+        Rule rule;
+        rule.SetContent([&] {
+            SharedTransitionLayout({}, [&](SharedTransitionScope& s) {
+                for (int i = 0; i < 2; ++i)
+                    AnimatedVisibility(shown.Get() == i, {}, [&, i] {
+                        const auto av = AvScope();
+                        const kiln::Function<void()> box = [&, i, av] {
+                            states[i] = &s.RememberSharedContentState(rt::Key("box"));
+                            Box(SizeMod(s.SharedBounds(OffsetMod({}, Dp(0), Dp(i ? 100 : 20)), *states[i], av, EnterTransition::None(), ExitTransition::None(),
+                                                       [](const ui::Rect&, const ui::Rect&) { return anim::Spring(1.0f, 50.0f, 1.0f); }), Dp(50), Dp(50)),
+                                Alignment::TopStart(), false, [&, i] {
+                                    Box(OnGloballyPositioned(SizeMod({}, Dp(10), Dp(10)), [&, i](const LayoutCoordinates& c) { at[i] = c.PositionInRoot().y; }));
+                                });
+                        };
+                        if (i == deep) Box({}, Alignment::TopStart(), false, [box] { Box({}, Alignment::TopStart(), false, box); });
+                        else box();
+                    });
+            });
+        });
+        for (int target : { 1, 0 }) {
+            rule.MainClock().autoAdvance = false;
+            at[target].reset();
+            states[1 - target]->PrepareTransitionWithInitialVelocity({ 0, 2000 });
+            shown.Set(target);
+            float most = 0;
+            for (int frame = 0; frame < 30; ++frame) {
+                rule.Frame();
+                if (!at[target]) continue;
+                CHECK(std::abs(*at[0] - *at[1]) <= 1);
+                most = std::max(most, *at[target]);
+            }
+            CHECK(most > 110);   // it was thrown
+            rule.MainClock().autoAdvance = true;
+            rule.WaitForIdle();
+        }
+    }
+}
