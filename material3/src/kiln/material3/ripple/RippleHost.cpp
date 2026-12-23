@@ -203,7 +203,7 @@ namespace kiln::material3::ripple {
         const auto frame = rt::AnimationTimeScope::Millis();
         m_Ripple->Draw(s, frame, rt::Dispatcher::Main().VirtualTime() ? frame : UptimeMillis());
         // The render thread animates running ripples; here each frame draws them again.
-        if (m_Ripple->Animating() && !m_Frames.Active()) {
+        if (m_Ripple->Moving(frame) && !m_Frames.Active()) {
             m_Frames = rt::Launch(rt::Dispatcher::Main(), [](RippleHostView* self) -> rt::Task<> {
                 co_await rt::NextFrame();
                 if (self->m_OnInvalidateRipple) self->m_OnInvalidateRipple();

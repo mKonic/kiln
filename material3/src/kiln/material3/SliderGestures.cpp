@@ -87,7 +87,7 @@ namespace kiln::material3::internal {
                         if (next->ChangedToUpIgnoreConsumed()) {
                             const PointerInputChange* replacement = nullptr;
                             for (const auto& c : event->changes) if (c.pressed) { replacement = &c; break; }
-                            if (!replacement) { success = true; break; }
+                            if (!replacement) { success = !next->IsConsumed(); break; }
                             id = replacement->id;
                             continue;
                         }
@@ -99,7 +99,7 @@ namespace kiln::material3::internal {
                         }
                     }
                     guard.EndDrag(success);
-                } else if (change && !change->pressed) {
+                } else if (change && !change->pressed && !change->IsConsumed()) {
                     guard.EndPress(true);
                     const auto callbacks = foundation::detail::NewestOf<Callbacks>(s);
                     state.OnDrag(draggingStart, x - (draggingStart ? state.RawOffsetStart() : state.RawOffsetEnd()), callbacks->range);

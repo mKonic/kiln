@@ -160,7 +160,7 @@ namespace kiln::foundation {
                 for (auto& ch : m->changes) if (ch.id == id) c = &ch;
                 if (!c) break;
                 tracker.AddPointerInputChange(*c);
-                if (c->ChangedToUpIgnoreConsumed()) {
+                if (c->ChangedToUpIgnoreConsumed() && !c->IsConsumed()) {
                     if (dragging) {
                         const auto& cfg = s.Config();
                         const Offset v = tracker.CalculateVelocity({ cfg.maximumFlingVelocity, cfg.maximumFlingVelocity });

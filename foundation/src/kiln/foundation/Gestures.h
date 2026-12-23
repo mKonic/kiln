@@ -92,7 +92,8 @@ namespace kiln::foundation {
 
     // SuspendingPointerInputModifierNode: the node behind PointerInput, for a node of one's own
     // that handles pointer input with a coroutine (derive from it). The handler starts on the
-    // first event and restarts when the input is cancelled or the handler is reset.
+    // first event and anew when it is reset. When the input is cancelled it gets a last event
+    // with every pointer up and consumed, so that a gesture ends as one that someone else took.
     class SuspendingPointerInputModifierNode : public ModifierNode, public PointerInputModifier, public PointerInputScope {
     public:
         explicit SuspendingPointerInputModifierNode(PointerInputHandler handler);
@@ -105,7 +106,7 @@ namespace kiln::foundation {
         PointerInputModifier* AsPointerInput() override { return this; }
         void OnDetach() override { Stop(); }
         void OnPointerEvent(PointerEvent& ev, PointerEventPass pass, IntSize bounds) override;
-        void OnCancelPointerInput() override { Restart(false); }
+        void OnCancelPointerInput() override;
         const ViewConfiguration& Config() const override;
         Density GetDensity() const override;
         bool InScrollableContainer() const override;
@@ -120,13 +121,15 @@ namespace kiln::foundation {
 
     private:
         void Stop();
-        void Restart(bool start);
+        void Start();
+        void Offer(const PointerEvent& ev, PointerEventPass pass);
         PointerInputHandler m_Handler;
         rt::Job m_Job;
         std::shared_ptr<rt::JobState> m_JobState;
         std::coroutine_handle<> m_Waiter;
         PointerEventPass m_WaitPass = PointerEventPass::Main;
         std::optional<PointerEvent> m_Event;
+        std::vector<PointerInputChange> m_Last;   // the last with a pointer down, for a cancel
     };
 
     namespace detail {
@@ -137,7 +140,7 @@ namespace kiln::foundation {
         template<typename T> std::shared_ptr<T> NewestOf(PointerInputScope& s) { return std::static_pointer_cast<T>(s.Newest()); }
     }
 
-    // The handler starts on the first event and restarts when cancelled or when keys change.
+    // The handler starts on the first event and anew when keys change.
     Modifier PointerInput(Modifier m, rt::Keys keys, PointerInputHandler handler);
     Modifier PointerInput(Modifier m, rt::Keys keys, PointerInputHandler handler, DpTouchBoundsExpansion touchBoundsExpansion);
 

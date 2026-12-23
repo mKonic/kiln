@@ -9,6 +9,7 @@
 #include <kiln/Function.h>
 #include "kiln/ui/Draw.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -65,6 +66,11 @@ namespace kiln::material3::ripple {
         void Draw(ui::DrawScope& s, std::int64_t now) { Draw(s, now, now); }
         // Sessions still running or about to start: the host keeps drawing frames.
         bool Animating() const { return m_AddRipple || m_ExitingAnimation || !m_Sessions.empty(); }
+        // Whether the picture still changes after `now`: a held ripple stands still once its noise has run.
+        bool Moving(std::int64_t now) const {
+            return m_AddRipple || m_ExitingAnimation ||
+                   std::any_of(m_Sessions.begin(), m_Sessions.end(), [now](const Session& s) { return s.exitStart || now - s.start < kNoiseDuration; });
+        }
         const std::vector<Session>& Sessions() const { return m_Sessions; }
 
         // The session's animated in_progress and noise phase at `now`.

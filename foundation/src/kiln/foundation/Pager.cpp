@@ -199,7 +199,7 @@ namespace kiln::foundation {
                         const Offset d = c->position - down;
                         // In scroll terms (isScrollingForward's reverseScrollDirection).
                         const float delta = vertical ? d.y : d.x;
-                        st->SetGestureDelta(flip ? -delta : delta);
+                        if (!c->IsConsumed()) st->SetGestureDelta(flip ? -delta : delta);   // consumed: cancelled
                         st->SetGestureInProgress(false);
                         break;
                     }

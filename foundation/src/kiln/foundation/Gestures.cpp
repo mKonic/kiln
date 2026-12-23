@@ -54,7 +54,35 @@ namespace kiln::foundation {
 
     void SuspendingPointerInputModifierNode::OnPointerEvent(PointerEvent& ev, PointerEventPass pass, IntSize bounds) {
         m_Size = bounds;
-        if (!m_Job.Active()) Restart(true);
+        const auto down = [](const PointerInputChange& c) { return c.pressed; };
+        const bool anyDown = pass != PointerEventPass::Main && std::any_of(ev.changes.begin(), ev.changes.end(), down);
+        if (pass == PointerEventPass::Initial && anyDown) m_Last = ev.changes;
+        if (!m_Job.Active()) Start();
+        Offer(ev, pass);
+        if (pass == PointerEventPass::Final && !anyDown) m_Last.clear();
+    }
+
+    // SuspendingPointerInputModifierNodeImpl.onCancelPointerInput
+    void SuspendingPointerInputModifierNode::OnCancelPointerInput() {
+        PointerEvent ev;
+        ev.type = PointerEventType::Release;
+        ev.changes = std::exchange(m_Last, {});
+        if (std::none_of(ev.changes.begin(), ev.changes.end(), [](const auto& c) { return c.pressed; })) return;
+        for (PointerInputChange& c : ev.changes) {
+            c.previousPosition = c.position;
+            c.previousUptimeMillis = c.uptimeMillis;
+            c.previousPressed = c.pressed;
+            c.consumed = std::make_shared<bool>(c.pressed);
+            c.pressed = false;
+            c.historical.clear();
+            c.scrollDelta = c.panOffset = {};
+            c.scaleFactor = 1;
+        }
+        m_Current = ev;
+        for (const auto pass : { PointerEventPass::Initial, PointerEventPass::Main, PointerEventPass::Final }) Offer(ev, pass);
+    }
+
+    void SuspendingPointerInputModifierNode::Offer(const PointerEvent& ev, PointerEventPass pass) {
         if (!m_Waiter || m_WaitPass != pass) return;
         auto h = m_Waiter;
         m_Waiter = nullptr;
@@ -117,9 +145,9 @@ namespace kiln::foundation {
         m_Waiter = nullptr;
         m_Job.Cancel();
     }
-    void SuspendingPointerInputModifierNode::Restart(bool start) {
+    void SuspendingPointerInputModifierNode::Start() {
         Stop();
-        if (!start || !m_Handler) return;
+        if (!m_Handler) return;
         m_Job = rt::Launch(rt::Dispatcher::Main(), m_Handler(*this));
     }
 

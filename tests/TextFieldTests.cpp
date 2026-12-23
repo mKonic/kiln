@@ -331,6 +331,7 @@ TEST(TextFieldCancelsPressOnPointerCancelAndSourceReplacement) {
     CHECK(!first->IsPressed());
     CHECK_EQ(h.starts, 0);
 
+    h.t += 1000;   // not a double tap: a cancelled press counts as one of its two
     send(true);
     CHECK(first->IsPressed());
     swapped.Set(true);

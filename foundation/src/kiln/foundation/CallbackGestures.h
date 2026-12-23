@@ -39,10 +39,10 @@ namespace kiln::foundation {
     struct DragGestures {
         std::optional<Orientation> orientation;   // unset: any direction
         bool afterLongPress = false;              // only after a long press
-        kiln::Function<void(Offset)> onDragStart;                       // where it started
+        kiln::Function<void(Offset)> onDragStart;                       // where the finger is by then
         kiln::Function<void(Offset amount, Offset position)> onDrag;    // moved by, and is now at
         kiln::Function<void()> onDragEnd;
-        kiln::Function<void()> onDragCancel;
+        kiln::Function<void()> onDragCancel;                            // someone else took it, or the system did
     };
     Modifier DetectDrags(Modifier m, DragGestures gestures);
 

@@ -215,8 +215,7 @@ namespace kiln::foundation {
 
     rt::Task<> TextFieldSelectionState::DetectTextFieldTapGestures(PointerInputScope& scope, kiln::Function<void()> requestFocus,
                                                                    kiln::Function<void()> showKeyboard) {
-        // Owner cancellation destroys the detector rather than sending Compose's synthetic
-        // consumed up. End the same interaction on either path, on the source it started on.
+        // Ends the interaction on the source it started on, also when the detector is destroyed.
         struct Press {
             std::shared_ptr<MutableInteractionSource> source;
             std::uint64_t id = 0;

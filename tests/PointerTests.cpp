@@ -1288,3 +1288,58 @@ TEST(AHandlerOfAnotherKindEndsTheOneBeforeWithItsOwnCallbacks) {
     CHECK(std::find(told.begin(), told.end(), std::string("drag cancel")) == told.end());
     h.Touch(PointerEventType::Release, 10, 10, false, 60);
 }
+
+// onCancelPointerInput: handlers get every pointer as a consumed up, and gestures end as cancelled.
+TEST(ACancelledPointerEndsTheGestureOfEachDetector) {
+    std::vector<std::string> told;
+    const auto tell = [&](std::string s) { told.push_back(std::move(s)); };
+    const auto say = [&](Offset at) { return " " + std::to_string(int(at.x)) + "," + std::to_string(int(at.y)); };
+    rt::State<int> kind(0);
+    Harness h;
+    h.Run([&] {
+        const auto m = FillMax(Modifier{}, Axis::Both);
+        const DragGestures drags{ .afterLongPress = kind.Get() == 2, .onDragStart = [&](Offset at) { tell("start" + say(at)); },
+                                  .onDragEnd = [&] { tell("end"); }, .onDragCancel = [&] { tell("cancel"); } };
+        const TapGestures taps{ .onPress = [&](Offset at) { tell("press" + say(at)); }, .onPressEnd = [&](bool up) { tell(up ? "up" : "gone"); },
+                                .onTap = [&](Offset) { tell("tap"); } };
+        Box(kind.Get() == 0 ? DetectTaps(m, taps) : kind.Get() < 3 ? DetectDrags(m, drags)
+                            : OnPointerEvents(m, [&](PointerEventType type, const std::vector<PointerSample>& all) {
+            if (type != PointerEventType::Move) tell((type == PointerEventType::Release ? "release " : "down ") + std::to_string(all.size()) + (all[0].pressed ? " pressed" : "") + (all[0].consumed ? " consumed" : ""));
+            return false;
+        }));
+    });
+    RawPointerEvent cancel;
+    cancel.cancel = true;
+    const auto show = [&](int k) { kind.Set(k); h.composition.Recompose(); h.owner.MeasureAndLayout({ 100, 100 }); told.clear(); };
+    const auto heard = [&](std::vector<std::string> want) { CHECK(told == want); told.clear(); };
+
+    h.Touch(PointerEventType::Press, 20, 10, true, 0);
+    h.owner.ProcessPointer(cancel);
+    heard({ "press 20,10", "gone" });
+    h.owner.ProcessPointer(cancel);   // nothing is down
+    heard({});
+    h.Touch(PointerEventType::Press, 20, 10, true, 100);
+    h.Touch(PointerEventType::Release, 20, 10, false, 120);
+    heard({ "press 20,10", "up", "tap" });
+    h.owner.ProcessPointer(cancel);
+    heard({});
+
+    show(1);
+    h.Touch(PointerEventType::Press, 20, 10, true, 1000);
+    h.Touch(PointerEventType::Move, 60, 10, true, 1016);
+    heard({ "start 60,10" });   // where the finger is, not where it went down
+    h.owner.ProcessPointer(cancel);
+    heard({ "cancel" });
+    h.Touch(PointerEventType::Press, 20, 10, true, 1100);
+    h.owner.ProcessPointer(cancel);   // before it is a drag
+    heard({});
+    h.Touch(PointerEventType::Press, 20, 10, true, 1200);
+    h.Touch(PointerEventType::Move, 70, 10, true, 1216);
+    h.Touch(PointerEventType::Release, 70, 10, false, 1232);
+    heard({ "start 70,10", "end" });
+
+    show(3);
+    h.Touch(PointerEventType::Press, 20, 10, true, 2000);
+    h.owner.ProcessPointer(cancel);
+    heard({ "down 1 pressed", "release 1 consumed" });
+}

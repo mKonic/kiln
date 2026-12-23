@@ -37,7 +37,7 @@ namespace kiln::foundation {
         auto box = std::make_shared<DragGestures>(std::move(gestures));
         return detail::PointerInputWithNewest(std::move(m), keys, box, [box](PointerInputScope& s) {
             DragCallbacks cb;
-            cb.onDragStart = [&s](const PointerInputChange& down, const PointerInputChange&, Offset) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragStart, down.position); };
+            cb.onDragStart = [&s](const PointerInputChange&, const PointerInputChange& moved, Offset) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragStart, moved.position); };
             cb.onDrag = [&s](const PointerInputChange& change, Offset amount) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDrag, amount, change.position); };
             cb.onDragEnd = [&s](const PointerInputChange&) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragEnd); };
             cb.onDragCancel = [&s] { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragCancel); };

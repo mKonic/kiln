@@ -22,6 +22,7 @@
 #include "kiln/material3/Button.h"
 #include "kiln/material3/Checkbox.h"
 #include "kiln/material3/MaterialTheme.h"
+#include "kiln/material3/Slider.h"
 #include "kiln/material3/Text.h"
 #include "kiln/material3/TextField.h"
 
@@ -811,4 +812,34 @@ TEST(UiTestFailurePolicyReportsTheOriginalFailureAndWritesTheSemanticsTree) {
     }
     if (!artifact.empty() && artifact.parent_path() == dir) std::filesystem::remove(artifact);
     std::filesystem::remove(dir);
+}
+
+// A held ripple stands still after its sparkle has run: nothing keeps drawing, and the test goes idle.
+TEST(UiTestIsIdleWithAFingerHeldOnAButton) {
+    ComposeUiTest t;
+    int clicks = 0;
+    t.SetContent([&] { MaterialTheme([&] { Button([&] { ++clicks; }, TestTag({}, "button"), {}, [] { Text("Hold"); }); }); });
+    t.OnNodeWithTag("button").PerformTouchInput([](TouchInjectionScope& s) { s.Down(s.Center()); });
+    t.WaitForIdle();
+    t.OnNodeWithTag("button").PerformTouchInput([](TouchInjectionScope& s) { s.Up(); });
+    t.WaitForIdle();
+    CHECK_EQ(clicks, 1);
+}
+
+TEST(UiTestACancelledTouchDoesNotMoveARangeSlider) {
+    ComposeUiTest t;
+    RangeSliderState state(0.25f, 0.75f);
+    int finished = 0;
+    t.SetContent([&] { MaterialTheme([&] {
+        RangeSlider(state, [&](SliderRange v) { state.SetStartValue(v.start); state.SetEndValue(v.endInclusive); }, TestTag(Width({}, ui::Dp(240)), "slider"),
+                    { .onValueChangeFinished = [&] { ++finished; } });
+    }); });
+    t.OnNodeWithTag("slider").PerformTouchInput([](TouchInjectionScope& s) { s.Down(s.Center()); s.Cancel(); });
+    t.WaitForIdle();
+    CHECK_EQ(state.StartValue(), 0.25f);
+    CHECK_EQ(state.EndValue(), 0.75f);
+    CHECK_EQ(finished, 0);
+    t.OnNodeWithTag("slider").PerformTouchInput([](TouchInjectionScope& s) { s.Click(s.Center()); });
+    t.WaitForIdle();
+    CHECK_EQ(finished, 1);
 }
