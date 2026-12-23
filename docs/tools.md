@@ -4,7 +4,7 @@
 
 | Command | Does |
 |---|---|
-| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies), `--rust` for [an app in Rust](c-api.md#rust); both together too) |
+| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies), `--rust` for [an app in Rust](c-api.md#rust), with `--jvm` too, `--c` for [one in C](c-api.md#the-c-api)) |
 | `kiln run` | Builds the app, installs and starts it, and puts your changes into it [as you save them](#hot-reload) |
 | `kiln devtools` | Opens [the tools](#devtools) for a running app: its parts, its frames and its log |
 | `kiln vscode` | Installs the [VS Code extension](#vs-code) |

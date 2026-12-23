@@ -8,8 +8,8 @@ val kilnRoot = file(System.getenv("KILN_ROOT") ?: "../..")
 android {
     namespace = "dev.kiln.billingsample"
     compileSdk = 37
-    // kiln's NDK; KILN_NDK overrides it.
-    ndkPath = System.getenv("KILN_NDK") ?: "/opt/android-ndk"
+    // kiln's NDK, r30: KILN_NDK's, else /opt's, else the SDK's.
+    (System.getenv("KILN_NDK") ?: "/opt/android-ndk").let { if (file(it).exists()) ndkPath = it }
     ndkVersion = "30.0.16248370"
     defaultConfig {
         applicationId = "dev.kiln.billingsample"

@@ -381,6 +381,8 @@ fn values(text: &str, prefix: &str) -> Vec<String> {
 fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     // What a C app links, besides the platform libraries (the C ABI glue is in kiln_material3).
     const ARCHIVES: [&str; 14] = ["kiln_streaming", "kiln_glass", "kiln_navigation", "kiln_paging", "kiln_constraintlayout", "kiln_android", "kiln_material3", "kiln_foundation", "kiln_core", "mcu", "hearth", "hearth_vulkan_deps", "clipper2", "skia_shadow"];
+    // Platform libraries libkiln.a needs, and libc++ (static) so a C app links without a C++ driver.
+    const NEEDS: [&str; 13] = ["-landroid", "-ljnigraphics", "-lnativewindow", "-lmediandk", "-laaudio", "-lcamera2ndk", "-licu", "-lz", "-llog", "-lvulkan", "-lc++_static", "-lc++abi", "-lm"];
     let android = Android::find()?;
     let root = env::root();
     let staging = root.join("build/aar");
@@ -410,6 +412,13 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
             std::fs::remove_file(script)?;
             ui::output(Command::new(android.llvm("llvm-strip")).arg("--strip-debug").arg(&merged).arg("-o").arg(&merged))?;
         }
+        // An app links it whole with NEEDS alone: this fails when one is missing there.
+        let target = if abi.name() == "arm64-v8a" { "aarch64" } else { "x86_64" };
+        let linked = staging.join("linked.so");
+        ui::output(Command::new(android.llvm("clang")).arg(format!("--target={target}-linux-android{}", env::MIN_SDK))
+            .args(["-shared", "-Wl,--no-undefined", "-Wl,--defsym=kiln_main=0", "-Wl,--whole-archive"]).arg(folder("kiln").join("libkiln.a"))
+            .arg("-Wl,--no-whole-archive").args(NEEDS).arg("-o").arg(&linked))?;
+        std::fs::remove_file(linked)?;
     }
     let include = modules.join("kiln/include/kiln");
     std::fs::create_dir_all(&include)?;
@@ -428,8 +437,8 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     // The version script an app's library links with: it exports JNI_OnLoad alone, so the linker
     // drops the kiln code the app never reaches.
     std::fs::copy(root.join("platform/android/app.map"), include.join("app.map"))?;
-    // Platform libraries libkiln.a needs, and libc++ (static) so a C app links without a C++ driver.
-    write(&modules.join("kiln/module.json"), "{ \"export_libraries\": [\"-landroid\", \"-ljnigraphics\", \"-lnativewindow\", \"-lmediandk\", \"-licu\", \"-lz\", \"-llog\", \"-lvulkan\", \"-lc++_static\", \"-lc++abi\", \"-lm\"], \"library_name\": \"libkiln\" }\n")?;
+    write(&modules.join("kiln/module.json"), &format!("{}
+", serde_json::json!({ "export_libraries": NEEDS, "library_name": "libkiln" })))?;
     let sqlite = modules.join("kiln_sqlite3");
     std::fs::create_dir_all(sqlite.join("include"))?;
     std::fs::copy(root.join("vendor/sqlite/sqlite3.h"), sqlite.join("include/sqlite3.h"))?;

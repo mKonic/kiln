@@ -265,6 +265,8 @@ In `build.gradle.kts`:
 
 ```kotlin
 android {
+    compileSdk = 37
+    ndkVersion = "30.0.16248370"
     defaultConfig {
         minSdk = 31
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -288,11 +290,24 @@ In `src/main/cpp/CMakeLists.txt`:
 find_package(kiln REQUIRED CONFIG)
 
 add_library(app SHARED main.cpp)
+target_compile_features(app PRIVATE cxx_std_20)
 target_link_libraries(app PRIVATE -Wl,--whole-archive $<TARGET_FILE:kiln::kiln> -Wl,--no-whole-archive kiln::kiln)
 
 get_target_property(KILN_INCLUDES kiln::kiln INTERFACE_INCLUDE_DIRECTORIES)
 target_link_options(app PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,--icf=safe
                     -Wl,--version-script=${KILN_INCLUDES}/kiln/app.map)
+```
+
+The app is in `main.cpp`, here with [kiln++](c-api.md#kiln-1):
+
+```cpp
+#include <kiln/kiln_m3.hpp>
+
+extern "C" void kiln_main(kiln_app* app) {
+    kpp::set_content(app, [] {
+        kpp::m3::theme().content([] { kpp::m3::text("Hello from kiln"); });
+    });
+}
 ```
 
 kiln is linked whole because Java calls into it. The version script exports only what

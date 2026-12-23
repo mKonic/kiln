@@ -14,6 +14,8 @@ content), images, focus, lazy lists and grids, pagers, Android Views and Materia
 
 ## The C API
 
+`kiln create counter --c` makes an app in C, with its test. A whole app can be this small:
+
 ```c
 #include <kiln/kiln_m3.h>
 
@@ -69,7 +71,7 @@ void kiln_main(kiln_app* a) {
   call that takes it and calls `drop(user)` once when it no longer needs it.
 * **Options.** Optional parameters are in options structs. Initialize one with its
   `_init` function, such as `kiln_row_options_init(&o)`, before setting fields. A zeroed
-  struct is not valid. `NULL` means the defaults. Initialize output structs the same way:
+  struct is not valid. `NULL` means the defaults, for an animation spec too. Initialize output structs the same way:
   `size` tells the library how much it can write. `_init` is compiled into your program and
   passes the size the struct has there to `_init_sized`, so a newer library never writes past
   a struct from an older header. From a language that does not read C headers, call

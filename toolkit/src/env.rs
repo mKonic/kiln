@@ -24,8 +24,13 @@ pub fn home() -> PathBuf {
 pub fn on_path(name: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
+/// The NDK that is named, else /opt's, else the newest that sdkmanager installed.
 pub fn ndk_dir() -> PathBuf {
-    var(&["KILN_NDK", "ANDROID_NDK_ROOT"]).unwrap_or_else(|| "/opt/android-ndk".into())
+    let usual = || {
+        let opt = PathBuf::from("/opt/android-ndk");
+        if opt.exists() { opt } else { newest(&sdk_dir().join("ndk"), "source.properties").unwrap_or(opt) }
+    };
+    var(&["KILN_NDK", "ANDROID_NDK_ROOT"]).unwrap_or_else(usual)
 }
 pub fn sdk_dir() -> PathBuf {
     var(&["KILN_SDK", "ANDROID_HOME"]).unwrap_or_else(|| home().join("Android/Sdk"))
@@ -37,13 +42,21 @@ pub fn adb() -> PathBuf {
     if own.exists() { own } else { "adb".into() }
 }
 
+/// The Android platform that Kiln's Java is written against. sdkmanager calls it `platforms;android-37.0`.
+pub const PLATFORM: u32 = 37;
+
+fn numbers(p: &Path) -> Vec<u32> {
+    p.file_name().unwrap_or_default().to_string_lossy().split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect()
+}
+/// The first number in the name of an SDK folder, such as 37 of `android-37.0`.
+pub fn major(p: &Path) -> u32 {
+    numbers(p).first().copied().unwrap_or(0)
+}
+
 /// The newest folder in dir by version number that holds file.
 pub fn newest(dir: &Path, file: &str) -> Option<PathBuf> {
     let mut found: Vec<_> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.join(file).exists()).collect();
-    let number = |p: &PathBuf| -> Vec<u32> {
-        p.file_name().unwrap_or_default().to_string_lossy().split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect()
-    };
-    found.sort_by_key(number);
+    found.sort_by_key(|p| numbers(p));
     found.pop()
 }
 
@@ -63,8 +76,8 @@ impl Android {
         let Some(build_tools) = newest(&sdk.join("build-tools"), "aapt2") else {
             bail!("no Android build tools in {} (set KILN_SDK; kiln doctor shows what is missing)", sdk.display());
         };
-        let Some(platform) = newest(&sdk.join("platforms"), "android.jar") else {
-            bail!("no Android platform in {} (kiln doctor shows what is missing)", sdk.display());
+        let Some(platform) = newest(&sdk.join("platforms"), "android.jar").filter(|p| major(p) >= PLATFORM) else {
+            bail!("no Android platform {PLATFORM} or newer in {} (kiln doctor shows what is missing)", sdk.display());
         };
         Ok(Android { ndk, build_tools, android_jar: platform.join("android.jar") })
     }

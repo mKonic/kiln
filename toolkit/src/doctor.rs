@@ -45,6 +45,23 @@ fn program(name: &'static str, command: &str, arg: &str, least: &[u32], fix: &st
     good(name, shown)
 }
 
+/// What apps in Rust need, Android's targets among it.
+fn rust() -> Check {
+    let get = "for apps in Rust: https://rustup.rs, then rustup target add aarch64-linux-android x86_64-linux-android";
+    let mut check = program("Rust", "cargo", "--version", &[1, 85], get);
+    if check.state == State::Good {
+        let sysroot = Command::new("rustc").args(["--print", "sysroot"]).output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let targets = std::path::Path::new(&sysroot).join("lib/rustlib");
+        if ["aarch64-linux-android", "x86_64-linux-android"].iter().any(|t| !targets.join(t).exists()) {
+            check = missing("Rust", format!("{} without Android's targets", check.found), get);
+        }
+    }
+    if check.state == State::Missing {
+        check.state = State::Optional;
+    }
+    check
+}
+
 fn checks() -> Vec<Check> {
     let sdk = env::sdk_dir();
     let mut all = vec![
@@ -60,11 +77,12 @@ fn checks() -> Vec<Check> {
         Some(v) => missing("Android NDK", format!("r{v} is too old"), "install r30 or newer; KILN_NDK names its folder"),
         None => missing("Android NDK", format!("not in {}", ndk.display()), "install r30 or newer and set KILN_NDK to its folder"),
     });
-    for (name, folder, file, package) in [
-        ("Android platform", "platforms", "android.jar", "platforms;android-36"),
-        ("Android build tools", "build-tools", "aapt2", "build-tools;36.0.0"),
+    for (name, folder, file, package, least) in [
+        ("Android platform", "platforms", "android.jar", "platforms;android-37.0", env::PLATFORM),
+        ("Android build tools", "build-tools", "aapt2", "build-tools;36.0.0", 0),
     ] {
         all.push(match env::newest(&sdk.join(folder), file) {
+            Some(dir) if env::major(&dir) < least => missing(name, format!("{} is too old", dir.file_name().unwrap_or_default().to_string_lossy()), format!("sdkmanager \"{package}\"")),
             Some(dir) => good(name, dir.file_name().unwrap_or_default().to_string_lossy()),
             None => missing(name, format!("not in {}", sdk.display()), format!("sdkmanager \"{package}\"; KILN_SDK names the SDK's folder")),
         });
@@ -86,10 +104,25 @@ fn checks() -> Vec<Check> {
         }
         all.push(check);
     }
+    all.push(rust());
     let submodule = env::root().join("vendor/hearth/.git").exists();
     all.push(if submodule { good("kiln", crate::dev::version().unwrap_or_default()) } else { missing("kiln", "its submodules are missing", format!("git -C {} submodule update --init --recursive", env::root().display())) });
     all
 }
+
+/// What installs everything that comes from the system's packages.
+fn install(os_release: &str) -> Option<&'static str> {
+    let ids: Vec<&str> = os_release.lines().filter_map(|l| l.strip_prefix("ID=").or(l.strip_prefix("ID_LIKE="))).flat_map(|v| v.trim_matches('"').split(' ')).collect();
+    if ids.contains(&"arch") {
+        Some("sudo pacman -S --needed base-devel cmake ninja python shaderc jdk21-openjdk clang lld vulkan-headers vulkan-icd-loader glfw harfbuzz freetype2 libpng libjpeg-turbo curl noto-fonts noto-fonts-emoji")
+    } else if ids.contains(&"ubuntu") || ids.contains(&"debian") {
+        Some("sudo apt install cmake ninja-build python3 glslc default-jdk-headless g++ clang lld pkg-config libvulkan-dev libglfw3-dev libharfbuzz-dev libfreetype-dev libpng-dev libjpeg-dev libcurl4-openssl-dev fonts-noto-core fonts-noto-color-emoji")
+    } else {
+        None
+    }
+}
+
+const ANDROID: [&str; 4] = ["Android NDK", "Android platform", "Android build tools", "adb"];
 
 /// Returns whether everything needed is there.
 pub fn run() -> Result<bool> {
@@ -108,13 +141,29 @@ pub fn run() -> Result<bool> {
             println!("     {:20} {}", "", c.fix);
         }
     }
+    let (android, system): (Vec<&Check>, Vec<&Check>) = all.iter().filter(|c| c.state != State::Good && c.name != "kiln" && c.name != "Rust").partition(|c| ANDROID.contains(&c.name));
+    if !system.is_empty() && let Some(command) = install(&std::fs::read_to_string("/etc/os-release").unwrap_or_default()) {
+        println!("\nFrom your system's packages:\n  {command}");
+    }
+    if !android.is_empty() {
+        let sdk = env::sdk_dir();
+        println!("\nFrom Android's SDK manager (in the command line tools, https://developer.android.com/studio#command-line-tools-only):");
+        println!("  sdkmanager --sdk_root={} \"platform-tools\" \"platforms;android-37.0\" \"build-tools;36.0.0\" \"ndk;30.0.16248370\"", sdk.display());
+    }
     println!("\n{}", if ok { "Ready to build." } else { "Some of what kiln needs is missing." });
     Ok(ok)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::version_in;
+    use super::{install, version_in};
+
+    #[test]
+    fn names_the_systems_packages() {
+        assert!(install("ID=cachyos\nID_LIKE=arch\n").unwrap().contains("pacman"));
+        assert!(install("ID=\"linuxmint\"\nID_LIKE=\"ubuntu debian\"\n").unwrap().contains("apt"));
+        assert!(install("ID=gentoo\n").is_none());
+    }
 
     #[test]
     fn finds_versions() {

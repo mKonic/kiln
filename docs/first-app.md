@@ -3,7 +3,7 @@
 This page builds a small counter app with a top app bar, a switch, a button and a list
 that grows each time you press it.
 
-In Rust: [The first app](rust.md#the-first-app).
+In Rust: [The first app](rust.md#the-first-app). `kiln create --c` makes a smaller one [in C](c-api.md#the-c-api).
 
 ## Create the app
 

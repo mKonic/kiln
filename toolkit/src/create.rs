@@ -24,6 +24,9 @@ pub struct Create {
     /// Write the app in Rust instead of C++
     #[arg(long)]
     rust: bool,
+    /// Write the app in C instead of C++
+    #[arg(long, conflicts_with_all = ["rust", "jvm"])]
+    c: bool,
 }
 
 // In the Rust screen with --jvm: an answer from Kotlin.
@@ -81,6 +84,17 @@ impl Create {
                 write(&dir, "assets/.keep", "")?;
                 gradle(&dir, &name, &package, &label, &with, include_str!("../templates/rust/gradle/App.kt"))?;
             }
+            return created(&dir, &self.dir, &name, &package);
+        }
+        if self.c {
+            write(&dir, "CMakeLists.txt", with("", include_str!("../templates/c/CMakeLists.txt")))?;
+            write(&dir, "src/main.c", include_str!("../templates/c/src/main.c"))?;
+            write(&dir, "src/counter.h", include_str!("../templates/c/src/counter.h"))?;
+            write(&dir, "src/counter.c", with(&toml_label, include_str!("../templates/c/src/counter.c")))?;
+            write(&dir, "tests/counter_tests.c", include_str!("../templates/c/tests/counter_tests.c"))?;
+            write(&dir, "icon.png", include_bytes!("../templates/app/icon.png"))?;
+            write(&dir, ".gitignore", include_str!("../templates/app/gitignore"))?;
+            write(&dir, "assets/.keep", "")?;
             return created(&dir, &self.dir, &name, &package);
         }
         write(&dir, "CMakeLists.txt", with("", include_str!("../templates/app/CMakeLists.txt")))?;
