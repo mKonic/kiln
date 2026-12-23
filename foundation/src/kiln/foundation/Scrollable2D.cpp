@@ -182,7 +182,7 @@ namespace kiln::foundation {
 
     Modifier Scrollable2D(Modifier m, Scrollable2DState& state, Scrollable2DOptions options) {
         auto logic = std::make_shared<Logic2D>();
-        if (auto* c = rt::Composition::Current()) logic = c->Remember<std::shared_ptr<Logic2D>>([&] { return logic; });
+        if (auto* c = rt::Composition::Current()) logic = c->Remember<std::shared_ptr<Logic2D>>([&] { return logic; }, {}, rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(&state))));   // by the state: not by order
         if (logic->state != &state || !options.enabled) logic->StopFling();
         logic->state = &state;
         logic->stateAlive = state.AliveToken();

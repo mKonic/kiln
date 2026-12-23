@@ -58,6 +58,34 @@ KILN_TEST(CTest_clicksAndReads) {
     kiln_test_close(t);
 }
 
+/* Words that appear before the one clicked: each does its own. */
+static char went[64];
+static kiln_state_i64* appears;
+static void go_to(void* user) {
+    snprintf(went + strlen(went), sizeof went - strlen(went), " %s", (const char*)user);
+    if (strcmp(user, "go") == 0) kiln_state_i64_set(appears, !kiln_state_i64_value(appears));
+}
+static void appearing(void* user) {
+    (void)user;
+    appears = kiln_remember_state_i64(KILN_HERE, 0);
+    if (kiln_state_i64_value(appears)) {
+        kiln_m3_text(KILN_HERE, "First", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = go_to, .user = "first" }), NULL);
+        kiln_m3_text(KILN_HERE, "Second", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = go_to, .user = "second" }), NULL);
+    }
+    kiln_m3_text(KILN_HERE, "Go", kiln_mod_clickable(NULL, true, (kiln_fn){ .call = go_to, .user = "go" }), NULL);
+}
+static void appearing_screen(void* user) { kiln_column(KILN_HERE, NULL, NULL, (kiln_fn){ .call = appearing, .user = user }); }
+
+KILN_TEST(CTest_clicksStayWithTheirWords) {
+    went[0] = 0;
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_set_content(t, (kiln_fn){ .call = appearing_screen });
+    static const char* const order[] = { "Go", "First", "Second", "Go", "Go" };
+    for (int i = 0; i < 5; ++i) KILN_CHECK(kiln_test_node_click(kiln_test_text(t, order[i])));
+    KILN_CHECK(strcmp(went, " go first second go go") == 0);
+    kiln_test_close(t);
+}
+
 typedef struct search { kiln_text_field_state* words; kiln_state_text* found; } search;
 static void answered(void* user, kiln_http_response* r) {
     kiln_state_text_set(user, kiln_http_response_is_ok(r) ? kiln_http_response_body(r) : "No connection");

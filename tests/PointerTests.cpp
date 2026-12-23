@@ -1,8 +1,10 @@
 #include "Check.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/CallbackGestures.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Draw.h"
+#include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scrollable2D.h"
 #include "kiln/ui/IndirectPointer.h"
@@ -1111,4 +1113,178 @@ TEST(ATapGoesToTheSiblingPlacedLast) {
     rt::Composition::RecomposeAll();
     h.owner.MeasureAndLayout({ 100, 100 });
     check("first", 3000);
+}
+
+namespace {
+    // "First" and "Second" appear before "Go" while `on`; what each does, and who was told.
+    struct Inserted {
+        Harness h;
+        rt::State<bool> on{ false };
+        std::vector<std::string> told;
+        std::shared_ptr<MutableInteractionSource> none;
+        float goAt = 0;
+        void Run(kiln::Function<Modifier(Modifier, std::string)> with) {
+            h.Run([this, with] {
+                Column(FillMax(Modifier{}, Axis::Both), [this, with] {
+                    if (on.Get()) {
+                        Box(with(SizeMod(Modifier{}, Dp(60), Dp(20)), "first"));
+                        Box(with(SizeMod(Modifier{}, Dp(60), Dp(20)), "second"));
+                    }
+                    Box(with(SizeMod(Modifier{}, Dp(60), Dp(20)), "go"));
+                });
+            });
+        }
+        void Show(bool shown) {
+            on.Set(shown);
+            h.composition.Recompose();
+            h.owner.MeasureAndLayout({ 100, 100 });
+            goAt = shown ? 40 : 0;
+        }
+        void Tap(float y, std::int64_t t) {
+            h.Touch(PointerEventType::Press, 10, y, true, t);
+            h.Touch(PointerEventType::Release, 10, y, false, t + 20);
+        }
+        std::vector<std::string> Take() { return std::exchange(told, {}); }
+        void TapAll(std::int64_t t) {
+            Tap(goAt + 10, t);
+            CHECK(Take() == std::vector<std::string>{ "go" });
+            if (!goAt) return;
+            Tap(10, t + 1000);
+            CHECK(Take() == std::vector<std::string>{ "first" });
+            Tap(30, t + 2000);
+            CHECK(Take() == std::vector<std::string>{ "second" });
+        }
+        void Check() {
+            TapAll(0);      // starts the handlers
+            Show(true);
+            TapAll(10000);
+            Show(false);
+            TapAll(20000);
+            Show(true);
+            TapAll(30000);
+        }
+    };
+}
+
+TEST(HandlersStayWithTheirElementWhenOthersAppearBefore) {
+    using Mod = kiln::Function<Modifier(Modifier, std::string)>;
+    for (const auto& make : std::vector<kiln::Function<Mod(Inserted&)>>{
+             [](Inserted& i) { return Mod([&i](Modifier m, std::string name) { return Clickable(std::move(m), [&i, name] { i.told.push_back(name); }); }); },
+             [](Inserted& i) { return Mod([&i](Modifier m, std::string name) { return Toggleable(std::move(m), false, [&i, name](bool) { i.told.push_back(name); }); }); },
+             [](Inserted& i) { return Mod([&i](Modifier m, std::string name) {
+                 return DetectTaps(std::move(m), { .onTap = [&i, name](Offset) { i.told.push_back(name); } });
+             }); },
+             [](Inserted& i) { return Mod([&i](Modifier m, std::string name) {
+                 return OnPointerEvents(std::move(m), [&i, name](PointerEventType type, const std::vector<PointerSample>&) {
+                     if (type == PointerEventType::Release) i.told.push_back(name);
+                     return true;
+                 });
+             }); },
+         }) {
+        Inserted i;
+        i.Run(make(i));
+        i.Check();
+    }
+}
+
+TEST(DragsStayWithTheirElementWhenOthersAppearBefore) {
+    Inserted i;
+    i.Run([&i](Modifier m, std::string name) {
+        return DetectDrags(std::move(m), { .onDrag = [&i, name](Offset, Offset) { i.told.push_back(name); }, .onDragEnd = [&i, name] { i.told.push_back(name + " end"); } });
+    });
+    const auto drag = [&](float y, std::int64_t t, bool insert) {
+        i.h.Touch(PointerEventType::Press, 10, y, true, t);
+        i.h.Touch(PointerEventType::Move, 40, y, true, t + 20);
+        if (insert) i.Show(true);
+        i.h.Touch(PointerEventType::Release, 40, y, false, t + 40);
+    };
+    drag(10, 0, false);
+    CHECK(i.Take() == std::vector<std::string>({ "go", "go end" }));
+    // Dragged while the others appear: it goes on, and ends for the same one.
+    drag(10, 1000, true);
+    CHECK(i.Take() == std::vector<std::string>({ "go", "go end" }));
+    drag(50, 2000, false);
+    CHECK(i.Take() == std::vector<std::string>({ "go", "go end" }));
+    drag(10, 3000, false);
+    CHECK(i.Take() == std::vector<std::string>({ "first", "first end" }));
+}
+
+TEST(PressGoesOnWhenOthersAppearBefore) {
+    for (const bool ownSource : { false, true }) {
+        Inserted i;
+        std::map<std::string, std::shared_ptr<MutableInteractionSource>> sources;
+        std::vector<std::string> pressed;
+        i.Run([&](Modifier m, std::string name) {
+            ClickableOptions o;
+            if (ownSource) {
+                auto& s = sources[name];
+                if (!s) s = std::make_shared<MutableInteractionSource>();
+                o.interactionSource = s;
+            }
+            return Clickable(std::move(m), [&i, name] { i.told.push_back(name); }, o);
+        });
+        i.h.Touch(PointerEventType::Press, 10, 10, true, 0);
+        i.Show(true);
+        if (ownSource) { CHECK(sources["go"]->IsPressed()); CHECK(!sources["first"]->IsPressed()); }
+        // Composed again meanwhile, and the others gone again.
+        i.Show(false);
+        if (ownSource) CHECK(sources["go"]->IsPressed());
+        i.h.Touch(PointerEventType::Release, 10, 10, false, 60);
+        CHECK(i.Take() == std::vector<std::string>{ "go" });
+        if (ownSource) CHECK(!sources["go"]->IsPressed());
+
+        // The same with a key.
+        i.h.owner.SetInputMode(InputMode::Keyboard);
+        const auto key = [&](int code, KeyEventType type) { KeyEvent e{ code, type, 0 }; i.h.owner.DispatchKeyEvent(e); };
+        key(keys::Tab, KeyEventType::KeyDown);
+        key(keys::Tab, KeyEventType::KeyUp);
+        CHECK(i.h.owner.ActiveFocus() != nullptr);
+        key(keys::Enter, KeyEventType::KeyDown);
+        i.Show(true);
+        if (ownSource) { CHECK(sources["go"]->IsPressed()); CHECK(sources["go"]->IsFocused()); CHECK(!sources["first"]->IsFocused()); }
+        key(keys::Enter, KeyEventType::KeyUp);
+        CHECK(i.Take() == std::vector<std::string>{ "go" });
+        if (ownSource) CHECK(!sources["go"]->IsPressed());
+    }
+}
+
+TEST(FocusShowsOnTheSourceTheElementHasNow) {
+    Harness h;
+    auto a = std::make_shared<MutableInteractionSource>(), b = std::make_shared<MutableInteractionSource>();
+    rt::State<int> which(0);
+    h.Run([&] {
+        Column(Modifier{}, [&] { Box(Focusable(SizeMod(Modifier{}, Dp(40), Dp(40)), Focusability::Always, {}, which.Get() == 0 ? a : which.Get() == 1 ? b : nullptr)); });
+    });
+    const auto show = [&](int n) { which.Set(n); h.composition.Recompose(); h.owner.MeasureAndLayout({ 100, 100 }); };
+    h.owner.SetInputMode(InputMode::Keyboard);
+    KeyEvent tab{ keys::Tab, KeyEventType::KeyDown, 0 };
+    h.owner.DispatchKeyEvent(tab);
+    CHECK(a->IsFocused());
+    show(1);
+    CHECK(!a->IsFocused());
+    CHECK(b->IsFocused());
+    show(2);
+    CHECK(!b->IsFocused());
+    show(0);
+    CHECK(a->IsFocused());
+}
+
+TEST(AHandlerOfAnotherKindEndsTheOneBeforeWithItsOwnCallbacks) {
+    Harness h;
+    rt::State<bool> drags(false);
+    std::vector<std::string> told;
+    h.Run([&] {
+        Column(FillMax(Modifier{}, Axis::Both), [&] {
+            const auto m = SizeMod(Modifier{}, Dp(60), Dp(60));
+            Box(drags.Get() ? DetectDrags(m, { .onDragCancel = [&] { told.push_back("drag cancel"); } })
+                            : DetectTaps(m, { .onPress = [&](Offset) { told.push_back("press"); }, .onPressEnd = [&](bool r) { told.push_back(r ? "up" : "gone"); } }));
+        });
+    });
+    h.Touch(PointerEventType::Press, 10, 10, true, 0);
+    drags.Set(true);
+    h.composition.Recompose();
+    h.owner.MeasureAndLayout({ 100, 100 });
+    CHECK_EQ(told.front(), std::string("press"));
+    CHECK(std::find(told.begin(), told.end(), std::string("drag cancel")) == told.end());
+    h.Touch(PointerEventType::Release, 10, 10, false, 60);
 }

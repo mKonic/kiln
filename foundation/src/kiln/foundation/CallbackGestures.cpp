@@ -20,37 +20,37 @@ namespace kiln::foundation {
     Modifier DetectTaps(Modifier m, TapGestures gestures) {
         // Whether there is a double tap or a long press decides how long a tap waits: another gesture.
         const rt::Keys keys(std::string("taps"), bool(gestures.onTap), bool(gestures.onDoubleTap), bool(gestures.onLongPress));
-        auto box = Latest(std::move(gestures));
-        return PointerInput(std::move(m), keys, [box](PointerInputScope& s) {
+        auto box = std::make_shared<TapGestures>(std::move(gestures));
+        return detail::PointerInputWithNewest(std::move(m), keys, box, [box](PointerInputScope& s) {
             TapCallbacks cb;
-            cb.onPress = [box](Offset at) { Call(box, &TapGestures::onPress, at); };
-            cb.onPressEnd = [box](bool released) { Call(box, &TapGestures::onPressEnd, released); };
-            if (box->onTap) cb.onTap = [box](Offset at) { Call(box, &TapGestures::onTap, at); };
-            if (box->onDoubleTap) cb.onDoubleTap = [box](Offset at) { Call(box, &TapGestures::onDoubleTap, at); };
-            if (box->onLongPress) cb.onLongPress = [box](Offset at) { Call(box, &TapGestures::onLongPress, at); };
+            cb.onPress = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onPress, at); };
+            cb.onPressEnd = [&s](bool released) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onPressEnd, released); };
+            if (box->onTap) cb.onTap = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onTap, at); };
+            if (box->onDoubleTap) cb.onDoubleTap = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onDoubleTap, at); };
+            if (box->onLongPress) cb.onLongPress = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onLongPress, at); };
             return DetectTapGestures(s, std::move(cb));
         });
     }
 
     Modifier DetectDrags(Modifier m, DragGestures gestures) {
         const rt::Keys keys(std::string("drags"), gestures.orientation ? int(*gestures.orientation) : -1, gestures.afterLongPress);
-        auto box = Latest(std::move(gestures));
-        return PointerInput(std::move(m), keys, [box](PointerInputScope& s) {
+        auto box = std::make_shared<DragGestures>(std::move(gestures));
+        return detail::PointerInputWithNewest(std::move(m), keys, box, [box](PointerInputScope& s) {
             DragCallbacks cb;
-            cb.onDragStart = [box](const PointerInputChange& down, const PointerInputChange&, Offset) { Call(box, &DragGestures::onDragStart, down.position); };
-            cb.onDrag = [box](const PointerInputChange& change, Offset amount) { Call(box, &DragGestures::onDrag, amount, change.position); };
-            cb.onDragEnd = [box](const PointerInputChange&) { Call(box, &DragGestures::onDragEnd); };
-            cb.onDragCancel = [box] { Call(box, &DragGestures::onDragCancel); };
+            cb.onDragStart = [&s](const PointerInputChange& down, const PointerInputChange&, Offset) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragStart, down.position); };
+            cb.onDrag = [&s](const PointerInputChange& change, Offset amount) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDrag, amount, change.position); };
+            cb.onDragEnd = [&s](const PointerInputChange&) { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragEnd); };
+            cb.onDragCancel = [&s] { Call(detail::NewestOf<DragGestures>(s), &DragGestures::onDragCancel); };
             return box->afterLongPress ? DetectDragGesturesAfterLongPress(s, std::move(cb)) : DetectDragGestures(s, box->orientation, std::move(cb));
         });
     }
 
     Modifier DetectTransforms(Modifier m, kiln::Function<void(const TransformGesture&)> onGesture, bool panZoomLock) {
         struct Gesture { kiln::Function<void(const TransformGesture&)> run; };
-        auto box = Latest(Gesture{ std::move(onGesture) });
-        return PointerInput(std::move(m), rt::Keys(std::string("transforms"), panZoomLock), [box, panZoomLock](PointerInputScope& s) {
-            return DetectTransformGestures(s, panZoomLock, [box](Offset centroid, Offset pan, float zoom, float rotation) {
-                Call(box, &Gesture::run, TransformGesture{ centroid, pan, zoom, rotation });
+        auto box = std::make_shared<Gesture>(std::move(onGesture));
+        return detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("transforms"), panZoomLock), box, [panZoomLock](PointerInputScope& s) {
+            return DetectTransformGestures(s, panZoomLock, [&s](Offset centroid, Offset pan, float zoom, float rotation) {
+                Call(detail::NewestOf<Gesture>(s), &Gesture::run, TransformGesture{ centroid, pan, zoom, rotation });
             });
         });
     }
@@ -62,7 +62,7 @@ namespace kiln::foundation {
 
     namespace {
         struct EventCallback { kiln::Function<bool(ui::PointerEventType, const std::vector<PointerSample>&)> run; };
-        rt::Task<> SendEvents(PointerInputScope& scope, std::shared_ptr<EventCallback> box) {
+        rt::Task<> SendEvents(PointerInputScope& scope) {
             for (;;) {
                 auto e = co_await scope.AwaitPointerEvent();
                 if (!e) continue;
@@ -73,14 +73,14 @@ namespace kiln::foundation {
                                          c.originalEventPosition, c.previousUptimeMillis, c.panOffset, c.scaleFactor, {} });
                     for (const auto& h : c.historical) pointers.back().history.push_back({ h.uptimeMillis, h.position });
                 }
-                if (Call(box, &EventCallback::run, e->type, pointers))
+                if (Call(detail::NewestOf<EventCallback>(scope), &EventCallback::run, e->type, pointers))
                     for (auto& c : e->changes) c.Consume();
             }
         }
     }
     Modifier OnPointerEvents(Modifier m, kiln::Function<bool(ui::PointerEventType, const std::vector<PointerSample>&)> onEvent) {
-        auto box = Latest(EventCallback{ std::move(onEvent) });
-        return PointerInput(std::move(m), rt::Keys(std::string("events")), [box](PointerInputScope& s) { return SendEvents(s, box); });
+        return detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("events")), std::make_shared<EventCallback>(std::move(onEvent)),
+                                              [](PointerInputScope& s) { return SendEvents(s); });
     }
 
     ScrollableState& RememberScrollable(kiln::Function<float(float)> consume, rt::Key key) { return RememberScrollableState(std::move(consume), key); }

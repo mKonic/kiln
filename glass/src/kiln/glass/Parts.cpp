@@ -178,14 +178,17 @@ namespace kiln::glass {
             return Rect{ left, inset, left + w + 2 * stretch, d.GetSize().height - inset };
         };
         m = SelectableGroup(Glass(Height(std::move(m), Dp(64)), style, CornerShape::Pill(), nullptr, own));
-        m = PointerInput(std::move(m), rt::Keys{ 0 }, [drop, now](PointerInputScope& s) -> rt::Task<> {
+        struct Handled { std::shared_ptr<Drop> drop; std::shared_ptr<Now> now; };   // read anew: what is remembered moves with the order
+        m = foundation::detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("GlassTabBar")), std::make_shared<Handled>(drop, now), [](PointerInputScope& s) -> rt::Task<> {
             DragCallbacks drag;
-            drag.onDragStart = [drop](const PointerInputChange&, const PointerInputChange&, Offset) { drop->held = true; Drop::Lift(drop, 1); };
-            drag.onDrag = [drop, now, &s](const PointerInputChange&, Offset by) {
+            drag.onDragStart = [&s](const PointerInputChange&, const PointerInputChange&, Offset) { const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; drop->held = true; Drop::Lift(drop, 1); };
+            drag.onDrag = [&s](const PointerInputChange&, Offset by) {
+                const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; const auto& now = handled->now;
                 const float w = std::max(float(s.Size().width) / float(now->count), 1.0f);
                 drop->Move(std::clamp(drop->at.Float() + by.x / w * (now->rtl ? -1.0f : 1.0f), -0.15f, float(now->count) - 0.85f));
             };
-            const auto end = [drop, now](bool choose) {
+            const auto end = [&s](bool choose) {
+                const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; const auto& now = handled->now;
                 drop->held = false;
                 const int to = std::clamp(int(std::lround(drop->at.Float())), 0, now->count - 1), from = now->selected;
                 if (choose && to != from && now->onSelect) now->onSelect(to);
@@ -260,14 +263,17 @@ namespace kiln::glass {
         click.interactionSource = source;
         click.useLocalIndication = false;
         m = Toggleable(SizeMod(std::move(m), Dp(64), Dp(48)), checked, onCheckedChange, click);
+        struct Handled { std::shared_ptr<Drop> drop; std::shared_ptr<Now> now; };   // read anew: what is remembered moves with the order
         if (enabled)
-            m = PointerInput(std::move(m), rt::Keys{ 0 }, [drop, now](PointerInputScope& s) -> rt::Task<> {
+            m = foundation::detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("GlassSwitch")), std::make_shared<Handled>(drop, now), [](PointerInputScope& s) -> rt::Task<> {
                 DragCallbacks drag;
-                drag.onDragStart = [drop](const PointerInputChange&, const PointerInputChange&, Offset) { drop->held = true; Drop::Lift(drop, 1); };
-                drag.onDrag = [drop, now, &s](const PointerInputChange&, Offset by) {
+                drag.onDragStart = [&s](const PointerInputChange&, const PointerInputChange&, Offset) { const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; drop->held = true; Drop::Lift(drop, 1); };
+                drag.onDrag = [&s](const PointerInputChange&, Offset by) {
+                    const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; const auto& now = handled->now;
                     drop->Move(std::clamp(drop->at.Float() + by.x / s.GetDensity().ToPx(Dp(64 - kThumbWidth - 4)) * (now->rtl ? -1.0f : 1.0f), 0.0f, 1.0f));
                 };
-                const auto end = [drop, now](bool choose) {
+                const auto end = [&s](bool choose) {
+                    const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; const auto& now = handled->now;
                     drop->held = false;
                     const bool to = drop->at.Float() > 0.5f, from = now->checked;
                     if (choose && to != from && now->onChange) now->onChange(to);
@@ -324,20 +330,24 @@ namespace kiln::glass {
             });
         }
         m = Height(FillMax(std::move(m), Axis::Horizontal), Dp(48));
+        struct Handled { std::shared_ptr<Drop> drop; std::shared_ptr<Now> now; };   // read anew: what is remembered moves with the order
         if (o.enabled)
-            m = PointerInput(std::move(m), rt::Keys{ 0 }, [drop, current](PointerInputScope& s) -> rt::Task<> {
+            m = foundation::detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("GlassSlider")), std::make_shared<Handled>(drop, current), [](PointerInputScope& s) -> rt::Task<> {
                 DragCallbacks drag;
-                drag.onDragStart = [drop, current](const PointerInputChange&, const PointerInputChange&, Offset) {
+                drag.onDragStart = [&s](const PointerInputChange&, const PointerInputChange&, Offset) {
+                    const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; const auto& current = handled->now;
                     drop->held = true;
                     current->drag = current->fraction;
                     Drop::Lift(drop, 1);
                 };
-                drag.onDrag = [current, &s](const PointerInputChange&, Offset by) {
+                drag.onDrag = [&s](const PointerInputChange&, Offset by) {
+                    const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& current = handled->now;
                     const float w = std::max(float(s.Size().width) - s.GetDensity().ToPx(Dp(kThumbWidth)), 1.0f);
                     current->drag += by.x / w * (current->rtl ? -1.0f : 1.0f);
                     if (current->onChange) current->onChange(current->start + std::clamp(current->drag, 0.0f, 1.0f) * current->range);
                 };
-                const auto end = [drop, current] {
+                const auto end = [&s] {
+                    const auto handled = foundation::detail::NewestOf<Handled>(s); const auto& drop = handled->drop; const auto& current = handled->now;
                     drop->held = false;
                     Drop::Lift(drop, 0);
                     if (current->finished) current->finished();

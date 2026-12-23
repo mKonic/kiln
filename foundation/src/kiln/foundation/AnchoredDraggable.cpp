@@ -46,7 +46,8 @@ namespace kiln::foundation {
 
     Modifier AnchoredDraggable(Modifier m, AnchoredDragTarget& state, Orientation orientation, AnchoredDraggableOptions options) {
         auto& c = rt::Composition::Here();
-        auto box = c.Remember<std::shared_ptr<AnchoredBox>>([] { return std::make_shared<AnchoredBox>(); });
+        const rt::Key key(std::int64_t(reinterpret_cast<std::uintptr_t>(&state)));   // by the state: not by order
+        auto box = c.Remember<std::shared_ptr<AnchoredBox>>([] { return std::make_shared<AnchoredBox>(); }, {}, key);
         box->state = &state;
         box->orientation = orientation;
         box->options = options;
@@ -55,8 +56,8 @@ namespace kiln::foundation {
         // fling holds the box, so it would otherwise keep it alive until it settled).
         c.DisposableEffect(rt::Keys(), [weak] {
             return [weak] { if (auto b = weak.lock()) b->fling.Cancel(); };
-        });
-        auto& drag = RememberDraggableState([weak](float d) { if (auto b = weak.lock()) b->Delta(d); });
+        }, key);
+        auto& drag = RememberDraggableState([weak](float d) { if (auto b = weak.lock()) b->Delta(d); }, key);
         box->drag = &drag;
         DraggableOptions d;
         d.enabled = options.enabled;

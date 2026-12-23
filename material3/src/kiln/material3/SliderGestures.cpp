@@ -13,7 +13,7 @@ namespace kiln::material3::internal {
             std::uint64_t press = 0, drag = 0;
             RangeSliderState* range = nullptr;
             std::weak_ptr<const char> alive;
-            std::shared_ptr<Callbacks> callbacks;
+            PointerInputScope* scope = nullptr;
             void EndPress(bool released) {
                 if (!press) return;
                 if (released) source->End(Interaction::Kind::Press, press); else source->Cancel(Interaction::Kind::Press, press);
@@ -24,11 +24,11 @@ namespace kiln::material3::internal {
                 if (released) source->End(Interaction::Kind::Drag, drag); else source->Cancel(Interaction::Kind::Drag, drag);
                 drag = 0;
                 if (range && !alive.expired()) range->SetDragging(false);
-                if (callbacks && callbacks->finished) callbacks->finished();
+                if (scope) if (const auto now = foundation::detail::NewestOf<Callbacks>(*scope); now->finished) now->finished();
             }
             ~InteractionGuard() { EndPress(false); EndDrag(false); }
         };
-        rt::Task<> SingleTap(PointerInputScope& s, SliderState& state, std::shared_ptr<MutableInteractionSource> source, std::shared_ptr<Callbacks> callbacks) {
+        rt::Task<> SingleTap(PointerInputScope& s, SliderState& state, std::shared_ptr<MutableInteractionSource> source) {
             struct Reset {
                 SliderState& state;
                 std::weak_ptr<const char> alive;
@@ -42,20 +42,21 @@ namespace kiln::material3::internal {
             };
             tap.onPressEnd = [&](bool released) { guard.EndPress(released); };
             tap.onTap = [&](Offset) {
+                const auto callbacks = foundation::detail::NewestOf<Callbacks>(s);
                 state.DispatchRawDelta(0, callbacks->single);
                 if (!state.IsDragging() && callbacks->finished) callbacks->finished();
             };
             co_await DetectTapGestures(s, std::move(tap));
         }
         rt::Task<> RangeDrag(PointerInputScope& s, RangeSliderState& state, std::shared_ptr<MutableInteractionSource> start,
-                             std::shared_ptr<MutableInteractionSource> end, std::shared_ptr<Callbacks> callbacks) {
+                             std::shared_ptr<MutableInteractionSource> end) {
             for (;;) {
                 const auto down = *co_await AwaitFirstDown(s, false);
                 state.UpdateMinMaxPx();
                 const float x = state.IsRtl() ? float(state.TotalWidth()) - down.position.x : down.position.x;
                 const float difference = std::abs(state.RawOffsetStart() - x) - std::abs(state.RawOffsetEnd() - x);
                 bool draggingStart = difference != 0 ? difference < 0 : state.RawOffsetStart() > x;
-                InteractionGuard guard{ draggingStart ? start : end, 0, 0, &state, state.AliveToken(), callbacks };
+                InteractionGuard guard{ draggingStart ? start : end, 0, 0, &state, state.AliveToken(), &s };
                 guard.press = guard.source->Start(Interaction::Kind::Press, down.position);
                 const float slop = PointerSlop(s.Config(), down.type);
                 Offset over;
@@ -74,7 +75,7 @@ namespace kiln::material3::internal {
                     guard.source = draggingStart ? start : end;
                     guard.drag = guard.source->Start(Interaction::Kind::Drag);
                     const float initial = x - (draggingStart ? state.RawOffsetStart() : state.RawOffsetEnd());
-                    state.OnDrag(draggingStart, initial + (state.IsRtl() ? -over.x : over.x), callbacks->range);
+                    state.OnDrag(draggingStart, initial + (state.IsRtl() ? -over.x : over.x), foundation::detail::NewestOf<Callbacks>(s)->range);
                     state.SetDragging(true);
                     bool success = !change->pressed;
                     auto id = down.id;
@@ -93,13 +94,14 @@ namespace kiln::material3::internal {
                         if (next->IsConsumed()) break;
                         const float delta = next->PositionChange().x;
                         if (delta != 0) {
-                            state.OnDrag(draggingStart, state.IsRtl() ? -delta : delta, callbacks->range);
+                            state.OnDrag(draggingStart, state.IsRtl() ? -delta : delta, foundation::detail::NewestOf<Callbacks>(s)->range);
                             next->Consume();
                         }
                     }
                     guard.EndDrag(success);
                 } else if (change && !change->pressed) {
                     guard.EndPress(true);
+                    const auto callbacks = foundation::detail::NewestOf<Callbacks>(s);
                     state.OnDrag(draggingStart, x - (draggingStart ? state.RawOffsetStart() : state.RawOffsetEnd()), callbacks->range);
                     if (callbacks->finished) callbacks->finished();
                 } else guard.EndPress(false);
@@ -109,11 +111,12 @@ namespace kiln::material3::internal {
     }
     Modifier SliderGestures(Modifier m, SliderState& state, std::shared_ptr<MutableInteractionSource> source, bool enabled,
                             kiln::Function<void(float)> onChange, kiln::Function<void()> finished) {
-        auto& c = rt::Composition::Here();
-        auto box = c.Remember<std::shared_ptr<Callbacks>>([] { return std::make_shared<Callbacks>(); });
+        const auto box = std::make_shared<Callbacks>();
         box->single = std::move(onChange); box->finished = std::move(finished);
-        if (enabled) m = PointerInput(m, rt::Keys(std::uintptr_t(&state), std::uintptr_t(source.get())), [&state, source, box](PointerInputScope& s) { return SingleTap(s, state, source, box); });
-        auto& drag = RememberDraggableState([&state, box](float delta) { state.DispatchRawDelta(delta, box->single); });
+        if (enabled) m = foundation::detail::PointerInputWithNewest(m, rt::Keys(std::uintptr_t(&state), std::uintptr_t(source.get())), box,
+                                                                     [&state, source](PointerInputScope& s) { return SingleTap(s, state, source); });
+        auto& drag = RememberDraggableState([&state, box](float delta) { state.DispatchRawDelta(delta, box->single); },
+                                             rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(&state))));   // by the state: not by order
         DraggableOptions options;
         options.enabled = enabled; options.interactionSource = source;
         options.reverseDirection = state.Orientation() == Orientation::Vertical ? state.ReverseVerticalDirection() : state.IsRtl();
@@ -125,9 +128,10 @@ namespace kiln::material3::internal {
     Modifier RangeSliderGestures(Modifier m, RangeSliderState& state, std::shared_ptr<MutableInteractionSource> start,
                                  std::shared_ptr<MutableInteractionSource> end, bool enabled,
                                  kiln::Function<void(SliderRange)> onChange, kiln::Function<void()> finished) {
-        auto box = rt::Composition::Here().Remember<std::shared_ptr<Callbacks>>([] { return std::make_shared<Callbacks>(); });
+        const auto box = std::make_shared<Callbacks>();
         box->range = std::move(onChange); box->finished = std::move(finished);
         if (!enabled) return m;
-        return PointerInput(m, rt::Keys(std::uintptr_t(&state), std::uintptr_t(start.get()), std::uintptr_t(end.get())), [&state, start, end, box](PointerInputScope& s) { return RangeDrag(s, state, start, end, box); });
+        return foundation::detail::PointerInputWithNewest(m, rt::Keys(std::uintptr_t(&state), std::uintptr_t(start.get()), std::uintptr_t(end.get())), box,
+                                                         [&state, start, end](PointerInputScope& s) { return RangeDrag(s, state, start, end); });
     }
 }

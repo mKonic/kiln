@@ -91,7 +91,7 @@ namespace kiln::foundation {
 
     Modifier Draggable(Modifier m, DraggableState& state, Orientation orientation, DraggableOptions options) {
         auto box = std::make_shared<DragBox>();
-        if (auto* c = rt::Composition::Current()) box = c->Remember<std::shared_ptr<DragBox>>([&] { return box; });
+        if (auto* c = rt::Composition::Current()) box = c->Remember<std::shared_ptr<DragBox>>([&] { return box; }, {}, rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(&state))));   // by the state: not by order
         box->state = &state;
         box->orientation = orientation;
         box->options = std::move(options);

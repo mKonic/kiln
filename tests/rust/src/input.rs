@@ -69,6 +69,18 @@ fn interacting() {
     text(heard.get()).test_tag("heard");
 }
 
+fn appearing() {
+    let on = remember_state(false);
+    let said = remember_state(String::new());
+    let add = move |more: &str| said.set(format!("{} {more}", said.get()).trim().to_string());
+    if on.get() {
+        text("First").test_tag("go first").on_click(move || add("first"));
+        text("Second").test_tag("go second").on_click(move || add("second"));
+    }
+    text("Go").test_tag("go").on_click(move || { add("go"); on.set(!on.get()); });
+    text(said.get()).test_tag("went where");
+}
+
 fn turns() {
     use kiln_mutate_priority::*;
     let turn = remember_turn();
@@ -171,6 +183,7 @@ fn about() {
 pub extern "C" fn rust_input_screen() {
     column().content(|| {
         scrolling();
+        appearing();
         receiving();
         interacting();
         turns();

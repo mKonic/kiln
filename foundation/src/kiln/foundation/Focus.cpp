@@ -34,22 +34,33 @@ namespace kiln::foundation {
                 c.focused = IsFocused(State());
                 c.requestFocus = [this] { return RequestFocus(); };
             }
+            void EndFocusInteraction() {
+                if (focusInteraction && focusSource) focusSource->End(Interaction::Kind::Focus, focusInteraction);
+                focusInteraction = 0;
+                focusSource = nullptr;
+            }
+            void StartFocusInteraction() {
+                if (focusInteraction || !params.source) return;
+                focusSource = params.source;
+                focusInteraction = focusSource->Start(Interaction::Kind::Focus);
+            }
             void OnParamsChanged() {
+                // Another source while focused: it shows there.
+                if (focusSource != params.source && IsFocused(State())) { EndFocusInteraction(); StartFocusInteraction(); }
                 // A new container while focused: move the pin over.
                 if (pinned && pinned != params.pin) { pinned->Release(); pinned = nullptr; if (IsFocused(State()) && params.pin) { pinned = params.pin; pinned->Pin(); } }
                 Apply();
             }
             std::uint64_t focusInteraction = 0;
+            std::shared_ptr<MutableInteractionSource> focusSource;   // where it was started
             std::shared_ptr<ui::PinnableContainer> pinned;
             void Apply() {
                 focusability = params.f;
                 auto cb = params.cb;
                 onFocusChange = [this, cb](FocusState, FocusState now) {
                     // FocusableNode: FocusInteraction.Focus / Unfocus on the source.
-                    if (params.source) {
-                        if (IsFocused(now) && !focusInteraction) focusInteraction = params.source->Start(Interaction::Kind::Focus);
-                        else if (!IsFocused(now) && focusInteraction) { params.source->End(Interaction::Kind::Focus, focusInteraction); focusInteraction = 0; }
-                    }
+                    if (IsFocused(now)) StartFocusInteraction();
+                    else EndFocusInteraction();
                     // FocusableNode: focused content pins its lazy item (it stays composed when
                     // scrolled away) and asks its scroll containers to show it.
                     if (IsFocused(now) && !pinned && params.pin) { pinned = params.pin; pinned->Pin(); }
@@ -59,7 +70,7 @@ namespace kiln::foundation {
                 };
             }
             void OnDetach() override {
-                if (params.source && focusInteraction) { params.source->End(Interaction::Kind::Focus, focusInteraction); focusInteraction = 0; }
+                EndFocusInteraction();
                 if (pinned) { pinned->Release(); pinned = nullptr; }
                 FocusTargetNode::OnDetach();
             }

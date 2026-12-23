@@ -17,7 +17,8 @@ namespace kiln::foundation {
         // HandwritingBoundsExpansion: 10 dp to the sides, 40 dp above and below.
         const DpTouchBoundsExpansion kHandwritingBoundsExpansion{ Dp(10), Dp(40), Dp(10), Dp(40), false };
 
-        rt::Task<> Detect(PointerInputScope& scope, std::shared_ptr<StylusHandwritingCallbacks> cb) {
+        rt::Task<> Detect(PointerInputScope& scope) {
+            const auto now = [&scope] { return detail::NewestOf<StylusHandwritingCallbacks>(scope); };
             for (;;) {
                 // awaitEachGesture: wait until every pointer is up between gestures.
                 const auto firstDown = co_await AwaitFirstDown(scope, true, PointerEventPass::Initial);
@@ -28,6 +29,7 @@ namespace kiln::foundation {
                 const bool inBounds = firstDown->position.x >= 0 && firstDown->position.x < float(size.width) && firstDown->position.y >= 0 &&
                                       firstDown->position.y < float(size.height);
                 // A focused editor, or one the stroke starts on, goes first.
+                auto cb = now();
                 const bool focused = cb->isFocused && cb->isFocused();
                 const PointerEventPass pass = focused || inBounds ? PointerEventPass::Initial : PointerEventPass::Main;
                 std::optional<PointerInputChange> exceeded;
@@ -43,6 +45,7 @@ namespace kiln::foundation {
                     if (std::sqrt(d.x * d.x + d.y * d.y) > scope.Config().handwritingSlop) { exceeded = *change; break; }
                 }
                 if (!exceeded) { co_await AwaitAllPointersUp(scope); continue; }
+                cb = now();
                 if (!(cb->isFocused && cb->isFocused()) && cb->requestFocus) cb->requestFocus();
                 if (cb->onHandwritingSlopExceeded) cb->onHandwritingSlopExceeded();
                 exceeded->Consume();
@@ -64,7 +67,7 @@ namespace kiln::foundation {
         if (!enabled || !supported) return m;
         if (showHoverIcon) m = StylusHoverIcon(std::move(m), PointerIcon::Handwriting, false, kHandwritingBoundsExpansion);
         auto cb = std::make_shared<StylusHandwritingCallbacks>(std::move(callbacks));
-        return PointerInput(std::move(m), rt::Keys(0), [cb](PointerInputScope& s) { return Detect(s, cb); }, kHandwritingBoundsExpansion);
+        return detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("handwriting")), std::move(cb), [](PointerInputScope& s) { return Detect(s); }, kHandwritingBoundsExpansion);
     }
 
     namespace {

@@ -18,9 +18,10 @@ namespace kiln::material3 {
     }
 
     namespace {
-        rt::Task<> Taps(PointerInputScope& s, kiln::Function<void()> onClick) {
+        using OnClick = kiln::Function<void()>;
+        rt::Task<> Taps(PointerInputScope& s) {
             TapCallbacks tap;
-            tap.onTap = [onClick](ui::Offset) { onClick(); };
+            tap.onTap = [&s](ui::Offset) { const auto click = foundation::detail::NewestOf<OnClick>(s); (*click)(); };
             co_await DetectTapGestures(s, std::move(tap));
         }
     }
@@ -30,11 +31,9 @@ namespace kiln::material3 {
         if (!color.Specified()) return;
         ui::Modifier m = FillMax(modifier, Axis::Both);
         if (o.onClick) {
-            // The latest onClick, for the gesture handler that outlives this composition.
-            auto& latest = rt::Composition::Here().Remember<std::shared_ptr<kiln::Function<void()>>>([] { return std::make_shared<kiln::Function<void()>>(); });
-            *latest = o.onClick;
-            const auto onClick = [latest] { if (*latest) (*latest)(); };
-            m = PointerInput(std::move(m), rt::Keys(), [onClick](PointerInputScope& s) { return Taps(s, onClick); });
+            const auto onClick = o.onClick;
+            m = foundation::detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("scrim")), std::make_shared<OnClick>(onClick),
+                                                           [](PointerInputScope& s) { return Taps(s); });
             m = Semantics(std::move(m), [contentDescription, onClick](ui::SemanticsConfiguration& c) {
                 c.traversalIndex = 1.0f;
                 if (contentDescription) c.contentDescription = { *contentDescription };

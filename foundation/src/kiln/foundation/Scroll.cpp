@@ -762,7 +762,8 @@ namespace kiln::foundation {
     Modifier Scrollable(Modifier m, ScrollableState& state, Orientation o, ScrollableOptions opt) {
         std::shared_ptr<ScrollingLogic> logic = std::make_shared<ScrollingLogic>();
         if (auto* c = rt::Composition::Current())
-            logic = c->Remember<std::shared_ptr<ScrollingLogic>>([&] { return logic; }, rt::Keys(reinterpret_cast<std::uintptr_t>(&state)));
+            logic = c->Remember<std::shared_ptr<ScrollingLogic>>([&] { return logic; }, rt::Keys(reinterpret_cast<std::uintptr_t>(&state)),
+                                                                 rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(&state))));   // by the state: not by order
         logic->state = &state;
         logic->stateAlive = state.AliveToken();
         logic->orientation = o;

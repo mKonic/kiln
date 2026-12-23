@@ -41,6 +41,10 @@ inline void CheckInputScreen(void (*content)()) {
     rule.WaitForIdle();
     CHECK_EQ(said("received"), string("start enter inner 2 content://picture outer 1 words end"));
 
+    // Words that appear before the one clicked: each does its own.
+    click("go"); click("go first"); click("go second"); click("go"); click("go");
+    CHECK_EQ(said("went where"), string("go first second go go"));
+
     // Pressed by hand and let go; the indication saw it.
     CHECK_EQ(said("pressed"), string("up"));
     click("press");

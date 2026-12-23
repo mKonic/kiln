@@ -589,9 +589,9 @@ foundation/foundation/FlexBox.h
     FlexConfigScope: alignSelf baselineBlock baselineLine basis flexBoxCrossAxisMaxPx flexBoxCrossAxisMinPx flexBoxMainAxisMaxPx flexBoxMainAxisMinPx grow order shrink
 
 foundation/foundation/Gestures.h
-    functions: Clickable PointerInput
+    functions: Clickable
     DpTouchBoundsExpansion: Resolve
-    PointerInputScope: AwaitPointerEventWithTimeout Config CurrentEvent ExtendedTouchPadding GetDensity InScrollableContainer InterceptOutOfBoundsChildEvents SetInterceptOutOfBoundsChildEvents Size
+    PointerInputScope: AwaitPointerEventWithTimeout Config CurrentEvent ExtendedTouchPadding GetDensity InScrollableContainer InterceptOutOfBoundsChildEvents Newest SetInterceptOutOfBoundsChildEvents Size
     PointerInputScope::Await: pass scope timeoutMillis
     TapCallbacks: onPressScoped
 

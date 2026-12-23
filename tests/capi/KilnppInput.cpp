@@ -28,6 +28,18 @@ namespace {
         kpp::text(said.get()).test_tag("scrolled");
     }
 
+    void appearing() {
+        const auto on = kpp::remember_state(false);
+        const auto said = kpp::remember_state(std::string());
+        const auto add = [=](const std::string& more) { said.set(said.get() + (said.get().empty() ? "" : " ") + more); };
+        if (on.get()) {
+            kpp::text("First").test_tag("go first").on_click([=] { add("first"); });
+            kpp::text("Second").test_tag("go second").on_click([=] { add("second"); });
+        }
+        kpp::text("Go").test_tag("go").on_click([=] { add("go"); on.set(!on.get()); });
+        kpp::text(said.get()).test_tag("went where");
+    }
+
     void receiving() {
         const auto said = kpp::remember_state(std::string());
         const auto add = [=](const std::string& more) { said.set(said.get() + (said.get().empty() ? "" : " ") + more); };
@@ -177,6 +189,7 @@ namespace {
 void kpp_input_screen() {
     kpp::column().content([] {
         scrolling();
+        appearing();
         receiving();
         interacting();
         turns();

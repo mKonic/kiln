@@ -17,6 +17,7 @@ namespace kiln::foundation {
             rt::Keys keys;
             std::shared_ptr<PointerInputHandler> handler;
             std::optional<DpTouchBoundsExpansion> expansion;
+            std::shared_ptr<void> newest = {};
             // Equal keys keep the running coroutine; the handler object is refreshed regardless.
             bool operator==(const PointerParams& o) const { return keys == o.keys && handler == o.handler && expansion == o.expansion; }
         };
@@ -24,13 +25,14 @@ namespace kiln::foundation {
         class PointerInputNode final : public SuspendingPointerInputModifierNode {
         public:
             PointerParams params;
-            explicit PointerInputNode(PointerParams p) : SuspendingPointerInputModifierNode(*p.handler), params(std::move(p)) { m_StartedKeys = params.keys; }
+            explicit PointerInputNode(PointerParams p) : SuspendingPointerInputModifierNode(*p.handler), params(std::move(p)) { m_StartedKeys = params.keys; m_Newest = params.newest; }
             void OnParamsChanged() {
                 SetHandlerKeepingRun(*params.handler);
                 if (!(params.keys == m_StartedKeys)) {
                     m_StartedKeys = params.keys;
                     ResetPointerInputHandler();
                 }
+                m_Newest = params.newest;   // after the reset: what stops there still ends with its own
             }
             std::optional<std::array<float, 4>> TouchBoundsExpansion(const Density& d, LayoutDirection dir) const override {
                 if (!params.expansion) return std::nullopt;
@@ -130,6 +132,11 @@ namespace kiln::foundation {
     Modifier PointerInput(Modifier m, rt::Keys keys, PointerInputHandler handler, DpTouchBoundsExpansion expansion) {
         auto h = std::make_shared<PointerInputHandler>(std::move(handler));
         return m.With<PointerInputNode>(PointerParams{ std::move(keys), std::move(h), expansion });
+    }
+
+    Modifier detail::PointerInputWithNewest(Modifier m, rt::Keys keys, std::shared_ptr<void> newest, PointerInputHandler handler,
+                                            std::optional<DpTouchBoundsExpansion> expansion) {
+        return m.With<PointerInputNode>(PointerParams{ std::move(keys), std::make_shared<PointerInputHandler>(std::move(handler)), expansion, std::move(newest) });
     }
 
     // --- TapGestureDetector.kt:125-260, 386-457 -----------------------------------------------
@@ -616,24 +623,61 @@ namespace kiln::foundation {
     }
 
     namespace {
-        // The shared clickable core: callbacks behind boxes refreshed every composition
-        // (rememberUpdatedState), interactions, indication, keys, focus, semantics, taps.
-        struct ClickState {
+        // The shared clickable core: interactions, indication, keys, focus, semantics, taps.
+        // What one composition gives a clickable: its element's node takes the newest.
+        struct ClickState;
+        struct ClickConfig {
             kiln::Function<void()> onClick;
             kiln::Function<void(bool)> onPressed;
             kiln::Function<void(SemanticsConfiguration&)> extraSemantics;
             kiln::Function<void()> onLongClick, onDoubleClick;
             std::shared_ptr<ui::SoundEffect> sound;   // LocalSoundEffect
             std::shared_ptr<ui::HapticFeedback> longPressHaptics;
-            void PerformTouchLongClick() const {
-                const auto haptics = longPressHaptics;
-                if (!onLongClick) return;
-                onLongClick();
-                if (haptics) haptics->PerformHapticFeedback(ui::HapticFeedbackType::LongPress);
+            std::shared_ptr<MutableInteractionSource> source;
+            bool ownsSource = false;   // made here, not the caller's
+            std::vector<std::weak_ptr<ClickState>> states;   // of the elements with this modifier
+        };
+        // What goes on in it. The node's: content that comes before the element moves what is
+        // remembered by order to other elements, and a press must stay with its own.
+        struct ClickState {
+            std::shared_ptr<const ClickConfig> c;
+            void Take(const std::shared_ptr<ClickConfig>& next) {
+                c = next;
+                if (source == c->source) return;
+                if (!source || !ownsSource || !c->ownsSource) {
+                    DisposeInteractions();
+                    source = c->source;
+                } else {
+                    // Only the source for our own indication: it shows on what goes on.
+                    const auto from = std::exchange(source, c->source);
+                    const auto move = [&](std::uint64_t& id, Offset at) {
+                        if (!id) return;
+                        from->Cancel(Interaction::Kind::Press, id);
+                        id = source->Start(Interaction::Kind::Press, at);
+                    };
+                    move(press, pressPosition);
+                    move(indirectPress, indirectDown ? indirectDown->position : Offset{});
+                    for (auto& [key, id] : keyPresses) move(id, {});
+                    if (hover) {
+                        from->End(Interaction::Kind::Hover, hover);
+                        hover = source->Start(Interaction::Kind::Hover);
+                    }
+                }
+                ownsSource = c->ownsSource;
             }
-            void PlayClickSound() const { if (sound) sound->PlayClickSound(); }
+            void PerformTouchLongClick() const {
+                const auto now = c;
+                if (!now->onLongClick) return;
+                now->onLongClick();
+                if (now->longPressHaptics) now->longPressHaptics->PerformHapticFeedback(ui::HapticFeedbackType::LongPress);
+            }
+            void PlayClickSound() const { if (c->sound) c->sound->PlayClickSound(); }
             // performClick: the sound, then the click.
-            void PerformClick() const { PlayClickSound(); if (onClick) onClick(); }
+            void PerformClick() const {
+                const auto now = c;
+                PlayClickSound();
+                if (now->onClick) now->onClick();
+            }
             std::shared_ptr<MutableInteractionSource> source;
             bool ownsSource = false, pointerPressed = false;
             std::uint64_t press = 0, hover = 0;
@@ -663,7 +707,7 @@ namespace kiln::foundation {
                     if (released) active->End(Interaction::Kind::Press, id);
                     else active->Cancel(Interaction::Kind::Press, id);
                 }
-                if (pressed && onPressed) onPressed(false);
+                if (pressed && c->onPressed) c->onPressed(false);
             }
             void EndHover() {
                 const auto id = std::exchange(hover, 0);
@@ -697,7 +741,7 @@ namespace kiln::foundation {
             co_await rt::Delay(ms);
             auto st = w.lock();
             if (!st) co_return;
-            if (st->onLongClick) st->onLongClick();
+            if (st->c->onLongClick) st->c->onLongClick();
         }
 
         rt::Task<> IndirectLongPress(std::weak_ptr<ClickState> w, std::int64_t ms) {
@@ -713,7 +757,7 @@ namespace kiln::foundation {
             co_await rt::Delay(ms);
             auto st = w.lock();
             if (!st) co_return;
-            if (st->onClick) st->onClick();   // the sound already played on release
+            if (st->c->onClick) st->c->onClick();   // the sound already played on release
         }
 
         rt::Task<> IndirectDelayedPress(std::weak_ptr<ClickState> w, Offset at, std::int64_t ms) {
@@ -723,25 +767,101 @@ namespace kiln::foundation {
             if (st->source && !st->indirectPress) st->indirectPress = st->source->Start(Interaction::Kind::Press, at);
         }
 
-        struct IndirectClickParams {
-            std::shared_ptr<ClickState> st;
-            bool operator==(const IndirectClickParams& o) const { return st == o.st; }
+        struct ClickParams {
+            std::shared_ptr<ClickConfig> c;
+            bool operator==(const ClickParams& o) const { return c == o.c; }
         };
 
-        // The clickable's IndirectPointerInputModifierNode side (Clickable.kt): a press on the pad
-        // clicks the focused clickable unless it moves past the touch slop or something consumes it.
-        class IndirectClickNode final : public ModifierNode, public ui::IndirectPointerInputModifier {
+        rt::Task<> FirstKeyClick(std::weak_ptr<ClickState> w, std::weak_ptr<ClickState::DoubleKey> wdk, std::int64_t minMs, std::int64_t timeoutMs);
+
+        // AbstractClickableNode (Clickable.kt): the state, the keys, and the indirect pointer: a press on
+        // the pad clicks the focused clickable unless it moves past the touch slop or something consumes it.
+        class ClickNode final : public ModifierNode, public ui::IndirectPointerInputModifier, public ui::KeyInputModifier {
         public:
-            IndirectClickParams params;
-            explicit IndirectClickNode(IndirectClickParams p) : params(std::move(p)) {}
-            void OnParamsChanged() {}
-            bool MovesTo(const IndirectClickParams& next) const { return next.st != params.st; }
+            ClickParams params;
+            const std::shared_ptr<ClickState> state = std::make_shared<ClickState>();
+            explicit ClickNode(ClickParams p) : params(std::move(p)) { OnParamsChanged(); }
+            void OnParamsChanged() {
+                state->Take(params.c);
+                auto& states = params.c->states;
+                if (std::none_of(states.begin(), states.end(), [&](const auto& w) { return w.lock() == state; })) states.push_back(state);
+            }
             ui::IndirectPointerInputModifier* AsIndirectPointerInput() override { return this; }
-            void OnAttach() override { params.st->config = Config(); }
-            void OnDetach() override { Cancel(); params.st->DisposeInteractions(); }
+            ui::KeyInputModifier* AsKeyInput() override { return this; }
+            void OnAttach() override { state->config = Config(); }
+            void OnDetach() override { Cancel(); state->DisposeInteractions(); }
+            // That of the clickable `s` is a part of: the nearest before it.
+            static std::shared_ptr<ClickState> StateOf(PointerInputScope& s) {
+                const auto* self = dynamic_cast<const ModifierNode*>(&s);
+                std::shared_ptr<ClickState> found;
+                if (self && self->Owner())
+                    for (const ModifierNode* n : self->Owner()->ModifierNodes()) {
+                        if (n == self) break;
+                        if (auto* click = dynamic_cast<const ClickNode*>(n)) found = click->state;
+                    }
+                return found;
+            }
+            bool OnKeyEvent(const KeyEvent& e) override {
+                const auto& st = state;
+                const bool activate = e.keyCode == keys::Enter || e.keyCode == keys::NumpadEnter ||
+                                      e.keyCode == keys::DpadCenter || e.keyCode == keys::Space;
+                if (!activate) return false;
+                const int key = e.keyCode;
+                auto& dispatcher = rt::Dispatcher::Main();
+                if (e.type == KeyEventType::KeyDown) {
+                    if (e.repeatCount != 0 || st->keyPresses.count(key)) return true;
+                    if (st->c->onPressed) st->c->onPressed(true);
+                    st->keyPresses[key] = st->source ? st->source->Start(Interaction::Kind::Press) : 0;
+                    // onClickKeyDownEvent: arm the long click; a second press inside the double
+                    // tap minimum time is a plain click instead.
+                    if (st->c->onLongClick && !st->longKeyJobs.count(key))
+                        st->longKeyJobs[key] = rt::Launch(dispatcher, LongKeyPress(st, st->config.longPressTimeoutMillis));
+                    if (auto it = st->doubleKeys.find(key); it != st->doubleKeys.end()) {
+                        if (it->second->job.Active()) {
+                            it->second->job.Cancel();
+                            if (!it->second->minTimeElapsed) { st->PerformClick(); st->doubleKeys.erase(it); }
+                        } else {
+                            st->doubleKeys.erase(it);
+                        }
+                    }
+                    return true;
+                }
+                if (e.type == KeyEventType::KeyUp) {
+                    auto pressed = st->keyPresses.find(key);
+                    if (pressed == st->keyPresses.end()) return false;
+                    if (st->c->onPressed) st->c->onPressed(false);
+                    if (st->source && pressed->second) st->source->End(Interaction::Kind::Press, pressed->second);
+                    st->keyPresses.erase(pressed);
+                    bool longClicked = false;
+                    if (auto it = st->longKeyJobs.find(key); it != st->longKeyJobs.end()) {
+                        if (it->second.Active()) it->second.Cancel();
+                        else longClicked = true;
+                        st->longKeyJobs.erase(it);
+                    }
+                    if (st->c->onDoubleClick) {
+                        auto it = st->doubleKeys.find(key);
+                        if (it == st->doubleKeys.end()) {
+                            if (!longClicked) {
+                                st->PlayClickSound();
+                                auto dk = std::make_shared<ClickState::DoubleKey>();
+                                dk->job = rt::Launch(dispatcher, FirstKeyClick(st, dk, st->config.doubleTapMinTimeMillis,
+                                                                               st->config.doubleTapTimeoutMillis));
+                                st->doubleKeys[key] = std::move(dk);
+                            }
+                        } else {
+                            if (!longClicked) { st->PlayClickSound(); st->c->onDoubleClick(); }
+                            st->doubleKeys.erase(it);
+                        }
+                    } else if (!longClicked) {
+                        st->PerformClick();
+                    }
+                    return true;
+                }
+                return false;
+            }
 
             void OnIndirectPointerEvent(ui::IndirectPointerEvent& e, PointerEventPass pass) override {
-                ClickState& st = *params.st;
+                ClickState& st = *state;
                 st.config = Config();
                 if (e.changes.empty()) return;
                 if (pass == PointerEventPass::Main) {
@@ -797,8 +917,8 @@ namespace kiln::foundation {
             }
 
             void Down(ui::IndirectPointerInputChange& down) {
-                ClickState& st = *params.st;
-                auto self = params.st;
+                ClickState& st = *state;
+                auto self = state;
                 down.Consume();
                 st.indirectDown = ClickState::IndirectDown{ down.position };
                 st.indirectDownThisEvent = true;
@@ -812,28 +932,28 @@ namespace kiln::foundation {
                     st.indirectTapJob.Cancel();
                 }
                 st.indirectLongTriggered = false;
-                if (st.onPressed) { st.onPressed(true); st.indirectPressedReported = true; }
+                if (st.c->onPressed) { st.c->onPressed(true); st.indirectPressedReported = true; }
                 if (st.source) {
                     if (InScrollableContainer())
                         st.indirectDelayJob = rt::Launch(rt::Dispatcher::Main(), IndirectDelayedPress(self, down.position, st.config.tapTimeoutMillis));
                     else
                         st.indirectPress = st.source->Start(Interaction::Kind::Press, down.position);
                 }
-                if (st.onLongClick)
+                if (st.c->onLongClick)
                     st.indirectLongJob = rt::Launch(rt::Dispatcher::Main(), IndirectLongPress(self, st.config.longPressTimeoutMillis));
             }
 
             void Up(std::int64_t uptime) {
-                ClickState& st = *params.st;
+                ClickState& st = *state;
                 if (!st.indirectIgnoreNextUp) {
                     ReleasePress(true);
                     st.indirectFirstTapUpTime = uptime;
                     if (!st.indirectLongTriggered) {
                         if (st.indirectIsSecondTap) {
-                            if (st.onDoubleClick) st.onDoubleClick();
-                        } else if (st.onDoubleClick) {
+                            if (st.c->onDoubleClick) st.c->onDoubleClick();
+                        } else if (st.c->onDoubleClick) {
                             st.PlayClickSound();
-                            st.indirectTapJob = rt::Launch(rt::Dispatcher::Main(), IndirectTap(params.st, st.config.doubleTapTimeoutMillis));
+                            st.indirectTapJob = rt::Launch(rt::Dispatcher::Main(), IndirectTap(state, st.config.doubleTapTimeoutMillis));
                         } else {
                             st.PerformClick();
                         }
@@ -848,8 +968,8 @@ namespace kiln::foundation {
 
             // handlePressInteractionRelease / Cancel for the indirect press.
             void ReleasePress(bool released) {
-                ClickState& st = *params.st;
-                if (st.indirectPressedReported) { st.indirectPressedReported = false; if (st.onPressed) st.onPressed(false); }
+                ClickState& st = *state;
+                if (st.indirectPressedReported) { st.indirectPressedReported = false; if (st.c->onPressed) st.c->onPressed(false); }
                 if (!st.source) return;
                 if (st.indirectDelayJob.Active()) {
                     st.indirectDelayJob.Cancel();
@@ -866,7 +986,7 @@ namespace kiln::foundation {
             }
 
             void Cancel() {
-                ClickState& st = *params.st;
+                ClickState& st = *state;
                 ReleasePress(false);
                 st.indirectDown.reset();
                 st.indirectDownThisEvent = false;
@@ -887,16 +1007,18 @@ namespace kiln::foundation {
             co_await rt::Delay(timeoutMs - minMs);
             auto st = w.lock();
             if (!st) co_return;
-            if (st->onClick) st->onClick();
+            if (st->c->onClick) st->c->onClick();
         }
 
-        rt::Task<> HoverLoop(PointerInputScope& s, std::shared_ptr<ClickState> st) {
-            struct Exit { ClickState& st; ~Exit() { st.EndHover(); } } exit{ *st };
+        rt::Task<> HoverLoop(PointerInputScope& s) {
+            struct Exit { std::shared_ptr<ClickState> st; ~Exit() { if (st) st->EndHover(); } } hovered;
             for (;;) {
                 auto e = co_await s.AwaitPointerEvent(PointerEventPass::Main);
-                if (!e || !st->source) continue;
-                if (e->type == PointerEventType::Enter && !st->hover) st->hover = st->source->Start(Interaction::Kind::Hover);
-                else if (e->type == PointerEventType::Exit) st->EndHover();
+                if (!e) continue;
+                if (e->type == PointerEventType::Enter) {
+                    const auto st = hovered.st = ClickNode::StateOf(s);
+                    if (st && st->source && !st->hover) st->hover = st->source->Start(Interaction::Kind::Hover);
+                } else if (e->type == PointerEventType::Exit && hovered.st) hovered.st->EndHover();
             }
         }
 
@@ -907,38 +1029,41 @@ namespace kiln::foundation {
             if (st->source && !st->press) st->press = st->source->Start(Interaction::Kind::Press, at);
         }
 
-        rt::Task<> ClickTapLoop(PointerInputScope& s, std::shared_ptr<ClickState> st, bool hasLong, bool hasDouble) {
-            struct CancelPress { ClickState& st; ~CancelPress() { st.EndPointerPress(false); } } cancel{ *st };
+        rt::Task<> ClickTapLoop(PointerInputScope& s, bool hasLong, bool hasDouble) {
+            // The state the press began with: the rest of the gesture is about that one.
+            struct Pressed { std::shared_ptr<ClickState> st; ~Pressed() { if (st) st->EndPointerPress(false); } } pressed;
+            auto& st = pressed.st;
             TapCallbacks cb;
-            if (hasLong) cb.onLongPress = [st](Offset) { st->PerformTouchLongClick(); };
-            if (hasDouble) cb.onDoubleTap = [st](Offset) { if (st->onDoubleClick) st->onDoubleClick(); };
-            st->config = s.Config();
-            cb.onPress = [st, &s](Offset at) {
+            if (hasLong) cb.onLongPress = [&st](Offset) { if (st) st->PerformTouchLongClick(); };
+            if (hasDouble) cb.onDoubleTap = [&st](Offset) { if (st && st->c->onDoubleClick) st->c->onDoubleClick(); };
+            cb.onPress = [&st, &s](Offset at) {
+                st = ClickNode::StateOf(s);
+                if (!st) return;
+                st->config = s.Config();
                 st->pointerPressed = true;
-                if (st->onPressed) st->onPressed(true);
+                if (st->c->onPressed) st->c->onPressed(true);
                 if (!st->source) return;
+                st->pressPosition = at;
                 if (s.InScrollableContainer()) {
-                    st->pressPosition = at;
                     st->delayJob = rt::Launch(rt::Dispatcher::Main(), DelayedPress(st, at, s.Config().tapTimeoutMillis));
                 } else st->press = st->source->Start(Interaction::Kind::Press, at);
             };
-            cb.onPressEnd = [st](bool released) { st->EndPointerPress(released); };
-            cb.onTap = [st](Offset) { st->PerformClick(); };
+            cb.onPressEnd = [&st](bool released) { if (st) st->EndPointerPress(released); };
+            cb.onTap = [&st](Offset) { if (st) st->PerformClick(); };
             co_await DetectTapGestures(s, std::move(cb));
         }
 
         Modifier ClickableCore(Modifier m, kiln::Function<void()> onClick, kiln::Function<void(bool)> onPressed,
                                kiln::Function<void(SemanticsConfiguration&)> extra, ClickableOptions o) {
-            auto st = std::make_shared<ClickState>();
-            if (auto* c = rt::Composition::Current()) st = c->Remember<std::shared_ptr<ClickState>>([&] { return st; });
-            st->onClick = std::move(onClick);
-            st->onPressed = std::move(onPressed);
-            st->extraSemantics = std::move(extra);
-            st->onLongClick = o.onLongClick;
-            st->onDoubleClick = o.onDoubleClick;
+            const auto cfg = std::make_shared<ClickConfig>();
+            cfg->onClick = std::move(onClick);
+            cfg->onPressed = std::move(onPressed);
+            cfg->extraSemantics = std::move(extra);
+            cfg->onLongClick = o.onLongClick;
+            cfg->onDoubleClick = o.onDoubleClick;
             if (auto* c = rt::Composition::Current()) {
-                st->sound = c->Read(ui::LocalSoundEffect);
-                st->longPressHaptics = o.onLongClick && o.hapticFeedbackEnabled ? c->Read(ui::LocalHapticFeedback) : nullptr;
+                cfg->sound = c->Read(ui::LocalSoundEffect);
+                cfg->longPressHaptics = o.onLongClick && o.hapticFeedbackEnabled ? c->Read(ui::LocalHapticFeedback) : nullptr;
             }
             const bool hasLong = bool(o.onLongClick), hasDouble = bool(o.onDoubleClick);
             const std::optional<std::string> longLabel = o.onLongClickLabel;
@@ -948,104 +1073,50 @@ namespace kiln::foundation {
                 if (auto* c = rt::Composition::Current()) indication = c->Read(LocalIndication);
                 if (!indication) indication = DefaultDebugIndication();
             }
-            auto source = o.interactionSource;
-            const bool ownsSource = !source && bool(indication);
-            if (ownsSource) source = st->ownsSource ? st->source : std::make_shared<MutableInteractionSource>();
-            if (st->source != source) {
-                st->DisposeInteractions();
-                st->source = std::move(source);
-            }
-            st->ownsSource = ownsSource;
+            cfg->source = o.interactionSource;
+            cfg->ownsSource = !cfg->source && bool(indication);
+            std::shared_ptr<MutableInteractionSource> fresh;
+            auto& owned = rt::Composition::Current() ? rt::Composition::Current()->Remember<std::shared_ptr<MutableInteractionSource>>([] { return nullptr; }) : fresh;
+            if (!cfg->ownsSource) owned.reset();
+            else if (!owned) owned = std::make_shared<MutableInteractionSource>();
+            if (cfg->ownsSource) cfg->source = owned;
             const std::optional<Role> role = o.role;
             const std::optional<std::string> label = o.onClickLabel;
             const bool enabled = o.enabled;
 
             // Semantics come first so they hold even when disabled (applySemantics: role, onClick
             // with label, focusable or disabled).
-            m = Semantics(std::move(m), [st, role, label, enabled, hasLong, longLabel](SemanticsConfiguration& c) {
+            m = Semantics(std::move(m), [cfg, role, label, enabled, hasLong, longLabel](SemanticsConfiguration& c) {
                 if (role) c.role = *role;
-                c.onClick = [st] { if (st->onClick) st->onClick(); return true; };
+                c.onClick = [cfg] { if (cfg->onClick) cfg->onClick(); return true; };
                 if (label) c.onClickLabel = *label;
                 if (hasLong) {
-                    c.onLongClick = [st] { if (st->onLongClick) st->onLongClick(); return true; };
+                    c.onLongClick = [cfg] { if (cfg->onLongClick) cfg->onLongClick(); return true; };
                     if (longLabel) c.onLongClickLabel = *longLabel;
                 }
                 if (!enabled) c.disabled = true;
-                if (st->extraSemantics) st->extraSemantics(c);
+                if (cfg->extraSemantics) cfg->extraSemantics(c);
             }, true);
-            if (indication && st->source) m = indication->Create(std::move(m), st->source);
+            if (indication && cfg->source) m = indication->Create(std::move(m), cfg->source);
             if (!enabled) return m;
 
-            m = OnKeyEvent(std::move(m), [st](const KeyEvent& e) {
-                const bool activate = e.keyCode == keys::Enter || e.keyCode == keys::NumpadEnter ||
-                                      e.keyCode == keys::DpadCenter || e.keyCode == keys::Space;
-                if (!activate) return false;
-                const int key = e.keyCode;
-                auto& dispatcher = rt::Dispatcher::Main();
-                if (e.type == KeyEventType::KeyDown) {
-                    if (e.repeatCount != 0 || st->keyPresses.count(key)) return true;
-                    if (st->onPressed) st->onPressed(true);
-                    st->keyPresses[key] = st->source ? st->source->Start(Interaction::Kind::Press) : 0;
-                    // onClickKeyDownEvent: arm the long click; a second press inside the double
-                    // tap minimum time is a plain click instead.
-                    if (st->onLongClick && !st->longKeyJobs.count(key))
-                        st->longKeyJobs[key] = rt::Launch(dispatcher, LongKeyPress(st, st->config.longPressTimeoutMillis));
-                    if (auto it = st->doubleKeys.find(key); it != st->doubleKeys.end()) {
-                        if (it->second->job.Active()) {
-                            it->second->job.Cancel();
-                            if (!it->second->minTimeElapsed) { st->PerformClick(); st->doubleKeys.erase(it); }
-                        } else {
-                            st->doubleKeys.erase(it);
-                        }
-                    }
-                    return true;
-                }
-                if (e.type == KeyEventType::KeyUp) {
-                    auto pressed = st->keyPresses.find(key);
-                    if (pressed == st->keyPresses.end()) return false;
-                    if (st->onPressed) st->onPressed(false);
-                    if (st->source && pressed->second) st->source->End(Interaction::Kind::Press, pressed->second);
-                    st->keyPresses.erase(pressed);
-                    bool longClicked = false;
-                    if (auto it = st->longKeyJobs.find(key); it != st->longKeyJobs.end()) {
-                        if (it->second.Active()) it->second.Cancel();
-                        else longClicked = true;
-                        st->longKeyJobs.erase(it);
-                    }
-                    if (st->onDoubleClick) {
-                        auto it = st->doubleKeys.find(key);
-                        if (it == st->doubleKeys.end()) {
-                            if (!longClicked) {
-                                st->PlayClickSound();
-                                auto dk = std::make_shared<ClickState::DoubleKey>();
-                                dk->job = rt::Launch(dispatcher, FirstKeyClick(st, dk, st->config.doubleTapMinTimeMillis,
-                                                                               st->config.doubleTapTimeoutMillis));
-                                st->doubleKeys[key] = std::move(dk);
-                            }
-                        } else {
-                            if (!longClicked) { st->PlayClickSound(); st->onDoubleClick(); }
-                            st->doubleKeys.erase(it);
-                        }
-                    } else if (!longClicked) {
-                        st->PerformClick();
-                    }
-                    return true;
-                }
-                return false;
-            });
-            m = m.With<IndirectClickNode>(IndirectClickParams{ st });
+            m = m.With<ClickNode>(ClickParams{ cfg });
             // Losing focus ends key presses and the indirect press (onFocusChange).
-            m = Focusable(std::move(m), Focusability::SystemDefined, [st](FocusState s) {
+            m = Focusable(std::move(m), Focusability::SystemDefined, [cfg](FocusState s) {
                 if (IsFocused(s)) return;
-                st->ResetKeyPresses();
-                if (st->source && st->indirectPress) st->source->Cancel(Interaction::Kind::Press, st->indirectPress);
-                st->indirectPress = 0;
-            }, st->source);
+                for (const auto& w : cfg->states) {
+                    const auto st = w.lock();
+                    if (!st) continue;
+                    st->ResetKeyPresses();
+                    if (st->source && st->indirectPress) st->source->Cancel(Interaction::Kind::Press, st->indirectPress);
+                    st->indirectPress = 0;
+                }
+            }, cfg->source);
             // Hover: Enter / Exit events become hover interactions (AbstractClickableNode).
             // Keep the input chain stable when the interaction source changes mid-press.
-            m = PointerInput(std::move(m), rt::Keys(1), [st](PointerInputScope& s) { return HoverLoop(s, st); });
-            return PointerInput(std::move(m), rt::Keys(0, hasLong, hasDouble), [st, hasLong, hasDouble](PointerInputScope& s) {
-                return ClickTapLoop(s, st, hasLong, hasDouble);
+            m = PointerInput(std::move(m), rt::Keys(1), [](PointerInputScope& s) { return HoverLoop(s); });
+            return PointerInput(std::move(m), rt::Keys(0, hasLong, hasDouble), [hasLong, hasDouble](PointerInputScope& s) {
+                return ClickTapLoop(s, hasLong, hasDouble);
             });
         }
     }

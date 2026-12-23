@@ -247,7 +247,7 @@ namespace kiln::foundation {
     Modifier Transformable(Modifier m, TransformableState& state, kiln::Function<bool(Offset)> canPan,
                            bool lockRotationOnZoomPan, bool enabled) {
         auto box = std::make_shared<TransformBox>();
-        if (auto* c = rt::Composition::Current()) box = c->Remember<std::shared_ptr<TransformBox>>([&] { return box; });
+        if (auto* c = rt::Composition::Current()) box = c->Remember<std::shared_ptr<TransformBox>>([&] { return box; }, {}, rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(&state))));   // by the state: not by order
         box->state = &state;
         box->canPan = std::move(canPan);   // read when used, so the latest one counts
         if (!enabled) return m;

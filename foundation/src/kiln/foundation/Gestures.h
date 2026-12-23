@@ -60,6 +60,8 @@ namespace kiln::foundation {
         // node's bounds.
         virtual bool InterceptOutOfBoundsChildEvents() const { return m_InterceptOutOfBounds; }
         void SetInterceptOutOfBoundsChildEvents(bool intercept) { m_InterceptOutOfBounds = intercept; }
+        // What the last composition gave detail::PointerInputWithNewest.
+        const std::shared_ptr<void>& Newest() const { return m_Newest; }
 
     protected:
         virtual void Suspend(std::coroutine_handle<> h, PointerEventPass pass, std::int64_t timeout,
@@ -68,6 +70,7 @@ namespace kiln::foundation {
         IntSize m_Size;
         PointerEvent m_Current;
         bool m_InterceptOutOfBounds = false;
+        std::shared_ptr<void> m_Newest;
     };
 
     using PointerInputHandler = kiln::Function<rt::Task<>(PointerInputScope&)>;
@@ -125,6 +128,14 @@ namespace kiln::foundation {
         PointerEventPass m_WaitPass = PointerEventPass::Main;
         std::optional<PointerEvent> m_Event;
     };
+
+    namespace detail {
+        // PointerInput whose running handler reads the newest `newest` (its callbacks): of the element's
+        // node, where one remembered by order would become another element's when content comes before it.
+        Modifier PointerInputWithNewest(Modifier m, rt::Keys keys, std::shared_ptr<void> newest, PointerInputHandler handler,
+                                        std::optional<DpTouchBoundsExpansion> expansion = std::nullopt);
+        template<typename T> std::shared_ptr<T> NewestOf(PointerInputScope& s) { return std::static_pointer_cast<T>(s.Newest()); }
+    }
 
     // The handler starts on the first event and restarts when cancelled or when keys change.
     Modifier PointerInput(Modifier m, rt::Keys keys, PointerInputHandler handler);

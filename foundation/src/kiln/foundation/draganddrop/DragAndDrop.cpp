@@ -75,11 +75,11 @@ namespace kiln::foundation {
         };
 
         // DragAndDropSourceDefaults.DefaultStartDetector.
-        rt::Task<> DefaultStartDetector(PointerInputScope& scope, std::shared_ptr<SourceState> state) {
+        rt::Task<> DefaultStartDetector(PointerInputScope& scope) {
             for (;;) {
                 const auto down = co_await AwaitFirstDown(scope, false, PointerEventPass::Initial);
                 if (!down) continue;
-                auto request = [&](Offset at) { if (state->node) state->node->RequestDragAndDropTransfer(at); };
+                auto request = [&](Offset at) { if (const auto state = detail::NewestOf<SourceState>(scope); state->node) state->node->RequestDragAndDropTransfer(at); };
                 if (down->type == PointerType::Mouse) {
                     // processDragGesture: past the slop, the drag starts at the down position.
                     const auto slop = co_await AwaitTouchSlopOrCancellation(scope, down->id, [](PointerInputChange& c, Offset) { c.Consume(); });
@@ -97,7 +97,7 @@ namespace kiln::foundation {
             auto* c = &rt::Composition::Here();
             auto state = c->Remember<std::shared_ptr<SourceState>>([] { return std::make_shared<SourceState>(); });
             m = m.With<DragAndDropSourceNode>(SourceParams{ state, std::make_shared<const DragTransferData>(std::move(transferData)), std::move(draw) });
-            return PointerInput(std::move(m), rt::Keys(state.get()), [state](PointerInputScope& s) { return DefaultStartDetector(s, state); });
+            return detail::PointerInputWithNewest(std::move(m), rt::Keys(std::string("drag source")), state, [](PointerInputScope& s) { return DefaultStartDetector(s); });
         }
     }
 
