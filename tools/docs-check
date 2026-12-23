@@ -117,9 +117,11 @@ def rust_command():
                         '--target-dir', str(ROOT / 'build/rust')], capture_output=True, text=True, env={**os.environ, 'KILN_LINKED': '1'})
     if r.returncode != 0:
         sys.exit('the Rust crate does not compile:\n' + r.stderr[-4000:])
-    libs = [f for line in r.stdout.splitlines() if (m := json.loads(line)).get('reason') == 'compiler-artifact' and m['target']['name'] == 'kiln'
-            for f in m['filenames'] if f.endswith('.rmeta')]
-    return ['rustc', '--edition=2021', '--crate-type=lib', '--emit=metadata', '-Awarnings', '--extern', f'kiln={libs[-1]}', '-L', str(ROOT / 'build/rust/debug/deps')]
+    libs = {m['target']['name']: f for line in r.stdout.splitlines() if (m := json.loads(line)).get('reason') == 'compiler-artifact'
+            for f in m['filenames'] if f.endswith('.rmeta')}
+    # Where they are is cargo's to say: a folder for all of them before Rust 1.100, one for each since.
+    places = [a for d in sorted({str(Path(f).parent) for f in libs.values()}) for a in ('-L', f'dependency={d}')]
+    return ['rustc', '--edition=2021', '--crate-type=lib', '--emit=metadata', '-Awarnings', '--extern', f'kiln={libs["kiln"]}', *places]
 
 
 def rust_ok(rustc, context, code):
