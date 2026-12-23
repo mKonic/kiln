@@ -16,7 +16,8 @@ namespace kiln {
         return start == o.start && end == o.end && sizePx == o.sizePx && font == o.font &&
                fontFeatureSettings == o.fontFeatureSettings && SameFloat(letterSpacingPx, o.letterSpacingPx) &&
                SameFloat(letterSpacingEm, o.letterSpacingEm) && baselineShift == o.baselineShift && scaleX == o.scaleX &&
-               skewX == o.skewX && localeList == o.localeList && underline == o.underline && lineThrough == o.lineThrough;
+               skewX == o.skewX && localeList == o.localeList && underline == o.underline && lineThrough == o.lineThrough &&
+               stroke == o.stroke && strokeWidth == o.strokeWidth && strokeMiter == o.strokeMiter;
     }
 
     bool ParagraphRequest::operator==(const ParagraphRequest& o) const {
@@ -294,6 +295,12 @@ namespace kiln::text {
             return f;
         }
 
+        void SetStroke(TextRunRequest& r, const DrawStyle& s) {
+            r.stroke = s.stroke;
+            r.strokeWidth = s.stroke ? s.width : 0;
+            r.strokeMiter = s.stroke ? s.miter : 4;
+        }
+
         TextRunRequest ResolveRun(const SpanStyle& s, const SpanStyle& base, float basePx, const ui::Density& d) {
             TextRunRequest r;
             // The paragraph size is exact; a span's size rounds to whole pixels (AbsoluteSizeSpan).
@@ -315,6 +322,7 @@ namespace kiln::text {
                 r.underline = Contains(*s.textDecoration, TextDecoration::Underline);
                 r.lineThrough = Contains(*s.textDecoration, TextDecoration::LineThrough);
             }
+            if (s.drawStyle) SetStroke(r, *s.drawStyle);
             return r;
         }
 
@@ -410,6 +418,31 @@ namespace kiln::text {
 
     Paragraph::~Paragraph() {
         if (m_Backend && m_Data.handle) m_Backend->Release(m_Data.handle);
+    }
+
+    const ParagraphData& Paragraph::DataDrawn(const std::optional<DrawStyle>& base) const {
+        if (!m_Backend || m_Request.runs.size() != m_RunStyles.size()) return m_Data;
+        const auto matches = [&](const ParagraphRequest& r) {
+            for (std::size_t i = 0; i < r.runs.size(); ++i) {
+                TextRunRequest want;
+                SetStroke(want, m_RunStyles[i].drawStyle.value_or(base.value_or(DrawStyle{})));
+                const TextRunRequest& have = r.runs[i];
+                if (want.stroke != have.stroke || want.strokeWidth != have.strokeWidth || want.strokeMiter != have.strokeMiter) return false;
+            }
+            return true;
+        };
+        if (matches(m_Request)) return m_Data;
+        if (!m_Restyled || !matches(m_Restyled->request)) {
+            auto r = std::make_unique<Restyled>();
+            r->request = m_Request;
+            for (std::size_t i = 0; i < r->request.runs.size(); ++i)
+                SetStroke(r->request.runs[i], m_RunStyles[i].drawStyle.value_or(base.value_or(DrawStyle{})));
+            r->data = m_Backend->Layout(r->request);
+            r->data.runSizes = m_Data.runSizes;
+            if (r->data.handle) m_Backend->Release(std::exchange(r->data.handle, 0));   // only drawn, never asked
+            m_Restyled = std::move(r);
+        }
+        return m_Restyled->data;
     }
 
     int Paragraph::LineForOffset(int offset) const {

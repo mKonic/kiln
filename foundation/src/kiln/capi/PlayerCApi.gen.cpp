@@ -824,9 +824,6 @@ kiln::media::MediaItem::ClippingConfiguration ToCpp(const kiln_media_item_clippi
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.startPositionMs = c.start_position_ms;
     v.endPositionMs = c.end_position_ms;
-    v.relativeToLiveWindow = c.relative_to_live_window;
-    v.relativeToDefaultPosition = c.relative_to_default_position;
-    v.startsAtKeyFrame = c.starts_at_key_frame;
     return v;
 }
 void FromCpp(const kiln::media::MediaItem::ClippingConfiguration& v, kiln_media_item_clipping_configuration* out, bool defaults) {
@@ -836,9 +833,6 @@ void FromCpp(const kiln::media::MediaItem::ClippingConfiguration& v, kiln_media_
     c.size = sizeof(c);
     c.start_position_ms = int64_t(v.startPositionMs);
     c.end_position_ms = int64_t(v.endPositionMs);
-    c.relative_to_live_window = bool(v.relativeToLiveWindow);
-    c.relative_to_default_position = bool(v.relativeToDefaultPosition);
-    c.starts_at_key_frame = bool(v.startsAtKeyFrame);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_media_item_clipping_configuration to write into needs kiln_media_item_clipping_configuration_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));

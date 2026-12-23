@@ -307,7 +307,7 @@ core/text/LocaleFormat.h
     FormatArg: FormatArg value
 
 core/text/Paragraph.h
-    Paragraph: BoundingBox Cursor Data FillBoundingBoxes GetPathForRange Height HorizontalPosition IsRtlCharAt Length LineCount LineForOffset LineForVertical OffsetForPosition RangeForRect Request RunStyles SelectionRects Width WordBoundary
+    Paragraph: BoundingBox Cursor Data DataDrawn FillBoundingBoxes GetPathForRange Height HorizontalPosition IsRtlCharAt Length LineCount LineForOffset LineForVertical OffsetForPosition RangeForRect Request RunStyles SelectionRects Width WordBoundary
     TextLayoutResult: LayoutInput Paragraphs PathFromBoundingBoxes SharedParagraphs
 
 core/text/TextStyle.h

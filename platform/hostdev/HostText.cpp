@@ -1,10 +1,13 @@
 #include "HostText.h"
 
+#include "kiln/graphics/Path.h"
+#include "kiln/graphics/Rasterizer.h"
 #include "kiln/text/AnnotatedString.h"
 
 #include <cstdio>
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_OUTLINE_H
 #include <hb-ft.h>
 #include <hb.h>
 
@@ -247,7 +250,7 @@ namespace kiln::hostdev {
                             out.placeholderRects[std::size_t(pg.placeholder)] = RectF{ x, ld.baseline - h, pg.g.adv, h };
                         }
                         if ((dotsHere || utf8[pg.g.cluster] != '\n') && !pg.skip) {
-                            const Slot sl = Rasterize(*pg.g.face, pg.g.id, pg.px);
+                            const Slot sl = Rasterize(*pg.g.face, pg.g.id, pg.px, run.stroke && !req.highContrastOutline ? &run : nullptr);
                             if (!sl.empty) {
                                 GlyphQuad q;
                                 q.page = sl.page;
@@ -488,19 +491,63 @@ namespace kiln::hostdev {
                 return out;
             }
 
-            Slot Rasterize(Face& f, unsigned id, float px) {
-                const auto key = std::make_tuple(&f, id, f.bitmapOnly ? 0 : long(std::lround(px * 4)));
+            // The outline of a glyph as a path, y down from the pen.
+            static gfx::Path GlyphPath(FT_Outline& outline) {
+                struct Sink { gfx::Path path; bool open = false; } sink;
+                FT_Outline_Funcs funcs{};
+                funcs.move_to = [](const FT_Vector* p, void* u) {
+                    auto& s = *static_cast<Sink*>(u);
+                    if (s.open) s.path.Close();
+                    s.open = true;
+                    s.path.MoveTo(float(p->x) / 64, -float(p->y) / 64);
+                    return 0;
+                };
+                funcs.line_to = [](const FT_Vector* p, void* u) { static_cast<Sink*>(u)->path.LineTo(float(p->x) / 64, -float(p->y) / 64); return 0; };
+                funcs.conic_to = [](const FT_Vector* c, const FT_Vector* p, void* u) {
+                    static_cast<Sink*>(u)->path.QuadraticTo(float(c->x) / 64, -float(c->y) / 64, float(p->x) / 64, -float(p->y) / 64);
+                    return 0;
+                };
+                funcs.cubic_to = [](const FT_Vector* a, const FT_Vector* b, const FT_Vector* p, void* u) {
+                    static_cast<Sink*>(u)->path.CubicTo(float(a->x) / 64, -float(a->y) / 64, float(b->x) / 64, -float(b->y) / 64, float(p->x) / 64,
+                                                        -float(p->y) / 64);
+                    return 0;
+                };
+                FT_Outline_Decompose(&outline, &funcs, &sink);
+                if (sink.open) sink.path.Close();
+                return std::move(sink.path);
+            }
+
+            // stroke: the run whose outline to draw instead of the filled glyph.
+            Slot Rasterize(Face& f, unsigned id, float px, const TextRunRequest* stroke = nullptr) {
+                if (f.bitmapOnly) stroke = nullptr;   // a picture has no outline
+                const auto key = std::make_tuple(&f, id, f.bitmapOnly ? 0 : long(std::lround(px * 4)),
+                                                 stroke ? std::lround(std::max(stroke->strokeWidth, 0.0f) * 64) : -1L,
+                                                 stroke ? std::lround(stroke->strokeMiter * 64) : 0L);
                 if (auto it = m_Slots.find(key); it != m_Slots.end()) return it->second;
                 SetSize(f, px);
                 Slot s{};
                 const float scale = f.bitmapOnly ? px / float(f.ft->size->metrics.y_ppem ? f.ft->size->metrics.y_ppem : 1) : 1.0f;
-                if (FT_Load_Glyph(f.ft, id, FT_LOAD_DEFAULT | FT_LOAD_COLOR | FT_LOAD_RENDER) != 0 ||
+                gfx::Mask outline;
+                if (stroke) {
+                    if (FT_Load_Glyph(f.ft, id, FT_LOAD_DEFAULT | FT_LOAD_NO_BITMAP) == 0 && f.ft->glyph->format == FT_GLYPH_FORMAT_OUTLINE) {
+                        gfx::Stroke pen;
+                        pen.width = stroke->strokeWidth > 0 ? stroke->strokeWidth : 1;
+                        pen.miter = stroke->strokeMiter;
+                        const auto polygons = gfx::StrokeToPolygons(GlyphPath(f.ft->glyph->outline), pen, {});
+                        constexpr float kHalf = float(kPageSize) / 2 - 2;
+                        outline = gfx::Rasterize(polygons, gfx::FillType::NonZero, { -kHalf, -kHalf, kHalf, kHalf });
+                    }
+                    if (outline.width == 0 || outline.height == 0) {
+                        s.empty = true;
+                        return m_Slots[key] = s;
+                    }
+                } else if (FT_Load_Glyph(f.ft, id, FT_LOAD_DEFAULT | FT_LOAD_COLOR | FT_LOAD_RENDER) != 0 ||
                     f.ft->glyph->bitmap.width == 0) {
                     s.empty = true;
                     return m_Slots[key] = s;
                 }
                 const FT_Bitmap& bm = f.ft->glyph->bitmap;
-                const std::uint32_t w = bm.width, h = bm.rows;
+                const std::uint32_t w = stroke ? std::uint32_t(outline.width) : bm.width, h = stroke ? std::uint32_t(outline.height) : bm.rows;
                 // Shelf packing with a 1px gutter.
                 if (m_Pages.empty() || m_Pages.back().shelfX + w + 1 > kPageSize) {
                     if (!m_Pages.empty()) { auto& p = m_Pages.back(); p.shelfY += p.shelfH + 1; p.shelfX = 0; p.shelfH = 0; }
@@ -510,10 +557,10 @@ namespace kiln::hostdev {
                 const std::uint32_t ox = p.shelfX, oy = p.shelfY;
                 p.shelfX += w + 1;
                 p.shelfH = std::max(p.shelfH, h);
-                s.color = bm.pixel_mode == FT_PIXEL_MODE_BGRA;
+                s.color = !stroke && bm.pixel_mode == FT_PIXEL_MODE_BGRA;
                 for (std::uint32_t row = 0; row < h; ++row) {
                     std::uint8_t* dst = &p.rgba[(std::size_t(oy + row) * kPageSize + ox) * 4];
-                    const std::uint8_t* src = bm.buffer + std::ptrdiff_t(row) * bm.pitch;
+                    const std::uint8_t* src = stroke ? &outline.alpha[std::size_t(row) * w] : bm.buffer + std::ptrdiff_t(row) * bm.pitch;
                     for (std::uint32_t col = 0; col < w; ++col, dst += 4) {
                         if (s.color) { dst[0] = src[col * 4 + 2]; dst[1] = src[col * 4 + 1]; dst[2] = src[col * 4]; dst[3] = src[col * 4 + 3]; }
                         else { dst[0] = dst[1] = dst[2] = dst[3] = src[col]; }
@@ -523,7 +570,8 @@ namespace kiln::hostdev {
                 p.dirtyY1 = std::max(p.dirtyY1, oy + h);
                 s.page = std::uint32_t(m_Pages.size() - 1);
                 s.x = float(ox); s.y = float(oy); s.w = float(w); s.h = float(h);
-                s.left = float(f.ft->glyph->bitmap_left); s.top = float(f.ft->glyph->bitmap_top);
+                s.left = stroke ? float(outline.x) : float(f.ft->glyph->bitmap_left);
+                s.top = stroke ? float(-outline.y) : float(f.ft->glyph->bitmap_top);
                 s.scale = scale;
                 return m_Slots[key] = s;
             }
@@ -562,7 +610,7 @@ namespace kiln::hostdev {
             std::map<std::pair<int, bool>, Face*> m_Styles;
             float m_Density, m_FontScale;
             std::vector<Page> m_Pages;
-            std::map<std::tuple<Face*, unsigned, long>, Slot> m_Slots;
+            std::map<std::tuple<Face*, unsigned, long, long, long>, Slot> m_Slots;
         };
 
     }

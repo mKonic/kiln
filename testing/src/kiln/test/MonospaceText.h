@@ -19,9 +19,11 @@ namespace kiln::test {
     public:
         int layouts = 0;
         TextFontRequest lastFont;   // the last paragraph's base font
+        std::vector<TextRunRequest> lastRuns;   // and its runs
         ParagraphData Layout(const ParagraphRequest& r) override {
             ++layouts;
             lastFont = r.base.font;
+            lastRuns = r.runs;
             ParagraphData d;
             const std::u16string text = ToU16(r.text);
             const float width = r.widthPx > 0 ? r.widthPx : INFINITY;

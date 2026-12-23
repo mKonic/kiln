@@ -115,9 +115,6 @@ built! { MediaItem kiln_media_item kiln_media_item_init
 built! { MediaItemClippingConfiguration kiln_media_item_clipping_configuration kiln_media_item_clipping_configuration_init
     pub fn start_position_ms(mut self, v: i64) -> Self { self.0.start_position_ms = v; self }
     pub fn end_position_ms(mut self, v: i64) -> Self { self.0.end_position_ms = v; self }
-    pub fn relative_to_live_window(mut self, v: bool) -> Self { self.0.relative_to_live_window = v; self }
-    pub fn relative_to_default_position(mut self, v: bool) -> Self { self.0.relative_to_default_position = v; self }
-    pub fn starts_at_key_frame(mut self, v: bool) -> Self { self.0.starts_at_key_frame = v; self }
 }
 built! { MediaItemLiveConfiguration kiln_media_item_live_configuration kiln_media_item_live_configuration_init
     pub fn target_offset_ms(mut self, v: i64) -> Self { self.0.target_offset_ms = v; self }

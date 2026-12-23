@@ -65,6 +65,8 @@ namespace kiln {
         float scaleX = 1, skewX = 0;
         std::string localeList;             // BCP-47, comma separated
         bool underline = false, lineThrough = false;   // decoration geometry wanted
+        bool stroke = false;                // the glyphs' outlines instead of the filled glyphs
+        float strokeWidth = 0, strokeMiter = 4;   // px (0: one pixel), and where a corner is cut off
         bool operator==(const TextRunRequest& o) const;   // NaN-aware
     };
 

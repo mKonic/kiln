@@ -1226,3 +1226,39 @@ TEST(LineLimitFollowsTheDensityAndTheTextSize) {
         }
     }
 }
+
+TEST(OutlinedTextAsksForOutlinedGlyphs) {
+    AnnotatedStringBuilder b;
+    b.Append("outlined filled");
+    SpanStyle filled;
+    filled.drawStyle = DrawStyle{};
+    b.AddStyle(filled, 9, 15);
+    TextStyle style = ResolveDefaults(TextStyle(Sp(20)), ui::LayoutDirection::Ltr);
+    style.span.drawStyle = DrawStyle{ .stroke = true, .width = 6, .miter = 2 };
+    const auto r = BuildParagraphRequest(b.ToAnnotatedString(), style, {}, {});
+    CHECK(r.runs.size() == 2);
+    CHECK(r.runs[0].stroke && r.runs[0].strokeWidth == 6 && r.runs[0].strokeMiter == 2);
+    CHECK(!r.runs[1].stroke);
+    auto thinner = r;
+    thinner.runs[0].strokeWidth = 5;
+    CHECK(!(thinner == r));
+}
+
+TEST(TextDrawnWithAnotherDrawStyleTakesItsGlyphsOnce) {
+    FakeText backend;
+    TextLayoutInput in;
+    in.text = AnnotatedString("word");
+    in.style = ResolveDefaults(TextStyle(Sp(20)), ui::LayoutDirection::Ltr);
+    const auto layout = LayoutText(&backend, in);
+    const Paragraph& p = *layout.Paragraphs().Paragraphs()[0].paragraph;
+    const int before = backend.layouts;
+    CHECK(&p.DataDrawn(std::nullopt) == &p.Data() && &p.DataDrawn(DrawStyle{}) == &p.Data());
+    CHECK_EQ(backend.layouts, before);
+    const DrawStyle stroke{ .stroke = true, .width = 3 };
+    CHECK(&p.DataDrawn(stroke) != &p.Data());
+    CHECK_EQ(backend.layouts, before + 1);
+    CHECK(backend.lastRuns[0].stroke && backend.lastRuns[0].strokeWidth == 3);
+    CHECK(p.DataDrawn(stroke).handle == 0);   // it is only drawn: the layout's own answers questions
+    CHECK_EQ(backend.layouts, before + 1);
+    CHECK(&p.DataDrawn(std::nullopt) == &p.Data());
+}

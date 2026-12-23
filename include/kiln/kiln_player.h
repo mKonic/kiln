@@ -533,9 +533,6 @@ struct kiln_media_item_clipping_configuration {
     size_t size;
     int64_t start_position_ms;
     int64_t end_position_ms;
-    bool relative_to_live_window;
-    bool relative_to_default_position;
-    bool starts_at_key_frame;
 };
 KILN_API void kiln_media_item_clipping_configuration_init_sized(kiln_media_item_clipping_configuration* s, size_t size);
 KILN_INLINE void kiln_media_item_clipping_configuration_init(kiln_media_item_clipping_configuration* s) { kiln_media_item_clipping_configuration_init_sized(s, sizeof(*s)); }

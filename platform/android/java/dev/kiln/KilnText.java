@@ -49,7 +49,7 @@ final class KilnText {
     static final int PAGE_SIZE = 1024;
 
     // Request layout (mirrors AndroidText.cpp).
-    private static final int P_INTS = 14, R_INTS = 8, P_FLOATS = 6, R_FLOATS = 6, R_STRS = 5;
+    private static final int P_INTS = 14, R_INTS = 8, P_FLOATS = 6, R_FLOATS = 8, R_STRS = 5;
     // Result layout.
     private static final int HEADER = 12, GLYPH = 11, LINE = 14, SEGMENT = 5, METRICS = 4, PLACEHOLDER = 4;
     // After the runs: placeholder count, then [start, end, widthUnit, heightUnit, align] and
@@ -76,10 +76,12 @@ final class KilnText {
     }
 
     private static final class GlyphKey {
-        final Font font; final int glyph, sizeQ, skewQ, scaleQ, strokeQ; final boolean bold;
+        final Font font; final int glyph, sizeQ, skewQ, scaleQ, strokeQ, miterQ, style; final boolean bold;
         GlyphKey(Font font, int glyph, Paint p, boolean bold) {
             this.font = font; this.glyph = glyph; this.bold = bold;
             this.strokeQ = p.getStyle() == Paint.Style.FILL ? 0 : Math.round(p.getStrokeWidth() * 64);
+            this.miterQ = p.getStyle() == Paint.Style.STROKE ? Math.round(p.getStrokeMiter() * 64) : 0;
+            this.style = p.getStyle().ordinal();
             sizeQ = Math.round(p.getTextSize() * 4);
             skewQ = Math.round(p.getTextSkewX() * 100);
             scaleQ = Math.round(p.getTextScaleX() * 100);
@@ -87,9 +89,9 @@ final class KilnText {
         @Override public boolean equals(Object o) {
             if (!(o instanceof GlyphKey)) return false;
             GlyphKey k = (GlyphKey) o;
-            return glyph == k.glyph && sizeQ == k.sizeQ && skewQ == k.skewQ && scaleQ == k.scaleQ && strokeQ == k.strokeQ && bold == k.bold && font.equals(k.font);
+            return glyph == k.glyph && sizeQ == k.sizeQ && skewQ == k.skewQ && scaleQ == k.scaleQ && strokeQ == k.strokeQ && miterQ == k.miterQ && style == k.style && bold == k.bold && font.equals(k.font);
         }
-        @Override public int hashCode() { return Objects.hash(font, glyph, sizeQ, skewQ, scaleQ, strokeQ, bold); }
+        @Override public int hashCode() { return Objects.hash(font, glyph, sizeQ, skewQ, scaleQ, strokeQ, miterQ, style, bold); }
     }
 
     /** One resolved run: a paint and what drawing needs beyond it. */
@@ -164,6 +166,12 @@ final class KilnText {
         else if (!Float.isNaN(lsPx) && p.getTextSize() > 0) p.setLetterSpacing(lsPx / p.getTextSize());
         p.setTextScaleX(floats[fo + 4]);
         p.setTextSkewX(floats[fo + 5]);
+        // TextPaint.setDrawStyle: the letters' outlines.
+        if (floats[fo + 6] >= 0) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(floats[fo + 6]);
+            p.setStrokeMiter(floats[fo + 7]);
+        }
         if (!strs[so + 2].isEmpty()) p.setFontFeatureSettings(strs[so + 2]);
         if (!strs[so + 3].isEmpty()) p.setTextLocales(LocaleList.forLanguageTags(strs[so + 3]));
         // BaselineShiftSpan: a multiple of the ascent (negative is up).
@@ -786,16 +794,19 @@ final class KilnText {
         glyphPaint.setFakeBoldText(fakeBold);
         // DrawTextFunctor's simplifyPaint for the outline: stroke and fill, width
         // max(kHighContrastTextBorderWidth, kHighContrastTextBorderWidthFactor x size), round joins.
-        final float strokeWidth = stroked ? Math.max(4.0f, 0.2f * paint.getTextSize()) : 0;
-        glyphPaint.setStyle(stroked ? Paint.Style.FILL_AND_STROKE : Paint.Style.FILL);
+        // A run's own stroke is drawn as it is; under high contrast its letters are filled.
+        final boolean outlined = !outline && paint.getStyle() == Paint.Style.STROKE;
+        final float strokeWidth = stroked ? Math.max(4.0f, 0.2f * paint.getTextSize()) : outlined ? paint.getStrokeWidth() : 0;
+        glyphPaint.setStyle(stroked ? Paint.Style.FILL_AND_STROKE : outlined ? Paint.Style.STROKE : Paint.Style.FILL);
+        glyphPaint.setStrokeMiter(outlined ? paint.getStrokeMiter() : 4);
         glyphPaint.setStrokeWidth(strokeWidth);
         glyphPaint.setStrokeJoin(stroked ? Paint.Join.ROUND : Paint.Join.MITER);
         GlyphKey key = new GlyphKey(font, glyph, glyphPaint, fakeBold);
         if (slots.containsKey(key)) return slots.get(key);
         font.getGlyphBounds(glyph, glyphPaint, bounds);
         // Fake bold strokes outside the outline; skew is not in the bounds on every release; a
-        // stroked glyph reaches half its stroke beyond them.
-        final int pad = 1 + (fakeBold ? (int) Math.ceil(paint.getTextSize() / 24) : 0) + (int) Math.ceil(strokeWidth / 2);
+        // stroked glyph reaches half its stroke beyond them, further at a sharp corner.
+        final int pad = 1 + (fakeBold ? (int) Math.ceil(paint.getTextSize() / 24) : 0) + (int) Math.ceil(strokeWidth / 2 * (outlined ? Math.max(1, paint.getStrokeMiter()) : 1));
         final float skewPad = Math.abs(glyphPaint.getTextSkewX()) * Math.max(Math.abs(bounds.top), Math.abs(bounds.bottom));
         final int left = (int) Math.floor(bounds.left - skewPad) - pad, top = (int) Math.floor(bounds.top) - pad;
         final int w = (int) Math.ceil(bounds.right + skewPad) + pad - left, h = (int) Math.ceil(bounds.bottom) + pad - top;

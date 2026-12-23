@@ -75,13 +75,11 @@ namespace kiln::media {
         std::string uri;
         std::string mimeType;   // a hint, for a URI without an extension (application/x-mpegURL ...)
         MediaMetadata mediaMetadata;
-        // Plays only part of the media.
+        // Plays only part of the media. A live stream's positions count from the start of its
+        // window, which moves on (Media3's relativeToLiveWindow).
         struct ClippingConfiguration {
             std::int64_t startPositionMs = 0;
             std::int64_t endPositionMs = kTimeEndOfSource;   // to the end
-            bool relativeToLiveWindow = false;
-            bool relativeToDefaultPosition = false;
-            bool startsAtKeyFrame = false;   // start at the key frame before the start (no decoding from it)
             bool operator==(const ClippingConfiguration&) const = default;
         } clippingConfiguration;
         // How the app found it (MediaItem.RequestMetadata), handed to sessions.

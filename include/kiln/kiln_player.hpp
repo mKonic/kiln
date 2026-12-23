@@ -198,9 +198,6 @@ namespace kpp {
     public:
         MediaItemClippingConfiguration& start_position_ms(int64_t v) { m_C.start_position_ms = v; return *this; }
         MediaItemClippingConfiguration& end_position_ms(int64_t v) { m_C.end_position_ms = v; return *this; }
-        MediaItemClippingConfiguration& relative_to_live_window(bool v) { m_C.relative_to_live_window = v; return *this; }
-        MediaItemClippingConfiguration& relative_to_default_position(bool v) { m_C.relative_to_default_position = v; return *this; }
-        MediaItemClippingConfiguration& starts_at_key_frame(bool v) { m_C.starts_at_key_frame = v; return *this; }
     };
     class MediaItemSubtitleConfiguration : public Builder<kiln_media_item_subtitle_configuration, kiln_media_item_subtitle_configuration_init> {
     public:

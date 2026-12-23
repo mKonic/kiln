@@ -511,6 +511,7 @@ namespace kiln::foundation {
         for (const auto& info : layout.Paragraphs().Paragraphs()) {
             const text::Paragraph& p = *info.paragraph;
             const ParagraphData& d = p.Data();
+            const ParagraphData& glyphs = p.DataDrawn(base.drawStyle);
             const auto runs = p.RunStyles();
             const Offset origin{ 0, info.top };
             auto runAt = [&](int i) -> const SpanStyle& { static const SpanStyle none; return i >= 0 && std::size_t(i) < runs.size() ? runs[std::size_t(i)] : none; };
@@ -610,15 +611,15 @@ namespace kiln::foundation {
                 if (sigma > 0) {
                     const float pad = sigma * 3;
                     s.BeginLayer({ -pad, origin.y - pad, p.Width() + pad, origin.y + d.height + pad }, 1);
-                    s.DrawParagraph(d, origin, Color::Transparent(), only);
+                    s.DrawParagraph(glyphs, origin, Color::Transparent(), only);
                     s.EndLayerEffects({ { sigma, sigma, true } }, sh->offset);
                 } else {
-                    s.DrawParagraph(d, { origin.x + sh->offset.x, origin.y + sh->offset.y }, Color::Transparent(), only);
+                    s.DrawParagraph(glyphs, { origin.x + sh->offset.x, origin.y + sh->offset.y }, Color::Transparent(), only);
                 }
             }
 
             // Glyphs in solid colours.
-            s.DrawParagraph(d, origin, Color::Transparent(), colors);
+            s.DrawParagraph(glyphs, origin, Color::Transparent(), colors);
 
             // Underlines and strikethroughs of the runs `color` gives one for.
             const auto decorate = [&](const kiln::Function<std::optional<Color>(int run)>& color) {
@@ -654,7 +655,7 @@ namespace kiln::foundation {
                 if (!first) continue;
                 const ui::Rect bounds{ 0, origin.y, p.Width(), origin.y + d.height };
                 s.BeginLayer(bounds, 1);
-                s.DrawParagraph(d, origin, Color::Transparent(), mask);
+                s.DrawParagraph(glyphs, origin, Color::Transparent(), mask);
                 decorate([&](int run) { return run >= 0 && std::size_t(run) < mask.size() && mask[std::size_t(run)].Alpha() > 0 ? std::optional(mask[std::size_t(run)]) : std::nullopt; });
                 s.Save();
                 s.SetBlendMode(gfx::BlendMode::SrcIn);

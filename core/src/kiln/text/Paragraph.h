@@ -75,6 +75,9 @@ namespace kiln::text {
         Paragraph& operator=(const Paragraph&) = delete;
 
         const ParagraphData& Data() const { return m_Data; }
+        // The same with the glyphs filled or outlined as a style given at drawing asks (it changes
+        // no geometry, so a layout may be drawn with another one than it was made with).
+        const ParagraphData& DataDrawn(const std::optional<DrawStyle>& base) const;
         const ParagraphRequest& Request() const { return m_Request; }
         std::span<const SpanStyle> RunStyles() const { return m_RunStyles; }
         float Width() const { return m_Width; }
@@ -103,6 +106,8 @@ namespace kiln::text {
         ParagraphRequest m_Request;
         std::vector<SpanStyle> m_RunStyles;
         ParagraphData m_Data;
+        struct Restyled { ParagraphRequest request; ParagraphData data; };
+        mutable std::unique_ptr<Restyled> m_Restyled;   // the last other draw style
         float m_Width;
         int m_Length;
     };

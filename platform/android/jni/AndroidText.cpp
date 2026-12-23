@@ -22,7 +22,7 @@ namespace kiln::android {
 
     // Request and result layouts (mirror KilnText.java).
     namespace {
-        constexpr int kParagraphInts = 14, kRunInts = 8, kParagraphFloats = 6, kRunFloats = 6, kRunStrings = 5;
+        constexpr int kParagraphInts = 14, kRunInts = 8, kParagraphFloats = 6, kRunFloats = 8, kRunStrings = 5;
         constexpr int kHeader = 12, kGlyph = 11, kLine = 14, kSegment = 5, kMetrics = 4, kPlaceholder = 4;
         constexpr int kPlaceholderInts = 5, kPlaceholderFloats = 2;
     }
@@ -138,6 +138,8 @@ namespace kiln::android {
             fl[3] = run.baselineShift;
             fl[4] = run.scaleX;
             fl[5] = run.skewX;
+            fl[6] = run.stroke ? std::max(run.strokeWidth, 0.0f) : -1;   // -1: filled
+            fl[7] = run.strokeMiter;
             // A FontFamily's fallback chain (KilnText.resolveChain): the requested weight and
             // slant, then each font's kind, strategy, weight, slant, fakery, name, variation.
             std::string chain;
