@@ -114,7 +114,7 @@ namespace kiln::foundation {
         static SurfaceGeometrySpec Convex(ShapePtr shape, Dp thickness, Dp bevelWidth) { return { Kind::Convex, std::move(shape), thickness, bevelWidth }; }
         static SurfaceGeometrySpec Concave(ShapePtr shape, Dp thickness, Dp bevelWidth) { return { Kind::Concave, std::move(shape), thickness, bevelWidth }; }
         bool operator==(const SurfaceGeometrySpec& o) const {
-            return kind == o.kind && shape == o.shape && thickness.value == o.thickness.value && bevelWidth.value == o.bevelWidth.value;
+            return kind == o.kind && gfx::Same(shape, o.shape) && thickness.value == o.thickness.value && bevelWidth.value == o.bevelWidth.value;
         }
     };
 

@@ -1038,6 +1038,7 @@ namespace kiln::ui {
     void DrawScope::DrawLighting(Rect rect, std::vector<float> uniforms) {
         auto cmd = RecordDrawCommand([&] { return [rect, uniforms](DrawScope& d) { d.DrawLighting(rect, uniforms); }; });
         if (cmd) return;
+        if (auto* probe = detail::DrawInspection::current) probe->Lighting(m_State.m, rect, uniforms);
         constexpr std::size_t kRow = 24;
         if (!m_Target.quads || !m_Target.filters || m_State.alpha <= 0 || uniforms.size() < 2 * kRow || uniforms.size() % kRow) return;
         uniforms[kRow + 2] = m_State.alpha;

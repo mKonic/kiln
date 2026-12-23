@@ -130,7 +130,7 @@ namespace kiln::material3 {
             ShapePtr resolvedShape;
             anim::SpecPtr colorSpec, widthSpec;
             bool operator==(const IndicatorParams& o) const {
-                return enabled == o.enabled && isError == o.isError && source == o.source && colors == o.colors && shape == o.shape &&
+                return enabled == o.enabled && isError == o.isError && source == o.source && colors == o.colors && gfx::Same(shape, o.shape) &&
                        focusedWidth == o.focusedWidth && unfocusedWidth == o.unfocusedWidth && resolvedColors == o.resolvedColors;
             }
         };
@@ -202,7 +202,7 @@ namespace kiln::material3 {
             std::optional<Dp> focusedBorder, unfocusedBorder;   // both unset: no border
             anim::SpecPtr effectsSpec, spatialSpec;
             bool operator==(const ContainerParams& o) const {
-                return enabled == o.enabled && isError == o.isError && source == o.source && colors == o.colors && shape == o.shape &&
+                return enabled == o.enabled && isError == o.isError && source == o.source && colors == o.colors && gfx::Same(shape, o.shape) &&
                        focusedBorder == o.focusedBorder && unfocusedBorder == o.unfocusedBorder;
             }
         };

@@ -16,6 +16,7 @@ namespace kiln::ui::detail {
         virtual void Image(const gfx::Matrix&, Rect, const gfx::ImageBitmap&, gfx::FilterQuality) {}
         virtual void Vertices(const gfx::Matrix&, const gfx::Vertices&, const gfx::Brush&, gfx::BlendMode) {}
         virtual void Backdrop(const gfx::Matrix&, Rect, const std::vector<DrawScope::LayerBlur>&, Offset) {}
+        virtual void Lighting(const gfx::Matrix&, Rect, const std::vector<float>&) {}
         virtual void Glass(const gfx::Matrix&, const std::vector<GlassPiece>&, const GlassOptics&) {}
         inline static thread_local DrawInspection* current = nullptr;
     };

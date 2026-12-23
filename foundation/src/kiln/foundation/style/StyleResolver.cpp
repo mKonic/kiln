@@ -482,6 +482,7 @@ namespace kiln::foundation {
         ui::TraverseAncestors(*m_Node, m_Node->TraverseKey(), [&](ui::TraversableNode& t) {
             auto* n = dynamic_cast<StyleResolverNode*>(&t);
             if (!n) return true;
+            n->EnsureResolved();   // nothing may have read it yet
             return block(n->Resolver());
         });
     }

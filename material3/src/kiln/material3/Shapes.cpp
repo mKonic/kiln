@@ -31,18 +31,8 @@ namespace kiln::material3 {
         foundation::CornerSize CornerFull() { return foundation::CornerSize::Percent(100); }
     }
 
-    namespace {
-        bool Same(const CornerBasedShapePtr& a, const CornerBasedShapePtr& b) {
-            if (a == b) return true;
-            return a && b && a->Equals(*b);
-        }
-        bool Same(const foundation::ShapePtr& a, const foundation::ShapePtr& b) {
-            if (a == b) return true;
-            return a && b && a->Equals(*b);
-        }
-    }
-
     bool Shapes::operator==(const Shapes& o) const {
+        using gfx::Same;
         return Same(extraSmall, o.extraSmall) && Same(small, o.small) && Same(medium, o.medium) && Same(large, o.large) &&
                Same(extraLarge, o.extraLarge) && Same(largeIncreased, o.largeIncreased) &&
                Same(extraLargeIncreased, o.extraLargeIncreased) && Same(extraExtraLarge, o.extraExtraLarge) &&

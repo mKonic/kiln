@@ -68,7 +68,7 @@ namespace kiln::text {
         float alpha = NAN;
         DrawStyle drawStyle;
         bool operator==(const Bullet& o) const {
-            return shape == o.shape && width == o.width && height == o.height && padding == o.padding && brush == o.brush &&
+            return gfx::Same(shape, o.shape) && width == o.width && height == o.height && padding == o.padding && brush == o.brush &&
                    (alpha == o.alpha || (alpha != alpha && o.alpha != o.alpha)) && drawStyle == o.drawStyle;
         }
         static TextUnit DefaultIndentation() { return Em(1); }

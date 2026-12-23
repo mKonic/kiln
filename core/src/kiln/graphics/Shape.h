@@ -40,6 +40,9 @@ namespace kiln::gfx {
         virtual bool Equals(const Shape& other) const { return this == &other; }
     };
 
+    // Two shapes by what they are, not by which object: made anew each time content runs, they stay the same.
+    inline bool Same(const std::shared_ptr<const Shape>& a, const std::shared_ptr<const Shape>& b) { return a == b || (a && b && a->Equals(*b)); }
+
     // GenericShape { size, direction -> path }.
     class GenericShape final : public Shape {
     public:

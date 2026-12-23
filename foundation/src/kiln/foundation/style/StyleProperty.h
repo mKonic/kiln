@@ -165,7 +165,8 @@ namespace kiln::foundation {
             return std::any(Lerp(std::any_cast<const T&>(a), std::any_cast<const T&>(b), t));
         }
         bool EqualAny(const std::any& a, const std::any& b) const override {
-            if constexpr (std::equality_comparable<T>) return std::any_cast<const T&>(a) == std::any_cast<const T&>(b);
+            if constexpr (std::is_same_v<T, ShapePtr>) return gfx::Same(std::any_cast<const T&>(a), std::any_cast<const T&>(b));
+            else if constexpr (std::equality_comparable<T>) return std::any_cast<const T&>(a) == std::any_cast<const T&>(b);
             else return false;
         }
     private:

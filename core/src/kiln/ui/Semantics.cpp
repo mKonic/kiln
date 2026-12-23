@@ -186,7 +186,7 @@ namespace kiln::ui {
                imeAction == o.imeAction && selected == o.selected && toggleableState == o.toggleableState &&
                focused == o.focused && progressBarRangeInfo == o.progressBarRangeInfo && liveRegion == o.liveRegion &&
                traversalIndex == o.traversalIndex && testTagsAsResourceId == o.testTagsAsResourceId &&
-               accessibilityClassName == o.accessibilityClassName && shape == o.shape && bool(backgroundColor) == bool(o.backgroundColor) && selectableGroup == o.selectableGroup &&
+               accessibilityClassName == o.accessibilityClassName && gfx::Same(shape, o.shape) && bool(backgroundColor) == bool(o.backgroundColor) && selectableGroup == o.selectableGroup &&
                textSelection == o.textSelection && rangeEq(horizontalScrollAxisRange, o.horizontalScrollAxisRange) &&
                rangeEq(verticalScrollAxisRange, o.verticalScrollAxisRange) && collectionInfo == o.collectionInfo &&
                collectionItemInfo == o.collectionItemInfo && bool(onClick) == bool(o.onClick) && onClickLabel == o.onClickLabel &&
