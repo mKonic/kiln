@@ -309,7 +309,7 @@ TEST(FocusRestorerReturnsToTheLastFocusedChild) {
         Column(Modifier{}, [&] {
             Row(Modifier{}, [&] {
                 Item(focused, "a");
-                Row(FocusRestorer(Modifier{}), [&] { Item(focused, "b1"); Item(focused, "b2"); Item(focused, "b3"); });
+                Row(FocusGroup(FocusRestorer(Modifier{})), [&] { Item(focused, "b1"); Item(focused, "b2"); Item(focused, "b3"); });
             });
             Item(focused, "d");
         });
@@ -319,6 +319,36 @@ TEST(FocusRestorerReturnsToTheLastFocusedChild) {
     h.Key(keys::DpadDown); CHECK_EQ(focused, std::string("d"));    // leaves the group: b2 saved
     h.Key(keys::DpadUp); CHECK_EQ(focused, std::string("a"));
     h.Key(keys::DpadRight); CHECK_EQ(focused, std::string("b2"));  // not the nearest, b1
+}
+
+TEST(FocusRestorerRemembersThroughTheGroupAfterIt) {
+    Harness h;
+    std::string focused;
+    FocusRequester group, last, y;
+    h.Run([&] {
+        Column(Modifier{}, [&] {
+            Row(FocusGroup(FocusRestorer(FocusRequesterModifier(Modifier{}, group), &y)), [&] {
+                Item(focused, "x");
+                Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(50), Dp(50)), y), Focusability::Always,
+                              [&focused](FocusState s) { if (IsFocused(s)) focused = "y"; }));
+                // A group in it gives the focus back to its own child.
+                Row(FocusGroup(FocusRestorer(Modifier{})), [&] {
+                    Item(focused, "z1");
+                    Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(50), Dp(50)), last), Focusability::Always,
+                                  [&focused](FocusState s) { if (IsFocused(s)) focused = "z2"; }));
+                });
+            });
+            Item(focused, "d");
+        });
+    });
+    CHECK(group.RequestFocus());
+    CHECK_EQ(focused, std::string("y"));   // nothing remembered: the fallback
+    last.RequestFocus();
+    CHECK_EQ(focused, std::string("z2"));
+    h.Key(keys::DpadDown);
+    CHECK_EQ(focused, std::string("d"));
+    CHECK(group.RequestFocus());
+    CHECK_EQ(focused, std::string("z2"));
 }
 
 TEST(FocusOnEnterCanCancelAndOnExitRedirect) {
@@ -533,7 +563,7 @@ TEST(FocusRestorerSurvivesRecreation) {
         Column(Modifier{}, [&] {
             Row(Modifier{}, [&] {
                 Item(focused, "a");
-                Row(FocusRestorer(Modifier{}), [&] { Item(focused, "b1"); Item(focused, "b2"); Item(focused, "b3"); });
+                Row(FocusGroup(FocusRestorer(Modifier{})), [&] { Item(focused, "b1"); Item(focused, "b2"); Item(focused, "b3"); });
             });
             Item(focused, "d");
         });

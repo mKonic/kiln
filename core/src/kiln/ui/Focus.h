@@ -138,10 +138,9 @@ namespace kiln::ui {
         FocusProperties FetchFocusProperties() const;
         // The child FocusRequester.saveFocusedChild saved (its composite key hash).
         std::optional<std::uint64_t> savedFocusedChild;
-
-    protected:
-        // Properties the target sets on itself, after the modifiers above it (focusRestorer).
-        virtual void ApplyOwnFocusProperties(FocusProperties&) const {}
+        // Remembers the child with focus / focuses the remembered one again, or what it remembers itself.
+        bool SaveFocusedChild();
+        bool RestoreFocusedChild();
 
     private:
         friend class Owner;

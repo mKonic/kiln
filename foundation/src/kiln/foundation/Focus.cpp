@@ -100,60 +100,52 @@ namespace kiln::foundation {
             rt::SaveableStateRegistry* registry;   // LocalSaveableStateRegistry where it was composed
             bool operator==(const RestorerParams&) const = default;
         };
-        // FocusRestorerNode (saveFocusedChild on exit, restoreFocusedChild on enter), a
-        // never-focusable group. The child is remembered by its composite key hash, also in the
+        // FocusRestorerNode: not a target itself. The group after it saves its focused child on exit
+        // and restores it on enter. The child is remembered by its composite key hash, also in the
         // saveable registry ("pfc" + the group's hash), so it survives recreation.
-        struct RestorerNode final : FocusTargetNode {
+        struct RestorerNode final : ModifierNode, ui::FocusPropertiesModifier {
             RestorerParams params;
-            std::optional<std::uint64_t> savedHash;
             std::uint64_t providerId = 0;
             std::string providerKey;
             std::weak_ptr<const char> registryAlive;
-            explicit RestorerNode(RestorerParams p) : params(p) { focusability = Focusability::Never; }
+            explicit RestorerNode(RestorerParams p) : params(p) {}
             void OnParamsChanged() {}
-            void OnDetach() override { Unregister(); FocusTargetNode::OnDetach(); }
-            std::vector<FocusTargetNode*> Children() const {
-                ui::Owner* o = Owner() ? Owner()->GetOwner() : nullptr;
-                return o ? o->FocusChildrenOf(*this) : std::vector<FocusTargetNode*>{};
-            }
-            std::string Key() const { return "pfc" + std::to_string(Owner() ? Owner()->CompositeKeyHash() : 0); }
+            void OnDetach() override { Unregister(); }
+            FocusPropertiesModifier* AsFocusProperties() override { return this; }
+            static std::string KeyOf(const FocusTargetNode& t) { return "pfc" + std::to_string(t.Owner() ? t.Owner()->CompositeKeyHash() : 0); }
             void Unregister() {
                 if (providerId && params.registry && !registryAlive.expired()) params.registry->Unregister(providerKey, providerId);
                 providerId = 0;
             }
-            static std::uint64_t HashOf(const FocusTargetNode& c) { return c.Owner() ? c.Owner()->CompositeKeyHash() : 0; }
-            bool Save() {
-                for (FocusTargetNode* c : Children()) {
-                    if (!HasFocus(c->State())) continue;
-                    const std::uint64_t hash = HashOf(*c);
-                    savedHash = hash;
+            void Save() {
+                for (FocusTargetNode* t : ui::FocusTargetsBelow(*this)) {
+                    if (!t->SaveFocusedChild()) continue;
                     Unregister();
                     if (params.registry) {
-                        providerKey = Key();
+                        providerKey = KeyOf(*t);
                         registryAlive = params.registry->AliveToken();
-                        providerId = params.registry->RegisterProvider(providerKey, [hash] { return rt::SavedValue(std::int64_t(hash)); });
+                        providerId = params.registry->RegisterProvider(providerKey, [hash = *t->savedFocusedChild] { return rt::SavedValue(std::int64_t(hash)); });
                     }
-                    return true;
+                    return;
+                }
+            }
+            bool Restore() {
+                for (FocusTargetNode* t : ui::FocusTargetsBelow(*this)) {
+                    // After recreation the hash comes back from the registry.
+                    if (!t->savedFocusedChild && params.registry)
+                        if (auto v = params.registry->ConsumeRestored(KeyOf(*t)))
+                            if (auto* i = std::get_if<std::int64_t>(&v->v)) t->savedFocusedChild = std::uint64_t(*i);
+                    if (t->RestoreFocusedChild()) return true;
                 }
                 return false;
             }
-            bool Restore() {
-                // After recreation the hash comes back from the registry.
-                if (!savedHash && params.registry)
-                    if (auto v = params.registry->ConsumeRestored(Key()))
-                        if (auto* i = std::get_if<std::int64_t>(&v->v)) savedHash = std::uint64_t(*i);
-                if (!savedHash) return false;
-                for (FocusTargetNode* c : Children()) if (HashOf(*c) == *savedHash) return c->RequestFocus();
-                return false;
-            }
-            void ApplyOwnFocusProperties(ui::FocusProperties& p) const override {
-                auto* self = const_cast<RestorerNode*>(this);
-                p.onExit = [self](FocusEnterExitScope&) { self->Save(); };
-                p.onEnter = [self](FocusEnterExitScope& scope) {
+            void ApplyFocusProperties(ui::FocusProperties& p) override {
+                p.onExit = [this](FocusEnterExitScope&) { Save(); };
+                p.onEnter = [this](FocusEnterExitScope& scope) {
                     // Restoring requests focus, which redirects the change; otherwise the fallback.
-                    if (!self->Restore() && self->params.fallback) {
-                        if (self->params.fallback == ui::FocusProperties::Cancel()) scope.CancelFocusChange();
-                        else self->params.fallback->RequestFocus();
+                    if (!Restore() && params.fallback) {
+                        if (params.fallback == ui::FocusProperties::Cancel()) scope.CancelFocusChange();
+                        else params.fallback->RequestFocus();
                     }
                 };
             }

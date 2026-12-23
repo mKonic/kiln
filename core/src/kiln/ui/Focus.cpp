@@ -58,7 +58,6 @@ namespace kiln::ui {
         }
     apply:
         for (auto it = found.rbegin(); it != found.rend(); ++it) (*it)->ApplyFocusProperties(props);
-        ApplyOwnFocusProperties(props);
         return props;
     }
 
@@ -100,22 +99,24 @@ namespace kiln::ui {
         }
     }
 
-    bool FocusRequester::SaveFocusedChild() {
-        return FindFocusTarget([](FocusTargetNode& t) {
-            if (!HasFocus(t.State())) return false;
-            for (FocusTargetNode* c : ChildrenOf(t))
-                if (HasFocus(c->State())) { t.savedFocusedChild = HashOf(*c); return true; }
-            return false;
-        });
+    bool FocusTargetNode::SaveFocusedChild() {
+        if (!HasFocus(State())) return false;
+        for (FocusTargetNode* c : ChildrenOf(*this))
+            if (HasFocus(c->State())) { savedFocusedChild = HashOf(*c); return true; }
+        return false;
     }
-
+    bool FocusTargetNode::RestoreFocusedChild() {
+        if (!savedFocusedChild) return false;
+        for (FocusTargetNode* c : ChildrenOf(*this))
+            // Not what a group would choose for itself: only one that takes focus, or remembers a child.
+            if (HashOf(*c) == *savedFocusedChild) return c->RestoreFocusedChild() || (c->CanFocus() && c->RequestFocus());
+        return false;
+    }
+    bool FocusRequester::SaveFocusedChild() {
+        return FindFocusTarget([](FocusTargetNode& t) { return t.SaveFocusedChild(); });
+    }
     bool FocusRequester::RestoreFocusedChild() {
-        return FindFocusTarget([](FocusTargetNode& t) {
-            if (!t.savedFocusedChild) return false;
-            for (FocusTargetNode* c : ChildrenOf(t))
-                if (HashOf(*c) == *t.savedFocusedChild) return c->RequestFocus();
-            return false;
-        });
+        return FindFocusTarget([](FocusTargetNode& t) { return t.RestoreFocusedChild(); });
     }
 
     void InvalidateFocusProperties(const ModifierNode& node) {
