@@ -72,11 +72,11 @@ namespace kiln::foundation {
     // Content for a picture that loads.
     class LoadedImageScope {
     public:
-        explicit LoadedImageScope(const SubcomposeAsyncImageScope& s) : m_S(s) {}
+        explicit LoadedImageScope(SubcomposeAsyncImageScope s) : m_S(std::move(s)) {}
         LoadedImage Image() const;
         KILN_INTERNAL const SubcomposeAsyncImageScope& Get() const { return m_S; }
     private:
-        const SubcomposeAsyncImageScope& m_S;
+        SubcomposeAsyncImageScope m_S;   // its own: content inside the content may use it later
     };
 
     // AsyncImage for a load of its own.

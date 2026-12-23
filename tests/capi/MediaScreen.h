@@ -157,6 +157,12 @@ inline void CheckMediaScreens(void (*content)(int part)) {
         becomes(r, "good", "loaded 4 x 2");
         becomes(r, "bad", "failed");
         CHECK_EQ(count(r, "picture"), 1);
+        for (int i = 0; i < 2; ++i) {
+            click(r, "late");
+            CHECK_EQ(count(r, "late picture"), 1);
+            click(r, "late");
+            CHECK_EQ(count(r, "late picture"), 0);
+        }
         CHECK_EQ(count(r, "plain"), 1);
         becomes(r, "states", "loading, success, ");
         click(r, "load");

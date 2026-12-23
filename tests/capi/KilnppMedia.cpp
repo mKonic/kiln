@@ -115,7 +115,14 @@ namespace {
             kpp::async_image_content().load(kpp::ImageLoad().model(model)).size(40).content([=](kpp::LoadedImageScope scope) {
                 const auto image = scope.image();
                 switch (image.state()) {
-                    case KILN_IMAGE_LOAD_STATE_SUCCESS: kpp::async_image_of(scope).test_tag("picture"); label("loaded " + size_of(image.bitmap()), tag); break;
+                    case KILN_IMAGE_LOAD_STATE_SUCCESS: kpp::async_image_of(scope).test_tag("picture"); label("loaded " + size_of(image.bitmap()), tag);
+                        // Content inside, which runs again without the content that was given the scope.
+                        kpp::row().content([=] {
+                            const auto late = kpp::remember_state(false);
+                            button("late", [=] { late.set(!late.get()); });
+                            if (late.get()) kpp::async_image_of(scope).test_tag("late picture");
+                        });
+                        break;
                     case KILN_IMAGE_LOAD_STATE_FAILED: label("failed", tag); break;
                     default: label("loading", tag);
                 }

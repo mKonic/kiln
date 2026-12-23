@@ -107,6 +107,12 @@ fn pictures() {
                     async_image_of(scope).test_tag("picture");
                     let b = image.bitmap().unwrap();
                     label(format!("loaded {} x {}", b.width(), b.height()), tag);
+                    // Content inside, which runs again without the content that was given the scope.
+                    row().content(move || {
+                        let late = remember_state(false);
+                        button("late", move || late.set(!late.get()));
+                        if late.get() { async_image_of(scope).test_tag("late picture"); }
+                    });
                 }
                 ImageLoadState::Failed => label("failed", tag),
                 _ => label("loading", tag),
