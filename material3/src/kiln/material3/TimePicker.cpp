@@ -150,8 +150,10 @@ namespace kiln::material3 {
     }
 
     std::shared_ptr<TimePickerState> RememberTimePickerState(int initialHour, int initialMinute, std::optional<bool> is24Hour, rt::Key key) {
-        auto& c = *rt::Composition::Current();
-        const bool is24 = is24Hour.value_or(c.Read(ui::LocalIs24HourFormat));
+        return RememberTimePickerState(initialHour, initialMinute, is24Hour.value_or(rt::Composition::Current()->Read(ui::LocalIs24HourFormat)), Sel::Hour, key);
+    }
+
+    std::shared_ptr<TimePickerState> RememberTimePickerState(int initialHour, int initialMinute, bool is24, Sel initialSelection, rt::Key key) {
         // [hour, minute, is24hour, selection].
         auto saver = rt::ListSaver<std::shared_ptr<TimePickerState>>(
             [](const std::shared_ptr<TimePickerState>& s) {
@@ -168,7 +170,7 @@ namespace kiln::material3 {
                 const Sel selection = l.size() > 3 && rt::SavedInteger(l[3], int(Sel::Minute), int(Sel::Minute)) ? Sel::Minute : Sel::Hour;
                 return MakeTimePickerState(int(*hour), int(*minute), *is24, selection);
             });
-        return rt::RememberSaveable<std::shared_ptr<TimePickerState>>([&] { return MakeTimePickerState(initialHour, initialMinute, is24); }, saver, {}, key);
+        return rt::RememberSaveable<std::shared_ptr<TimePickerState>>([&] { return MakeTimePickerState(initialHour, initialMinute, is24, initialSelection); }, saver, {}, key);
     }
 
     namespace internal {

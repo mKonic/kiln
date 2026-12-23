@@ -286,6 +286,44 @@ __kiln_callback!(sys::kiln_fn_constraints, (c: *const sys::kiln_constraints) -> 
 __kiln_callback!(sys::kiln_fn_view_factory, (env: *mut ::std::ffi::c_void, context: *mut ::std::ffi::c_void) -> *mut ::std::ffi::c_void);
 __kiln_callback!(sys::kiln_fn_view, (env: *mut ::std::ffi::c_void, view: *mut ::std::ffi::c_void) -> ());
 
+/// A callback that kiln made, as `m3::text_field_decorator` gives: for a setting that takes such a
+/// callback, or to call. It goes with this, or with what it was given to.
+pub struct GivenCallback<C: elements::CCallback>(pub(crate) C);
+impl<C: elements::CCallback> IntoCallback<C> for GivenCallback<C> {
+    fn into_callback(self) -> C { std::mem::ManuallyDrop::new(self).0 }
+}
+impl<C: elements::CCallback> Drop for GivenCallback<C> {
+    fn drop(&mut self) { self.0.release() }
+}
+impl GivenCallback<sys::kiln_fn_fn> {
+    /// Shows it, with `content` inside: the content that a `decorator` closure is given, or your own.
+    pub fn show(&self, content: impl IntoCallback<sys::kiln_fn>) {
+        let content = content.into_callback();
+        match self.0.call {
+            Some(call) => unsafe { call(self.0.user, content) },
+            None => drop(GivenCallback(content)),
+        }
+    }
+}
+macro_rules! given_of {
+    ($($c:ident($($a:ident: $t:ty),*) -> $r:ty;)*) => { $(
+        impl GivenCallback<sys::$c> {
+            /// What it answers for these.
+            pub fn of(&self, $($a: $t),*) -> $r { self.0.call.map_or_else(Default::default, |call| unsafe { call(self.0.user, $($a),*) }) }
+        }
+    )* };
+}
+given_of! {
+    kiln_fn_float_to_float(x: f32) -> f32;
+    kiln_m3_fn_float_to_dp(x: f32) -> f32;
+    kiln_m3_fn_float_to_color(x: f32) -> sys::kiln_color;
+    kiln_m3_fn_int_int_to_int(a: i32, b: i32) -> i32;
+}
+/// What a `decorator` closure is given can be handed on.
+impl IntoCallback<sys::kiln_fn> for sys::kiln_fn {
+    fn into_callback(self) -> sys::kiln_fn { self }
+}
+
 /// No callback.
 pub fn none<C: Default>() -> C { C::default() }
 
@@ -372,8 +410,8 @@ pub fn set_content(app: *mut sys::kiln_app, content: impl IntoCallback<sys::kiln
 
 // --- Modifiers ------------------------------------------------------------------------------
 
-/// Settings kept apart from an element, to give to one with [`Chain::modifier`]. Valid inside the
-/// content call that made them.
+/// Settings kept apart from an element, to give to one with [`Chain::modifier`]. Good for the
+/// content that made them and all content inside it.
 #[derive(Clone, Copy)]
 pub struct Modifier(*mut sys::kiln_modifier);
 

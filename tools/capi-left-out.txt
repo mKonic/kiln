@@ -146,6 +146,7 @@ kiln_camera_extension_of returns NULL for a mode the device does not offer.
 The state constructors are the ones used by kiln_m3_remember_*_state, which manage their lifetime.
     material3/material3/PullToRefresh.h: MakePullToRefreshState
     material3/material3/Tooltip.h: MakeTooltipState
+    material3/material3/TimePicker.h: MakeTimePickerState
 
 The camera's own working out: sizes, profiles, crops, requests. Apps set the options in
 kiln_camera.h and read what was chosen.

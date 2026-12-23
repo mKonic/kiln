@@ -14,6 +14,7 @@
 
 #include "kiln/runtime/State.h"
 #include <kiln/Function.h>
+#include "kiln/Internal.h"
 #include "kiln/runtime/Task.h"
 
 #include <any>
@@ -174,6 +175,8 @@ namespace kiln::rt {
         Keys m_Memo;
         bool m_HasMemo = false;
         std::vector<Group> m_Groups;
+        // Composition::Lend: from this run, and from the one before it.
+        std::shared_ptr<void> m_Lent, m_LentBefore;
         int m_Depth = 0;
         std::uint64_t m_CompositeKey = 0;
         bool m_Invalid = true;
@@ -307,6 +310,10 @@ namespace kiln::rt {
         void ReusableContentHost(bool active, const kiln::Function<void()>& content, Key key = {}) {
             Section([&] { if (active) content(); }, key);
         }
+        // A place for what the bindings lend to the content that is running. It stays while the content does,
+        // and once more after the content ran again: content below it may still be the earlier one until
+        // it is measured. Null outside content.
+        KILN_INTERNAL std::shared_ptr<void>* Lent() { return m_Content ? &m_Content->m_Lent : nullptr; }
         // remember { mutableStateOf(v) }
         template<typename T>
         State<T>& RememberState(T initial, Key key = {}) { return RememberNew<State<T>>({}, key, std::move(initial)); }
@@ -460,6 +467,7 @@ namespace kiln::rt {
         void ComposeAgain(Scope& scope);
         void Reload(Scope& scope, const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
         void ApplyNodeChanges();
+        void RerunContent();
         void RunEffects();
         void ClearComposition();
         void DiscardFailedComposition();
@@ -479,6 +487,8 @@ namespace kiln::rt {
         };
         std::vector<Frame> m_Stack;
         Scope* m_Current = nullptr;
+        Scope* m_Content = nullptr;            // the restartable one around m_Current
+        std::vector<std::shared_ptr<void>> m_LentDone;   // freed after the disposers and effects ran
         Scope* m_ParentContext = nullptr;
         std::shared_ptr<const EffectContext> m_EffectContext;
         std::shared_ptr<const FrameGate> m_FrameGate, m_InheritedGate;

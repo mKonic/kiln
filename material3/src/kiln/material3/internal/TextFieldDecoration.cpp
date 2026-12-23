@@ -30,7 +30,7 @@ namespace kiln::material3::internal {
         // Decoration: the content colour and the text style merged over the current one.
         void Decoration(Color contentColor, const text::TextStyle* style, const kiln::Function<void()>& content) {
             auto& c = *rt::Composition::Current();
-            c.Provide(LocalContentColor, contentColor, [=] {
+            c.Provide(LocalContentColor, contentColor, [style = style ? std::optional(*style) : std::nullopt, content] {
                 if (style) ProvideTextStyle(*style, content);
                 else content();
             });
@@ -148,7 +148,7 @@ namespace kiln::material3::internal {
                     text::TextStyle style = text::Lerp(bodyLarge, bodySmall, labelProgress());
                     if (labelTextStyleColor) style.span.color = *labelTextStyleColor;
                     TextFieldLabelScope scope{ labelProgress };
-                    Decoration(labelContentColor, &style, [&] { label(scope); });
+                    Decoration(labelContentColor, &style, [label, scope] { label(scope); });
                 });
             };
         }
@@ -166,7 +166,7 @@ namespace kiln::material3::internal {
             const Color color = colors.PlaceholderColor(enabled, isError, isFocused);
             const auto placeholder = slots.placeholder;
             decoratedPlaceholder = [placeholder, color, bodyLarge](Modifier m) {
-                Box(m, Alignment::TopStart(), false, [&] { Decoration(color, &bodyLarge, placeholder); });
+                Box(m, Alignment::TopStart(), false, [=] { Decoration(color, &bodyLarge, placeholder); });
             };
         }
         const bool showAffix = (slots.prefix || slots.suffix) && showAffixState->Get();

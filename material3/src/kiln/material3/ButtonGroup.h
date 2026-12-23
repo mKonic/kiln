@@ -7,6 +7,7 @@
 
 #include "kiln/foundation/Arrangement.h"
 #include <kiln/Function.h>
+#include "kiln/LongLived.h"
 #include "kiln/foundation/Interaction.h"
 #include "kiln/material3/IconButton.h"
 #include "kiln/material3/ToggleButton.h"
@@ -20,7 +21,7 @@
 namespace kiln::material3 {
 
     // ButtonGroupMenuState: whether the overflow menu shows.
-    class ButtonGroupMenuState {
+    class ButtonGroupMenuState : public LongLived {
     public:
         explicit ButtonGroupMenuState(bool initialIsShowing = false) : m_Showing(initialIsShowing) {}
         bool IsShowing() const { return m_Showing.Get(); }   // observable

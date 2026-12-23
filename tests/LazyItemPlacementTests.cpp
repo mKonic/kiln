@@ -131,11 +131,11 @@ namespace {
                         else LazyColumn(Tag(m, nodes, kContainerTag), st, content, o);
                     });
                 };
-                auto themed = [&] {
+                auto themed = [&, body] {
                     if (rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
                     else body();
                 };
-                if (lookahead) foundation::LookaheadScope([&](ui::LookaheadScope&) { themed(); });
+                if (lookahead) foundation::LookaheadScope([&, themed](ui::LookaheadScope&) { themed(); });
                 else themed();
             });
             Pump();

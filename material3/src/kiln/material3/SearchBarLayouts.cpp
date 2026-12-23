@@ -87,14 +87,14 @@ namespace kiln::material3 {
         void CollapsedSearchBar(const std::shared_ptr<SearchBarState>& state, kiln::Function<void()> inputField, const ui::Modifier& modifier, ShapePtr shape,
                                 Color container, Color content, Dp tonal, Dp shadow) {
             const ui::Modifier m = RecordCollapsedBounds(modifier, state);
-            BlockPlatformTextInput([&] {
+            BlockPlatformTextInput([=] {
                 SurfaceOptions o;
-                o.shape = std::move(shape);
+                o.shape = shape;
                 o.color = container;
                 o.contentColor = content;
                 o.tonalElevation = tonal;
                 o.shadowElevation = shadow;
-                Surface(m, o, std::move(inputField));
+                Surface(m, o, inputField);
             });
         }
     }
@@ -145,7 +145,7 @@ namespace kiln::material3 {
                         auto& c = *rt::Composition::Current();
                         if (navigationIcon)
                             Box(Padding({}, PaddingValues{ internal::AppBarWithSearchHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
-                                [&] { c.Provide(LocalContentColor, colors.appBarNavigationIconColor, navigationIcon); });
+                                [&c, color = colors.appBarNavigationIconColor, navigationIcon] { c.Provide(LocalContentColor, color, navigationIcon); });
                         // Hidden while the full-screen bar shows (but not as it starts to expand: no flicker).
                         const bool visible = !state->expandsToFullScreen.Get() || !state->IsExpanded() || state->TargetValue() == SearchBarValue::Expanded;
                         Box(Alpha(Weight({}, 1), visible ? 1.0f : 0.0f), Alignment::TopStart(), false, [=] {
@@ -155,9 +155,9 @@ namespace kiln::material3 {
                             CollapsedSearchBar(state, inputField, bar, shape, searchBarColor, searchBarContent, transparent ? tonal : Dp(0), transparent ? shadow : Dp(0));
                         });
                         if (actions)
-                            Box(Padding({}, PaddingValues{ Dp(0), Dp(0), internal::AppBarWithSearchHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&] {
-                                c.Provide(LocalContentColor, colors.appBarActionIconColor,
-                                          [&] { Row({}, Arrangement::End(), ui::AlignmentV::CenterVertically(), actions); });
+                            Box(Padding({}, PaddingValues{ Dp(0), Dp(0), internal::AppBarWithSearchHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&c, color = colors.appBarActionIconColor, actions] {
+                                c.Provide(LocalContentColor, color,
+                                          [=] { Row({}, Arrangement::End(), ui::AlignmentV::CenterVertically(), actions); });
                             });
                     });
                 });
@@ -245,7 +245,7 @@ namespace kiln::material3 {
                     }
                     return false;
                 });
-                Box(box, Alignment::TopStart(), false, [&] { content(focus, back); });
+                Box(box, Alignment::TopStart(), false, [=] { content(focus, back); });
                 // The field takes focus on the first expansion only.
                 cc.LaunchedEffect(rt::Keys(0), [focus]() -> rt::Task<> { return RequestFocusTask(focus); });
                 const bool collapsing = state->TargetValue() == SearchBarValue::Collapsed;

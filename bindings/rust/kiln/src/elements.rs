@@ -691,7 +691,8 @@ impl TextField {
         put(&mut self.options.on_text_layout, c.into_callback());
         self
     }
-    /// Draws around the text: given the field's inner part, which it shows once by calling it.
+    /// Draws around the text: given the field's inner part, which goes as the `content` of what is around it.
+    /// [`crate::m3::text_field_decorator`] makes Material's.
     pub fn decorator(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.decorator, v.into_callback()); self }
     pub fn interaction_source(mut self, v: impl Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn scroll_state(mut self, v: ScrollState) -> Self { self.options.scroll_state = v.0; self }

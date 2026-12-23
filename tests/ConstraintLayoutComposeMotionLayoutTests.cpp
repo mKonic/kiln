@@ -167,7 +167,7 @@ TEST(ClMotionLayout_testCustomTextSize) {
     Content(t, [&] {
         // animateFloatAsState(if (animateToEnd) 1 else 0): the end of the animation is what is read.
         const float progress = animateToEnd.Get() ? 1.0f : 0.0f;
-        foundation::Column(Modifier{}, [&] {
+        foundation::Column(Modifier{}, [&, progress] {
             MotionLayout(RememberMotionScene(kCustomTextSizeScene), progress, SizeMod({}, Dp(200), Dp(200)), [](MotionLayoutScope& scope) {
                 const MotionLayoutScope::CustomProperties profilePicProperties = scope.GetCustomProperties("profile_pic");
                 Box(Background(LayoutTestId({}, "box"), Color::DarkGray()));

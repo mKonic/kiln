@@ -2,6 +2,7 @@
 #include "kiln/runtime/EffectContext.h"
 #include "kiln/Trace.h"
 
+#include <cstdlib>
 #include <optional>
 #include <kiln/Function.h>
 
@@ -66,6 +67,8 @@ namespace kiln::rt {
     Scope::~Scope() {
         m_Disposed = true;
         *m_Self = nullptr;
+        if (m_Lent) m_Composition->m_LentDone.push_back(std::move(m_Lent));
+        if (m_LentBefore) m_Composition->m_LentDone.push_back(std::move(m_LentBefore));
         m_Composition->m_Pending.erase(this);
         m_Composition->m_ChildrenDirty.erase(this);
     }
@@ -391,13 +394,16 @@ namespace kiln::rt {
         m_Stack.push_back(std::move(frame));
 
         Scope* outer = m_Current;
+        Scope* outerContent = m_Content;
         Composition* outerComposition = t_Current;
-        m_Current = &scope;
+        m_Current = m_Content = &scope;
         t_Current = this;
         struct Restore {
-            Composition& c; Scope* s; Composition* oc;
-            ~Restore() { c.m_Current = s; t_Current = oc; }
-        } restore{ *this, outer, outerComposition };
+            Composition& c; Scope *s, *content; Composition* oc;
+            ~Restore() { c.m_Current = s; c.m_Content = content; t_Current = oc; }
+        } restore{ *this, outer, outerContent, outerComposition };
+        if (scope.m_LentBefore) m_LentDone.push_back(std::move(scope.m_LentBefore));
+        scope.m_LentBefore = std::move(scope.m_Lent);
 
         scope.m_Invalid = false;
         ++scope.m_Runs;
@@ -504,6 +510,8 @@ namespace kiln::rt {
         scope.m_Provided.clear();
         scope.m_ComputedLocals.clear();
         scope.m_Content = nullptr;   // drops what the old content captured
+        if (scope.m_Lent) m_LentDone.push_back(std::move(scope.m_Lent));
+        if (scope.m_LentBefore) m_LentDone.push_back(std::move(scope.m_LentBefore));
         auto groups = std::move(scope.m_Groups);
         scope.m_Groups.clear();
         for (Group& g : groups) {
@@ -743,6 +751,8 @@ namespace kiln::rt {
     }
 
     void Composition::RunEffects() {
+        // What was lent goes last: an effect's cleanup may still use it.
+        const auto lent = std::exchange(m_LentDone, {});
         if (m_Disposers.empty() && m_Effects.empty() && m_SideEffects.empty() && m_DeadSlots.empty()) return;
         trace::Section section("Compose:sideeffects");
         EffectContext::Scope context(m_EffectContext);
@@ -770,6 +780,25 @@ namespace kiln::rt {
                 for (auto& e : sideEffects) e();
             });
         }
+    }
+
+    // KILN_RERUN_CONTENT, for the tests with the address sanitizer: runs each piece of content once more
+    // by itself, as a change to a state that only it reads does. Content that refers to a variable of the
+    // function that made it is then seen to, whether or not the test changes such a state.
+    void Composition::RerunContent() {
+        static const bool on = std::getenv("KILN_RERUN_CONTENT") != nullptr;
+        if (!on || !m_RootScope) return;
+        std::vector<std::pair<int, std::weak_ptr<Scope*>>> fresh;
+        const auto walk = [&](auto& self, Scope& scope) -> void {
+            if (scope.m_Content && scope.m_Runs == 1) fresh.emplace_back(scope.m_Depth, scope.m_Self);
+            for (Group& g : scope.m_Groups) if (g.scope) self(self, *g.scope);
+        };
+        walk(walk, *m_RootScope);
+        std::ranges::stable_sort(fresh, std::greater{}, [](const auto& f) { return f.first; });   // before its parent makes it anew
+        for (const auto& [depth, token] : fresh)
+            if (const auto alive = token.lock(); alive && *alive && (*alive)->m_Composition == this && !(*alive)->m_Disposed) RunScope(**alive);
+        ApplyNodeChanges();
+        RunEffects();
     }
 
     bool Composition::Recompose() try {
@@ -816,6 +845,7 @@ namespace kiln::rt {
         if (t_BatchDepth == 0) DisposeParked();
         ApplyNodeChanges();
         RunEffects();
+        if (recomposed) RerunContent();
         return recomposed;
     } catch (...) {
         if (!m_Stack.empty()) DiscardFailedComposition();

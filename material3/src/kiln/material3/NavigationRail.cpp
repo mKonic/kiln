@@ -145,7 +145,7 @@ namespace kiln::material3 {
             m = SizeIn(std::move(m), NavigationRailCollapsedTokens::NarrowContainerWidth, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified());
             m = Padding(std::move(m), Dp(0), internal::NavigationRailVerticalPadding);
             m = Semantics(SelectableGroup(std::move(m)), [](ui::SemanticsConfiguration& s) { s.isTraversalGroup = true; });
-            Column(m, Arrangement::SpacedBy(internal::NavigationRailVerticalPadding), AlignmentH::CenterHorizontally(), [&] {
+            Column(m, Arrangement::SpacedBy(internal::NavigationRailVerticalPadding), AlignmentH::CenterHorizontally(), [=] {
                 if (header) {
                     header();
                     Spacer(Height({}, internal::NavigationRailHeaderPadding));
@@ -167,7 +167,7 @@ namespace kiln::material3 {
             // With a label shown, accessibility services need not repeat the icon's description.
             const bool clearSemantics = hasLabel && (alwaysShowLabel || selected);
             Box(clearSemantics ? ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}) : ui::Modifier{}, Alignment::TopStart(), false,
-                [&] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); });
+                [=] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); });
         };
         const auto label = o.label;
         const auto styledLabel = [=] {

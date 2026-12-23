@@ -355,7 +355,7 @@ namespace kpp {
     };
 
     // Settings without an element, for a function that takes some: each setting gives a new
-    // Modifier. Valid inside the content call that built it, like kiln_modifier*.
+    // Modifier. Good for the content that built it and all content inside it, like kiln_modifier*.
     class [[nodiscard]] Modifier : public Chain<Modifier> {
     public:
         Modifier() = default;

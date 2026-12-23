@@ -158,7 +158,7 @@ namespace kiln::material3 {
         po.userScrollEnabled = enabled;
         po.flingBehavior = foundation::AsFlingBehavior(options.flingBehavior ? options.flingBehavior : ScrollFieldDefaults::flingBehavior(state));
         const anim::SpecPtr selectionSpec = options.selectionAnimationSpec ? options.selectionAnimationSpec : ScrollFieldDefaults::selectionAnimationSpec();
-        rt::Composition::Current()->Provide(internal::LocalSelectionAnimationSpec(), selectionSpec, [&] {
+        rt::Composition::Current()->Provide(internal::LocalSelectionAnimationSpec(), selectionSpec, [=] {
             VerticalPager(m, *pager, [=](int page) {
                 const int index = page % st->ItemCount();
                 const bool selected = pager->CurrentPage() == page;

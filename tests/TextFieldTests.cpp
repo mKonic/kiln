@@ -312,7 +312,7 @@ TEST(TextFieldCancelsPressOnPointerCancelAndSourceReplacement) {
     h.comp.SetContent([&] {
         auto options = Style20();
         options.interactionSource = swapped.Get() ? second : first;
-        Column({}, [&] { BasicTextField(text, {}, options); });
+        Column({}, [&, options] { BasicTextField(text, {}, options); });
     });
     h.Pump();
     auto send = [&](bool down) {

@@ -221,6 +221,42 @@ TEST(CApiContentRecomposesOnStateAndDropsCallbacks) {
     CHECK_EQ(capi_live_callbacks, 0);
 }
 
+TEST(CApiSettingsLastAsLongAsTheContentThatMadeThem) {
+    static int live, outerRuns;
+    static kiln_state_i64 *outer, *inner;
+    live = outerRuns = 0;
+    {
+        Harness h;
+        h.Run([](void*) {
+            outer = kiln_remember_state_i64(KILN_HERE, 0);
+            inner = kiln_remember_state_i64(KILN_HERE, 0);
+            kiln_column(KILN_HERE, NULL, NULL, KILN_FN([](void*) {
+                kiln_state_i64_value(outer);
+                ++outerRuns;
+                ++live;
+                kiln_modifier* styled = kiln_mod_clickable(kiln_mod_test_tag(NULL, "styled"), true, kiln_fn{ [](void*) {}, nullptr, [](void*) { --live; } });
+                kiln_row(KILN_HERE, NULL, NULL, KILN_FN([](void* m) {
+                    if (kiln_state_i64_value(inner)) kiln_basic_text(KILN_HERE, "Later", static_cast<kiln_modifier*>(m), NULL, NULL);
+                }, styled));
+            }, NULL));
+        });
+        CHECK(!h.Has("styled"));
+        kiln_state_i64_set(inner, 1);   // the row runs alone, long after the column returned
+        h.Pump();
+        CHECK(h.Has("styled"));
+        CHECK_EQ(outerRuns, 1);
+        // The ones of earlier runs go.
+        for (int i = 1; i <= 10; ++i) {
+            kiln_state_i64_set(outer, i);
+            h.Pump();
+        }
+        CHECK_EQ(outerRuns, 11);
+        CHECK(h.Has("styled"));
+        CHECK(live <= 2);
+    }
+    CHECK_EQ(live, 0);
+}
+
 TEST(CApiLazyColumnComposesOnlyVisibleItems) {
     capi_items_composed = 0;
     Harness h;
@@ -295,9 +331,9 @@ TEST(CApiTextFieldDecoratorsComposeTheInnerFieldAndOwnTheContainer) {
                 CHECK(decorator.call && decorator.drop);
                 if (decorator.call) {
                     decorator.call(decorator.user, KILN_FN([](void* p) {
-                        const bool isOutlined = *static_cast<bool*>(p);
+                        const bool isOutlined = p != nullptr;
                         kiln_basic_text(KILN_HERE, "Inner", kiln_mod_test_tag(nullptr, isOutlined ? "outlined" : "filled"), nullptr, nullptr);
-                    }, &outlined));
+                    }, outlined ? &containerDrops : nullptr));
                 }
                 if (decorator.drop) decorator.drop(decorator.user);
             }
@@ -924,7 +960,8 @@ TEST(CApiInlineContentComposesInItsPlaceholder) {
         kiln_text_builder_append_inline_content(b, "icon", "[icon]");
         kiln_annotated_string* t = kiln_text_builder_build(b);
         kiln_text_builder_free(b);
-        kiln_inline_content icon{};
+        static kiln_inline_content icon;
+        icon = {};
         icon.id = "icon";
         icon.width = kiln_text_unit{ 20, KILN_TEXT_UNIT_SP };
         icon.height = kiln_text_unit{ 10, KILN_TEXT_UNIT_SP };
@@ -937,7 +974,7 @@ TEST(CApiInlineContentComposesInItsPlaceholder) {
         kiln_basic_text_options_init(&o);
         o.inline_content = &icon;
         o.inline_content_count = 1;
-        kpp::column().content([t, &o] {
+        kpp::column().content([t, o] {
             kiln_basic_annotated_text(KILN_HERE, t, NULL, NULL, &o);
         });
     });

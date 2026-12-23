@@ -726,13 +726,13 @@ namespace kiln::material3 {
                     const Offset p = coordinates.PositionInRoot();
                     if (tooltipPosition->Peek() != std::optional(p)) tooltipPosition->Set(p);
                 }),
-                Alignment::TopStart(), false, [&] {
+                Alignment::TopStart(), false, [=] {
                     Box(GraphicsLayer({}, [scale, alpha](GraphicsLayerParams& p) {
                             p.scaleX = scale;
                             p.scaleY = scale;
                             p.alpha = alpha;
                         }),
-                        Alignment::TopStart(), false, [&] { tooltip(*scopePtr); }, rt::Key(tooltipSide));
+                        Alignment::TopStart(), false, [=] { tooltip(*scopePtr); }, rt::Key(tooltipSide));
                 });
         };
         internal::BasicTooltipBox(std::move(positionProvider), wrappedTooltip, state, modifier, options, wrappedContent);
@@ -753,7 +753,7 @@ namespace kiln::material3 {
         Surface(tooltipModifier, surface, [maxWidth, contentColor, content = std::move(content)] {
             const Modifier box = Padding(SizeIn({}, TooltipMinWidth, TooltipMinHeight, maxWidth, Dp::Unspecified()), PlainTooltipHorizontalPadding,
                                          PlainTooltipVerticalPadding);
-            Box(box, Alignment::TopStart(), false, [&] { ProvideColorAndStyle(contentColor, Value(PlainTooltipTokens::SupportingTextType), content); });
+            Box(box, Alignment::TopStart(), false, [=] { ProvideColorAndStyle(contentColor, Value(PlainTooltipTokens::SupportingTextType), content); });
         });
     }
 
@@ -771,16 +771,16 @@ namespace kiln::material3 {
                 [colors, title, action, text = std::move(text)] {
                     const text::TextStyle actionStyle = Value(RichTooltipTokens::ActionLabelTextFont), subheadStyle = Value(RichTooltipTokens::SubheadFont),
                                           supportingStyle = Value(RichTooltipTokens::SupportingTextFont);
-                    Column(Padding({}, RichTooltipHorizontalPadding, Dp(0)), Arrangement::Top(), AlignmentH::Start(), [&] {
+                    Column(Padding({}, RichTooltipHorizontalPadding, Dp(0)), Arrangement::Top(), AlignmentH::Start(), [=] {
                         if (title) {
                             Box(PaddingFromBaseline({}, HeightToSubheadFirstLine), Alignment::TopStart(), false,
-                                [&] { ProvideColorAndStyle(colors.titleContentColor, subheadStyle, title); });
+                                [=] { ProvideColorAndStyle(colors.titleContentColor, subheadStyle, title); });
                         }
                         Box(TextVerticalPadding({}, bool(title), bool(action)), Alignment::TopStart(), false,
-                            [&] { ProvideColorAndStyle(colors.contentColor, supportingStyle, text); });
+                            [=] { ProvideColorAndStyle(colors.contentColor, supportingStyle, text); });
                         if (action) {
                             Box(Padding(SizeIn({}, Dp::Unspecified(), ActionLabelMinHeight, Dp::Unspecified(), Dp::Unspecified(), false), PaddingValues{ Dp(0), Dp(0), Dp(0), ActionLabelBottomPadding }),
-                                Alignment::TopStart(), false, [&] { ProvideColorAndStyle(colors.actionContentColor, actionStyle, action); });
+                                Alignment::TopStart(), false, [=] { ProvideColorAndStyle(colors.actionContentColor, actionStyle, action); });
                         }
                     });
                 });

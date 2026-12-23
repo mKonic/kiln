@@ -2015,6 +2015,9 @@ class Generator:
                     elif ret == 'const kiln_text_layout_result*':
                         body[-1] = f'crate::TextLayout::of({body[-1]})'
                         rt = ' -> crate::TextLayout'
+                    elif ret in cbs:
+                        body[-1] = f'crate::GivenCallback({body[-1]})'
+                        rt = f' -> crate::GivenCallback<sys::{ret}>'
                     elif ret != 'void':
                         rt = f' -> {rty(ret)}'
                 attr = '#[track_caller] ' if has_key else ''

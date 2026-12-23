@@ -3299,8 +3299,8 @@ KILN_API bool kiln_m3_time_picker_state_is_pm(kiln_key key, kiln_m3_time_picker_
 KILN_API bool kiln_m3_time_picker_state_is_hour_input_valid(kiln_key key, kiln_m3_time_picker_state* state);
 KILN_API bool kiln_m3_time_picker_state_is_minute_input_valid(kiln_key key, kiln_m3_time_picker_state* state);
 KILN_API bool kiln_m3_time_picker_state_is_input_valid(kiln_key key, kiln_m3_time_picker_state* s);
-KILN_API kiln_m3_time_picker_state* kiln_m3_remember_time_picker_state_at(kiln_key key, int32_t initial_hour, int32_t initial_minute, bool is24_hour, kiln_m3_time_picker_selection_mode initial_selection);
 KILN_API kiln_m3_time_picker_state* kiln_m3_remember_time_picker_state(kiln_key key, int32_t initial_hour, int32_t initial_minute, kiln_opt_bool is24_hour);
+KILN_API kiln_m3_time_picker_state* kiln_m3_remember_time_picker_state_at(kiln_key key, int32_t initial_hour, int32_t initial_minute, bool is24_hour, kiln_m3_time_picker_selection_mode initial_selection);
 KILN_API void kiln_m3_time_picker_default_colors(kiln_key key, kiln_m3_time_picker_colors* out);
 KILN_API void kiln_m3_time_picker_vibrant_colors(kiln_key key, kiln_m3_time_picker_colors* out);
 KILN_API kiln_m3_time_picker_layout_type kiln_m3_time_picker_default_layout_type(kiln_key key);

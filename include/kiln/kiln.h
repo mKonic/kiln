@@ -15,7 +15,8 @@
  *   them and calls drop(user) once, when it no longer needs the callback. call == NULL: absent.
  * - Strings are UTF-8 and copied.
  * - What a call gives is lent: modifiers, shapes, text styles, animation specs, images, text and
- *   strings live until the callback of the app's that is running returns, so
+ *   strings live until the callback of the app's that is running returns; made in content, until that
+ *   content has run again or gone, so content inside it can use them.
  *   kiln_mod_clip(m, kiln_shape_rounded(8)) needs nothing more. `_keep` makes one that stays, and
  *   `_free` gives that back. On a thread of your own, or in a long loop, put the calls between
  *   kiln_pool_begin and kiln_pool_end.

@@ -53,6 +53,14 @@ void kpp_state_screen() {
         });
     });
 
+    const auto shown = kpp::remember_state(false);
+    kpp::column().content([=] {
+        kpp::text("show").test_tag("show").on_click([=] { shown.toggle(); });
+        kpp::text("made " + std::to_string(runs())).test_tag("settings");
+        const auto styled = kpp::Modifier().test_tag("styled").width(37).clip(kpp::shapes::rounded(4));
+        kpp::row().content([=] { if (shown.get()) kpp::stack().modifier(styled).content([] { kpp::text("styled"); }); });
+    });
+
     const auto movable = kpp::remember_movable_content([=] {
         const auto count = kpp::remember_state(0);
         kpp::text(std::to_string(count.get()) + (second.get() ? " in the second" : " in the first")).test_tag("moved").on_click([=] { count.set(count.get() + 1); });

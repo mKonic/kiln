@@ -170,19 +170,27 @@ fn android(abis: &[Abi]) -> Result<()> {
 
 /// Runs a test program, keeping what it prints in log. Returns its last line.
 /// Runs a test program as several processes, each with a share of the tests.
-fn run_tests(program: &Path, log: &Path) -> Result<String> {
+/// With `rerun`, content also runs once more by itself (Composition::RerunContent), which the address
+/// sanitizer watches. Tests that count how often it runs then count more, so their failures say nothing.
+fn run_tests(program: &Path, log: &Path, rerun: bool) -> Result<String> {
     const SHARDS: usize = 6;
     let shards = (0..SHARDS).map(|i| {
         let part = log.with_extension(format!("{i}.log"));
         let file = std::fs::File::create(&part)?;
-        let child = Command::new(program).env("KILN_TEST_SHARD", format!("{i}/{SHARDS}")).stdout(file.try_clone()?).stderr(file).spawn()?;
+        let mut command = Command::new(program);
+        if rerun {
+            command.env("KILN_RERUN_CONTENT", "1");
+        }
+        let child = command.env("KILN_TEST_SHARD", format!("{i}/{SHARDS}")).stdout(file.try_clone()?).stderr(file).spawn()?;
         Ok((part, child))
     }).collect::<Result<Vec<_>>>()?;
     let (mut text, mut ok, mut ran) = (String::new(), true, 0);
     for (part, mut child) in shards {
-        ok &= child.wait()?.success();
+        let passed = child.wait()?.success();
         let out = String::from_utf8_lossy(&std::fs::read(&part)?).into_owned();
-        ran += out.lines().last().and_then(|l| l.split_once(" test")?.0.parse::<usize>().ok()).unwrap_or(0);
+        let count = out.lines().last().and_then(|l| l.split_once(" test")?.0.parse::<usize>().ok());
+        ok &= if rerun { count.is_some() } else { passed };   // without its last line it did not get to the end
+        ran += count.unwrap_or(0);
         text.push_str(&out);
         std::fs::remove_file(&part)?;
     }
@@ -246,7 +254,14 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         ui::status("Running the tests");
     }
     let tests: Vec<_> = programs.into_iter()
-        .map(|(name, dir)| (name, std::thread::spawn(move || run_tests(&dir.join("kiln_tests"), &dir.join("kiln_tests.log"))))).collect();
+        .map(|(name, dir)| (name, std::thread::spawn(move || -> Result<String> {
+            let program = dir.join("kiln_tests");
+            let result = run_tests(&program, &dir.join("kiln_tests.log"), false)?;
+            if name == "address sanitizer" {
+                run_tests(&program, &dir.join("kiln_tests_rerun.log"), true).context("with each content run again by itself")?;
+            }
+            Ok(result)
+        }))).collect();
     let abis = if wanted(Part::Android) { all_or(abis) } else { vec![] };
     let built = abis.into_iter().try_for_each(|abi| -> Result<()> {
         ui::status(format!("Building everything for {}", abi.name()));

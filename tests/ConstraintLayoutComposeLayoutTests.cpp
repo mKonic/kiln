@@ -129,7 +129,7 @@ namespace {
             content();
             return;
         }
-        rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, [&] { content(); });
+        rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, content);
     }
     std::vector<float> Lefts(test::ComposeUiTest& t, int count) {
         std::vector<float> out;
@@ -1457,9 +1457,9 @@ TEST(ClLayout_jsonSetIsSharedByLayouts) {
     test::ComposeUiTest t;
     Content(t, [] {
         auto nearSet = RememberConstraintSet(kNear), farSet = RememberConstraintSet(kFar);
-        foundation::Column({}, [&] {
+        foundation::Column({}, [&, nearSet, farSet] {
             ConstraintLayout(nearSet, SizeMod({}, Dp(300), Dp(100)), [] { Box(LayoutTestId({}, "a")); });
-            Box(foundation::TestTag({}, "second"), foundation::Alignment::TopStart(), false, [&] {
+            Box(foundation::TestTag({}, "second"), foundation::Alignment::TopStart(), false, [&, nearSet] {
                 ConstraintLayout(nearSet, SizeMod({}, Dp(300), Dp(100)), [] { Box(foundation::LayoutId(foundation::TestTag({}, "again"), "a")); });
             });
             MotionLayout(nearSet, farSet, 0.5f, SizeMod({}, Dp(300), Dp(100)), [](MotionLayoutScope&) {
@@ -1480,8 +1480,8 @@ TEST(ClLayout_jsonSetsTakeTurns) {
     std::shared_ptr<ConstraintSet> nearSet = MakeConstraintSet(kNear), farSet = MakeConstraintSet(kFar);
     Content(t, [&] {
         auto* c = rt::Composition::Current();
-        c->Provide(ui::LocalLayoutDirection, direction.Get(), [&] {
-            c->Provide(ui::LocalDensity, ui::Density{ density.Get(), 1 }, [&] {
+        c->Provide(ui::LocalLayoutDirection, direction.Get(), [&, c] {
+            c->Provide(ui::LocalDensity, ui::Density{ density.Get(), 1 }, [&, c] {
                 ConstraintLayout(isFar.Get() ? farSet : nearSet, SizeMod({}, Dp(300), Dp(100)), [&] {
                     Box(LayoutTestId({}, "a"));
                     if (more.Get()) Box(SizeMod(LayoutTestId({}, "b"), Dp(10), Dp(10)));

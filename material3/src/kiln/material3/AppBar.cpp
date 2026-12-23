@@ -358,7 +358,7 @@ namespace kiln::material3 {
             auto policy = std::make_shared<TopAppBarPolicy>(p.scrolledOffset, p.titleArrangement, p.titleHorizontalAlignment, p.titleBottomPadding, p.height,
                                                             p.contentPadding);
             foundation::Layout(modifier, policy, [p] {
-                Box(Padding({}, PaddingValues{ TopAppBarHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false, [&p] {
+                Box(Padding({}, PaddingValues{ TopAppBarHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false, [p] {
                     rt::Composition::Current()->Provide(LocalContentColor, p.navigationIconContentColor, p.navigationIcon ? p.navigationIcon : [] {});
                 });
                 ui::Modifier titleMod = Padding({}, TopAppBarHorizontalPadding, Dp(0));
@@ -367,14 +367,14 @@ namespace kiln::material3 {
                 const auto alpha = p.titleAlpha;
                 titleMod = GraphicsLayer(std::move(titleMod), [alpha](GraphicsLayerParams& l) { l.alpha = alpha ? alpha() : 1.0f; });
                 if (p.subtitle) {
-                    Column(titleMod, Arrangement::Top(), p.titleHorizontalAlignment, [&p] {
+                    Column(titleMod, Arrangement::Top(), p.titleHorizontalAlignment, [p] {
                         internal::ProvideContentColorTextStyle(p.titleContentColor, p.titleTextStyle, p.title);
                         internal::ProvideContentColorTextStyle(p.subtitleContentColor, p.subtitleTextStyle, p.subtitle);
                     });
                 } else {
-                    Box(titleMod, Alignment::TopStart(), false, [&p] { internal::ProvideContentColorTextStyle(p.titleContentColor, p.titleTextStyle, p.title); });
+                    Box(titleMod, Alignment::TopStart(), false, [p] { internal::ProvideContentColorTextStyle(p.titleContentColor, p.titleTextStyle, p.title); });
                 }
-                Box(Padding({}, PaddingValues{ Dp(0), Dp(0), TopAppBarHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&p] {
+                Box(Padding({}, PaddingValues{ Dp(0), Dp(0), TopAppBarHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [p] {
                     rt::Composition::Current()->Provide(LocalContentColor, p.actionIconContentColor, p.actions ? p.actions : [] {});
                 });
             });
@@ -511,7 +511,7 @@ namespace kiln::material3 {
 
             const WindowInsets insets = p.windowInsets;
             Box(m, Alignment::TopStart(), false, [top, bottom, insets, behavior] {
-                Column({}, [&] {
+                Column({}, [=] {
                     TopAppBarLayout(ClipToBounds(WindowInsetsPadding({}, insets)), top);
                     // Only the sides of the insets: the row above takes the top.
                     TopAppBarLayout(AdjustHeightOffsetLimit(ClipToBounds(WindowInsetsPadding({}, insets.Only(WindowInsetsSides::Horizontal()))), behavior),

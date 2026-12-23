@@ -6,6 +6,7 @@
 
 #include "kiln/foundation/Shapes.h"
 #include <kiln/Function.h>
+#include "kiln/LongLived.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/State.h"
 #include "kiln/runtime/Task.h"
@@ -57,7 +58,7 @@ namespace kiln::material3 {
     namespace internal { class SnackbarQueue; }
 
     // SnackbarHostState: shows at most one snackbar at a time, queueing the rest in order.
-    class SnackbarHostState {
+    class SnackbarHostState : public LongLived {
     public:
         SnackbarHostState();
         ~SnackbarHostState();

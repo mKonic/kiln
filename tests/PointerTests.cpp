@@ -279,7 +279,7 @@ TEST(HitTestFollowsLayerRotation) {
     h.Run([&] {
         GraphicsLayerParams p;
         p.rotationZ = 90;           // a 60x10 bar at (20,45) turned upright about its centre (50,50)
-        Box(Padding(Modifier{}, PaddingValues{ Dp(20), Dp(45), Dp(0), Dp(0) }), Alignment::TopStart(), false, [&] {
+        Box(Padding(Modifier{}, PaddingValues{ Dp(20), Dp(45), Dp(0), Dp(0) }), Alignment::TopStart(), false, [&, p] {
             Box(Clickable(SizeMod(GraphicsLayer(Modifier{}, p), Dp(60), Dp(10)), [&] { ++clicks; }));
         });
     });
@@ -869,7 +869,7 @@ TEST(HitTestFollowsPerspectiveLayers) {
         // Tipped 80 degrees about the horizontal axis: a thin band around y = 50.
         GraphicsLayerParams p;
         p.rotationX = 80;
-        Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&] {
+        Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&, p] {
             Box(Clickable(SizeMod(GraphicsLayer(Modifier{}, p), Dp(100), Dp(100)), [&] { ++clicks; }));
         });
     });

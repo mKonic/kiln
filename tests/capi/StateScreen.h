@@ -45,6 +45,15 @@ inline void CheckStateScreen(void (*content)()) {
         click("other theme");
         CHECK_EQ(text("inside"), string("fancy 3"));
 
+        // Settings made in one content, used later by content inside it that runs alone.
+        CHECK_EQ(text("settings"), string("made 1"));
+        for (int i = 0; i < 4; ++i) {
+            click("show");
+            CHECK_EQ(rule.OnAllNodesWithTag("styled").FetchSemanticsNodes().size(), std::size_t(i % 2 ? 0 : 1));
+            if (i % 2 == 0) CHECK_NEAR(rule.OnNodeWithTag("styled").GetUnclippedBoundsInRoot().Width(), 37, 0.5);
+        }
+        CHECK_EQ(text("settings"), string("made 1"));
+
         // Moved, with what it remembers.
         click("moved");
         click("moved");

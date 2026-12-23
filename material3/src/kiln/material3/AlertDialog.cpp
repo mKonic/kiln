@@ -74,7 +74,7 @@ namespace kiln::material3 {
                             style.span.fontSize = text::Sp(20);
                             style.paragraph.lineHeight = text::Sp(26);
                         }
-                        ProvideColorAndStyle(p.titleContentColor, style, [&] {
+                        ProvideColorAndStyle(p.titleContentColor, style, [p] {
                             // Centred when there is an icon.
                             Box(AlignInColumn(Padding({}, PaddingValues{ Dp(0), Dp(0), Dp(0), Dp(16) }),
                                               p.icon ? ui::AlignmentH::CenterHorizontally() : ui::AlignmentH::Start()),
@@ -82,7 +82,7 @@ namespace kiln::material3 {
                         });
                     }
                     if (p.text) {
-                        ProvideColorAndStyle(p.textContentColor, Value(T::SupportingTextFont), [&] {
+                        ProvideColorAndStyle(p.textContentColor, Value(T::SupportingTextFont), [p] {
                             Box(AlignInColumn(Padding(Weight({}, 1.0f, false), PaddingValues{ Dp(0), Dp(0), Dp(0), TextPadding() }), ui::AlignmentH::Start()),
                                 Alignment::TopStart(), false, p.text);
                         });

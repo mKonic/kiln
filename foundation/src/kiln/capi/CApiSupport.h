@@ -233,7 +233,9 @@ namespace kiln::capi {
     foundation::Arrangement ToArrangement(const kiln_arrangement& a, bool vertical);
     foundation::PaddingValues ToPadding(const kiln_padding& p);
     kiln_padding FromPadding(const foundation::PaddingValues& p);
-    // Strings and values inside results: valid until the outermost callback returns.
+    bool InContent();   // content is running
+    // Strings and values inside results: valid until the outermost callback returns, and from content as
+    // long as that shows (until it has run twice more).
     const char* TransientString(std::string s);
     const kiln_intent* TransientIntent(ui::Intent i);
     void KeepTransient(std::shared_ptr<void> value);
@@ -269,17 +271,24 @@ namespace kiln::capi {
         return c;
     }
     template<typename C, typename T>
-    C* HandleTo(const T& object) {
+    C* HandleTo(T& object) {
         if constexpr (std::is_base_of_v<LongLived, T>) {
             if (!object.foreignHandle) {
                 auto p = std::make_shared<C>();
-                p->ptr = const_cast<T*>(&object);
+                p->ptr = const_cast<std::remove_const_t<T>*>(&object);
                 object.foreignHandle = std::move(p);
             }
             return static_cast<C*>(object.foreignHandle.get());
         } else {
             C* c = NewTransient<C>();
-            c->ptr = const_cast<T*>(&object);
+            // A value given to content is gone when that returns; content inside it may still use it.
+            if constexpr (std::is_const_v<T> && std::is_copy_constructible_v<T>)
+                if (InContent()) {
+                    c->owner = std::make_shared<std::remove_const_t<T>>(object);
+                    c->ptr = c->owner.get();
+                    return c;
+                }
+            c->ptr = const_cast<std::remove_const_t<T>*>(&object);
             return c;
         }
     }

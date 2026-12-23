@@ -879,7 +879,7 @@ namespace kiln::foundation {
                     for (auto& [p, at] : placed) if (at) ps.Place(*p, at->x, at->y);
                 });
             });
-            Layout(m.With<TextNode>(TextParams{ std::move(styled), style, options, shared, placeholders, selectionController }), policy, [&] {
+            Layout(m.With<TextNode>(TextParams{ std::move(styled), style, options, shared, placeholders, selectionController }), policy, [text, links, sources, inlines, shared] {
                 for (std::size_t i = 0; i < links.size(); ++i) {
                     const auto link = links[i];
                     ClickableOptions click;
@@ -894,7 +894,7 @@ namespace kiln::foundation {
                 }
                 for (std::size_t i = 0; i < inlines.size(); ++i) {
                     const auto& in = inlines[i];
-                    Box(Modifier{}, Alignment::TopStart(), false, [&] { if (in.children) in.children(in.alternate); }, rt::Key(int(1000000 + i)));
+                    Box(Modifier{}, Alignment::TopStart(), false, [in] { if (in.children) in.children(in.alternate); }, rt::Key(int(1000000 + i)));
                 }
             });
         }, key);

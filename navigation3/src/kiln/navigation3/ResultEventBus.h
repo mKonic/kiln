@@ -120,7 +120,7 @@ namespace kiln::navigation3 {
         if (!bus) bus = RememberResultEventBus(key);
         auto& decorator = c.Remember<std::shared_ptr<NavEntryDecorator<T>>>([&] {
             return std::make_shared<NavEntryDecorator<T>>([bus](const NavEntry<T>& entry) {
-                rt::Composition::Current()->Provide(LocalResultEventBus, bus, [&entry] { entry.Content(); });
+                rt::Composition::Current()->Provide(LocalResultEventBus, bus, [entry] { entry.Content(); });
             });
         }, {}, key);
         return *decorator;

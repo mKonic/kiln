@@ -250,10 +250,10 @@ _THINGS = [
 _WORDS = [
     (r'^compose_material3_flags_.*', None),                      # only read, and only Compose's own
     (r'^sheet_state_partially_expanded_deterministic$', None),
-    (r'^make_(tooltip|pull_to_refresh)_state$', None),           # the remembered ones do all of it
+    (r'^make_(tooltip|pull_to_refresh|time_picker)_state$', None),           # the remembered ones do all of it
     (r'^remember_tooltip_position_provider_spacing_between_tooltip_and_anchor$', None),
     (r'^split_button_\w+_(leading|trailing)_button_(content_padding|icon_size)$', None),   # .._for a height gives them
-    (r'^make_time_picker_state$', 'remember_time_picker_state_at'),
+    (r'^remember_time_picker_state_initial_selection$', 'remember_time_picker_state_at'),
     (r'^make_selectable_dates$', 'selectable_dates_by'),
     (r'^is_(pm|hour_input_valid|minute_input_valid|input_valid)$', r'time_picker_state_is_\1'),
     (r'^split_button_((?:\w+_)?)(leading|trailing)_button', r'split_button_\1\2'),

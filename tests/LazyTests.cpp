@@ -3493,7 +3493,7 @@ TEST(LazyListArrangements) {
         h.Run([&] {
             LazyListOptions options;
             options.arrangement = bottom.Get() ? Arrangement::Bottom() : Arrangement::Top();
-            Column(Modifier{}, [&] {
+            Column(Modifier{}, [&, options] {
                 LazyColumn(SizeMod(Modifier{}, Dp(50), Dp(50)), state, [&](LazyListScope& s) {
                     s.Items(2, [&](int i) { const float d = i == 0 ? 10.0f : 8.0f; Box(Sink(SizeMod(Modifier{}, Dp(d), Dp(d)), nodes, i)); });
                 }, options);
@@ -3804,7 +3804,7 @@ TEST(LazyCustomKeys) {
             : state(first), data(std::move(d)) {
             h.Run([this, keyed, height, firstUnkeyed] {
                 const std::vector<int> d = data.Get();
-                Column(Modifier{}, [&] {
+                Column(Modifier{}, [&, d] {
                     LazyColumn(SizeMod(Modifier{}, Dp(10), Dp(height)), state, [&, d](LazyListScope& s) {
                         std::size_t from = 0;
                         if (firstUnkeyed) {
@@ -4551,7 +4551,7 @@ TEST(LazyListItemDisappearanceAnimation) {
                         }, [d](int i) { return rt::Key(d[std::size_t(i)] + 1); });
                     }, options);
                 }); };
-                if (lookahead) foundation::LookaheadScope([&](ui::LookaheadScope&) { body(); });
+                if (lookahead) foundation::LookaheadScope([&, body](ui::LookaheadScope&) { body(); });
                 else body();
             });
         }

@@ -77,9 +77,9 @@ void kiln_main(kiln_app* a) {
 * **Modifiers.** `kiln_mod_*` functions chain, starting from `NULL`:
   `kiln_mod_padding_all(kiln_mod_fill_max_width(NULL, 1), 16)`.
 * **What a call gives is lent.** Modifiers, shapes, text styles, animation specs, images and
-  strings live until the callback that is running returns, so
-  `kiln_mod_clip(m, kiln_shape_rounded(8))` needs no cleaning up. For longer, `_keep` makes
-  one that stays and `_free` gives it back. On a thread of your own, or in a long loop, put the
+  strings made in content live as long as it, so content inside it can use them. Made in another
+  callback, such as a click, they live until it returns. `kiln_mod_clip(m, kiln_shape_rounded(8))`
+  needs no cleaning up. For longer, `_keep` makes one that stays and `_free` gives it back. On a thread of your own, or in a long loop, put the
   calls between `kiln_pool_begin()` and `kiln_pool_end()`: what they gave goes at the end.
 * **What is yours.** What `_new` makes is yours until its `_free`, and what `_open` opens until its
   `_close`. What `kiln_remember_*` gives lives as long as its call stays in the content.
@@ -421,6 +421,7 @@ void card_number() {
 
 | For | Function |
 |---|---|
+| A border, an icon or a label around a plain `text_field` | its `decorator`, given the field's inner part as content; `m3::text_field_decorator` and `m3::outlined_text_field_decorator` make Material's |
 | Several changes to a field as one | the state's `edit`, given a `TextEdit` |
 | What is selected in a field | the state's `selection`, `select`, `selected_text` |
 | Text the user can select | `selection_container`, `selection_container_by_state`, `disable_selection` |
@@ -489,7 +490,7 @@ void album() {
 | Moving to a new place in the layout | `animate_bounds`, inside a `shared_transition_area` |
 | A value read only where it draws | `remember_animated_float`, `remember_transition_float` |
 
-What the `anim_` functions return is lent for the callback that is running. To keep one, use
+What the `anim_` functions return is lent, for as long as the content that made it, or the callback. To keep one, use
 `AnimSpec::keep` in Rust and in kiln++. `spring` and `tween` return one that
 is yours. In C all of these have the prefix `kiln_`.
 
@@ -554,7 +555,7 @@ In Rust a place, size or rectangle is written `(x, y)`, `(width, height)` or
 | A picture, colour, gradient or drawing as a painter | `remember_image_painter`, `remember_color_painter`, `remember_brush_painter`, `remember_painter_by` |
 | Many small moving pictures | `remember_particles`, `remember_texture_atlas`, the `particles` setting |
 
-A brush or path effect is lent for the callback that is running. `Kept` holds one for longer, in
+A brush or path effect is lent, for as long as the content that made it, or the callback. `Kept` holds one for longer, in
 kiln++ and in Rust; in C use its `_keep` and `_free` functions.
 
 ## Styles

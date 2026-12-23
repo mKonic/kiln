@@ -256,7 +256,7 @@ namespace kiln::foundation {
         const bool sized = request.width > 0 || request.height > 0 || options.contentScale.kind == ContentScale::Kind::None;
         if (sized) {
             // The fast path: no constraints to resolve.
-            Box(modifier, options.alignment, true, [&] { content(scopeOf(painter)); });
+            Box(modifier, options.alignment, true, [painter, scopeOf, content = std::move(content)] { content(scopeOf(painter)); });
             return;
         }
         // The constraints size the request before the content runs (a memory cache hit is the

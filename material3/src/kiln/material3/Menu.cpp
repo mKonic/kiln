@@ -125,7 +125,7 @@ namespace kiln::material3 {
         }
 
         void LabelWithSupportingText(kiln::Function<void()> supportingText, kiln::Function<void()> content) {
-            Column({}, Arrangement::Top(), AlignmentH::Start(), [&] {
+            Column({}, Arrangement::Top(), AlignmentH::Start(), [=] {
                 ProvideTextStyle(MaterialTheme::typography().labelLarge, content);
                 ProvideTextStyle(MaterialTheme::typography().bodyMedium, supportingText);
             });
@@ -162,10 +162,10 @@ namespace kiln::material3 {
                         const Modifier row = Padding(SizeIn({}, DropdownMenuItemDefaultMinWidth, SegmentedMenuTokens::Item, DropdownMenuItemDefaultMaxWidth,
                                                             Dp::Unspecified()),
                                                      contentPadding);
-                        Row(row, arrangement, AlignmentV::CenterVertically(), [&] {
+                        Row(row, arrangement, AlignmentV::CenterVertically(), [=] {
                             if (hasLeadingIcon) {
-                                ProvideContentColor(colors.leadingIcon, [&] {
-                                    Box({}, Alignment::Center(), false, [&] {
+                                ProvideContentColor(colors.leadingIcon, [=] {
+                                    Box({}, Alignment::Center(), false, [=] {
                                         if (o.selectedLeadingIcon) {
                                             if (!o.leadingIcon) {
                                                 AnimatedVisibility(selected, {}, [&] { WrappedLeadingIcon(o.selectedLeadingIcon); },
@@ -184,14 +184,14 @@ namespace kiln::material3 {
                             }
                             // Weighted without filling: measured after the icons, in the space they
                             // leave, at its own width when it fits.
-                            ProvideContentColor(colors.text, [&] {
-                                Box(Weight({}, 1, false), Alignment::CenterStart(), false, [&] {
+                            ProvideContentColor(colors.text, [=] {
+                                Box(Weight({}, 1, false), Alignment::CenterStart(), false, [=] {
                                     if (o.supportingText) LabelWithSupportingText(o.supportingText, text);
                                     else text();
                                 });
                             });
                             if (hasTrailingContent) {
-                                ProvideContentColor(colors.trailingContent, [&] {
+                                ProvideContentColor(colors.trailingContent, [=] {
                                     Box(DefaultMinSize({}, SegmentedMenuTokens::ItemTrailingIconSize, Dp::Unspecified()), Alignment::Center(), false,
                                         o.trailingContent);
                                 });
@@ -514,17 +514,17 @@ void internal::DropdownMenuContent(const Modifier& modifier, MutableTransitionSt
         Row(row, Arrangement::Start(), AlignmentV::CenterVertically(), [=] {
             ProvideTextStyle(MaterialTheme::typography().labelLarge, [=] {
                 if (leading) {
-                    ProvideContentColor(colors.LeadingIconColor(enabled), [&] {
+                    ProvideContentColor(colors.LeadingIconColor(enabled), [=] {
                         Box(DefaultMinSize({}, ListTokens::ItemLeadingIconSize, Dp::Unspecified()), Alignment::TopStart(), false, leading);
                     });
                 }
-                ProvideContentColor(colors.TextColor(enabled), [&] {
+                ProvideContentColor(colors.TextColor(enabled), [=] {
                     const PaddingValues padding{ leading ? DropdownMenuItemHorizontalPadding : Dp(0), Dp(0),
                                                  trailing ? DropdownMenuItemHorizontalPadding : Dp(0), Dp(0) };
                     Box(Padding(Weight({}, 1), padding), Alignment::TopStart(), false, text);
                 });
                 if (trailing) {
-                    ProvideContentColor(colors.TrailingIconColor(enabled), [&] {
+                    ProvideContentColor(colors.TrailingIconColor(enabled), [=] {
                         Box(DefaultMinSize({}, ListTokens::ItemTrailingIconSize, Dp::Unspecified()), Alignment::TopStart(), false, trailing);
                     });
                 }

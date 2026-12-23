@@ -58,7 +58,6 @@
 
 #include <climits>
 #include <cstdio>
-#include <deque>
 #include <map>
 #include <mutex>
 
@@ -110,47 +109,62 @@ namespace kiln::capi {
     }
 
     namespace {
-        // What C is lent: modifiers, values and text live until the outermost callback returns, or
-        // until the end of the pool they were made in (kiln_pool_begin).
-        struct Arena {
+        // What C is lent, freed one by one from the last: freeing one can run code of the app's that makes
+        // or frees others.
+        struct Loans {
             struct Value { void* p; void (*drop)(void*); };
-            struct Mark { std::size_t modifiers, values, shared, strings; };
-            int depth = 0;
-            std::deque<kiln_modifier> modifiers;
             std::vector<Value> values;
-            std::vector<std::shared_ptr<void>> shared;
-            std::deque<std::string> strings;
-            std::vector<Mark> pools;
-            // One by one: dropping one can run code of the app's that makes or drops others.
-            void Truncate(const Mark& m) {
-                while (modifiers.size() > m.modifiers) modifiers.pop_back();
-                while (values.size() > m.values) {
+            void Truncate(std::size_t size) {
+                while (values.size() > size) {
                     const Value v = values.back();
                     values.pop_back();
                     v.drop(v.p);
                 }
-                while (shared.size() > m.shared) {
-                    const auto last = std::move(shared.back());
-                    shared.pop_back();
-                }
-                while (strings.size() > m.strings) strings.pop_back();
             }
-            ~Arena() { Truncate({}); }
+            Loans() = default;
+            Loans(const Loans&) = delete;
+            ~Loans() { Truncate(0); }
+        };
+        // Outside content they live until the outermost callback returns, or until the end of the pool
+        // they were made in (kiln_pool_begin).
+        struct Arena : Loans {
+            int depth = 0;
+            std::vector<std::size_t> pools;
         };
         thread_local Arena t_Arena;
         thread_local std::string t_ReturnedString;
+
+        // Made by content, they live as long as it: content inside it that uses them runs again on its own.
+        Loans& Lender() {
+            if (t_Arena.pools.empty())
+                if (auto* c = rt::Composition::Current())
+                    if (auto* lent = c->Lent()) {
+                        if (!*lent) *lent = std::make_shared<Loans>();
+                        return *static_cast<Loans*>(lent->get());
+                    }
+            return t_Arena;
+        }
+        template<typename T>
+        T* Lend(T* p) {
+            Lender().values.push_back({ p, [](void* v) { delete static_cast<T*>(v); } });
+            return p;
+        }
+    }
+    bool InContent() {
+        auto* c = rt::Composition::Current();
+        return c && c->Lent();
     }
 
     CallbackScope::CallbackScope() { ++t_Arena.depth; }
     CallbackScope::~CallbackScope() {
         // Inside a pool, what was there before it is still in use.
-        if (--t_Arena.depth == 0) t_Arena.Truncate(t_Arena.pools.empty() ? Arena::Mark{} : t_Arena.pools.back());
+        if (--t_Arena.depth == 0) t_Arena.Truncate(t_Arena.pools.empty() ? 0 : t_Arena.pools.back());
     }
 
     namespace {
         template<typename T>
         T* Lent(T* h) {
-            if (h) t_Arena.values.push_back({ h, [](void* p) { Release(static_cast<T*>(p)); } });
+            if (h) Lender().values.push_back({ h, [](void* p) { Release(static_cast<T*>(p)); } });
             return h;
         }
     }
@@ -184,10 +198,9 @@ namespace kiln::capi {
     kiln_padding FromPadding(const fd::PaddingValues& p) { return { p.start.value, p.top.value, p.end.value, p.bottom.value }; }
 
     const char* TransientString(std::string s) {
-        t_Arena.strings.push_back(std::move(s));
-        return t_Arena.strings.back().c_str();
+        return Lend(new std::string(std::move(s)))->c_str();
     }
-    void KeepTransient(std::shared_ptr<void> value) { t_Arena.shared.push_back(std::move(value)); }
+    void KeepTransient(std::shared_ptr<void> value) { Lend(new std::shared_ptr<void>(std::move(value))); }
     kiln_pager_state* TransientPager(const foundation::PagerState& state, std::shared_ptr<rt::CoroutineScope> scope, std::shared_ptr<const void> keep) {
         auto* p = NewTransient<kiln_pager_state>();
         p->state = const_cast<foundation::PagerState*>(&state);
@@ -306,12 +319,11 @@ namespace kiln::capi {
 
 
     kiln_modifier* NewModifier(ui::Modifier m) {
-        t_Arena.modifiers.push_back({ std::move(m) });
-        return &t_Arena.modifiers.back();
+        return Lend(new kiln_modifier{ std::move(m) });
     }
 
     const char* ReturnString(std::string s) {
-        if (t_Arena.depth || !t_Arena.pools.empty()) return TransientString(std::move(s));
+        if (t_Arena.depth || !t_Arena.pools.empty() || InContent()) return TransientString(std::move(s));
         t_ReturnedString = std::move(s);      // a thread of the app's: until the next one
         return t_ReturnedString.c_str();
     }
@@ -2688,7 +2700,7 @@ KILN_API void kiln_alarm_open_exact_settings(void) {
 
 KILN_API void kiln_pool_begin(void) {
     auto& a = t_Arena;
-    a.pools.push_back({ a.modifiers.size(), a.values.size(), a.shared.size(), a.strings.size() });
+    a.pools.push_back(a.values.size());
 }
 KILN_API void kiln_pool_end(void) {
     auto& a = t_Arena;

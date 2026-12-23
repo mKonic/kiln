@@ -3,6 +3,7 @@
 #include "kiln/Internal.h"
 #include "kiln/foundation/Draggable.h"
 #include <kiln/Function.h>
+#include "kiln/LongLived.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/runtime/Saveable.h"
 
@@ -15,7 +16,7 @@ namespace kiln::material3 {
         bool operator==(const SliderRange&) const = default;
     };
 
-    class SliderState {
+    class SliderState : public LongLived {
     public:
         explicit SliderState(float value = 0, int steps = 0, SliderRange trackRange = {});
         ~SliderState();
@@ -65,7 +66,7 @@ namespace kiln::material3 {
         std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
     };
 
-    class RangeSliderState {
+    class RangeSliderState : public LongLived {
     public:
         explicit RangeSliderState(float start = 0, float end = 1, int steps = 0, SliderRange trackRange = {});
         float StartValue() const { return m_Start.Get(); }

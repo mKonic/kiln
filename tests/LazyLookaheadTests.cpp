@@ -739,7 +739,7 @@ TEST(LazyListLookaheadRetainsWhatTheMainPassRetains) {
                         if (vertical) LazyColumn(m, states[group], content);
                         else LazyRow(m, states[group], content);
                     };
-                    if (group == 0) foundation::LookaheadScope([&](ui::LookaheadScope&) { list(); });
+                    if (group == 0) foundation::LookaheadScope([&, list](ui::LookaheadScope&) { list(); });
                     else list();
                 });
             }
@@ -780,7 +780,7 @@ TEST(LazyListLookaheadRetainsWhatTheMainPassRetains) {
                         if (vertical) LazyColumn(m, states[group], content);
                         else LazyRow(m, states[group], content);
                     };
-                    if (group == 0) foundation::LookaheadScope([&](ui::LookaheadScope&) { list(); });
+                    if (group == 0) foundation::LookaheadScope([&, list](ui::LookaheadScope&) { list(); });
                     else list();
                 });
             }

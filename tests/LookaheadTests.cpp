@@ -309,7 +309,7 @@ TEST(AChildOutsideItsConstraintsIsCentredAgainWhenItResizes) {
                            return s.Layout(s.IsLookingAhead() ? 100 : width.Get(), 50);
                        }), {});
             };
-            if (lookahead) foundation::LookaheadScope([&](ui::LookaheadScope&) { body(); });
+            if (lookahead) foundation::LookaheadScope([&, body](ui::LookaheadScope&) { body(); });
             else body();
         });
         CHECK((at == Offset{ 150, 175 }));   // the root asks for 400 x 400

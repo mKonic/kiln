@@ -4,6 +4,7 @@
 // kiln::nav): the same controller, graph and host as NavController.h and NavHost.h, with an
 // entry's arguments read by name and transitions given as values. C++ apps use those headers.
 
+#include "kiln/LongLived.h"
 #include "kiln/navigation/NavHost.h"
 
 #include <cstdint>
@@ -20,7 +21,7 @@ namespace kiln::navigation::plain {
 
     // A destination on the back stack: what a screen reads its arguments from. Valid while the
     // screen shows.
-    class Entry {
+    class Entry : public LongLived {
     public:
         explicit Entry(NavBackStackEntry& entry) : m_Entry(entry) {}
         Entry(const Entry&) = delete;

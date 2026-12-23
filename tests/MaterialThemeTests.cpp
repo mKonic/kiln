@@ -1168,7 +1168,7 @@ TEST(ToggleFabIconReadsProgressInLayoutAndDrawWithoutRecomposition) {
         auto icon = AnimateIcon({}, [&] { return progress.Get(); },
                                 [&](float value) { ++tintReads; tintAt = value; return Color::Red(); },
                                 iconSize(30_dp, 20_dp));
-        Box({}, ui::Alignment::TopStart(), false, [&] {
+        Box({}, ui::Alignment::TopStart(), false, [&, icon] {
             Canvas(icon, [&](ui::DrawScope& s) {
                 painted = ink.Get();
                 s.DrawRect(painted, {}, s.GetSize());
@@ -2546,7 +2546,7 @@ TEST(SliderSemanticsUsesSourceTieBreakingAndKeyboardHonorsOrientation) {
             SliderOptions o; o.onValueChangeFinished = [&] { ++finished; };
             if (vertical) VerticalSlider(state, [&](float v) { state.SetValue(v); }, SizeMod(m, 48_dp, 240_dp), o, !reverse);
             else {
-                rt::Composition::Current()->Provide(ui::LocalLayoutDirection, reverse ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, [&] {
+                rt::Composition::Current()->Provide(ui::LocalLayoutDirection, reverse ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, [&, m, o] {
                     Slider(state, [&](float v) { state.SetValue(v); }, Width(m, 240_dp), o);
                 });
             }
@@ -3889,13 +3889,13 @@ TEST(SplitButtonVariantsShowTheirContentAndExposeButtonSemantics) {   // *SplitB
             h.Run([&] { MaterialTheme({}, [&] { Box({}, Alignment::TopStart(), false, [&] {
                 SplitButtonOptions o;
                 o.enabled = enabled;
-                SplitButtonLayout([&] {
+                SplitButtonLayout([&, o] {
                     leading([] {}, Tag({}, "leadingButton"), o, [] {
                         Icon(material3::internal::Icons::Filled::Check(), std::string("Leading Icon"));
                         Spacer(SizeMod({}, ButtonDefaults::IconSpacing, ButtonDefaults::IconSpacing));
                         Text("My Button");
                     });
-                }, [&] {
+                }, [&, o] {
                     trailing(false, [](bool) {}, Tag(SizeMod({}, ui::Dp(34), ui::Dp(34)), "trailingButton"), o, [] {
                         Icon(material3::internal::Icons::Filled::Check(), std::string("Trailing Icon"));
                     });
@@ -3990,8 +3990,8 @@ TEST(SplitButtonHeightsMatchAndStandaloneButtonsDoNotStretch) {   // *_doesNotSt
         PhoneHarness h;
         h.Run([&] { MaterialTheme({}, [&] { Box({}, Alignment::TopStart(), false, [&] {
             const ui::Modifier tall = Height({}, ui::Dp(100));
-            SplitButtonLayout([&] { SplitButtonDefaults::LeadingButton([] {}, Tag(which == 1 ? tall : Modifier{}, "leadingButton"), {}, [] { Text("Label"); }); },
-                              [&] { SplitButtonDefaults::TrailingButton([] {}, Tag(which == 2 ? tall : Modifier{}, "trailingButton"), {},
+            SplitButtonLayout([&, tall] { SplitButtonDefaults::LeadingButton([] {}, Tag(which == 1 ? tall : Modifier{}, "leadingButton"), {}, [] { Text("Label"); }); },
+                              [&, tall] { SplitButtonDefaults::TrailingButton([] {}, Tag(which == 2 ? tall : Modifier{}, "trailingButton"), {},
                                                                         [] { Icon(material3::internal::Icons::Filled::Check(), std::nullopt); }); },
                               which == 0 ? tall : Modifier{});
         }); }); });
@@ -4936,7 +4936,7 @@ TEST(NavigationBarItemColoursFollowSelection) {
     Themed(h, [&] {
         const auto custom = NavigationBarItemDefaults::colors(Color(0xFFFF0000u), Color::Unspecified(), Color::Unspecified(), Color::Unspecified(),
                                                               Color(0xFF00FF00u));
-        NavigationBar({}, {}, [&] {
+        NavigationBar({}, {}, [&, custom] {
             NavigationBarItemOptions o;
             o.label = record;
             NavigationBarItem(true, [] {}, record, {}, o);
@@ -5377,7 +5377,7 @@ TEST(ShortNavigationBarGrowsForLongLabels) {
             ShortNavigationBarOptions o;
             o.arrangement = arrangement;
             const auto position = arrangement == ShortNavigationBarArrangement::Centered ? NavigationItemIconPosition::Start : NavigationItemIconPosition::Top;
-            ShortNavigationBar(Tag({}, "bar"), o, [&] { for (int i = 0; i < 4; ++i) ShortItem(i, position, "Long\nLabel\nMultiple\nLines"); });
+            ShortNavigationBar(Tag({}, "bar"), o, [&, position] { for (int i = 0; i < 4; ++i) ShortItem(i, position, "Long\nLabel\nMultiple\nLines"); });
         });
         const auto b = BoundsDp(h, "bar");
         CHECK(b && b->Height() > 64);
@@ -5393,7 +5393,7 @@ TEST(ShortNavigationBarItemColours) {
         const auto custom = ShortNavigationBarItemDefaults::colors().Copy(red, blue, blue, Color::Unspecified(), green, white, gray, black);
         const auto partial = ShortNavigationBarItemDefaults::colors(red, Color::Unspecified(), Color::Unspecified(), Color::Unspecified(),
                                                                     Color::Unspecified(), green);
-        ShortNavigationBar({}, {}, [&] {
+        ShortNavigationBar({}, {}, [&, custom, partial] {
             ShortNavigationBarItemOptions o;
             o.colors = custom;
             ShortNavigationBarItem(true, [] {}, record, record, {}, o);
@@ -5582,7 +5582,7 @@ TEST(WideNavigationRailItemColours) {
         const auto custom = WideNavigationRailItemDefaults::colors().Copy(red, blue, blue, Color::Unspecified(), green, white, gray, black);
         const auto partial = WideNavigationRailItemDefaults::colors(red, Color::Unspecified(), Color::Unspecified(), Color::Unspecified(),
                                                                     Color::Unspecified(), green);
-        WideNavigationRail({}, {}, [&] {
+        WideNavigationRail({}, {}, [&, custom, partial] {
             WideNavigationRailItemOptions o;
             o.colors = custom;
             WideNavigationRailItem(true, [] {}, record, record, false, {}, o);
@@ -6038,7 +6038,7 @@ TEST(TabsAreSelectableTabsInASelectableGroup) {
             Themed(h, [&] {
                 TabOptions o;
                 o.enabled = enabled;
-                const auto tab = [&] {
+                const auto tab = [&, o] {
                     if (leading) LeadingIconTab(true, [] {}, [] { Text("Text"); }, [] { NavIcon(); }, Tag({}, "tab"), o);
                     else Tab(true, [] {}, Tag({}, "tab"), [] { Text("Text"); }, {}, o);
                 };
@@ -6238,7 +6238,7 @@ TEST(TabRowIndicatorAnimatesItsWidth) {
         o.indicator = [&state](TabIndicatorScope& s) { TabRowDefaults::SecondaryIndicator(Tag(s.TabIndicatorOffset({}, state.Get(), false), "indicator")); };
         SecondaryScrollableTabRow(state.Get(), {}, o, [&] {
             const char* titles[] = { "TAB 1", "TAB 2", "TAB 3 WITH LOTS OF TEXT" };
-            for (int i = 0; i < 3; ++i) Tab(state.Get() == i, [&state, i] { state.Set(i); }, {}, [&titles, i] { Text(titles[i]); }, {});
+            for (int i = 0; i < 3; ++i) Tab(state.Get() == i, [&state, i] { state.Set(i); }, {}, [text = titles[i]] { Text(text); }, {});
         });
     });
     const auto initial = BoundsDp(h, "indicator");
@@ -8724,7 +8724,7 @@ TEST(TextFieldTakesTheSizeItIsGiven) {
         Themed(h, [&] {
             TextFieldOptions o;
             o.textStyle = text::TextStyle(text::Sp(1));   // the smallest text
-            Box(Tag({}, "sized"), Alignment::TopStart(), false, [&] { TextField(state, {}, o); });
+            Box(Tag({}, "sized"), Alignment::TopStart(), false, [&, o] { TextField(state, {}, o); });
         });
         const auto b = BoundsDp(h, "sized");
         CHECK(b && Near(b->Height(), 56));
@@ -8885,7 +8885,7 @@ TEST(TextFieldLabelAbove) {
         TextFieldOptions o;
         o.labelPosition = TextFieldLabelPosition::Above();
         o.label = [](const TextFieldLabelScope&) { Box(Tag(SizeMod({}, 16_dp, 16_dp), "label")); };
-        Box(Tag({}, "sized"), Alignment::TopStart(), false, [&] { TextField(state, {}, o); });
+        Box(Tag({}, "sized"), Alignment::TopStart(), false, [&, o] { TextField(state, {}, o); });
     });
     h.AdvanceTimeBy(300);
     const auto field = BoundsDp(h, "sized"), label = UnclippedBoundsDp(h, "label");
@@ -14929,6 +14929,23 @@ TEST(TimePickerDialogLaysOutTheParts) {
     }
 }
 
+TEST(TimePickerStateWithASelectionIsRemembered) {
+    rt::State<int> runs{ 0 };
+    std::shared_ptr<TimePickerState> state;
+    PhoneHarness h;
+    Themed(h, [&] {
+        runs.Get();
+        state = RememberTimePickerState(9, 35, false, TimePickerSelectionMode::Minute);
+    });
+    CHECK(state->Hour() == 9 && state->Minute() == 35 && state->Selection() == TimePickerSelectionMode::Minute);
+    const auto first = state;
+    state->SetHour(23);
+    state->SetMinute(59);
+    runs.Set(1);
+    h.AdvanceTimeBy(100);
+    CHECK(state == first && state->Hour() == 23 && state->Minute() == 59);
+}
+
 TEST(TimePickerStatesRestoreToTheirOwnCalls) {
     // Several rememberTimePickerState calls in one scope (one call site inside the helper) keep
     // their own values when restored, even with another such call now ahead of them.
@@ -15295,7 +15312,7 @@ TEST(LabelsShowWhilePressedOrAlwaysWhenPersistent) {
             LabelOptions o;
             o.interactionSource = source;
             o.isPersistent = persistent.Get();
-            Box(Padding({}, ui::Dp(100)), Alignment::TopStart(), false, [&] {
+            Box(Padding({}, ui::Dp(100)), Alignment::TopStart(), false, [&, o] {
                 Label([](const TooltipScope& scope) { PlainTooltip(scope, {}, {}, [] { Text("42"); }); }, {}, o,
                       [] { Box(SizeMod({}, ui::Dp(20), ui::Dp(20))); });
             });

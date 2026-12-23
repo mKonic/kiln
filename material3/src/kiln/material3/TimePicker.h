@@ -52,6 +52,9 @@ namespace kiln::material3 {
     // is24Hour unset follows the platform setting.
     std::shared_ptr<TimePickerState> RememberTimePickerState(int initialHour = 0, int initialMinute = 0,
                                                              std::optional<bool> is24Hour = std::nullopt, rt::Key key = {});
+    // One that starts at the hour or the minute.
+    std::shared_ptr<TimePickerState> RememberTimePickerState(int initialHour, int initialMinute, bool is24Hour,
+                                                             TimePickerSelectionMode initialSelection, rt::Key key = {});
 
     struct TimePickerColors {
         ui::Color clockDialColor, selectorColor, containerColor, periodSelectorBorderColor, clockDialSelectedContentColor,

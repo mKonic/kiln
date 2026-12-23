@@ -47,6 +47,14 @@ pub extern "C" fn rust_state_screen() {
         });
     });
 
+    let shown = remember_state(false);
+    column().content(move || {
+        text("show").test_tag("show").on_click(move || shown.set(!shown.get()));
+        text(format!("made {}", runs())).test_tag("settings");
+        let styled = Modifier::new().test_tag("styled").width(37).clip(Shape::rounded(4.0));
+        row().content(move || if shown.get() { stack().modifier(styled).content(|| { text("styled"); }); });
+    });
+
     let movable = remember_movable_content(move || {
         let count = remember_state(0);
         text(format!("{} in the {}", count.get(), if second.get() { "second" } else { "first" })).test_tag("moved").on_click(move || count.set(count.get() + 1));

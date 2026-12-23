@@ -197,12 +197,12 @@ namespace kiln::material3 {
         void NewLineButtonSnackbar(const Slots& s) {
             Column(Padding(FillMax(SizeIn({}, Dp::Unspecified(), Dp::Unspecified(), ContainerMaxWidth, Dp::Unspecified()), Axis::Horizontal),
                            Pad(HorizontalSpacing, Dp(0), Dp(0), Dp(0))),
-                   Arrangement::Top(), AlignmentH::Start(), [&] {
+                   Arrangement::Top(), AlignmentH::Start(), [=] {
                        Box(Padding(Padding(FillMax({}, Axis::Horizontal), Dp(0), SnackbarVerticalPadding), Pad(Dp(0), Dp(0), HorizontalSpacing, Dp(0))),
                            Alignment::TopStart(), false, s.text);
                        const Dp end = s.dismissAction ? Dp(0) : HorizontalSpacingButtonSide;
                        Row(Padding(AlignInColumn({}, AlignmentH::End()), Pad(Dp(0), Dp(0), end, ActionButtonBottomPadding)), Arrangement::Start(),
-                           AlignmentV::CenterVertically(), [&] {
+                           AlignmentV::CenterVertically(), [=] {
                                ProvideAction(s);
                                if (s.dismissAction) ProvideDismiss(s);
                            });
@@ -212,12 +212,12 @@ namespace kiln::material3 {
         void LegacyNewLineButtonSnackbar(const Slots& s) {
             Column(Padding(FillMax(SizeIn({}, Dp::Unspecified(), Dp::Unspecified(), ContainerMaxWidth, Dp::Unspecified()), Axis::Horizontal),
                            Pad(HorizontalSpacing, Dp(0), Dp(0), SeparateButtonExtraY)),
-                   Arrangement::Top(), AlignmentH::Start(), [&] {
+                   Arrangement::Top(), AlignmentH::Start(), [=] {
                        Box(Padding(PaddingFromBaseline({}, HeightToFirstLine, LongButtonVerticalOffset), Pad(Dp(0), Dp(0), HorizontalSpacingButtonSide, Dp(0))),
                            Alignment::TopStart(), false, s.text);
                        const Dp end = s.dismissAction ? Dp(0) : HorizontalSpacingButtonSide;
-                       Box(Padding(AlignInColumn({}, AlignmentH::End()), Pad(Dp(0), Dp(0), end, Dp(0))), Alignment::TopStart(), false, [&] {
-                           Row({}, [&] {
+                       Box(Padding(AlignInColumn({}, AlignmentH::End()), Pad(Dp(0), Dp(0), end, Dp(0))), Alignment::TopStart(), false, [=] {
+                           Row({}, [=] {
                                ProvideAction(s);
                                if (s.dismissAction) ProvideDismiss(s);
                            });
@@ -228,8 +228,8 @@ namespace kiln::material3 {
         // The text, then the action, then the dismiss action (Compose finds them by layoutId).
         void OneRowContent(const Slots& s, Dp textVerticalPadding) {
             Box(Padding({}, Dp(0), textVerticalPadding), Alignment::TopStart(), false, s.text);
-            if (s.action) Box({}, Alignment::TopStart(), false, [&] { ProvideAction(s); });
-            if (s.dismissAction) Box({}, Alignment::TopStart(), false, [&] { ProvideDismiss(s); });
+            if (s.action) Box({}, Alignment::TopStart(), false, [=] { ProvideAction(s); });
+            if (s.dismissAction) Box({}, Alignment::TopStart(), false, [=] { ProvideDismiss(s); });
         }
 
         void LegacyOneRowSnackbar(const Slots& s) {

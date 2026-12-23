@@ -89,7 +89,7 @@ TEST(RulersMergeAndMirror) {
                 relative = ps.Current(rel, -1);
             });
         });
-        Box(Modifier{}, Alignment::TopStart(), false, [&] { Layout(Modifier{}, provider, [&] { Layout(Modifier{}, reader); }); });
+        Box(Modifier{}, Alignment::TopStart(), false, [provider, reader] { Layout(Modifier{}, provider, [reader] { Layout(Modifier{}, reader); }); });
     });
     CHECK_EQ(maxed, 40.0f);
     CHECK_EQ(minned, 10.0f);
@@ -116,7 +116,7 @@ TEST(WindowInsetsRulersFollowTheInsets) {
                 unset = ps.Current(WindowInsetsRulers::Ime().Maximum().bottom, -1);
             });
         });
-        Box(Modifier{}, Alignment::TopStart(), false, [&] { Layout(Modifier{}, reader); });
+        Box(Modifier{}, Alignment::TopStart(), false, [&, reader] { Layout(Modifier{}, reader); });
     });
     CHECK_EQ(statusTop, -1.0f);   // no insets delivered yet: defaults
     insets.Set(InsetsType::StatusBars, { 0, 24, 0, 0 });

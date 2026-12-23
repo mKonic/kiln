@@ -158,7 +158,7 @@ namespace kiln::material3 {
             // With a label shown, accessibility services need not repeat the icon's description.
             const bool clearSemantics = hasLabel && (alwaysShowLabel || selected);
             Box(clearSemantics ? ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}) : ui::Modifier{}, Alignment::TopStart(), false,
-                [&] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); });
+                [=] { rt::Composition::Current()->Provide(LocalContentColor, iconColor, icon); });
         };
         const auto label = o.label;
         const auto styledLabel = [=] {

@@ -366,7 +366,7 @@ TEST(SemanticsBoundsFollowLayerTransforms) {
         GraphicsLayerParams p;
         p.translationX = 40;
         p.scaleY = 2;   // about the centre: 20 tall becomes 40, from y = -10
-        Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&] {
+        Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&, p] {
             Box(Label(SizeMod(GraphicsLayer(Modifier{}, p), Dp(10), Dp(20)), "moved"));
         });
     });
@@ -407,8 +407,8 @@ TEST(AClipAfterAnOffsetClipsWhereItWasMoved) {
             Placeable& p = m.Measure(c);
             return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 200); });
         });
-        Box(Modifier{}, Alignment::TopStart(), false, [&] {
-            Box(ClipToBounds(moved), Alignment::TopStart(), false, [&] {
+        Box(Modifier{}, Alignment::TopStart(), false, [&, moved] {
+            Box(ClipToBounds(moved), Alignment::TopStart(), false, [&, moved] {
                 Box(Label(SizeMod({}, Dp(10), Dp(10)), "inside"));
             });
         });

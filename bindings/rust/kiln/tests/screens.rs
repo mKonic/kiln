@@ -122,3 +122,90 @@ fn shows_dialogs() {
         });
     }
 }
+
+/// Kiln's own decorator around a plain text field, one of the app's, and one inside the other.
+#[test]
+fn decorates_text_fields() {
+    run(|t| {
+        t.show(|| {
+            column().content(|| {
+                let source = remember_interaction_source();
+                let a = remember_text_field_state("one");
+                let b = remember_text_field_state("two");
+                let c = remember_text_field_state("three");
+                drop(m3::text_field_decorator(a, source));   // one that nothing uses
+                let size = m3::toggle_fab_container_size_between_with(80, 56);
+                assert_eq!((size.of(0.0), size.of(1.0)), (80.0, 56.0));
+                text_field(a).test_tag("a").interaction_source(source).decorator(m3::text_field_decorator(a, source));
+                text_field(b).test_tag("b").decorator(|inner| stack().test_tag("around").padding(20).content(inner));
+                let material = m3::outlined_text_field_decorator(c, source);
+                text_field(c).test_tag("c").decorator(move |inner| { material.show(inner) });
+            });
+        });
+        for (tag, first, then) in [("a", "one", "1"), ("b", "two", "2"), ("c", "three", "3")] {
+            assert!(t.text(first).is_shown());
+            t.tag(tag).set_text(then);
+            assert!(t.text(then).is_shown());
+        }
+        assert!(t.tag("around").exists());
+    });
+}
+
+/// A screen's entry in handlers, and in work that began before the content last ran.
+#[cfg(feature = "navigation")]
+#[test]
+fn keeps_a_screens_entry() {
+    use kiln::nav::*;
+    run(|t| {
+        t.show(|| {
+            let nav = remember_controller();
+            host(nav, "home", move |screens| {
+                screens.composable("home", move |e| {
+                    let late = remember_state(false);
+                    launched_effect(&[], move |task| task.delay(5000, move |_| { e.clear_result("late"); late.set(true); }));
+                    column().content(move || {
+                        text("Choose").on_click(move || { nav.navigate("choices"); });
+                        text(format!("now {}", e.result("now").unwrap_or("none".into()))).on_click(move || e.clear_result("now"));
+                        text(format!("late {}", e.result("late").unwrap_or("none".into())));
+                        if late.get() { text("Done"); }
+                    });
+                });
+                screens.composable("choices", move |_| text("Confirm").on_click(move || {
+                    nav.set_result("now", "yes");
+                    nav.set_result("late", "yes");
+                    nav.pop_back_stack();
+                }));
+            });
+        });
+        t.text("Choose").click();
+        t.text("Confirm").click();
+        assert!(t.text("now yes").is_shown() && t.text("late yes").is_shown());
+        t.text("now yes").click();
+        assert!(t.text("now none").is_shown());
+        t.advance(6000);
+        assert!(t.text("Done").is_shown() && t.text("late none").is_shown());
+    });
+}
+
+/// A time that was chosen stays, also after the content has run again.
+#[test]
+fn keeps_a_chosen_time() {
+    use kiln::m3::*;
+    run(|t| {
+        t.show(|| {
+            let time = m3::remember_time_picker_state_at(9, 35, false, TimePickerSelectionMode::Hour);
+            let runs = remember_state(0);
+            column().content(move || {
+                text(format!("{}:{} after {}", time.hour(), time.minute(), runs.get()));
+                text("Evening").on_click(move || { time.set_hour(23); time.set_minute(59); });
+                text("Again").on_click(move || runs.set(runs.get() + 1));
+                m3::time_input(time);
+            });
+            text(format!("Outer {}", runs.get()));
+        });
+        assert!(t.text("9:35 after 0").is_shown());
+        t.text("Evening").click();
+        t.text("Again").click();
+        assert!(t.text("23:59 after 1").is_shown());
+    });
+}

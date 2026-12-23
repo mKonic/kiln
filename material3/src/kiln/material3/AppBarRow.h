@@ -5,6 +5,7 @@
 
 #include "kiln/foundation/Interaction.h"
 #include <kiln/Function.h>
+#include "kiln/LongLived.h"
 #include "kiln/foundation/Shapes.h"
 #include "kiln/material3/IconButton.h"
 #include "kiln/runtime/State.h"
@@ -20,7 +21,7 @@
 namespace kiln::material3 {
 
     // The overflow menu's state.
-    class AppBarMenuState {
+    class AppBarMenuState : public LongLived {
     public:
         bool IsShowing() const { return m_Showing.Get(); }   // observable
         void Dismiss() { m_Showing.Set(false); }

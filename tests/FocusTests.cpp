@@ -44,8 +44,8 @@ namespace {
             Box(Focusable(SizeMod(std::move(m), Dp(50), Dp(50)), Focusability::Always,
                           [&focused, name](FocusState s) { if (IsFocused(s)) focused = name; }));
         };
-        Column(Modifier{}, [&] {
-            Row(Modifier{}, [&] { item("a", {}); item("b", {}); item("c", {}); });
+        Column(Modifier{}, [&, item] {
+            Row(Modifier{}, [&, item] { item("a", {}); item("b", {}); item("c", {}); });
             item("d", {});
         });
     }
@@ -276,8 +276,8 @@ TEST(FocusPropertiesRedirectSkipAndCancel) {
             Box(Focusable(SizeMod(std::move(m), Dp(50), Dp(50)), Focusability::Always,
                           [&focused, name](FocusState s) { if (IsFocused(s)) focused = name; }));
         };
-        Column(Modifier{}, [&] {
-            Row(Modifier{}, [&] {
+        Column(Modifier{}, [&, item] {
+            Row(Modifier{}, [&, item] {
                 item("a", FocusPropertiesMod({}, [&](FocusProperties& p) { p.next = &toD; p.right = FocusProperties::Cancel(); }));
                 item("b", FocusPropertiesMod({}, [](FocusProperties& p) { p.canFocus = false; }));
                 item("c", {});
@@ -357,8 +357,8 @@ TEST(FocusRectMovesTheSearchArea) {
             Box(Focusable(SizeMod(std::move(m), Dp(50), Dp(50)), Focusability::Always,
                           [&focused, name](FocusState s) { if (IsFocused(s)) focused = name; }));
         };
-        Column(Modifier{}, [&] {
-            Row(Modifier{}, [&] {
+        Column(Modifier{}, [&, item] {
+            Row(Modifier{}, [&, item] {
                 item("a", {});
                 item("b", {});
                 // c sits at (100, 0) but declares its focus area at (0, 100), below d.
@@ -709,8 +709,8 @@ TEST(SaveRestoreFocusedChildAndFocusChildInBounds) {
             Box(Focusable(SizeMod(Modifier{}, Dp(50), Dp(50)), Focusability::Always,
                           [&focused, name](FocusState s) { if (IsFocused(s)) focused = name; }));
         };
-        Column(Modifier{}, [&] {
-            Row(FocusGroup(FocusRequesterModifier(Modifier{}, group)), [&] { item("a"); item("b"); item("c"); });
+        Column(Modifier{}, [&, item] {
+            Row(FocusGroup(FocusRequesterModifier(Modifier{}, group)), [&, item] { item("a"); item("b"); item("c"); });
             item("d");
         });
     });
