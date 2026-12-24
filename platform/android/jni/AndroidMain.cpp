@@ -550,7 +550,7 @@ namespace {
         jclass c = env->FindClass("dev/kiln/KilnDialog");
         g_DialogClass = static_cast<jclass>(env->NewGlobalRef(c));
         env->DeleteLocalRef(c);
-        g_DialogOpen = env->GetStaticMethodID(g_DialogClass, "open", "(Ldev/kiln/KilnView;IZZ)Ldev/kiln/KilnDialog;");
+        g_DialogOpen = env->GetStaticMethodID(g_DialogClass, "open", "(Ldev/kiln/KilnView;IZZZ)Ldev/kiln/KilnDialog;");
         g_DialogUpdate = env->GetMethodID(g_DialogClass, "update", "(ZZZZZLjava/lang/String;FIIZ)V");
         g_DialogShow = env->GetMethodID(g_DialogClass, "show", "()V");
         g_DialogDismissNative = env->GetMethodID(g_DialogClass, "dismissFromNative", "()V");
@@ -580,7 +580,7 @@ namespace {
             g_Wins[id] = std::move(nw);
             g_DialogDismiss[id] = std::move(onDismiss);
             jobject d = e->CallStaticObjectMethod(g_DialogClass, g_DialogOpen, parent->view, jint(id), jboolean(p.decorFitsSystemWindows),
-                                                  jboolean(p.windowAnimations));
+                                                  jboolean(p.windowAnimations), jboolean(p.edgeToEdge));
             dialog = e->NewGlobalRef(d);
             jobject v = e->GetObjectField(d, g_DialogView);
             win->view = e->NewGlobalRef(v);

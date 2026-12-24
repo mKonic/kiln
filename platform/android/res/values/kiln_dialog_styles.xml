@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window of Material's sheets, expanded search bars and modal rails (material3 values/styles.xml EdgeToEdgeFloatingDialogTheme). -->
+<resources>
+    <style name="KilnEdgeToEdgeDialogContext">
+        <item name="android:dialogTheme">@style/KilnEdgeToEdgeDialog</item>
+    </style>
+    <style name="KilnEdgeToEdgeDialog" parent="android:Theme.DeviceDefault.Dialog">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowClipToOutline">false</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowElevation">0dp</item>
+    </style>
+</resources>

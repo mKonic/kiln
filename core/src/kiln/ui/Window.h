@@ -32,13 +32,16 @@ namespace kiln::ui {
         int backgroundBlurRadiusPx = -1;
         LayoutDirection direction = LayoutDirection::Ltr;
         bool windowAnimations = true;       // the platform's window enter / exit animation
+        // Material's own full-size dialogs (EdgeToEdgeFloatingDialogTheme): a window that is not
+        // floating, so the system draws what it draws behind the bars of any full-size window.
+        bool edgeToEdge = false;
         bool operator==(const DialogWindowProperties& o) const {
             return dismissOnBackPress == o.dismissOnBackPress && dismissOnClickOutside == o.dismissOnClickOutside &&
                    secure == o.secure && usePlatformDefaultWidth == o.usePlatformDefaultWidth &&
                    decorFitsSystemWindows == o.decorFitsSystemWindows && windowTitle == o.windowTitle &&
                    (scrimAlpha == o.scrimAlpha || (std::isnan(scrimAlpha) && std::isnan(o.scrimAlpha))) &&
                    blurBehindRadiusPx == o.blurBehindRadiusPx && backgroundBlurRadiusPx == o.backgroundBlurRadiusPx &&
-                   direction == o.direction && windowAnimations == o.windowAnimations;
+                   direction == o.direction && windowAnimations == o.windowAnimations && edgeToEdge == o.edgeToEdge;
         }
     };
 

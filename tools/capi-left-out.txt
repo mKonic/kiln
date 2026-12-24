@@ -365,7 +365,7 @@ kiln_current_held_keys, kiln_current_lifecycle_state ...), or it is a helper aro
     core/ui/ToggleableState.h: ToggleableStateOf
     foundation/foundation/AndroidExternalSurface.h: SurfaceScope
     foundation/foundation/AsyncImage.h: SubcomposeAsyncImageSlots
-    foundation/foundation/Dialog.h: GatedDialog
+    foundation/foundation/Dialog.h: EdgeToEdgeDialog
     foundation/foundation/DrawCache.h: BuildDrawCacheParams
     foundation/foundation/GraphicsLayer.h: SetOutline RequireGraphicsContext GraphicsContext
     foundation/foundation/Image.h: ScaleFactor

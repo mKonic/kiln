@@ -102,17 +102,13 @@ namespace kiln::material3 {
         dialog.dismissOnBackPress = properties.shouldDismissOnBackPress;
         dialog.dismissOnClickOutside = false;
         dialog.securePolicy = properties.securePolicy;
-        dialog.usePlatformDefaultWidth = false;
-        dialog.decorFitsSystemWindows = false;
-        dialog.scrimAlpha = 0;
-        dialog.windowAnimations = false;   // EdgeToEdgeFloatingDialogTheme: windowAnimationStyle @null
         // Color.isDark: not transparent and luminance at most 0.5.
         const bool darkContent = !(contentColor == Color::Transparent()) && Luminance(contentColor) <= 0.5f;
         const bool lightStatusBars = properties.isAppearanceLightStatusBars.value_or(darkContent);
         const bool lightNavigationBars = properties.isAppearanceLightNavigationBars.value_or(darkContent);
         // Held until the sheet's window can show it: the slide in starts on its first frame.
         const auto shown = c.Remember<std::shared_ptr<rt::FrameGate>>([] { return std::make_shared<rt::FrameGate>(); });
-        foundation::GatedDialog(settleToDismiss, dialog, [](BackProgress& events) { return HoldBack(events); }, [=] {
+        foundation::EdgeToEdgeDialog(settleToDismiss, dialog, [](BackProgress& events) { return HoldBack(events); }, [=] {
             // updateParameters: the sheet window's bar icons follow its content.
             if (ui::Owner* window = rt::Composition::Here().Read(ui::LocalOwner))
                 rt::Composition::Here().SideEffect([window, lightStatusBars, lightNavigationBars] { window->SetSystemBarsAppearance(lightStatusBars, lightNavigationBars); });

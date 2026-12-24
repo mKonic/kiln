@@ -45,9 +45,11 @@ namespace kiln::foundation {
     void Dialog(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
                 kiln::Function<void()> content, Key key = {});
 
-    // The same, with the caller's gate: held from when the window is made until it can show its
-    // content (rt::GateOpen on it waits for that), as the content's own animations do.
-    void GatedDialog(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
-                     kiln::Function<void()> content, std::shared_ptr<rt::FrameGate> gate, Key key = {});
+    // The window of Material's own full-size dialogs (BasicEdgeToEdgeDialog,
+    // ModalBottomSheetDialog): edge to edge, with no dim or window animation of its own. `gate`
+    // (optional) is held from when the window is made until it can show its content (rt::GateOpen
+    // on it waits for that), as the content's own animations do.
+    void EdgeToEdgeDialog(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
+                          kiln::Function<void()> content, std::shared_ptr<rt::FrameGate> gate = {}, Key key = {});
 
 }

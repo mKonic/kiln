@@ -586,9 +586,6 @@ namespace kiln::material3 {
         properties.dismissOnBackPress = o.expandedProperties.shouldDismissOnBackPress;
         properties.dismissOnClickOutside = false;
         properties.securePolicy = o.expandedProperties.securePolicy;
-        properties.usePlatformDefaultWidth = false;   // edge to edge, full size
-        properties.decorFitsSystemWindows = false;
-        properties.scrimAlpha = 0;                   // the rail draws its own scrim
         kiln::Function<rt::Task<>(BackProgress&)> onBack;
         if (o.expandedProperties.shouldDismissOnBackPress)
             onBack = [backProgress, backState, rtl, dialogScope, state](BackProgress& events) {
@@ -615,7 +612,7 @@ namespace kiln::material3 {
         p.arrangement = o.arrangement;
         p.contentPadding = o.contentPadding;
         const Color scrimColor = colors.modalScrimColor;
-        Dialog([dialogScope, state] { dialogScope->Launch(CollapseRail(state)); }, properties, onBack, [=] {
+        foundation::EdgeToEdgeDialog([dialogScope, state] { dialogScope->Launch(CollapseRail(state)); }, properties, onBack, [=] {
             ui::Modifier box = OnKeyEvent(ImePadding(FillMax({}, Axis::Both)), [dialogScope, state](const ui::KeyEvent& e) {
                 if (e.type == ui::KeyEventType::KeyUp && e.keyCode == ui::keys::Escape) {
                     dialogScope->Launch(CollapseRail(state));

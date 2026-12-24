@@ -223,16 +223,12 @@ namespace kiln::material3 {
             const auto back = c.Remember<std::shared_ptr<BackState>>([] { return std::make_shared<BackState>(BackInfo{}); });
             const auto onDismiss = [scope, state] { scope->Launch(Collapse(state)); };
             const bool dismissOnBack = properties.dismissOnBackPress;
-            // BasicEdgeToEdgeDialog: the window spans its parent, draws no dim and pads nothing.
-            properties.usePlatformDefaultWidth = false;
-            properties.decorFitsSystemWindows = false;
-            properties.scrimAlpha = 0;
             kiln::Function<rt::Task<>(BackProgress&)> onBack;
             if (dismissOnBack) onBack = [back, onDismiss](BackProgress& events) { return BackStateHandler(events, back, onDismiss); };
             else onBack = [](BackProgress& events) { return HoldBack(events); };
             // BasicEdgeToEdgeDialog's lightStatusBars / lightNavigationBars: from the content colour here.
             const bool lightBars = Luminance(c.Read(LocalContentColor)) < 0.5f;
-            Dialog(onDismiss, properties, onBack, [=] {
+            foundation::EdgeToEdgeDialog(onDismiss, properties, onBack, [=] {
                 auto& cc = rt::Composition::Here();
                 if (ui::Owner* window = cc.Read(ui::LocalOwner))
                     cc.SideEffect([window, lightBars] { window->SetSystemBarsAppearance(lightBars, lightBars); });

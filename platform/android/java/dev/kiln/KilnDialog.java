@@ -1,7 +1,9 @@
 package dev.kiln;
 
 import android.app.Dialog;
+import android.content.Context;
 import android.os.Build;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -25,15 +27,23 @@ final class KilnDialog extends Dialog {
     boolean decorFitsSystemWindows;
     private boolean hasCalledSetLayout;
     private boolean pressOutside;
+    private final boolean edgeToEdge;
 
     /** Called by native code for a new dialog window. */
-    static KilnDialog open(KilnView parent, int id, boolean decorFitsSystemWindows, boolean windowAnimations) {
-        return new KilnDialog(parent, id, decorFitsSystemWindows, windowAnimations);
+    static KilnDialog open(KilnView parent, int id, boolean decorFitsSystemWindows, boolean windowAnimations, boolean edgeToEdge) {
+        return new KilnDialog(parent, id, decorFitsSystemWindows, windowAnimations, edgeToEdge);
+    }
+
+    // ContextThemeWrapper(context, EdgeToEdgeFloatingDialogWindowTheme): by name, as kiln's Java has no R.
+    private static Context edgeToEdgeContext(Context c) {
+        int style = c.getResources().getIdentifier("KilnEdgeToEdgeDialogContext", "style", c.getPackageName());
+        return style == 0 ? c : new ContextThemeWrapper(c, style);
     }
 
     @SuppressWarnings("deprecation")
-    private KilnDialog(KilnView parent, int id, boolean decorFits, boolean windowAnimations) {
-        super(parent.getContext());
+    private KilnDialog(KilnView parent, int id, boolean decorFits, boolean windowAnimations, boolean edgeToEdge) {
+        super(edgeToEdge ? edgeToEdgeContext(parent.getContext()) : parent.getContext());
+        this.edgeToEdge = edgeToEdge;
         this.id = id;
         this.decorFitsSystemWindows = decorFits;
         Window window = getWindow();
@@ -82,7 +92,7 @@ final class KilnDialog extends Dialog {
         if (callSetLayout) {
             int width = platformWidth ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
             if (width != window.getAttributes().width || !hasCalledSetLayout) {
-                window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+                window.setLayout(width, edgeToEdge ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT);
                 hasCalledSetLayout = true;
             }
         }

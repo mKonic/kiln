@@ -5801,8 +5801,13 @@ namespace {
             void Update(const ui::DialogWindowProperties&) override {}
         };
         ui::DialogHost host;
+        ui::DialogWindowProperties opened;   // the last window's
+        // EdgeToEdgeFloatingDialogTheme, the window of Material's sheets, search bars and rails.
+        bool OpenedEdgeToEdge() const {
+            return opened.edgeToEdge && !opened.windowAnimations && !opened.usePlatformDefaultWidth && !opened.decorFitsSystemWindows && opened.scrimAlpha == 0;
+        }
         ModalHarness() {
-            host.create = [this](ui::Owner& o, const ui::DialogWindowProperties&, kiln::Function<void()>) { return std::make_unique<Window>(this, &o); };
+            host.create = [this](ui::Owner& o, const ui::DialogWindowProperties& p, kiln::Function<void()>) { opened = p; return std::make_unique<Window>(this, &o); };
             owner.SetDialogHost(host);
         }
         ~ModalHarness() {
@@ -5902,6 +5907,7 @@ TEST(ModalWideNavigationRailExpandsIntoAWindowAndCollapses) {
     h.AdvanceTimeBy(1000);
     CHECK(state->TargetValue() == WideNavigationRailValue::Expanded);
     CHECK_EQ(h.dialogs.size(), std::size_t(1));
+    CHECK(h.OpenedEdgeToEdge());
     // The expanded rail (the item's parent, in the window) is the expanded minimum wide.
     if (!h.dialogs.empty()) {
         const auto tree = h.dialogs[0]->BuildSemanticsTree();
@@ -10242,6 +10248,7 @@ TEST(ModalBottomSheetScrimTapDismissesIt) {
         ShownSheet(h, show, state, [dismissOnClickOutside](ModalBottomSheetOptions& o) { o.properties.shouldDismissOnClickOutside = dismissOnClickOutside; },
                    [] { Box(Tag(SizeMod({}, 256_dp, 256_dp), "sheet")); });
         CHECK(state->IsVisible());
+        CHECK(h.OpenedEdgeToEdge());
         WindowTap(h, t, 0, 1600 / 4);
         h.AdvanceTimeBy(1000);
         if (dismissOnClickOutside) CHECK(!show.Get() && h.dialogs.empty());
@@ -12028,6 +12035,7 @@ TEST(NewSearchBarExpandsOnTapAndCollapsesOnBack) {
     h.AdvanceTimeBy(1500);
     CHECK(SheetWindow(h) && Exists(*SheetWindow(h), "Content") && FieldFocused(*SheetWindow(h), "Query"));
     CHECK(bar->CurrentValue() == SearchBarValue::Expanded);
+    CHECK(h.OpenedEdgeToEdge());
     CHECK(PressBack(h));
     h.AdvanceTimeBy(1500);
     CHECK(!SheetWindow(h) && bar->CurrentValue() == SearchBarValue::Collapsed);

@@ -61,6 +61,7 @@ namespace kiln::foundation {
             std::unique_ptr<ui::PlatformDialog> window;
             kiln::Function<void()> onDismissRequest;
             DialogProperties properties;
+            bool edgeToEdge = false;
             // Holds the content's frames until the window shows (PlatformDialog::WhenShown).
             std::shared_ptr<rt::FrameGate> gate = std::make_shared<rt::FrameGate>();
 
@@ -133,7 +134,7 @@ namespace kiln::foundation {
             void Dismiss() const { if (onDismissRequest) { auto f = onDismissRequest; f(); } }
         };
 
-        ui::DialogWindowProperties WindowProperties(const DialogProperties& p, ui::Owner* parent, const Density& d, LayoutDirection dir) {
+        ui::DialogWindowProperties WindowProperties(const DialogProperties& p, ui::Owner* parent, const Density& d, LayoutDirection dir, bool edgeToEdge) {
             ui::DialogWindowProperties w;
             w.dismissOnBackPress = p.dismissOnBackPress;
             w.dismissOnClickOutside = p.dismissOnClickOutside;
@@ -146,15 +147,16 @@ namespace kiln::foundation {
             w.blurBehindRadiusPx = p.blurBehindRadius.Specified() ? d.RoundToPx(p.blurBehindRadius) : -1;
             w.backgroundBlurRadiusPx = p.backgroundBlurRadius.Specified() ? d.RoundToPx(p.backgroundBlurRadius) : -1;
             w.direction = dir;
-            w.windowAnimations = p.windowAnimations;
+            w.windowAnimations = p.windowAnimations && !edgeToEdge;
+            w.edgeToEdge = edgeToEdge;
             return w;
         }
     }
 
     namespace {
         void DialogImpl(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
-                        kiln::Function<void()> content, Key key, std::shared_ptr<rt::FrameGate> gate = {}) {
-        rt::Composition::Here().Child([onDismissRequest, properties, onBack, content, gate] {
+                        kiln::Function<void()> content, Key key, std::shared_ptr<rt::FrameGate> gate = {}, bool edgeToEdge = false) {
+        rt::Composition::Here().Child([onDismissRequest, properties, onBack, content, gate, edgeToEdge] {
             auto& c = rt::Composition::Here();
             ui::Owner* parent = c.Read(ui::LocalOwner);
             auto& state = c.Remember<std::shared_ptr<DialogState>>([parent] {
@@ -175,6 +177,7 @@ namespace kiln::foundation {
             if (!state->window) {
                 state->properties = properties;
                 state->onDismissRequest = onDismissRequest;
+                state->edgeToEdge = edgeToEdge;
                 if (gate) state->gate = gate;
                 if (parent && parent->Dialogs().create && state->composition) {
                     state->gate->held = true;
@@ -194,7 +197,7 @@ namespace kiln::foundation {
                     state->ShowInWindow();
                 }
                 if (parent && parent->Dialogs().create)
-                    state->window = parent->Dialogs().create(*state->owner, WindowProperties(state->properties, parent, density, direction),
+                    state->window = parent->Dialogs().create(*state->owner, WindowProperties(state->properties, parent, density, direction, state->edgeToEdge),
                                                              [s = state.get()] { s->Dismiss(); });
                 const auto release = [gate = std::weak_ptr<rt::FrameGate>(state->gate)] {
                     auto g = gate.lock();
@@ -217,7 +220,7 @@ namespace kiln::foundation {
                 DialogState& s = *state;
                 s.onDismissRequest = onDismissRequest;
                 s.properties = properties;
-                if (s.window) s.window->Update(WindowProperties(properties, parent, density, direction));
+                if (s.window) s.window->Update(WindowProperties(properties, parent, density, direction, s.edgeToEdge));
                 if (!s.composition) return;   // disposed
                 s.composition->SetParentContext(parentScope);
                 // DialogLayout(Modifier.semantics { dialog() }).
@@ -257,9 +260,12 @@ namespace kiln::foundation {
                 kiln::Function<void()> content, Key key) {
         DialogImpl(std::move(onDismissRequest), std::move(properties), std::move(onBack), std::move(content), key);
     }
-    void GatedDialog(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
-                     kiln::Function<void()> content, std::shared_ptr<rt::FrameGate> gate, Key key) {
-        DialogImpl(std::move(onDismissRequest), std::move(properties), std::move(onBack), std::move(content), key, std::move(gate));
+    void EdgeToEdgeDialog(kiln::Function<void()> onDismissRequest, DialogProperties properties, kiln::Function<rt::Task<>(BackProgress&)> onBack,
+                          kiln::Function<void()> content, std::shared_ptr<rt::FrameGate> gate, Key key) {
+        properties.usePlatformDefaultWidth = false;
+        properties.decorFitsSystemWindows = false;
+        properties.scrimAlpha = 0;
+        DialogImpl(std::move(onDismissRequest), std::move(properties), std::move(onBack), std::move(content), key, std::move(gate), true);
     }
 
 }
