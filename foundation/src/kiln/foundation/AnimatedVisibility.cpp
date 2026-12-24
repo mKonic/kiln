@@ -923,18 +923,20 @@ namespace kiln::foundation {
                 pd.scope = pending ? ScopeFor(*root, target, *pending) : nullptr;
                 pd.transform = nullptr;
                 // One content key on both sides: one content, moved by neither side's transform.
-                if (pending) pd.transform = contentKey(target) != contentKey(*pending) && mutableTransformSpec ? mutableTransformSpec(*pd.scope) : MakeMutableContentTransform();
+                // No transform given: what comes stays as its enter transition begins.
+                if (pending && contentKey(target) == contentKey(*pending)) pd.transform = MakeMutableContentTransform();
+                else if (pending && mutableTransformSpec) pd.transform = mutableTransformSpec(*pd.scope);
             }
             auto pendingScope = pd.scope;
             auto mutableData = pd.transform;
             const bool deferred = t.IsDeferred();
 
             // The container's size follows the segment's (or the pending phase's) size transform.
-            struct ContainerCache { std::uint64_t from = 0, to = 0; AnimatedContentTransitionScope* scope = nullptr; bool valid = false; ContentTransform transform; };
+            struct ContainerCache { std::uint64_t segment = 0; AnimatedContentTransitionScope* scope = nullptr; bool valid = false; ContentTransform transform; };
             auto& cc = c.Remember<ContainerCache>([] { return ContainerCache{}; }, {}, key);
-            if (!cc.valid || cc.from != segment.initialState || cc.to != segment.targetState || cc.scope != pendingScope.get()) {
+            if (!cc.valid || cc.segment != t.SegmentId() || cc.scope != pendingScope.get()) {   // not when a segment settles in place
                 cc.transform = transitionSpec(pendingScope ? *pendingScope : *root);
-                cc = { segment.initialState, segment.targetState, pendingScope.get(), true, cc.transform };
+                cc = { t.SegmentId(), pendingScope.get(), true, cc.transform };
             }
             const ContentTransform containerTransform = cc.transform;
             auto sizes = root->sizes;

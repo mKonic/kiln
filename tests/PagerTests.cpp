@@ -557,3 +557,22 @@ TEST(PagerRequestScrollToPage) {
     const auto& visible = state.LayoutInfo().visiblePagesInfo;
     CHECK(visible.size() == 3 && visible.front().index == 28 && visible.back().index == 30);
 }
+
+TEST(APageMayBeSmallerThanThePager) {
+    for (const bool vertical : { false, true }) {
+        Harness h;
+        PagerState state(0, 0, [] { return 3; });
+        std::map<int, IntSize> sizes;
+        h.Run([&] {
+            const auto page = [&](int i) { Box(OnSizeChanged(SizeMod(Modifier{}, Dp(30), Dp(20)), [&, i](IntSize s) { sizes[i] = s; })); };
+            if (vertical) VerticalPager(FillMax(Modifier{}, Axis::Both), state, page);
+            else HorizontalPager(FillMax(Modifier{}, Axis::Both), state, page);
+        });
+        CHECK_EQ(sizes[0].width, 30);
+        CHECK_EQ(sizes[0].height, 20);
+        CHECK_EQ(state.PageSize(), 100);
+        state.ScrollToPage(2);
+        h.Frames(2);
+        CHECK_EQ(state.CurrentPage(), 2);   // pages are still as long as the pager
+    }
+}

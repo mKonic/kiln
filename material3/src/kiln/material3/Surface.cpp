@@ -103,8 +103,8 @@ namespace kiln::material3 {
         Provide(r, [=] {
             Modifier m = SurfaceModifier(modifier, r.shape, ApplyTonalElevation(MaterialTheme::colorScheme(), r.color, r.absoluteElevation),
                                          options.border, shadow);
-            // isContainer (isTraversalGroup), and an empty pointerInput that keeps touches here.
-            m = foundation::Semantics(std::move(m), [](ui::SemanticsConfiguration& c) { c.isTraversalGroup = true; });
+            // What it covers is not there for accessibility, and an empty pointerInput that keeps touches here.
+            m = foundation::Semantics(std::move(m), [](ui::SemanticsConfiguration& c) { c.isContainer = true; });
             m = foundation::PointerInput(std::move(m), rt::Keys(0), [](foundation::PointerInputScope&) -> rt::Task<> { co_return; });
             foundation::Box(m, foundation::Alignment::TopStart(), true, content);
         });

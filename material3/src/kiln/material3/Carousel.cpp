@@ -1,6 +1,7 @@
 #include "kiln/material3/Carousel.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/CallbackLayout.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Layouts.h"
@@ -85,6 +86,10 @@ namespace kiln::material3 {
                 const ui::Size inner{ std::max(0.0f, rect.Width()), std::max(0.0f, rect.Height()) };
                 return Translated(m_Shape->CreateOutline(inner, dir, d), { rect.left, rect.top });
             }
+            bool Equals(const Shape& other) const override {
+                const auto* o = dynamic_cast<const ItemMaskShape*>(&other);
+                return o && o->m_Info == m_Info && gfx::Same(o->m_Shape, m_Shape);
+            }
         private:
             std::shared_ptr<CarouselItemDrawInfo> m_Info;
             ShapePtr m_Shape;
@@ -94,6 +99,10 @@ namespace kiln::material3 {
         public:
             explicit RectOutline(ui::Rect r) : m_Rect(r) {}
             gfx::Outline CreateOutline(ui::Size, ui::LayoutDirection, const ui::Density&) const override { return { m_Rect }; }
+            bool Equals(const Shape& other) const override {   // made anew each time the layer is read
+                const auto* o = dynamic_cast<const RectOutline*>(&other);
+                return o && o->m_Rect == m_Rect;
+            }
         private:
             ui::Rect m_Rect;
         };
@@ -141,7 +150,7 @@ namespace kiln::material3 {
         // to its keyline as it scrolls; the current item draws on top.
         ui::Modifier CarouselItem(ui::Modifier m, int index, PagerState* ps, std::shared_ptr<PageSizeHolder> h,
                                   std::shared_ptr<CarouselItemDrawInfo> info, bool vertical, bool rtl) {
-            m = LayoutMod(std::move(m), [index, ps, h, vertical](ui::MeasureScope& s, ui::Measurable& measurable, const ui::Constraints& c) {
+            return LayoutMod(std::move(m), [index, ps, h, info, vertical, rtl](ui::MeasureScope& s, ui::Measurable& measurable, const ui::Constraints& c) {
                 const kc::Strategy& st = h->strategy.Get();
                 if (!st.isValid) return s.Layout(0, 0);   // nothing to show without a strategy
                 const int main = int(std::lround(st.ItemMainAxisSize()));
@@ -150,35 +159,36 @@ namespace kiln::material3 {
                 else ic.minWidth = ic.maxWidth = main;
                 ui::Placeable& p = measurable.Measure(ic);
                 const float z = 1.0f / float(1 + std::abs(index - ps->CurrentPage()));
-                return s.Layout(p.Width(), p.Height(), [&p, z](ui::PlacementScope& place) { place.Place(p, 0, 0, z); });
-            });
-            return GraphicsLayer(std::move(m), [index, ps, h, info, vertical, rtl](GraphicsLayerParams& p) {
-                const kc::Strategy& st = h->strategy.Get();
-                if (!st.isValid) return;
-                const float width = p.size.width, height = p.size.height;
-                const float scroll = CurrentScrollOffset(*ps, st);
-                const kc::KeylineList keylines = st.KeylineListForScrollOffset(scroll, kc::MaxScrollOffset(*ps, st));
-                if (keylines.Empty()) return;
-                const float itemSize = st.ItemMainAxisSize();
-                const float center = float(index) * (itemSize + st.itemSpacing) + itemSize / 2 - scroll;
-                const kc::Keyline& before = keylines.KeylineBefore(center);
-                const kc::Keyline& after = keylines.KeylineAfter(center);
-                const kc::Keyline k = kc::Lerp(before, after, Progress(before, after, center));
-                const bool outOfBounds = before == after;
+                return s.Layout(p.Width(), p.Height(), [&p, z, index, ps, h, info, vertical, rtl](ui::PlacementScope& place) {
+                    const kc::Strategy& st = h->strategy.Get();
+                    const float width = float(p.Width()), height = float(p.Height());
+                    const float scroll = CurrentScrollOffset(*ps, st);
+                    const kc::KeylineList keylines = st.KeylineListForScrollOffset(scroll, kc::MaxScrollOffset(*ps, st));
+                    if (!st.isValid || keylines.Empty()) return place.Place(p, 0, 0, z);
+                    const float itemSize = st.ItemMainAxisSize();
+                    const float center = float(index) * (itemSize + st.itemSpacing) + itemSize / 2 - scroll;
+                    const kc::Keyline& before = keylines.KeylineBefore(center);
+                    const kc::Keyline& after = keylines.KeylineAfter(center);
+                    const kc::Keyline k = kc::Lerp(before, after, Progress(before, after, center));
+                    const bool outOfBounds = before == after;
 
-                const float cx = vertical ? width / 2 : itemSize / 2, cy = vertical ? itemSize / 2 : height / 2;
-                const float hw = vertical ? width / 2 : k.size / 2, hh = vertical ? k.size / 2 : height / 2;
-                const ui::Rect mask{ cx - hw, cy - hh, cx + hw, cy + hh };
-                info->Set(k.size, st.minItemSize, st.maxItemSize, mask);
+                    const float cx = vertical ? width / 2 : itemSize / 2, cy = vertical ? itemSize / 2 : height / 2;
+                    const float hw = vertical ? width / 2 : k.size / 2, hh = vertical ? k.size / 2 : height / 2;
+                    const ui::Rect mask{ cx - hw, cy - hh, cx + hw, cy + hh };
+                    info->Set(k.size, st.minItemSize, st.maxItemSize, mask);
 
-                // Pin the masked items' edges together; past the outer keylines keep moving by
-                // the masked size.
-                float translation = k.offset - center;
-                if (outOfBounds) translation += (center - k.unadjustedOffset) / k.size;
-                p.clip = mask.left != 0 || mask.top != 0 || mask.right != width || mask.bottom != height;
-                p.clipShape = std::make_shared<RectOutline>(mask);
-                if (vertical) p.translationY = translation;
-                else p.translationX = rtl ? -translation : translation;
+                    // Pin the masked items' edges together; past the outer keylines keep moving by
+                    // the masked size.
+                    float translation = k.offset - center;
+                    if (outOfBounds) translation += (center - k.unadjustedOffset) / k.size;
+                    // A layer of the placement, not a modifier: screen readers see no element for it.
+                    PlaceWithLayer(place, p, 0, 0, [mask, width, height, translation, vertical, rtl](GraphicsLayerParams& l) {
+                        l.clip = mask.left != 0 || mask.top != 0 || mask.right != width || mask.bottom != height;
+                        l.clipShape = std::make_shared<RectOutline>(mask);
+                        if (vertical) l.translationY = translation;
+                        else l.translationX = rtl ? -translation : translation;
+                    }, z);
+                });
             });
         }
 

@@ -327,7 +327,7 @@ namespace kiln::material3 {
                 const std::int64_t displayed = st->DisplayedMonthMillis();
                 const IntRange range = st->YearRange();
                 // Crossfade between the modes (Compose has no motion spec for this yet).
-                Crossfade(rt::Key(int(st->GetDisplayMode())), Semantics({}, [](ui::SemanticsConfiguration& sc) { sc.isTraversalGroup = true; }),
+                Crossfade(rt::Key(int(st->GetDisplayMode())), Semantics({}, [](ui::SemanticsConfiguration& sc) { sc.isContainer = true; }),
                           [=](rt::Key key) {
                               if (key == rt::Key(int(DisplayMode::Picker)))
                                   DateRangePickerContent(start, end, displayed, onChange, [st](std::int64_t month) { st->SetDisplayedMonthMillis(month); }, *m,

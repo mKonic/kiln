@@ -4,18 +4,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace kiln::ui {
 
-    // Hit test (NodeCoordinator.hitTest): each pointer modifier is tested against the coordinator
-    // it sits in (the bounds of the layout modifier after it, through the layers before it); a
-    // clipping layer that misses ends the node's chain and its children. Children go topmost
-    // first and the first child hit wins. A modifier the point is outside of joins the path only
-    // when something inside it is hit (speculativeHit). For touch, a modifier smaller than the
-    // minimum touch target also counts within the expanded area, and the nearest such one is
-    // used when nothing was hit directly.
+    // Hit test (NodeCoordinator.hitTest, HitTestResult): each pointer modifier is tested against
+    // the coordinator it sits in (the bounds of the layout modifier after it, through the layers
+    // before it). Children go topmost first, and the first one hit directly wins. A modifier the
+    // point is outside of joins the path only when something inside it is hit and it intercepts
+    // that. For touch, a modifier smaller than the minimum touch target also counts within the
+    // expanded area, inside a parent that is hit directly too; of several, the nearest one does.
     namespace {
         using Mat3 = LayoutNode::Mat3;
         constexpr Mat3 kIdentity3{ 1, 0, 0, 0, 1, 0, 0, 0, 1 };
@@ -39,28 +39,82 @@ namespace kiln::ui {
         };
     }
 
-    namespace {
-        // The hit path through the first `count` ancestors: a modifier the point is outside of
-        // (a child placed past its bounds was hit) takes part only when it is
-        // interceptOutOfBoundsChildEvents (NodeCoordinator.speculativeHit / outOfBoundsHit), or
-        // on a near-hit path, when the point is in its minimum touch target.
-        std::vector<Owner::HitEntry> HitPath(const std::vector<Owner::HitEntry>& ancestors, std::size_t count, bool nearPath) {
-            std::vector<Owner::HitEntry> path;
-            path.reserve(count);
-            for (std::size_t i = 0; i < count; ++i) {
-                const Owner::HitEntry& e = ancestors[i];
-                if (e.inBounds || (nearPath && e.nearby) || i + 1 == count || e.mod->InterceptOutOfBoundsChildEvents()) path.push_back(e);
+    // HitTestResult.kt: the path being built, each entry with how it was hit.
+    struct Owner::HitTestResult {
+        // DistanceAndFlags: below 0 is a direct hit; the lower one wins. `inLayer`: not outside a
+        // clip and only within its minimum touch target.
+        struct Distance {
+            float value = INFINITY;
+            bool inLayer = false, expanded = false;
+            bool operator<(const Distance& o) const {
+                if (inLayer != o.inLayer) return inLayer;
+                if (std::min(value, o.value) >= 0 && expanded != o.expanded) return expanded;
+                return value < o.value;
             }
-            return path;
+        };
+        std::vector<HitEntry> values;
+        std::vector<Distance> distances;
+        int depth = -1;
+
+        int Last() const { return int(values.size()) - 1; }
+        void Remove(int from, int to) {
+            if (from >= to) return;
+            values.erase(values.begin() + from, values.begin() + to);
+            distances.erase(distances.begin() + from, distances.begin() + to);
         }
-    }
+        Distance Best() const {
+            Distance best;
+            for (int i = depth + 1; i <= Last(); ++i) {
+                if (distances[std::size_t(i)] < best) best = distances[std::size_t(i)];
+                if (best.value < 0 && best.inLayer) break;
+            }
+            return best;
+        }
+        bool HasHit() const { const Distance d = Best(); return d.value < 0 && d.inLayer && !d.expanded; }
+        void AcceptHits() { depth = Last(); }
+        bool Better(float distance, bool inLayer) const { return depth == Last() || Distance{ distance, inLayer } < Best(); }
+
+        template <class F> void Hit(const HitEntry& e, Distance d, F&& inside) {
+            const int start = depth;
+            Remove(depth + 1, int(values.size()));
+            ++depth;
+            values.push_back(e);
+            distances.push_back(d);
+            inside();
+            depth = start;
+        }
+        // hitExpandedTouchBounds: shares the pointer with a sibling hit the same way.
+        template <class F> void HitExpanded(const HitEntry& e, bool inLayer, F&& inside) {
+            const Distance d{ 0, inLayer, true };
+            if (depth == Last()) return Hit(e, d, inside);
+            const Distance previous = Best();
+            const int start = depth;
+            if (previous.expanded) {
+                depth = Last();
+                Hit(e, d, inside);
+                if (Best().value < 0) Remove(start + 1, depth + 1);
+                depth = start;
+            } else if (previous.value > 0) Hit(e, d, inside);
+        }
+        // speculativeHit: stays only when something inside is hit, and better than what was.
+        template <class F> void Speculative(const HitEntry& e, Distance d, F&& inside) {
+            if (depth == Last()) {
+                Hit(e, d, inside);
+                if (depth + 1 == Last() || Best().expanded) Remove(depth + 1, depth + 2);
+                return;
+            }
+            const Distance previous = Best();
+            const int start = depth;
+            depth = Last();
+            Hit(e, d, inside);
+            const Distance now = Best();
+            if (depth + 1 < Last() && now < previous) Remove(start + 1, now.expanded ? depth + 2 : depth + 1);
+            else Remove(depth + 1, int(values.size()));
+            depth = start;
+        }
+    };
 
     namespace {
-        bool IsSelfOrDescendant(const LayoutNode* node, const LayoutNode* ancestor) {
-            for (; node; node = node->Parent())
-                if (node == ancestor) return true;
-            return false;
-        }
         // shouldSharePointerInputWithSiblings: any pointer input modifier of the node shares.
         bool SharesWithSiblings(const LayoutNode& n, const LayoutNode::Mat3& parentInner) {
             std::vector<LayoutNode::HitStep> steps;
@@ -72,85 +126,64 @@ namespace kiln::ui {
         }
     }
 
-    void Owner::HitTest(LayoutNode& n, const Mat3& parentInner, Offset p, PointerType type, std::vector<HitEntry>& path,
-                        std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors) {
+    void Owner::HitTest(LayoutNode& n, const Mat3& parentInner, Offset p, PointerType type, HitTestResult& result, bool inLayer) {
         if (!n.IsPlaced() && &n != m_Root.get()) return;
         if (n.IsUserInteractionDisabled()) return;
         std::vector<LayoutNode::HitStep> steps;
         Mat3 inner;
         n.HitSteps(parentInner, steps, inner);
-        const std::size_t ancestorsBefore = ancestors.size();
-        for (const LayoutNode::HitStep& step : steps) {
-            Offset local;
-            const bool mapped = ToLocal(step.toRoot, p, local);
-            const Rect bounds{ 0, 0, step.size.width, step.size.height };
-            const bool inBounds = mapped && bounds.Contains(local);
+        const float minimum = m_Density.ToPx(m_Config.minimumTouchTargetSize);
+        // distanceInMinimumTouchTarget (squared); infinite: a miss.
+        const auto distanceTo = [&](Size size, Offset at) {
+            if (type != PointerType::Touch || (size.width >= minimum && size.height >= minimum)) return INFINITY;
+            const float dx = std::max({ 0.0f, -at.x, at.x - size.width }), dy = std::max({ 0.0f, -at.y, at.y - size.height });
+            const float padX = std::max(0.0f, (minimum - size.width) / 2), padY = std::max(0.0f, (minimum - size.height) / 2);
+            return dx <= padX && dy <= padY ? dx * dx + dy * dy : INFINITY;
+        };
+        const auto children = [&](bool within) {
+            // siblingHits, in reverse draw order (zIndex, then placement order). A hit child whose
+            // pointer input shares with siblings lets the ones under it be hit too.
+            const int depth = result.depth;
+            const std::vector<LayoutNode*> order = n.ZSortedChildren();
+            for (auto it = order.rbegin(); it != order.rend(); ++it) {
+                HitTest(**it, inner, p, type, result, within);
+                if (!result.HasHit()) continue;
+                if (!SharesWithSiblings(**it, inner)) break;
+                result.AcceptHits();
+            }
+            result.depth = depth;
+        };
+        // `clipped`: the clip just missed, and by how much; its coordinator's own modifiers count
+        // as that near, wherever the point is in them.
+        struct Clipped { const LayoutNode::HitStep* step; float distance; };
+        const auto test = [&](const auto& self, std::size_t i, bool within, std::optional<Clipped> clipped) -> void {
+            if (i == steps.size()) return children(within);
+            const LayoutNode::HitStep& step = steps[i];
+            Offset at;
+            if (!ToLocal(step.toRoot, p, at)) return;
+            const bool inBounds = Rect{ 0, 0, step.size.width, step.size.height }.Contains(at);
+            const float distance = distanceTo(step.size, at);
             if (!step.mod) {
-                // A clipping layer hides the rest of the chain and the children outside it.
-                const bool inClip = inBounds && (!step.clip || step.clip->LayerClipContains(step.size, local, m_Direction, m_Density));
-                if (!inClip) { ancestors.resize(ancestorsBefore); return; }
-                continue;
+                // A clipping layer hides the rest of the chain and the children outside it, except
+                // what is too small to touch.
+                if (inBounds && (!step.clip || step.clip->LayerClipContains(step.size, at, m_Direction, m_Density))) self(self, i + 1, within, std::nullopt);
+                else if (std::isfinite(distance) && result.Better(distance, false)) self(self, i + 1, false, Clipped{ &step, distance });
+                return;
             }
-            ancestors.push_back({ &n, step.mod, inBounds });
-            const bool touch = type == PointerType::Touch;
-            if ((type == PointerType::Stylus || type == PointerType::Eraser) && !inBounds && mapped) {
-                // isInExpandedTouchBounds: below any direct hit, recorded like a near hit at 0.
-                if (const auto e = step.mod->TouchBoundsExpansion(m_Density, m_Direction)) {
-                    const Rect expanded{ -(*e)[0], -(*e)[1], bounds.right + (*e)[2], bounds.bottom + (*e)[3] };
-                    if (local.x >= expanded.left && local.x < expanded.right && local.y >= expanded.top && local.y < expanded.bottom &&
-                        (0 < nearDistance || (nearDistance == 0 && !near.empty() && near.back().node == &n))) {
-                        nearDistance = 0;
-                        ancestors.back().nearby = true;
-                        near = HitPath(ancestors, ancestors.size(), true);
-                    }
-                }
-            }
-            if (touch && !inBounds && mapped) {
-                const float minPx = m_Density.ToPx(m_Config.minimumTouchTargetSize);
-                const float ex = std::max(0.0f, (minPx - bounds.Width()) / 2), ey = std::max(0.0f, (minPx - bounds.Height()) / 2);
-                const Rect expanded{ bounds.left - ex, bounds.top - ey, bounds.right + ex, bounds.bottom + ey };
-                if ((ex > 0 || ey > 0) && expanded.Contains(local)) {
-                    const float dx = std::max({ bounds.left - local.x, 0.0f, local.x - bounds.right });
-                    const float dy = std::max({ bounds.top - local.y, 0.0f, local.y - bounds.bottom });
-                    const float d = dx * dx + dy * dy;
-                    // Later modifiers of the node at the same distance extend its path.
-                    if (d < nearDistance || (d == nearDistance && !near.empty() && near.back().node == &n)) {
-                        nearDistance = d;
-                        ancestors.back().nearby = true;
-                        near = HitPath(ancestors, ancestors.size(), true);
-                    }
-                }
-            }
-        }
-
-        // Children in reverse draw order (zIndex, then placement order).
-        const std::vector<LayoutNode*> order = n.ZSortedChildren();
-        // A hit child whose pointer input shares with siblings lets the ones under it be hit
-        // too: their hits continue the accepted path (InnerNodeCoordinator.hitTestChild,
-        // HitTestResult.acceptHits).
-        std::vector<HitEntry> accepted;
-        for (auto it = order.rbegin(); it != order.rend(); ++it) {
-            const std::size_t before = path.size();
-            HitTest(**it, inner, p, type, path, near, nearDistance, ancestors);
-            if (path.size() == before) continue;
-            if (!accepted.empty()) {
-                // Keep the accepted path and append this child's own part of the new one.
-                std::size_t k = 0;
-                while (k < path.size() && !IsSelfOrDescendant(path[k].node, *it)) ++k;
-                accepted.insert(accepted.end(), path.begin() + std::ptrdiff_t(k), path.end());
-                path.swap(accepted);
-                accepted.clear();
-            }
-            if (!SharesWithSiblings(**it, inner)) break;
-            accepted.swap(path);
-            path.clear();
-        }
-        if (!accepted.empty()) path.swap(accepted);
-        // No child hit: the path ends at this node's last modifier the point is inside.
-        if (path.empty())
-            for (std::size_t i = ancestors.size(); i > ancestorsBefore; --i)
-                if (ancestors[i - 1].inBounds) { path = HitPath(ancestors, i, false); break; }
-        ancestors.resize(ancestorsBefore);
+            const HitEntry entry{ &n, step.mod };
+            const auto next = [&] { self(self, i + 1, within, clipped); };
+            if (clipped && clipped->step->toRoot == step.toRoot && clipped->step->size == step.size)
+                return result.Hit(entry, { clipped->distance, false }, next);
+            if (inBounds) return result.Hit(entry, { -1, within }, next);
+            if (type == PointerType::Stylus || type == PointerType::Eraser)
+                if (const auto e = step.mod->TouchBoundsExpansion(m_Density, m_Direction))
+                    if (at.x >= -(*e)[0] && at.x < step.size.width + (*e)[2] && at.y >= -(*e)[1] && at.y < step.size.height + (*e)[3])
+                        return result.HitExpanded(entry, within, next);
+            if (std::isfinite(distance) && result.Better(distance, within)) return result.Hit(entry, { distance, within }, next);
+            if (step.mod->InterceptOutOfBoundsChildEvents()) return result.Speculative(entry, { distance, within }, next);
+            next();
+        };
+        test(test, 0, inLayer, std::nullopt);
     }
 
     namespace {
@@ -170,8 +203,8 @@ namespace kiln::ui {
     // popup; outside, a press asks it to dismiss (dismissOnClickOutside), a focusable popup keeps
     // the pointer from everything under it (it is touch modal), and a non-focusable one lets it
     // through (ACTION_OUTSIDE). Dismissals run after the hit test, the topmost first.
-    void Owner::HitTestWindow(Offset p, PointerType type, bool press, std::vector<HitEntry>& path,
-                              std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors) {
+    std::vector<Owner::HitEntry> Owner::HitTestWindow(Offset p, PointerType type, bool press) {
+        HitTestResult result;
         std::vector<kiln::Function<void()>> dismissals;
         bool blocked = false;
         for (auto it = m_Popups.rbegin(); it != m_Popups.rend(); ++it) {
@@ -179,15 +212,16 @@ namespace kiln::ui {
             if (!l.node || !l.bounds) continue;
             const IntRect& b = *l.bounds;
             if (p.x >= b.left && p.x < b.right && p.y >= b.top && p.y < b.bottom) {
-                HitTest(*l.node, kIdentity3, p, type, path, near, nearDistance, ancestors);
+                HitTest(*l.node, kIdentity3, p, type, result, true);
                 blocked = true;
                 break;
             }
             if (press && l.properties.dismissOnClickOutside && l.onDismissRequest) dismissals.push_back(l.onDismissRequest);
             if (l.properties.focusable) { blocked = true; break; }
         }
-        if (!blocked) HitTest(*m_ContentRoot, kIdentity3, p, type, path, near, nearDistance, ancestors);
+        if (!blocked) HitTest(*m_ContentRoot, kIdentity3, p, type, result, true);
         for (auto& d : dismissals) d();
+        return std::move(result.values);
     }
 
     void Owner::ProcessPointer(const RawPointerEvent& raw) {
@@ -215,9 +249,8 @@ namespace kiln::ui {
             auto it = m_Pointers.find(rp.id);
             const bool wasDown = it != m_Pointers.end() && it->second.pressed;
             if (rp.type == PointerType::Touch || rp.down || wasDown || it == m_Pointers.end()) continue;
-            std::vector<HitEntry> path, near, ancestors;
-            float nearDistance = INFINITY;
-            if (raw.type != PointerEventType::Exit) HitTestWindow(rp.position, rp.type, false, path, near, nearDistance, ancestors);
+            std::vector<HitEntry> path;
+            if (raw.type != PointerEventType::Exit) path = HitTestWindow(rp.position, rp.type, false);
             auto has = [](const std::vector<HitEntry>& v, const HitEntry& e) {
                 return std::any_of(v.begin(), v.end(), [&](const HitEntry& x) { return x.mod == e.mod; });
             };
@@ -232,10 +265,7 @@ namespace kiln::ui {
             const bool wasDown = it != m_Pointers.end() && it->second.pressed;
             if ((rp.down && !wasDown) || it == m_Pointers.end()) {
                 const bool fresh = it == m_Pointers.end();
-                std::vector<HitEntry> path, near, ancestors;
-                float nearDistance = INFINITY;
-                HitTestWindow(rp.position, rp.type, rp.down && !wasDown, path, near, nearDistance, ancestors);
-                if (path.empty()) path = near;
+                std::vector<HitEntry> path = HitTestWindow(rp.position, rp.type, rp.down && !wasDown);
                 Tracked& t = m_Pointers[rp.id];
                 // A new pointer's previous position is its current one (no movement on the down).
                 if (fresh || (rp.down && !wasDown)) {

@@ -161,7 +161,7 @@ namespace kiln::material3::adaptive::plain {
         // Shows a pane, with what it is about: an item's id.
         void Go(Pane pane, std::optional<std::string> content = std::nullopt);
         bool CanGoBack(BackUntil until = BackUntil::LayoutChanges) const;
-        // False when there is nowhere to go.
+        // False when there is nowhere to go; what the current pane was about is forgotten all the same.
         bool GoBack(BackUntil until = BackUntil::LayoutChanges);
         // Shows a part of the way back, 0 to 1; 0 returns.
         void SeekBack(float part, BackUntil until = BackUntil::LayoutChanges);

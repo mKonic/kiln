@@ -29,6 +29,10 @@ namespace kiln {
 
     struct RectF { float x = 0, y = 0, w = 0, h = 0; };
 
+    // How often the pixels of anything a frame samples were set: the same draws can show something else after.
+    std::uint64_t TextureChanges();
+    void NoteTextureChange();
+
     // An RGBA8 texture page that glyphs or images are packed into. The CPU copy lives with
     // whoever rasterises into it; Upload() pushes the dirty region to the GPU before drawing.
     class AtlasPage {
@@ -42,11 +46,11 @@ namespace kiln {
         AtlasPage(hearth::Device& device, std::uint32_t width, std::uint32_t height, const void* rgba);
         // Wraps an existing texture (an offscreen layer's colour attachment).
         AtlasPage(hearth::Ref<hearth::Texture> texture, std::uint32_t width, std::uint32_t height)
-            : m_Texture(std::move(texture)), m_Width(width), m_Height(height) {}
+            : m_Texture(std::move(texture)), m_Width(width), m_Height(height) { NoteTextureChange(); }
         void Upload(const void* rgba, std::uint32_t strideBytes, std::uint32_t x, std::uint32_t y,
                     std::uint32_t w, std::uint32_t h);
         // The pixels of each region after those of the one before.
-        void Upload(const void* pixels, std::span<const hearth::TextureRegion> regions) { m_Texture->UploadRegions(pixels, regions); }
+        void Upload(const void* pixels, std::span<const hearth::TextureRegion> regions) { NoteTextureChange(); m_Texture->UploadRegions(pixels, regions); }
         const hearth::Ref<hearth::Texture>& Texture() const { return m_Texture; }
         std::uint32_t Width() const { return m_Width; }
         std::uint32_t Height() const { return m_Height; }
@@ -213,6 +217,12 @@ namespace kiln {
         // Draws the main batch inside the open (swapchain) render pass.
         void Flush(hearth::CommandList& cmd);
 
+        // Whether this frame's draws are those of the frame marked as shown (from the same pixels:
+        // see TextureChanges), so that showing it would change nothing. The mark outlives Begin.
+        bool SameAsShown() const;
+        void MarkShown() { m_Shown = true; }
+        void ForgetShown() { m_Shown = false; m_Last = {}; }
+
         // What the frame asks the GPU to shade (debug.kiln.frametimes): fragments are estimated
         // from each quad's device bounds within its target.
         struct Stats {
@@ -311,6 +321,16 @@ namespace kiln {
         static constexpr int kLayerIdleFrames = 120;    // per slot: about 6 s at 60 Hz with 3 slots
         bool m_Uploaded = false;
         std::vector<const AtlasPage*> m_LayerPages;   // per offscreen target (index - 1)
+        // The draws of the frame on screen, for SameAsShown.
+        struct Draws {
+            std::vector<Target> targets;
+            std::vector<const AtlasPage*> layerPages;
+            std::vector<std::size_t> layerOrder;
+            std::vector<Vertex> vertices;
+            float clear[4] = {};
+        };
+        Draws m_Last;
+        bool m_Shown = false;   // what is being drawn goes to m_Last at the next Begin
         std::vector<Instance> m_Staging;
         std::vector<hearth::Ref<hearth::Buffer>> m_Buffers;   // one per frame in flight
         struct Group { const AtlasPage* page; const AtlasPage* dst; hearth::Ref<hearth::BindGroup> group; const hearth::Pipeline* pipeline = nullptr; };

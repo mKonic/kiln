@@ -82,8 +82,13 @@ namespace kiln::ui {
         // A placement layer (PlacementScope::PlaceWithLayer) equal to this one: replacing this
         // with it changes nothing, so the node keeps its recording.
         virtual bool SamePlacementLayer(const DrawModifier&) const { return false; }
+        // Whether a placement layer clips what is placed in it.
+        virtual bool PlacementLayerClips() const { return false; }
         // Identifies a placement layer's type, so SamePlacementLayer can compare like with like.
         virtual const void* PlacementLayerKind() const { return nullptr; }
+        // A layer (graphicsLayer) is laid on what the modifier wraps: it draws, clips and transforms in
+        // that space, at the size that measured, which is larger than its own where it overflows.
+        virtual bool IsLayerOfWrapped() const { return false; }
         // A layer's transform of what it wraps, for hit testing and coordinates (graphicsLayer).
         // `size` is the size it draws in. False when it does not transform.
         virtual bool LayerTransform(Size, gfx::Matrix&) const { return false; }

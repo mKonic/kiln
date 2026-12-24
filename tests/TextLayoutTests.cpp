@@ -860,6 +860,56 @@ TEST(BulletListsIndentAndDrawAnnotationsDraw) {
     CHECK(order == (std::vector<std::string>{ "behind 2-4", "over 4" }));
 }
 
+TEST(ABulletHasTheTextsColourNotItsItems) {
+    struct Probe : ui::detail::DrawInspection {
+        std::vector<gfx::Brush> brushes;
+        void Path(const gfx::Matrix&, const gfx::Path&, const gfx::Brush& b, const gfx::Stroke*) override { brushes.push_back(b); }
+    };
+    SpanStyle red;
+    red.color = ui::Color::Red();
+    AnnotatedStringBuilder b;
+    b.WithBulletList([&](AnnotatedStringBuilder::BulletScope& list) {
+        list.WithBulletListItem([&](AnnotatedStringBuilder& item) { item.WithStyle(red, [&] { item.Append("one"); }); });
+    });
+    TextStyle style;
+    style.span.color = ui::Color::Blue();
+    const ui::Density d{ 1, 1 };
+    FakeText backend;
+    kiln::foundation::TextMeasurer measurer(&backend, d, ui::LayoutDirection::Ltr);
+    ui::ContentDrawScope scope(d, ui::LayoutDirection::Ltr, ui::DrawTarget{});
+    Probe probe;
+    auto* previous = std::exchange(ui::detail::DrawInspection::current, &probe);
+    kiln::foundation::DrawText(scope, measurer.Measure(b.ToAnnotatedString(), style));
+    ui::detail::DrawInspection::current = previous;
+    CHECK(probe.brushes.size() == 1 && probe.brushes[0] == gfx::Brush::SolidColor(ui::Color::Blue()));
+}
+
+TEST(AStyleBetweenTwoWithoutAShadowHasNone) {
+    // Lerp gives Shadow.None (black at no offset, no blur), which must not be drawn: a label
+    // on its way between two styles had black letters under its own.
+    struct Probe : ui::detail::DrawInspection {
+        int paragraphs = 0;
+        void Paragraph(const gfx::Matrix&, ui::Rect) override { ++paragraphs; }
+    };
+    const ui::Density d{ 1, 1 };
+    FakeText backend;
+    kiln::foundation::TextMeasurer measurer(&backend, d, ui::LayoutDirection::Ltr);
+    const auto draws = [&](const TextStyle& style) {
+        AnnotatedStringBuilder b;
+        b.Append("Name");
+        ui::ContentDrawScope scope(d, ui::LayoutDirection::Ltr, ui::DrawTarget{});
+        Probe probe;
+        auto* previous = std::exchange(ui::detail::DrawInspection::current, &probe);
+        kiln::foundation::DrawText(scope, measurer.Measure(b.ToAnnotatedString(), style));
+        ui::detail::DrawInspection::current = previous;
+        return probe.paragraphs;
+    };
+    CHECK_EQ(draws(Lerp(TextStyle{}, TextStyle{}, 0.5f)), 1);
+    TextStyle shadowed;
+    shadowed.span.shadow = Shadow{ ui::Color::Black(), { 1, 1 }, 0 };
+    CHECK_EQ(draws(Lerp(TextStyle{}, shadowed, 0.5f)), 2);
+}
+
 TEST(TextBrushesCoverTheWholeText) {
     // AndroidMultiParagraphDraw: a text's gradient runs on through its paragraphs; a span's own
     // covers its paragraph.

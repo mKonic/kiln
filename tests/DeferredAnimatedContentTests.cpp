@@ -8,6 +8,7 @@
 #include "kiln/animation/Easing.h"
 #include "kiln/animation/Spec.h"
 #include "kiln/foundation/AnimatedVisibility.h"
+#include "kiln/foundation/CallbackTransition.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Semantics.h"
@@ -1114,4 +1115,43 @@ TEST(DeferredAnimatedContentVeilMatchParentSizeIsPreservedDuringHandoff) {
     CHECK(std::ranges::any_of(g.draw.commands, [](const auto& c) {
         return c.color.Alpha() > 0 && c.bounds == (ui::Rect{ 0, 0, 200, 200 });
     }));
+}
+
+// What comes is composed but not seen while it waits, when nothing says how it should look then.
+TEST(DeferredAnimatedContentIsNotSeenWhileItWaits) {
+    DeferredTransitionState<std::uint64_t> state(A);
+    DeferredRule rule;
+    rule.SetContent([&] {
+        auto& t = RememberDeferredTransition(state);
+        DeferredAnimatedContent(t, Modifier{}, [](rt::Key k) {
+            Box(DrawBehind(SizeMod(TestTag({}, Tag(k.value)), Dp(100), Dp(100)),
+                           [b = k.value == B](ui::DrawScope& s) { s.DrawRect(b ? ui::Color::Red() : ui::Color::Blue(), {}, s.GetSize()); }));
+        }, [](Scope&) { return LinearFade(100); });
+    });
+    rule.RunOnIdle([&] { state.Defer(B); });
+    rule.WaitForIdle();
+    rule.OnNodeWithTag("content_B").AssertExists();
+    DrawInspection draw;
+    draw.Capture(rule);
+    CHECK_EQ(draw.commands.size(), 1u);
+    if (!draw.commands.empty()) CHECK_EQ(draw.commands[0].color, ui::Color::Blue());
+}
+
+// The same from C, C++ and Rust, where a transform with nothing in it is none.
+TEST(DeferredTransitionContentIsNotSeenWhileItWaits) {
+    DeferredStates* states = nullptr;
+    DeferredRule rule;
+    rule.SetContent([&] {
+        states = &RememberDeferredStates(1);
+        DeferredTransitionContent(RememberDeferredStateTransition(*states), {}, [](std::int64_t k) {
+            Box(DrawBehind(SizeMod({}, Dp(100), Dp(100)),
+                           [b = k == 2](ui::DrawScope& s) { s.DrawRect(b ? ui::Color::Red() : ui::Color::Blue(), {}, s.GetSize()); }));
+        });
+    });
+    rule.RunOnIdle([&] { states->Defer(2); });
+    rule.WaitForIdle();
+    DrawInspection draw;
+    draw.Capture(rule);
+    CHECK_EQ(draw.commands.size(), 1u);
+    if (!draw.commands.empty()) CHECK_EQ(draw.commands[0].color, ui::Color::Blue());
 }

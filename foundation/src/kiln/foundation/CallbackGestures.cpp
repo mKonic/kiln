@@ -23,8 +23,12 @@ namespace kiln::foundation {
         auto box = std::make_shared<TapGestures>(std::move(gestures));
         return detail::PointerInputWithNewest(std::move(m), keys, box, [box](PointerInputScope& s) {
             TapCallbacks cb;
-            cb.onPress = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onPress, at); };
-            cb.onPressEnd = [&s](bool released) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onPressEnd, released); };
+            // One task, as code around tryAwaitRelease is: a tap is told before the press's end is.
+            cb.onPressScoped = [&s](PressGestureScope& press, Offset at) -> rt::Task<> {
+                Call(detail::NewestOf<TapGestures>(s), &TapGestures::onPress, at);
+                const bool released = co_await press.TryAwaitRelease();
+                Call(detail::NewestOf<TapGestures>(s), &TapGestures::onPressEnd, released);
+            };
             if (box->onTap) cb.onTap = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onTap, at); };
             if (box->onDoubleTap) cb.onDoubleTap = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onDoubleTap, at); };
             if (box->onLongPress) cb.onLongPress = [&s](Offset at) { Call(detail::NewestOf<TapGestures>(s), &TapGestures::onLongPress, at); };

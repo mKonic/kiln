@@ -128,7 +128,8 @@ namespace {
             order.push_back("backdrop");
         }
         void Rectangle(const gfx::Matrix&, ui::Rect, ui::Color) override { order.push_back("content"); }
-        void Layer(const gfx::Matrix&, ui::Rect, float) override { order.push_back("layer"); }
+        ui::Rect layer;   // the last one begun
+        void Layer(const gfx::Matrix&, ui::Rect r, float) override { order.push_back("layer"); layer = r; }
         // Draws a 100 x 40 layer holding one rectangle, at 2 px a dp.
         void Run(const GraphicsLayerParams& p) {
             calls.clear();
@@ -301,4 +302,40 @@ TEST(BlurSpecsBecomeRenderEffectsWithGrain) {
     CHECK(probe.calls[0].bounds == (ui::Rect{ 0, 0, 100, 40 }));   // a varying blur stays in the bounds
     CHECK(gradient.CreateRenderEffect(gfx::TileMode::Clamp, NAN).grainIntensity == 0);
     CHECK(gradient.CreateRenderEffect() == gradient.CreateRenderEffect() && !(gradient.CreateRenderEffect() == gradient.CreateRenderEffect(gfx::TileMode::Decal)));
+}
+
+TEST(AVaryingBlurThatMaySpillReachesPastItsLayer) {
+    BackdropProbe probe;
+    GraphicsLayerParams p;
+    const BlurRadiusSpec gradient = BlurRadiusSpec::HorizontalGradient(ui::Dp(0), ui::Dp(6));
+    p.renderEffect = gradient.CreateRenderEffect(gfx::TileMode::Clamp);
+    probe.Run(p);
+    CHECK(probe.layer == (ui::Rect{ 0, 0, 100, 40 }));
+    p.renderEffect = gradient.CreateRenderEffect(gfx::TileMode::Decal);
+    probe.Run(p);
+    CHECK(probe.layer == (ui::Rect{ -12, -12, 112, 52 }));   // the largest radius, at 2 px a dp
+}
+
+TEST(PointsAndTheirLinesAreDrawnOneByOne) {
+    struct Probe : ui::detail::DrawInspection {
+        std::vector<int> contours;   // of each path drawn
+        void Path(const gfx::Matrix&, const gfx::Path& p, const gfx::Brush&, const gfx::Stroke*) override {
+            contours.push_back(int(p.Flatten(gfx::Matrix{}).size()));
+        }
+    };
+    const std::vector<ui::Offset> z{ { 8, 8 }, { 50, 20 }, { 20, 50 }, { 50, 50 } };
+    const auto draw = [&](ui::PointMode mode, ui::Color color) {
+        Probe probe;
+        ui::ContentDrawScope scope(ui::Density{ 1, 1 }, ui::LayoutDirection::Ltr, ui::DrawTarget{});
+        auto* previous = std::exchange(ui::detail::DrawInspection::current, &probe);
+        scope.DrawPoints(z, mode, color, 6, gfx::StrokeCap::Round);
+        ui::detail::DrawInspection::current = previous;
+        return probe.contours;
+    };
+    // Opaque: at once, each line apart so that its corners are caps, not joins.
+    CHECK(draw(ui::PointMode::Polygon, ui::Color::Red()) == std::vector<int>{ 3 });
+    CHECK(draw(ui::PointMode::Lines, ui::Color::Red()) == std::vector<int>{ 2 });
+    CHECK(draw(ui::PointMode::Points, ui::Color::Red()) == std::vector<int>{ 4 });
+    // See-through: where two meet, they add up.
+    CHECK(draw(ui::PointMode::Polygon, ui::Color::Red().WithAlpha(0.5f)) == (std::vector<int>{ 1, 1, 1 }));
 }

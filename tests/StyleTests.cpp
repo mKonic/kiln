@@ -231,11 +231,11 @@ TEST(StyleModifiersPlaceSizePadAndDraw) {
         });
     });
     h.Pump();
-    // 300 - 50 - 10 = 240; height: half of the max, which grows by the insets as in Compose
-    // (addMaxWithMinimum): (300 + 20) / 2 = 160.
+    // 300 - 50 - 10 = 240; height: half of the max, from which one side alone takes nothing, as in
+    // Compose (NaN + 20 rounds to 0): 300 / 2 = 150.
     CHECK_NEAR(placed.left, 240, 0.5f);
     CHECK_NEAR(placed.right - placed.left, 50, 0.5f);
-    CHECK_NEAR(placed.bottom - placed.top, 160, 0.5f);
+    CHECK_NEAR(placed.bottom - placed.top, 150, 0.5f);
 
     // Placement from a design system's own properties; it follows a state change.
     StyleHarness g;
@@ -286,4 +286,22 @@ TEST(StyleModifiersPlaceSizePadAndDraw) {
     };
     visit(&a.owner.Root());
     CHECK(circle);
+}
+
+TEST(PlacementWithOneSideOfAnAxisKeepsTheSizeOfWhatItHolds) {
+    StyleHarness h;
+    ui::Rect one, both;
+    const auto put = [](kiln::Function<void(PlacementModifierScope&)> block, ui::Rect& at) {
+        foundation::Box(SizeMod(Placement(OnGloballyPositioned(Modifier{}, [&at](const LayoutCoordinates& c) { at = c.BoundsInRoot(); }), std::move(block)),
+                                ui::Dp(40), ui::Dp(40)));
+    };
+    h.comp.SetContent([&] {
+        foundation::Box(Modifier{}, Alignment::TopStart(), false, [&] {
+            put([](PlacementModifierScope& p) { p.right = ui::Dp(10); p.top = ui::Dp(20); }, one);
+            put([](PlacementModifierScope& p) { p.left = p.right = ui::Dp(10); p.top = p.bottom = ui::Dp(20); }, both);
+        });
+    });
+    h.Pump();
+    CHECK(one == (ui::Rect{ 0, 0, 40, 40 }));
+    CHECK(both == (ui::Rect{ 0, 0, 60, 80 }));
 }

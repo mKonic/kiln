@@ -45,17 +45,17 @@ namespace kiln {
 
     App::App(HostServices services) : m_Services(services) {
         m_Dispatcher.BecomeUi();
-        m_Dispatcher.requestFrame = [this] { RequestFrame(); };
+        m_Dispatcher.requestFrame = [this] { RequestWork(); };
         m_LocalesListener = ui::AddApplicationLocalesListener([this] { SetConfiguration(m_SystemConfiguration); });
         m_NightModeListener = ui::AddNightModeListener([this] { SetConfiguration(m_SystemConfiguration); });
         m_FullyDrawn = std::make_unique<ui::FullyDrawnReporter>(
             [this](kiln::Function<void()> run) { m_AfterPresent.push_back(std::move(run)); RequestFrame(); },
             [] { ui::ReportFullyDrawnToHost(); });
         m_Owner.SetText(m_Services.text);
-        m_Owner.SetRequestFrame([this] { RequestFrame(); });
+        m_Owner.SetRequestFrame([this] { RequestWork(); });
         m_Owner.SetOffscreenRenderer([this](int w, int h, const kiln::Function<void(ui::DrawScope&)>& draw) { return RenderToPixels(w, h, draw); });
         // Any state write schedules a frame, like Compose's global apply observer (14 §Recomposer).
-        rt::Observation::SetChangeListener([this] { RequestFrame(); });
+        rt::Observation::SetChangeListener([this] { RequestWork(); });
         // The window's owners (after the listener: moving the lifecycle writes state).
         m_Lifecycle->registry.SetCurrentState(lifecycle::State::Created);
         m_Lifecycle->saved = m_Saveable.get();
@@ -181,6 +181,7 @@ namespace kiln {
         // FocusFinder wrapped back to this view with an item already focused (1D only).
         if (!done && hostHasFocus && (d == ui::FocusDirection::Next || d == ui::FocusDirection::Previous))
             done = OwnerFor(window).ResetFocus(d);
+        if (!done) OwnerFor(window).FocusWhenShown(d);
         m_Dispatcher.RunPending();
         return done;
     }
@@ -374,6 +375,11 @@ namespace kiln {
     }
 
     void App::RequestFrame() {
+        m_ShowAnyway = true;
+        RequestWork();
+    }
+
+    void App::RequestWork() {
         // Always ask the host: a vsync may have fired while nothing could draw (no surface yet),
         // leaving the flag set with no callback queued. The host de-duplicates.
         m_FramePending = true;
@@ -465,6 +471,7 @@ namespace kiln {
     }
 
     void App::SurfaceResized(std::uint32_t width, std::uint32_t height) {
+        m_ShowAnyway = true;
         m_Width = width;
         m_Height = height;
         if (m_Device && !m_SurfaceLost) m_Device->OnWindowResize(width, height);
@@ -567,7 +574,7 @@ namespace kiln {
         w->owner = &owner;
         owner.SetHighContrastText(m_HighContrastText, m_HighContrastTextBackground);
         owner.SetText(m_Services.text);
-        owner.SetRequestFrame([this] { RequestFrame(); });
+        owner.SetRequestFrame([this] { RequestWork(); });
         owner.SetOffscreenRenderer([this](int w, int h, const kiln::Function<void(ui::DrawScope&)>& draw) { return RenderToPixels(w, h, draw); });
         m_Windows.push_back(std::move(w));
         return m_Windows.back().get();
@@ -674,7 +681,7 @@ namespace kiln {
         // GLFW's clock starts at initialization, not boot.
         rt::AnimationTimeScope animationTime(rt::AnimationTimeScope::Millis());
 #endif
-        m_MainPresented = false;
+        m_MainPresented = m_FrameUnchanged = false;
         for (auto& w : m_Windows) w->presented = false;
         m_FramePending = false;
         const auto frameStart = std::chrono::steady_clock::now();
@@ -765,6 +772,16 @@ namespace kiln {
         m_Gradients->Sync();
         m_Filters->Sync();
 
+        // What came out may be what is on screen (an animation whose value nothing visible reads):
+        // then neither the GPU nor the display has anything to do, as when no RenderNode changed.
+        const std::uint64_t textures = TextureChanges();
+        if (!m_ShowAnyway && m_AfterPresent.empty() && textures == m_ShownTextureChanges && m_Quads->SameAsShown() &&
+            std::all_of(m_Windows.begin(), m_Windows.end(), [](const auto& w) { return !w->drawn || w->quads->SameAsShown(); })) {
+            m_MainPresented = m_FrameUnchanged = true;
+            for (auto& w : m_Windows) w->presented = w->drawn;
+            return;
+        }
+
         CommandList* cmd = nullptr;
         {
             trace::Section s("kiln:acquire");
@@ -786,8 +803,10 @@ namespace kiln {
         m_Quads->Flush(*cmd);
         cmd->EndRenderPass();
         for (auto& w : m_Windows) {
-            if (!w->drawn || !w->present->Ready()) continue;
+            if (!w->drawn) continue;
+            if (!w->present->Ready()) { w->quads->ForgetShown(); continue; }
             w->presented = true;
+            w->quads->MarkShown();
             w->quads->RenderLayers(*cmd);
             RenderPassDesc wp;
             wp.present = w->present;
@@ -798,6 +817,9 @@ namespace kiln {
         }
         m_Device->EndFrame();
         m_MainPresented = true;
+        m_Quads->MarkShown();
+        m_ShownTextureChanges = textures;
+        m_ShowAnyway = false;
         // The report executor's work: after the frame that is now on screen.
         if (!m_AfterPresent.empty()) {
             auto run = std::move(m_AfterPresent);

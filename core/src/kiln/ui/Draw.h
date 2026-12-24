@@ -209,7 +209,7 @@ namespace kiln::ui {
             DrawArc(gfx::Brush::SolidColor(color), startAngle, sweepAngle, useCenter, topLeft, size, alpha, style, colorFilter, blendMode);
         }
         // Points: a dot per point (round caps make it round); Lines: each pair a segment;
-        // Polygon: one line through them all.
+        // Polygon: a segment from each to the next, with the cap at both of its ends.
         void DrawPoints(const std::vector<Offset>& points, PointMode pointMode, const gfx::Brush& brush, float strokeWidth = 0,
                         gfx::StrokeCap cap = gfx::StrokeCap::Butt, std::shared_ptr<const gfx::PathEffect> pathEffect = nullptr, float alpha = 1,
                         const gfx::ColorFilter* colorFilter = nullptr, gfx::BlendMode blendMode = gfx::BlendMode::SrcOver);

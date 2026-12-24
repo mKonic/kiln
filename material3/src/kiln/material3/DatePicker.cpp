@@ -264,7 +264,7 @@ namespace kiln::material3 {
                                 Dp headerMinHeight, kiln::Function<void()> content, ui::FocusRequester* topFocusTarget,
                                 ui::FocusRequester* bottomFocusTarget) {
             ui::Modifier m = SizeIn(modifier, DatePickerModalTokens::ContainerWidth, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified());
-            m = Semantics(std::move(m), [](ui::SemanticsConfiguration& c) { c.isTraversalGroup = true; });
+            m = Semantics(std::move(m), [](ui::SemanticsConfiguration& c) { c.isContainer = true; });
             m = Background(std::move(m), colors.containerColor);
             Column(m, [=] {
                 // DatePickerHeader: a minimum height only with a title.
@@ -990,7 +990,7 @@ namespace kiln::material3 {
                 const auto effectsIn = Value(MotionSchemeKeyTokens::DefaultEffects), effectsOut = Value(MotionSchemeKeyTokens::FastEffects);
                 const auto spatial = Value(MotionSchemeKeyTokens::DefaultSpatial);
                 const CalendarModel* m = &model;
-                AnimatedContent(rt::Key(int(mode)), Semantics({}, [](ui::SemanticsConfiguration& sc) { sc.isTraversalGroup = true; }),
+                AnimatedContent(rt::Key(int(mode)), Semantics({}, [](ui::SemanticsConfiguration& sc) { sc.isContainer = true; }),
                     [=](rt::Key key) {
                         if (key == rt::Key(int(DisplayMode::Picker)))
                             DatePickerContent(selected, displayedMonthMillis, [onSelect](std::int64_t d) { onSelect(d); }, onDisplayedMonthChange, *m, yearRange,

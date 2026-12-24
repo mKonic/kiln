@@ -274,7 +274,10 @@ namespace kiln::foundation {
     void DeferredTransitionContent(StateTransition& t, const Modifier& modifier, kiln::Function<void(std::int64_t)> content, TransformByHand leaving, TransformByHand entering,
                                    kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec, Alignment contentAlignment,
                                    kiln::Function<std::int64_t(std::int64_t)> contentKey, rt::Key key) {
-        const auto byHand = [leaving = std::move(leaving), entering = std::move(entering)](AnimatedContentTransitionScope&) {
+        const auto given = [](const TransformByHand& h) { return h.block || h.offsetVelocity || h.sharedElementProgress; };
+        const auto byHand = [any = given(leaving) || given(entering), leaving = std::move(leaving),
+                             entering = std::move(entering)](AnimatedContentTransitionScope&) -> std::shared_ptr<MutableContentTransform> {
+            if (!any) return nullptr;   // moved by neither: what comes waits as its enter transition begins
             auto m = std::make_shared<MutableContentTransform>();
             Fill(*m->initialTransform, leaving);
             Fill(*m->targetTransform, entering);

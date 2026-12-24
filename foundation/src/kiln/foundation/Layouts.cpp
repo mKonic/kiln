@@ -688,8 +688,8 @@ namespace kiln::foundation {
         struct LayerNode final : ModifierNode, DrawModifier, ui::LayoutModifier, ui::SemanticsModifier {
             LayerSpec params;
             explicit LayerNode(LayerSpec p) : params(std::move(p)) { Resolve(); }
-            // SimpleGraphicsLayerModifier is a layout modifier: the layer keeps the size its
-            // parent sees when what it wraps is larger.
+            // SimpleGraphicsLayerModifier: a layout modifier that places what it wraps with the layer.
+            bool IsLayerOfWrapped() const override { return true; }
             ui::LayoutModifier* AsLayout() override { return this; }
             MeasureResult Measure(MeasureScope& s, Measurable& wrapped, const Constraints& c) override {
                 Placeable& p = wrapped.Measure(c);
@@ -815,7 +815,7 @@ namespace kiln::foundation {
                 // Seen without the layer's own shadow.
                 std::optional<Effects> backdrop;
                 if (params.backdropRenderEffect) {
-                    backdrop = ResolveEffects(s, size, *params.backdropRenderEffect);
+                    backdrop = ResolveEffects(s, size, *params.backdropRenderEffect, true);
                     if (backdrop->blurs.empty() && backdrop->offset == Offset{}) backdrop.reset();
                     else s.CaptureBackdrop(Grown(OutsetBounds(s, size), *backdrop));
                 }
@@ -892,7 +892,7 @@ namespace kiln::foundation {
             // offset, and how far Decal blurs spread past the image.
             struct Effects { std::vector<DrawScope::LayerBlur> blurs; Offset offset; float marginX = 0, marginY = 0; };
             static Rect Grown(Rect r, const Effects& e) { return { r.left - e.marginX, r.top - e.marginY, r.right + e.marginX, r.bottom + e.marginY }; }
-            static Effects ResolveEffects(const ContentDrawScope& s, Size size, const RenderEffect& effect) {
+            static Effects ResolveEffects(const ContentDrawScope& s, Size size, const RenderEffect& effect, bool backdrop = false) {
                 std::vector<const RenderEffect*> chain;
                 for (const RenderEffect* e = &effect; e; e = e->input.get()) chain.push_back(e);
                 Effects out;
@@ -906,6 +906,9 @@ namespace kiln::foundation {
                     b.grainCell = std::max(1, ui::RoundJava(0.5f * s.ToPx(Dp(1))));   // BlurShaders.GrainCellDp
                     if (e.kind == RenderEffect::Kind::Progressive) {
                         if (!e.spec || !ProgressiveIntensity(s, size, *e.spec, b)) continue;
+                        // Its passes reach as far as the largest radius past the image; a backdrop
+                        // stays within the layer (BackdropFilterDrawable).
+                        if (b.decal && !backdrop) { out.marginX += b.maxRadius; out.marginY += b.maxRadius; }
                     } else {
                         // HWUI Blur::convertRadiusToSigma.
                         auto sigma = [](float r) { return r > 0 ? 0.57735f * r + 0.5f : 0.0f; };
@@ -1001,7 +1004,7 @@ namespace kiln::foundation {
                 std::optional<Effects> backdrop;
                 Rect backdropBounds{};
                 if (params.backdropRenderEffect) {
-                    auto effects = ResolveEffects(s, size, *params.backdropRenderEffect);
+                    auto effects = ResolveEffects(s, size, *params.backdropRenderEffect, true);
                     if (!effects.blurs.empty() || effects.offset != Offset{}) {
                         backdrop = std::move(effects);
                         backdropBounds = Grown(outset, *backdrop);
@@ -1086,6 +1089,7 @@ namespace kiln::foundation {
                 return layer.LayerClipContains(size, p, dir, d);
             }
             float LayerAlpha() const override { return layer.LayerAlpha(); }
+            bool PlacementLayerClips() const override { return layer.ClipsChildren(); }
             const void* PlacementLayerKind() const override { return &kKind; }
             bool SamePlacementLayer(const DrawModifier& other) const override {
                 return other.PlacementLayerKind() == &kKind &&

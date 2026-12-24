@@ -109,7 +109,8 @@ namespace kiln::material3 {
         }
         void SingleTrack(SliderState& state, const Modifier& modifier, const SliderTrackOptions& options, bool centered) {
             auto o = options;
-            if (centered) o.enableCornerShrinking = true;
+            // Compose's Track with a corner size of its own shrinks them, the one without does not.
+            if (centered || o.trackCornerSize) o.enableCornerShrinking = true;
             Track(modifier, o, [&state, centered] {
                 const auto size = IntSize{ state.ThumbWidth(), state.ThumbHeight() };
                 const float fraction = state.CoercedValueAsFraction();

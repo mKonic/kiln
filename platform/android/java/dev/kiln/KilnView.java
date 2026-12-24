@@ -114,7 +114,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
             unregisterPasswordObserver = () -> context.getContentResolver().unregisterContentObserver(o);
         }
         pushPasswordVisibility();
-        registerAccessibilityServiceListeners();
+        startAccessibilityServices();
         pushViewConfiguration();
         installInsets();
     }
@@ -144,24 +144,11 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
 
     // --- accessibility services (rememberAccessibilityServiceState's listeners) -----------------
     private AccessibilityManager accessibilityManager;
-    private Object a11yServicesListener;   // AccessibilityServicesStateChangeListener (API 33)
 
-    private void registerAccessibilityServiceListeners() {
+    private void startAccessibilityServices() {
         accessibilityManager = getContext().getSystemService(AccessibilityManager.class);
         if (accessibilityManager == null) return;
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            AccessibilityManager.AccessibilityServicesStateChangeListener l = am -> pushAccessibilityServices();
-            accessibilityManager.addAccessibilityServicesStateChangeListener(l);
-            a11yServicesListener = l;
-        }
         pushAccessibilityServices();
-    }
-
-    private void unregisterAccessibilityServiceListeners() {
-        if (accessibilityManager == null) return;
-        if (android.os.Build.VERSION.SDK_INT >= 33 && a11yServicesListener != null)
-            accessibilityManager.removeAccessibilityServicesStateChangeListener(
-                    (AccessibilityManager.AccessibilityServicesStateChangeListener) a11yServicesListener);
     }
 
     // switchAccessEnabled / voiceAccessEnabled: an enabled generic-feedback service whose
@@ -191,7 +178,6 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     void release() {
         inputDevices.setEnabled(false);
         if (windowId != 0) return;
-        unregisterAccessibilityServiceListeners();
         if (animationScaleObserver != null) getContext().getContentResolver().unregisterContentObserver(animationScaleObserver);
         if (unregisterPasswordObserver != null) unregisterPasswordObserver.run();
         unregisterPasswordObserver = null;
@@ -1648,6 +1634,8 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
 
     private final AccessibilityManager.AccessibilityStateChangeListener a11yStateListener = on -> { accessibility.updateEnabled(); if (KilnView.this.windowId == 0) pushAccessibilityServices(); };
     private final AccessibilityManager.TouchExplorationStateChangeListener touchExplorationListener = on -> { accessibility.updateEnabled(); if (KilnView.this.windowId == 0) pushAccessibilityServices(); };
+    // API 33+: one more service, or one less, while accessibility stays on.
+    private AccessibilityManager.AccessibilityServicesStateChangeListener servicesListener;
     private float lastDownX = Float.NaN, lastDownY = Float.NaN;
 
     // canScrollHorizontally / Vertically at the last press (AndroidComposeView): the scroll
@@ -1820,6 +1808,10 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         if (am != null) {
             am.addAccessibilityStateChangeListener(a11yStateListener);
             am.addTouchExplorationStateChangeListener(touchExplorationListener);
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                if (servicesListener == null) servicesListener = m -> { accessibility.updateEnabled(); if (windowId == 0) pushAccessibilityServices(); };
+                am.addAccessibilityServicesStateChangeListener(servicesListener);
+            }
         }
         accessibility.updateEnabled();
         setViewTranslationCallback(accessibility.translationCallback);
@@ -1859,6 +1851,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         if (am != null) {
             am.removeAccessibilityStateChangeListener(a11yStateListener);
             am.removeTouchExplorationStateChangeListener(touchExplorationListener);
+            if (android.os.Build.VERSION.SDK_INT >= 33 && servicesListener != null) am.removeAccessibilityServicesStateChangeListener(servicesListener);
         }
         super.onDetachedFromWindow();
     }

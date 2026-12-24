@@ -1311,7 +1311,7 @@ TEST(ACancelledPointerEndsTheGestureOfEachDetector) {
     RawPointerEvent cancel;
     cancel.cancel = true;
     const auto show = [&](int k) { kind.Set(k); h.composition.Recompose(); h.owner.MeasureAndLayout({ 100, 100 }); told.clear(); };
-    const auto heard = [&](std::vector<std::string> want) { CHECK(told == want); told.clear(); };
+    const auto heard = [&](std::vector<std::string> want) { rt::Dispatcher::Main().RunPending(); CHECK(told == want); told.clear(); };
 
     h.Touch(PointerEventType::Press, 20, 10, true, 0);
     h.owner.ProcessPointer(cancel);
@@ -1320,7 +1320,7 @@ TEST(ACancelledPointerEndsTheGestureOfEachDetector) {
     heard({});
     h.Touch(PointerEventType::Press, 20, 10, true, 100);
     h.Touch(PointerEventType::Release, 20, 10, false, 120);
-    heard({ "press 20,10", "up", "tap" });
+    heard({ "press 20,10", "tap", "up" });   // as code after tryAwaitRelease runs
     h.owner.ProcessPointer(cancel);
     heard({});
 
@@ -1342,4 +1342,51 @@ TEST(ACancelledPointerEndsTheGestureOfEachDetector) {
     h.Touch(PointerEventType::Press, 20, 10, true, 2000);
     h.owner.ProcessPointer(cancel);
     heard({ "down 1 pressed", "release 1 consumed" });
+}
+
+// NodeCoordinator.hitTest: what is too small to touch also counts near it, inside a clickable parent
+// and past a rounded clip; what is hit itself is not taken away from by a sibling that is only near.
+TEST(ATouchNearASmallTargetReachesItInsideOthersAndPastAClip) {
+    Harness h;
+    std::string got;
+    const auto says = [&](const char* s) { return [&got, s] { got += s; }; };
+    const auto tap = [&](float x, float y, PointerType type = PointerType::Touch) {
+        got.clear();
+        static std::int64_t t = 0;
+        for (const bool down : { true, false }) {
+            RawPointerEvent e;
+            e.type = down ? PointerEventType::Press : PointerEventType::Release;
+            e.uptimeMillis = t += 500;
+            e.buttons = down && type == PointerType::Mouse ? 1 : 0;
+            e.pointers.push_back({ 1, { x, y }, down, type, {} });
+            h.owner.ProcessPointer(e);
+            rt::Dispatcher::Main().RunPending();
+        }
+        return got;
+    };
+    h.Run([&] {
+        Box(Clickable(SizeMod(Modifier{}, Dp(100), Dp(100)), says("row")), Alignment::Center(), false, [&] {
+            Box(Clickable(Clip(SizeMod(Modifier{}, Dp(20), Dp(20)), CornerShape::Pill()), says("button")));
+        });
+    });
+    CHECK_EQ(tap(50, 50), std::string("button"));
+    CHECK_EQ(tap(41, 41), std::string("button"));   // in its corner, outside the circle
+    CHECK_EQ(tap(30, 50), std::string("button"));   // beside it, within 48 dp
+    CHECK_EQ(tap(20, 50), std::string("row"));
+    CHECK_EQ(tap(41, 41, PointerType::Mouse), std::string("row"));
+    CHECK_EQ(tap(30, 50, PointerType::Mouse), std::string("row"));
+
+    Harness two;
+    std::string which;
+    two.Run([&] {
+        Row(Modifier{}, [&] {
+            Box(Clickable(SizeMod(Modifier{}, Dp(20), Dp(20)), [&] { which += "a"; }));
+            Box(Clickable(SizeMod(Modifier{}, Dp(20), Dp(20)), [&] { which += "b"; }));
+        });
+    });
+    two.Touch(PointerEventType::Press, 18, 10, true, 0);
+    two.Touch(PointerEventType::Release, 18, 10, false, 30);
+    two.Touch(PointerEventType::Press, 48, 10, true, 1000);
+    two.Touch(PointerEventType::Release, 48, 10, false, 1030);
+    CHECK_EQ(which, std::string("ab"));
 }

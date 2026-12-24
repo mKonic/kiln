@@ -5,6 +5,7 @@
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/material3/adaptive/ThreePaneScaffoldNavigator.h"
 #include "kiln/material3/adaptive/navigation3/SceneStrategies.h"
+#include "kiln/material3/adaptive/plain/Adaptive.h"
 #include "kiln/navigation3/NavDisplay.h"
 
 #include <chrono>
@@ -232,4 +233,23 @@ TEST(ListDetailSceneFallsBackToOnePaneAndBackPops) {
     nav.h.Frames(60);
     CHECK_EQ(nav.stack->Size(), std::size_t(1));
     CHECK_EQ(nav.list.bounds.right, 400.0f);
+}
+
+TEST(GoingBackWithNowhereToGoForgetsWhatThePaneWasAbout) {
+    // Both panes fit, so showing the detail does not change the layout.
+    Harness h;
+    plain::Panes* panes = nullptr;
+    h.Run([&] {
+        MaterialTheme([&] {
+            panes = &plain::RememberListPanes({ .columns = 2 });
+            plain::PanesLayout(*panes);
+        });
+    });
+    panes->Go(plain::Pane::Main, "Page");
+    h.Frames(5);
+    CHECK(panes->Content(plain::Pane::Main) == std::optional<std::string>("Page"));
+    CHECK(!panes->CanGoBack());
+    CHECK(!panes->GoBack());
+    h.Frames(5);
+    CHECK(!panes->Content(plain::Pane::Main));
 }

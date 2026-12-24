@@ -820,3 +820,23 @@ TEST(FocusRequesterCaptureAndFree) {
     CHECK(rb.RequestFocus());
     CHECK(sb == FocusState::Active);
 }
+
+// Android asks the view to take focus before the app has content: the first element gets it once
+// there is some, unless touch is used.
+TEST(FocusAskedForBeforeThereIsContentComesWithIt) {
+    for (const InputMode mode : { InputMode::Keyboard, InputMode::Touch }) {
+        Harness h;
+        std::string focused;
+        h.owner.SetInputMode(mode);
+        h.owner.MeasureAndLayout({ 300, 300 });
+        h.owner.FocusWhenShown(FocusDirection::Down);
+        h.owner.MeasureAndLayout({ 300, 300 });
+        h.Run([&] { Grid(focused); });
+        CHECK_EQ(focused, std::string(mode == InputMode::Keyboard ? "a" : ""));
+        h.owner.ClearFocus(true);
+        focused.clear();
+        h.owner.FocusWhenShown(FocusDirection::Down);   // there is content: nothing to wait for
+        h.owner.MeasureAndLayout({ 300, 300 });
+        CHECK(focused.empty());
+    }
+}

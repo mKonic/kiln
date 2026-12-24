@@ -72,11 +72,15 @@ namespace kiln::foundation {
         ui::Color m_Color;
     };
 
-    // BrushPainter: fills its area with a brush; the intrinsic size is unspecified.
+    // BrushPainter: fills its area with a brush, whose intrinsic size it has (a gradient's
+    // extent; none for a colour).
     class BrushPainter final : public Painter {
     public:
         explicit BrushPainter(gfx::Brush brush) : m_Brush(std::move(brush)) {}
-        std::optional<Size> IntrinsicSize() const override { return std::nullopt; }
+        std::optional<Size> IntrinsicSize() const override { 
+            const Size size = m_Brush.IntrinsicSize();
+            return std::isnan(size.width) && std::isnan(size.height) ? std::nullopt : std::optional(size);
+        }
         void Draw(DrawScope& scope, Size size, float alpha, const gfx::ColorFilter* colorFilter) override {
             scope.DrawRect(m_Brush, {}, size, alpha, ui::DrawStyle::Fill(), colorFilter);
         }

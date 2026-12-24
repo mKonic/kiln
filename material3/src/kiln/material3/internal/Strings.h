@@ -59,7 +59,7 @@ namespace kiln::material3 {
         BottomSheetPartialExpandDescription,   // MaterialR.string.m3c_bottom_sheet_collapse_description
         BottomSheetDismissDescription,   // MaterialR.string.m3c_bottom_sheet_dismiss_description
         BottomSheetExpandDescription,   // MaterialR.string.m3c_bottom_sheet_expand_description
-        TooltipLongPressLabel,   // MaterialR.string.m3c_tooltip_long_press_label
+        TooltipLongPressLabel,   // FoundationR.string.tooltip_label
         TimePickerAM,   // MaterialR.string.m3c_time_picker_am
         TimePickerPM,   // MaterialR.string.m3c_time_picker_pm
         TimePickerPeriodToggle,   // MaterialR.string.m3c_time_picker_period_toggle_description
@@ -81,7 +81,7 @@ namespace kiln::material3 {
         TimePickerMinuteError,   // MaterialR.string.m3c_time_picker_minute_error
         TimePickerHourError,   // MaterialR.string.m3c_time_picker_hour_error
         TimePicker24HourError,   // MaterialR.string.m3c_time_picker_hour_error_24h
-        TooltipPaneDescription,   // MaterialR.string.m3c_tooltip_pane_description
+        TooltipPaneDescription,   // FoundationR.string.tooltip_description
         NavigationMenu,   // R.string.navigation_menu
         CloseDrawer,   // R.string.close_drawer
         CloseRail,   // MaterialR.string.m3c_wide_navigation_rail_close_rail

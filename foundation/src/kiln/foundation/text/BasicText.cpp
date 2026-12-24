@@ -573,7 +573,7 @@ namespace kiln::foundation {
             }
 
             // Bullets before the first line of their list item (CustomBulletSpan.drawLeadingMargin),
-            // in the text's colour unless they have a brush.
+            // in the text's own colour, whatever the item's spans, unless they have a brush.
             for (const auto& b : layout.LayoutInput().text.Bullets()) {
                 if (b.start != info.startIndex || b.start >= b.end || d.lines.empty()) continue;
                 const ui::Density& dens = layout.LayoutInput().density;
@@ -588,7 +588,7 @@ namespace kiln::foundation {
                 gfx::Path path;
                 if (b.item.shape) path = b.item.shape->CreateOutline({ w, h }, rtl ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, dens).ToPath();
                 else path.AddRoundRect(gfx::RoundRect::Uniform({ 0, 0, w, h }, std::min(w, h) / 2));
-                const gfx::Brush brush = b.item.brush ? *b.item.brush : gfx::Brush::SolidColor(colors.empty() ? RunColor(SpanStyle{}, base) : colors[0]);
+                const gfx::Brush brush = b.item.brush ? *b.item.brush : gfx::Brush::SolidColor(RunColor(SpanStyle{}, base));
                 std::optional<gfx::Stroke> stroke;
                 if (b.item.drawStyle.stroke) { stroke.emplace(); stroke->width = b.item.drawStyle.width; stroke->miter = b.item.drawStyle.miter; }
                 s.Save();
@@ -600,7 +600,9 @@ namespace kiln::foundation {
             // Shadows (blurred through a layer); none under high contrast (the looper goes).
             for (std::size_t i = 0; i < runs.size() && !contrast; ++i) {
                 const auto& sh = runs[i].shadow ? runs[i].shadow : base.shadow;
-                if (!sh || sh->color.Alpha() <= 0) continue;
+                // Shadow.None (black, unmoved, not blurred: also what Lerp gives for two styles without
+                // one) draws nothing.
+                if (!sh || *sh == text::Shadow{} || sh->color.Alpha() <= 0) continue;
                 std::vector<Color> only(runs.size(), Color::Transparent());
                 for (std::size_t k = i; k < runs.size(); ++k) {
                     const auto& other = runs[k].shadow ? runs[k].shadow : base.shadow;
@@ -888,7 +890,7 @@ namespace kiln::foundation {
                     click.useLocalIndication = false;
                     const std::string linkText = text.SubSequence(link.start, link.end).Text();
                     Modifier box = Semantics(Clip(Modifier{}, std::make_shared<LinkShape>(link, shared)),
-                                             [linkText](SemanticsConfiguration& sc) { sc.text.push_back(linkText); });
+                                             [linkText](SemanticsConfiguration& sc) { sc.text.push_back(linkText); sc.linkTestMarker = true; });
                     box = PointerHoverIcon(Hoverable(std::move(box), sources[i]), PointerIcon::Hand);
                     box = Clickable(std::move(box), [link, shared] { HandleLink(link.item, shared->owner); }, click);
                     Box(box, Alignment::TopStart(), false, {}, rt::Key(int(i)));

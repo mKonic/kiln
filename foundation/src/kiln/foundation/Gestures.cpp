@@ -293,7 +293,11 @@ namespace kiln::foundation {
         auto startPress = [&](Offset at) {
             if (cb.onPress) cb.onPress(at);
             if (!cb.onPressScoped) return;
-            std::erase_if(running.all, [](const auto& p) { return p->job.Done(); });
+            std::erase_if(running.all, [](const auto& p) {
+                if (!p->job.Done()) return false;
+                p->job.Cancel();   // a finished task still holds the scope
+                return true;
+            });
             press = std::make_shared<PressGestureScope>();
             running.all.push_back(press);
             static_cast<ui::Density&>(*press) = s.GetDensity();
@@ -302,9 +306,13 @@ namespace kiln::foundation {
             press->job = rt::Launch(rt::Dispatcher::Main(), [](std::shared_ptr<PressGestureScope> scope, kiln::Function<rt::Task<>(PressGestureScope&, Offset)> f,
                                                                Offset at) -> rt::Task<> { co_await f(*scope, at); }(keep, onPress, at));
         };
-        auto endPress = [&](bool released) {
+        // `then`: the tap this ends in. It is told before what waits in onPress goes on (Compose
+        // resumes that later), but after onPressEnd.
+        auto endPress = [&](bool released, const kiln::Function<void(Offset)>& then = {}, Offset at = {}) {
             if (cb.onPressEnd) cb.onPressEnd(released);
-            if (press) press->End(released);
+            auto ended = press;
+            if (then) then(at);
+            if (ended) ended->End(released);
         };
         for (;;) {   // awaitEachGesture
             auto downOpt = co_await AwaitFirstDown(s);
@@ -331,10 +339,10 @@ namespace kiln::foundation {
                     endPress(false);
                 } else {
                     upOrCancel->Consume();
-                    endPress(true);
                     if (!cb.onDoubleTap) {
-                        if (cb.onTap) cb.onTap(upOrCancel->position);
+                        endPress(true, cb.onTap, upOrCancel->position);
                     } else {
+                        endPress(true);
                         auto second = co_await AwaitSecondDown(s, *upOrCancel);
                         if (!second) {
                             if (cb.onTap) cb.onTap(upOrCancel->position);
@@ -355,11 +363,9 @@ namespace kiln::foundation {
                             }
                             if (secondUp) {
                                 secondUp->Consume();
-                                endPress(true);
-                                cb.onDoubleTap(secondUp->position);
+                                endPress(true, cb.onDoubleTap, secondUp->position);
                             } else {
-                                endPress(false);
-                                if (cb.onTap) cb.onTap(upOrCancel->position);
+                                endPress(false, cb.onTap, upOrCancel->position);
                             }
                         }
                     }

@@ -2,9 +2,14 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Popup.h"
+#include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Semantics.h"
+#include "kiln/foundation/Draw.h"
+#include "kiln/foundation/Layouts.h"
+#include "kiln/foundation/text/BasicText.h"
 #include "kiln/foundation/Shapes.h"
 #include "kiln/ui/Accessibility.h"
 
@@ -138,6 +143,42 @@ TEST(AccessibilityDropsCoveredAndHiddenNodes) {
         const auto info = h.a11y.CreateNodeInfo(hidden->id);
         CHECK(info && !info->visibleToUser && !info->screenReaderFocusable && !info->importantForAccessibility);
     }
+}
+
+TEST(AContainerHidesWhatItCovers) {
+    // isContainer, which Surface has: nothing to read of its own, but what lies fully under it is gone.
+    Harness h;
+    bool container = true;
+    rt::State<int> version{ 0 };
+    h.Run([&] {
+        version.Get();
+        Box(SizeMod({}, Dp(100), Dp(100)), Alignment::TopStart(), false, [&] {
+            Box(Label(SizeMod({}, Dp(50), Dp(50)), "under"));
+            Box(Semantics(SizeMod({}, Dp(100), Dp(100)), [&](SemanticsConfiguration& c) { c.isContainer = container; }), Alignment::TopStart(), false, [&] {
+                Box(Label(SizeMod({}, Dp(20), Dp(20)), "inside"));
+            });
+        });
+    });
+    CHECK(h.ByText("under") == nullptr);
+    CHECK(h.ByText("inside") != nullptr);
+    container = false;
+    version.Set(1);
+    h.Pump();
+    CHECK(h.ByText("under") != nullptr);
+}
+
+TEST(WhatIsNotFocusableDoesNotSaySo) {
+    Harness h;
+    h.Run([&] {
+        Column(Modifier{}, [&] {
+            Box(Focusable(Label(SizeMod({}, Dp(50), Dp(50)), "on"), Focusability::Always));
+            Box(Focusable(Label(SizeMod({}, Dp(50), Dp(50)), "off"), Focusability::Never));
+        });
+    });
+    const auto* on = h.ByText("on");
+    const auto* off = h.ByText("off");
+    CHECK(on && on->config.requestFocus);
+    CHECK(off && !off->config.requestFocus && !off->config.focused);
 }
 
 TEST(AccessibilityStateDescriptionsAndRanges) {
@@ -729,4 +770,84 @@ TEST(AccessibilityShapeIsPlacedAtItsModifierWithTheRealOutline) {
     }
     const auto rounded = extra("clipped", a11y::kExtraDataShapeTypeKey);
     CHECK(rounded.shapeRect && rounded.shapeRect->Width() == 80 && rounded.shapeRect->Height() == 20);
+}
+
+// A layer that moves and clips cuts its content where it moved it to.
+TEST(AMovedClippingLayerKeepsItsContentVisible) {
+    Harness h;
+    h.Run([&] {
+        Box(GraphicsLayer(SizeMod({}, Dp(40), Dp(40)), [](GraphicsLayerParams& p) { p.clip = true; p.translationX = 100; }), Alignment::TopStart(), false,
+            [&] { Box(Label(SizeMod({}, Dp(20), Dp(20)), "moved")); });
+    });
+    const AccessibilityNode* n = h.ByText("moved");
+    CHECK(n);
+    if (n) CHECK_EQ(n->boundsInRoot, (Rect{ 100, 0, 120, 20 }));
+}
+
+// A link is a span of its text for screen readers, not a node of its own.
+TEST(ALinkIsToldAsPartOfItsText) {
+    Harness h;
+    h.Run([&] {
+        text::AnnotatedStringBuilder b;
+        b.Append("read ");
+        b.WithLink(text::LinkAnnotation::Url("https://test.invalid/"), [&] { b.Append("help"); });
+        BasicText(b.ToAnnotatedString());
+    });
+    const AccessibilityNode* n = h.ByText("read help");
+    CHECK(n && n->children.empty() && n->config.textSpans.size() == 1);
+    CHECK(!h.ByText("help"));
+}
+
+// A popup is a window of its own: what is in it cannot be touched outside of it.
+TEST(ASmallThingInAPopupIsTouchedOnlyInsideThePopup) {
+    Harness h;
+    h.Run([&] {
+        Box(OffsetMod(SizeMod({}, Dp(100), Dp(100)), Dp(100), Dp(100)), Alignment::TopStart(), false, [&] {
+            Popup(Alignment::TopStart(), {}, {}, {}, [&] { Box(Clickable(Label(SizeMod({}, Dp(20), Dp(20)), "small"), [] {})); });
+        });
+    });
+    h.Pump();
+    const AccessibilityNode* n = h.ByText("small");
+    CHECK(n);
+    if (n) CHECK_EQ(n->touchBoundsInRoot, (Rect{ 100, 100, 120, 120 }));
+}
+
+// A layer is laid on what it wraps (placeWithLayer): a clip cuts at the size that measured, also where that overflows.
+TEST(AClipBeforeAnOverflowingSizeCutsAtThatSize) {
+    Harness h;
+    Size block, shape;
+    h.Run([&] {
+        Box(OffsetMod({}, Dp(100), Dp(100)), Alignment::TopStart(), false, [&] {
+            Box(SizeMod({}, Dp(40), Dp(20)), Alignment::TopStart(), false, [&] {
+                Box(Label(RequiredSize(GraphicsLayer({}, [&](GraphicsLayerParams& p) {
+                    block = p.size;
+                    p.clip = true;
+                    p.clipShape = std::make_shared<gfx::GenericShape>([&](gfx::Path& path, Size s, LayoutDirection) { shape = s; path.AddRect({ 0, 0, s.width, s.height }); });
+                }), Dp(60), Dp(80)), "big"));
+            });
+        });
+    });
+    h.owner.Draw(DrawTarget{});
+    const Size real{ 60, 80 };
+    CHECK(block == real && shape == real);
+    const AccessibilityNode* n = h.ByText("big");
+    CHECK(n);
+    if (n) CHECK_EQ(n->boundsInRoot, (Rect{ 90, 70, 150, 150 }));
+}
+
+// A popup that takes the focus is a touch-modal window in Compose: Android hides the windows under it from screen readers.
+TEST(OnlyAPopupThatTakesTheFocusHidesWhatIsUnderIt) {
+    for (bool focusable : { false, true }) {
+        Harness h;
+        h.Run([&] {
+            Box(Label(SizeMod({}, Dp(300), Dp(20)), "under"));
+            Popup(Alignment::TopStart(), IntOffset{ 0, 100 }, {}, PopupProperties{ .focusable = focusable }, [&] { Box(Label(SizeMod({}, Dp(20), Dp(20)), "menu")); });
+        });
+        h.Pump();
+        CHECK(h.ByText("menu"));
+        CHECK_EQ(h.ByText("under") == nullptr, focusable);
+        int kept = 0;
+        for (const auto& [id, n] : h.owner.Accessibility().ServiceNodes()) kept += !n.config.text.empty();
+        CHECK_EQ(kept, 2);
+    }
 }

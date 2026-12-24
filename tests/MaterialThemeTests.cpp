@@ -2534,6 +2534,30 @@ TEST(SlidersPlaceSteppedThumbsMatchRtlAndDrawOnlyTicksOutsideTheGap) {
     }
 }
 
+TEST(ASliderTrackWithACornerSizeShrinksItsCorners) {
+    // Near the end the rest of the track is shorter than its corner: it goes, unless a corner
+    // size is given, which makes the corner smaller instead (the two Tracks of SliderDefaults).
+    for (const bool sized : { false, true }) {
+        SliderState state(0.95f);
+        Harness h;
+        int stops = 0;
+        h.Run([&] { MaterialTheme([&] {
+            Column({}, [&] {
+                SliderOptions o;
+                o.track = [&](SliderState& s) {
+                    SliderTrackOptions track;
+                    if (sized) track.trackCornerSize = 8_dp;
+                    track.drawStopIndicator = kiln::Function<void(ui::DrawScope&, ui::Offset)>([&](ui::DrawScope&, ui::Offset) { ++stops; });
+                    SliderDefaults::Track(s, {}, track);
+                };
+                Slider(state, [](float) {}, Width({}, 240_dp), o);
+            });
+        }); });
+        h.owner.Draw({});
+        CHECK_EQ(stops, sized ? 1 : 0);
+    }
+}
+
 TEST(SliderSemanticsUsesSourceTieBreakingAndKeyboardHonorsOrientation) {
     for (bool vertical : { false, true }) for (bool reverse : { false, true }) {
         SliderState state(0, 1);
@@ -12927,15 +12951,19 @@ TEST(CarouselItemSemanticsBoundsAreClippedByTheContainer) {
     const auto c = BoundsDp(h, "carousel"), one = UnclippedBoundsDp(h, "item1");
     CHECK(c && one);
     if (!c || !one) return;
-    // Every item lays out at the large size, end to end; the container clips what lies past it
-    // (the bounds do not follow the mask).
+    // Every item lays out at the large size, moved to where its keyline puts it (as Compose reports
+    // on a device); the container clips what lies past it, and the bounds do not follow the mask.
     const float item = one->Width(), container = c->Width();
+    float left = 0;
     for (int i : { 1, 2 }) {
-        const auto b = BoundsDp(h, "item" + std::to_string(i));
-        CHECK(b);
-        if (!b) continue;
-        const float expected = std::max(0.0f, std::min(item * float(i + 1), container) - item * float(i));
-        CHECK(std::abs(b->Width() - expected) <= 2);
+        const auto name = "item" + std::to_string(i);
+        const auto b = BoundsDp(h, name), whole = UnclippedBoundsDp(h, name);
+        CHECK(b && whole);
+        if (!b || !whole) continue;
+        CHECK(Near(whole->Width(), item));
+        CHECK(whole->left > left && whole->left < item * float(i));
+        CHECK(Near(b->left, whole->left) && Near(b->right, std::min(whole->right, container)));
+        left = whole->left;
     }
 }
 
@@ -16249,7 +16277,20 @@ TEST(SegmentedButtonsWithoutAShapeTakeTheOneOfTheirPlace) {
         std::string out;
         for (auto* button : h.owner.Root().Children()[0]->Children()) {
             const auto r = button->InnerRectInRoot();
-            const auto takes = [&](float x) { tapped = -1; TapAt(h, x, r.top + 2); return tapped >= 0; };
+            // With a mouse: a finger also counts near what is this small.
+            const auto takes = [&](float x) {
+                tapped = -1;
+                ui::RawPointerEvent e;
+                e.uptimeMillis = 7000;
+                for (const bool down : { true, false }) {
+                    e.type = down ? ui::PointerEventType::Press : ui::PointerEventType::Release;
+                    e.buttons = down ? 1 : 0;
+                    e.pointers = { { 1, { x, r.top + 2 }, down, ui::PointerType::Mouse, {} } };
+                    h.owner.ProcessPointer(e);
+                    rt::Dispatcher::Main().RunPending();
+                }
+                return tapped >= 0;
+            };
             out += takes(r.left + 2) ? "[" : "(";
             out += takes(r.right - 2) ? "]" : ")";
         }

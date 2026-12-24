@@ -4,12 +4,15 @@
 
 #include "kiln/material3/Carousel.h"
 #include "kiln/material3/internal/CarouselKeylines.h"
+#include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Shapes.h"
+#include "kiln/foundation/text/BasicText.h"
 #include "kiln/ui/DrawInspection.h"
 
 #include <cmath>
+#include <map>
 
 using namespace kiln;
 using namespace kiln::material3;
@@ -477,9 +480,9 @@ TEST(CarouselParallaxFollowsAList) {
         } probe;
         comp.SetContent([&] {
             comp.Provide(ui::LocalLayoutDirection, rtl ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, [&] {
-                LazyRow(SizeMod({}, Dp(250), Dp(100)), state, [&](LazyListScope& s) {
+                LazyRow(SizeMod({}, ui::Dp(250), ui::Dp(100)), state, [&](LazyListScope& s) {
                     s.Items(10, [&](int i) {
-                        Box(DrawBehind(CarouselParallaxScrollEffect(SizeMod({}, Dp(100), Dp(100)), i, provider, RectangleShape()),
+                        Box(DrawBehind(CarouselParallaxScrollEffect(SizeMod({}, ui::Dp(100), ui::Dp(100)), i, provider, RectangleShape()),
                                        [](DrawScope& d) { d.DrawRect(Color::Red(), {}, d.GetSize()); }));
                     });
                 });
@@ -504,4 +507,86 @@ TEST(CarouselParallaxFollowsAList) {
         CHECK(probe.x.size() >= 3 && Feq(probe.x[0], first + sign * 40 / 3) && Feq(probe.x[1], rtl ? 90 : 60));
         CHECK(Feq(probe.x[2], (rtl ? -10 : 160) - sign * 10 / 3));
     }
+}
+
+// The clip of an item is the same one while the item stays where it is, also when the content runs again:
+// nothing to tell a screen reader.
+TEST(ACarouselAtRestTellsScreenReadersNothing) {
+    ui::Owner owner;
+    rt::Dispatcher& dispatcher = rt::Dispatcher::Main();
+    owner.SetDensity({ 1, 1 });
+    rt::Composition composition(owner.Root(), dispatcher);
+    auto& a11y = owner.Accessibility();
+    a11y.SetEnabled(true);
+    rt::State<int> again{ 0 };
+    composition.SetContent([&] {
+        const int n = again.Get();
+        foundation::Box({}, ui::Alignment::TopStart(), false, [n] {
+            HorizontalUncontainedCarousel(*RememberCarouselState(0, [] { return 4; }), ui::Dp(100), foundation::SizeMod({}, ui::Dp(250), ui::Dp(60)),
+                                          [n](const CarouselItemScope& item, int i) { (void)n; foundation::BasicText("item " + std::to_string(i), item.MaskClip(foundation::SizeMod({}, ui::Dp(100), ui::Dp(60)), foundation::RoundedCorner(ui::Dp(8)))); });
+        });
+    });
+    const auto check = [&] {
+        again.Set(again.Peek() + 1);
+        rt::Observation::ApplyChanges();
+        composition.Recompose();
+        owner.MeasureAndLayout({ 400, 400 });
+        a11y.CheckForSemanticsChanges();
+        a11y.FlushBoundsUpdates();
+        return a11y.TakeEvents().size();
+    };
+    for (int i = 0; i < 3; ++i) check();
+    CHECK(a11y.Nodes().size() > 3);
+    CHECK_EQ(check(), std::size_t(0));
+}
+
+// carouselItem: the current item lies on top, those beside it below, and none is an element of its own to screen readers.
+TEST(ACarouselsCurrentItemLiesOnTop) {
+    ui::Owner owner;
+    owner.SetDensity({ 1, 1 });
+    rt::Composition composition(owner.Root(), rt::Dispatcher::Main());
+    auto& a11y = owner.Accessibility();
+    a11y.SetEnabled(true);
+    composition.SetContent([&] {
+        HorizontalUncontainedCarousel(*RememberCarouselState(0, [] { return 4; }), ui::Dp(100), foundation::Semantics(foundation::SizeMod({}, ui::Dp(250), ui::Dp(60)), [](ui::SemanticsConfiguration& c) { c.testTag = "all"; }),
+                                      [](const CarouselItemScope&, int i) { foundation::BasicText("item " + std::to_string(i), foundation::SizeMod({}, ui::Dp(100), ui::Dp(60))); });
+    });
+    for (int i = 0; i < 3; ++i) {
+        rt::Observation::ApplyChanges();
+        rt::Composition::RecomposeAll();
+        owner.MeasureAndLayout({ 400, 400 });
+    }
+    std::vector<std::string> order;
+    for (const auto& [id, n] : a11y.Nodes()) {
+        if (n.config.testTag != "all") continue;
+        for (int c : n.children) {
+            const auto& text = a11y.Nodes().at(c).config.text;
+            order.push_back(text.empty() ? "nothing" : text.front());
+        }
+    }
+    CHECK(order == (std::vector<std::string>{ "item 3", "item 2", "item 1", "item 0" }));
+}
+
+TEST(ACenteredHeroCarouselPlacesEveryItemOfItsFirstLayout) {
+    ui::Owner owner;
+    owner.SetDensity({ 1, 1 });
+    rt::Composition composition(owner.Root(), rt::Dispatcher::Main());
+    owner.Accessibility().SetEnabled(true);
+    composition.SetContent([&] {
+        HorizontalCenteredHeroCarousel(*RememberCarouselState(0, [] { return 6; }), foundation::SizeMod({}, ui::Dp(1080), ui::Dp(120)),
+                                       [](const CarouselItemScope&, int i) { foundation::BasicText("item " + std::to_string(i), foundation::SizeMod({}, ui::Dp(30), ui::Dp(20))); });
+    });
+    for (int i = 0; i < 4; ++i) {
+        rt::Observation::ApplyChanges();
+        rt::Dispatcher::Main().RunPending();
+        rt::Composition::RecomposeAll();
+        owner.MeasureAndLayout({ 1080, 400 });
+    }
+    // The small items keep to the end, one over the other, each where its keyline puts it.
+    std::map<std::string, float> left;
+    for (const auto& [id, n] : owner.Accessibility().Nodes())
+        if (!n.config.text.empty()) left[n.config.text.front()] = n.boundsInRoot.left;
+    CHECK_EQ(left.size(), std::size_t(4));
+    CHECK_EQ(left["item 0"], 0.0f);
+    CHECK(left["item 1"] < 1000 && left["item 1"] < left["item 2"] && left["item 2"] < left["item 3"]);
 }

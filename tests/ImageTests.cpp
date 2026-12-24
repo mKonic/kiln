@@ -112,3 +112,14 @@ TEST(ExifOrientationIsReadAndReversed) {
     auto ccw = gfx::ApplyExifOrientation(px, w, h, { false, 270 });
     CHECK(w == 1 && h == 2 && ccw[0] == 2 && ccw[4] == 1);
 }
+
+TEST(ABrushPainterHasTheSizeOfItsGradient) {
+    const std::vector<Color> two{ Color::Red(), Color::Blue() };
+    const auto size = [](const gfx::Brush& b) { return BrushPainter(b).IntrinsicSize(); };
+    CHECK(size(gfx::Brush::LinearGradient(two, { 10, 0 }, { 40, 20 })) == std::optional(Size{ 30, 20 }));
+    CHECK(size(gfx::Brush::RadialGradient(two, std::nullopt, 15)) == std::optional(Size{ 30, 30 }));
+    CHECK(!size(gfx::Brush::RadialGradient(two)));
+    CHECK(!size(gfx::Brush::SolidColor(Color::Red())));
+    const auto across = size(gfx::Brush::HorizontalGradient(two));   // as wide as what it fills
+    CHECK(across && std::isnan(across->width) && across->height == 0);
+}

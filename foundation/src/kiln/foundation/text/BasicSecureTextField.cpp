@@ -4,6 +4,7 @@
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/text/input/TextFieldKeys.h"
+#include "kiln/ui/ContentType.h"
 #include "kiln/ui/LayoutNode.h"
 
 namespace kiln::foundation {
@@ -146,7 +147,13 @@ namespace kiln::foundation {
             case TextObfuscationMode::Visible: break;
         }
 
-        Modifier m = modifier.With<OwnerNode>(OwnerParams{ controller });
+        // Screen readers may read what the field itself shows.
+        Modifier m = Semantics(modifier, [hidden = options.textObfuscationMode != TextObfuscationMode::Visible](ui::SemanticsConfiguration& c) {
+            c.contentType = ui::ContentType::Password().hints;
+            c.password = true;
+            c.isPasswordObfuscated = hidden;
+        });
+        m = std::move(m).With<OwnerNode>(OwnerParams{ controller });
         // Copy and cut keys do nothing.
         m = OnKeyEvent(std::move(m), {}, [](const ui::KeyEvent& e) {
             const auto command = MapKey(e);

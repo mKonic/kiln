@@ -30,7 +30,9 @@ namespace kiln::foundation {
             explicit FocusNode(FocusParams p) : params(std::move(p)) { Apply(); }
             // FocusableNode.applySemantics: focused state and the requestFocus action.
             ui::SemanticsModifier* AsSemantics() override { return this; }
+            // None when disabled: Modifier.focusable(enabled = false) is no modifier at all.
             void ApplySemantics(ui::SemanticsConfiguration& c) override {
+                if (params.f == Focusability::Never) return;
                 c.focused = IsFocused(State());
                 c.requestFocus = [this] { return RequestFocus(); };
             }

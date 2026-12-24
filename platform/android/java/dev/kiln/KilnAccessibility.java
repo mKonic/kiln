@@ -41,9 +41,16 @@ final class KilnAccessibility extends AccessibilityNodeProvider {
         manager = view.getContext().getSystemService(AccessibilityManager.class);
     }
 
+    /** Whether a service listens. With accessibility on for a test alone (UiAutomation) none does: what
+     * reads the screen then waits for it to be quiet, which events of an endless animation never let it be. */
+    private boolean served() {
+        return manager != null && manager.isEnabled()
+                && !manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK).isEmpty();
+    }
+
     /** A service started or stopped listening (or touch exploration toggled). */
     void updateEnabled() {
-        boolean on = manager != null && manager.isEnabled();
+        boolean on = served();
         if (on == enabled) return;
         enabled = on;
         KilnNative.a11ySetEnabled(view.windowId, on, Locale.getDefault().toLanguageTag());
@@ -261,9 +268,7 @@ final class KilnAccessibility extends AccessibilityNodeProvider {
     void initializeHolderInfo(AccessibilityNodeInfo info, int semanticsId, int parentId) {
         // Keeps TalkBack from focusing the holder itself (its View is what matters); UiAutomator
         // still finds it while no service is on.
-        if (manager != null && manager.isEnabled()
-                && !manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK).isEmpty())
-            info.setVisibleToUser(false);
+        if (served()) info.setVisibleToUser(false);
         if (parentId == View.NO_ID || parentId == -1) info.setParent(view); else info.setParent(view, parentId);
         int[] d = KilnNative.a11yNodeInfo(view.windowId, semanticsId);
         if (d.length > 14 && d[0] != 0) setTraversal(info, d[13], d[14]);

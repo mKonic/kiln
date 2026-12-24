@@ -2,6 +2,7 @@
 
 #include "kiln/graphics/PathMeasure.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -86,79 +87,67 @@ namespace kiln::gfx {
             explicit CornerEffect(float r) : m_Radius(r) {}
 
             // SkCornerPathEffect::filterPath: each line-line corner becomes a quad through the
-            // vertex, starting and ending min(radius, half the segment) away from it.
+            // vertex, starting and ending min(radius, half the segment) away from it. An open
+            // contour keeps its two ends.
             Path Apply(const Path& src) const override {
                 if (m_Radius <= 0) return src;
                 Path dst;
                 const auto& verbs = src.Verbs();
                 const auto& pts = src.Points();
                 std::size_t pi = 0, wi = 0;
-                Offset moveTo{}, last{};
-                bool prevIsValid = false, closed = false;
-                Offset step{};
-                auto stepFor = [&](Offset a, Offset b) {
-                    const float len = std::hypot(b.x - a.x, b.y - a.y);
-                    if (len == 0) return Offset{};
-                    const float s = std::min(m_Radius, len / 2) / len;
-                    return Offset{ (b.x - a.x) * s, (b.y - a.y) * s };
+                Offset moveTo{}, last{}, lastCorner{}, step{}, firstStep{};
+                bool prevIsValid = false, afterMove = false;
+                const auto line = [&](Offset p) {
+                    const float len = std::hypot(p.x - last.x, p.y - last.y);
+                    const bool drawSegment = len > m_Radius * 2;
+                    const float part = drawSegment ? m_Radius / len : 0.5f;
+                    step = { (p.x - last.x) * part, (p.y - last.y) * part };
+                    if (prevIsValid) dst.QuadraticTo(last.x, last.y, last.x + step.x, last.y + step.y);
+                    else dst.MoveTo(moveTo.x + step.x, moveTo.y + step.y);
+                    if (drawSegment) dst.LineTo(p.x - step.x, p.y - step.y);
+                    prevIsValid = true;
+                    if (afterMove) firstStep = step;
+                    afterMove = false;
+                    last = lastCorner = p;
                 };
-                bool firstStep = true;
-                Offset firstStepV{};
+                const auto endOpen = [&] { if (prevIsValid && !afterMove) dst.LineTo(lastCorner.x, lastCorner.y); };
                 for (std::size_t vi = 0; vi < verbs.size(); ++vi) {
                     switch (verbs[vi]) {
-                        case Path::Verb::Move:
+                        case Path::Verb::Move: {
+                            endOpen();
                             moveTo = last = pts[pi++];
-                            prevIsValid = false;
-                            firstStep = true;
-                            closed = false;
-                            break;
-                        case Path::Verb::Line: {
-                            const Offset p = pts[pi++];
-                            const Offset s = stepFor(last, p);
-                            if (!prevIsValid) {
-                                dst.MoveTo(moveTo.x + s.x, moveTo.y + s.y);
-                                prevIsValid = true;
-                                if (firstStep) { firstStepV = s; firstStep = false; }
-                            } else {
-                                dst.QuadraticTo(last.x, last.y, last.x + s.x, last.y + s.y);
-                            }
-                            dst.LineTo(p.x - s.x, p.y - s.y);
-                            step = s;
-                            last = p;
+                            const auto next = std::find_if(verbs.begin() + std::ptrdiff_t(vi) + 1, verbs.end(),
+                                                           [](Path::Verb v) { return v == Path::Verb::Move || v == Path::Verb::Close; });
+                            prevIsValid = next == verbs.end() || *next != Path::Verb::Close;
+                            if (prevIsValid) dst.MoveTo(moveTo.x, moveTo.y);
+                            afterMove = true;
                             break;
                         }
+                        case Path::Verb::Line: line(pts[pi++]); break;
                         case Path::Verb::Quad: case Path::Verb::Conic: case Path::Verb::Cubic: {
                             const int n = verbs[vi] == Path::Verb::Cubic ? 3 : 2;
-                            if (!prevIsValid) { dst.MoveTo(last.x, last.y); prevIsValid = true; }
-                            else dst.LineTo(last.x, last.y);
+                            if (!prevIsValid) dst.MoveTo(last.x, last.y);
+                            prevIsValid = true;
                             if (verbs[vi] == Path::Verb::Conic) dst.ConicTo(pts[pi].x, pts[pi].y, pts[pi + 1].x, pts[pi + 1].y, src.ConicWeights()[wi++]);
                             else if (n == 2) dst.QuadraticTo(pts[pi].x, pts[pi].y, pts[pi + 1].x, pts[pi + 1].y);
                             else dst.CubicTo(pts[pi].x, pts[pi].y, pts[pi + 1].x, pts[pi + 1].y, pts[pi + 2].x, pts[pi + 2].y);
-                            last = pts[pi + n - 1];
+                            last = lastCorner = pts[pi + std::size_t(n) - 1];
                             pi += std::size_t(n);
-                            step = {};
+                            firstStep = {};
+                            afterMove = false;
                             break;
                         }
-                        case Path::Verb::Close: {
-                            // Round the closing corner and the corner at the start point.
-                            if (prevIsValid) {
-                                const Offset s = stepFor(last, moveTo);
-                                if (last.x != moveTo.x || last.y != moveTo.y) {
-                                    dst.QuadraticTo(last.x, last.y, last.x + s.x, last.y + s.y);
-                                    dst.LineTo(moveTo.x - s.x, moveTo.y - s.y);
-                                }
-                                dst.QuadraticTo(moveTo.x, moveTo.y, moveTo.x + firstStepV.x, moveTo.y + firstStepV.y);
-                                dst.Close();
-                            }
-                            closed = true;
+                        case Path::Verb::Close:
+                            if (last.x != moveTo.x || last.y != moveTo.y) line(moveTo);   // the side that closes it
+                            if (firstStep.x != 0 || firstStep.y != 0)
+                                dst.QuadraticTo(lastCorner.x, lastCorner.y, lastCorner.x + firstStep.x, lastCorner.y + firstStep.y);
+                            dst.Close();
                             last = moveTo;
                             prevIsValid = false;
                             break;
-                        }
                     }
                 }
-                // An open contour ends at its last point.
-                if (prevIsValid && !closed && (step.x != 0 || step.y != 0)) dst.LineTo(last.x, last.y);
+                endOpen();
                 dst.fillType = src.fillType;
                 return dst;
             }

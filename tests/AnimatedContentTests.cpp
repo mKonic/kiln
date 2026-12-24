@@ -956,3 +956,23 @@ TEST(AnimatedContentSlidesFromTheFirstSeek) {
     CHECK_EQ(once.x, twice.x);
     CHECK_EQ(once.y, twice.y);
 }
+
+TEST(AnimatedContentAsksForItsTransformOncePerChange) {
+    // createSizeAnimationModifier remembers the transform by the segment, which settles in place:
+    // the end of the animation asks for no transform "from the target to itself".
+    rt::State<std::uint64_t> target(0);
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> asked;
+    ComposeUiTest rule;
+    rule.SetContent([&] {
+        AnimatedContent(UpdateTransition(target.Get()), {}, [](rt::Key) { Box(RequiredSize({}, Dp(20), Dp(20))); }, [&](Scope& s) {
+            asked.emplace_back(s.initialState.value, s.targetState.value);
+            return DefaultContentTransform();
+        });
+    });
+    rule.WaitForIdle();
+    asked.clear();
+    rule.RunOnIdle([&] { target.Set(1); });
+    rule.WaitForIdle();
+    CHECK(!asked.empty());
+    for (const auto& [from, to] : asked) CHECK(from == 0 && to == 1);
+}

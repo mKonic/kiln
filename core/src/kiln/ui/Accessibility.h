@@ -205,7 +205,8 @@ namespace kiln::ui {
         // currentSemanticsNodes: rebuilt after a semantics or layout change.
         const std::unordered_map<int, AccessibilityNode>& Nodes();
         // Content capture and autofill must still describe disabled content, but
-        // must not let it occlude the enabled nodes behind it.
+        // must not let it occlude the enabled nodes behind it. They also see what lies
+        // under a popup that takes the focus.
         const std::unordered_map<int, AccessibilityNode>& ServiceNodes() {
             Nodes();
             return m_ServiceNodes.empty() ? m_Nodes : m_ServiceNodes;

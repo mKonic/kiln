@@ -90,6 +90,20 @@ TEST(CornerEffectRoundsCorners) {
     CHECK(len > 160 - 4 * 7);
 }
 
+TEST(CornerEffectKeepsTheEndsOfAnOpenLine) {
+    // Two open lines: each begins and ends where it did, and only the vertex is cut.
+    Path open;
+    open.MoveTo(0, 0); open.LineTo(40, 0); open.LineTo(40, 40);
+    open.MoveTo(100, 0); open.LineTo(140, 0);
+    const Path rounded = PathEffect::Corner(10)->Apply(open);
+    const auto all = MeasureContours(rounded, false);
+    CHECK(all.size() == 2);
+    const float len = TotalLength(rounded);
+    CHECK(len > 120 - 7);
+    CHECK(len < 120 - 3);
+    CHECK(rounded.Points().front().x == 0 && rounded.Points().back().x == 140);
+}
+
 TEST(StrokeAppliesThePathEffect) {
     Path line;
     line.MoveTo(10, 10); line.LineTo(110, 10);

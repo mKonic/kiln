@@ -152,28 +152,14 @@ namespace kiln::ui {
             // The clipping layers above the bounds coordinator, innermost first, in root pixels.
             std::vector<Rect> Clips(LayoutNode& n, const ModifierNode* pick) {
                 std::vector<Rect> out;
-                auto own = [&](LayoutNode& node, const ModifierNode* before) {
-                    const auto mods = node.ModifierNodes();
-                    std::size_t end = mods.size();
-                    if (before) end = std::size_t(std::find(mods.begin(), mods.end(), before) - mods.begin());
-                    for (std::size_t i = end; i > 0; --i)
-                        if (mods[i - 1]->ClipsChildren()) out.push_back(node.RectInRoot(std::nullopt, mods[i - 1]));
-                };
-                own(n, pick);
-                for (LayoutNode* p = n.Parent(); p; p = p->Parent()) own(*p, nullptr);
+                for (LayoutNode* p = &n; p; p = p->Parent(), pick = nullptr)
+                    for (const Rect& r : p->ClipsInRoot(pick)) out.push_back(r);
                 return out;
             }
             // isTransparent: a layer with alpha 0 above the bounds coordinator.
             bool Transparent(LayoutNode& n, const ModifierNode* pick) {
-                auto own = [&](LayoutNode& node, const ModifierNode* before) {
-                    for (const ModifierNode* m : node.ModifierNodes()) {
-                        if (m == before) break;
-                        if (auto* d = const_cast<ModifierNode*>(m)->AsDraw(); d && d->LayerAlpha() <= 0) return true;
-                    }
-                    return false;
-                };
-                if (own(n, pick)) return true;
-                for (LayoutNode* p = n.Parent(); p; p = p->Parent()) if (own(*p, nullptr)) return true;
+                for (LayoutNode* p = &n; p; p = p->Parent(), pick = nullptr)
+                    if (p->InTransparentLayer(pick)) return true;
                 return false;
             }
             // boundsInRoot (clipped) and unclipped.
@@ -247,12 +233,14 @@ namespace kiln::ui {
                 AccessibilityNode a = Make(n, id, parent);
                 std::vector<LayoutNode*> kids;
                 UnmergedChildren(n, kids);
+                const bool hasKids = !kids.empty();   // links count for the fake nodes below
+                std::erase_if(kids, [&](LayoutNode* c) { return ConfigOf(*c).linkTestMarker; });
                 for (LayoutNode* c : kids) a.children.push_back(c->SemanticsId());
                 // replacedChildren: none while clearing; else the children with the fake nodes of
                 // a merging node (its first content description, first; its role, last).
                 if (!a.config.clearAndSet) {
                     a.replacedChildren = a.children;
-                    if (a.config.mergeDescendants && !kids.empty()) {
+                    if (a.config.mergeDescendants && hasKids) {
                         if (a.config.role != Role::None) {
                             AccessibilityNode f = FakeOf(a, kRoleFakeNodeIdOffset);
                             f.config.role = a.config.role;
@@ -338,15 +326,22 @@ namespace kiln::ui {
         m_ServiceNodes.clear();
         tree.Add(m_Owner.WindowRoot(), kHostViewId, kInvalidId);
         auto& all = tree.all;
-        // Touch bounds (onClick nodes grow to the minimum touch target).
+        // Touch bounds (onClick nodes grow to the minimum touch target). A popup is a window of its
+        // own: what is in it is not touched outside it, however small.
+        const auto inPopup = [&](const LayoutNode& n, Rect r) {
+            for (const LayoutNode* p = &n; p; p = p->Parent())
+                for (const PopupLayer* l : m_Owner.Popups())
+                    if (l->node == p) return l->bounds ? r.Intersect(ToRect(*l->bounds)) : r;
+            return r;
+        };
         for (auto& [id, a] : all) {
             if (a.fake || !a.layout || !a.layout->Parent()) continue;
             if (!a.config.onClick) { a.touchBoundsInRoot = a.clippedTouchBoundsInRoot = a.boundsInRoot; continue; }
             const ModifierNode* pick = tree.BoundsModifier(*a.layout, a.config);
             const Rect space = tree.Space(*a.layout, pick);
             const std::vector<Rect> clips = tree.Clips(*a.layout, pick);
-            a.touchBoundsInRoot = tree.TouchBounds(space, clips, false);
-            a.clippedTouchBoundsInRoot = tree.TouchBounds(space, clips, true);
+            a.touchBoundsInRoot = inPopup(*a.layout, tree.TouchBounds(space, clips, false));
+            a.clippedTouchBoundsInRoot = inPopup(*a.layout, tree.TouchBounds(space, clips, true));
         }
         for (auto& [id, a] : all)
             if (a.fake) if (auto it = all.find(a.parent); it != all.end()) {
@@ -363,7 +358,13 @@ namespace kiln::ui {
             if (!a.config.onClick) return space;
             return tree.TouchBounds(space, {}, false);
         };
-        bool services = false;
+        const auto popupOf = [&](const AccessibilityNode& a) -> const PopupLayer* {
+            for (const LayoutNode* p = a.layout; p; p = p->Parent())
+                for (const PopupLayer* l : m_Owner.Popups())
+                    if (l->node == p) return l;
+            return nullptr;
+        };
+        bool services = false, covered = false;
         const auto disabled = [](const AccessibilityNode& a) { return a.layout && a.layout->IsInUserInteractionDisabledSubtree(); };
         const auto subtract = [&](const AccessibilityNode& a) {
             return !disabled(a) && (a.important || (!services && a.layout && m_Owner.IsInteractionBarrier(*a.layout)));
@@ -451,8 +452,20 @@ namespace kiln::ui {
                     for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
                         if (auto c = all.find(*it); c != all.end()) partial(c->second, unaccounted, offscreen, hidden);
                 } else {
-                    for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
-                        if (auto c = all.find(*it); c != all.end()) rec(c->second, unaccounted, hidden);
+                    const PopupLayer* above = nullptr;
+                    for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it) {
+                        auto c = all.find(*it);
+                        if (c == all.end()) continue;
+                        if (isRoot && !services) {
+                            // The window of a popup that takes the focus takes every touch: Android
+                            // tells a screen reader nothing of the windows under it.
+                            const PopupLayer* in = popupOf(c->second);
+                            if (above && above != in && above->properties.focusable) covered = true;
+                            if (covered) break;
+                            above = in;
+                        }
+                        rec(c->second, unaccounted, hidden);
+                    }
                 }
                 if (subtract(a)) unaccounted.Difference(RoundRect(a.clippedTouchBoundsInRoot));
             } else if (isRoot) {
@@ -463,7 +476,7 @@ namespace kiln::ui {
             Region unaccounted;
             unaccounted.Set(RoundRect(r->second.boundsInRoot));
             rec(r->second, unaccounted, false);
-            if (m_Owner.HasInteractionFilters()) {
+            if (m_Owner.HasInteractionFilters() || covered) {
                 services = true;
                 Region serviceRegion;
                 serviceRegion.Set(RoundRect(r->second.boundsInRoot));

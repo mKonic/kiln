@@ -3,6 +3,7 @@
 #include "kiln/foundation/text/PlatformSelectionBehaviors.h"
 #include "kiln/foundation/text/input/TextFieldValue.h"
 #include "kiln/ui/Back.h"
+#include "kiln/ui/ContentType.h"
 #include "kiln/foundation/contextmenu/ContextMenuUi.h"
 #include "kiln/ui/Semantics.h"
 #include "ToolbarHelpers.h"
@@ -1616,4 +1617,26 @@ TEST(SpellCheckUnderlinesMisspelledWordsAndOffersSuggestions) {
     done({ { 6, 10, { u"world" } } });
     h.Pump({ 300, 300 });
     CHECK_EQ(int(requests.size()), 3);
+}
+
+TEST(ASecureFieldSaysWhetherItsTextIsHidden) {
+    for (bool shown : { false, true }) {
+        FieldHarness h;
+        TextFieldState state("secret");
+        h.comp.SetContent([&] {
+            BasicSecureTextFieldOptions o;
+            if (shown) o.textObfuscationMode = TextObfuscationMode::Visible;
+            BasicSecureTextField(state, {}, o);
+        });
+        h.Pump({ 300, 300 });
+        h.owner.Accessibility().SetEnabled(true);
+        int fields = 0;
+        for (const auto& [id, n] : h.owner.Accessibility().Nodes()) {
+            if (!n.config.password) continue;
+            ++fields;
+            CHECK(n.config.isPasswordObfuscated == std::optional<bool>(!shown));
+            CHECK(n.config.contentType == std::optional(ui::ContentType::Password().hints));
+        }
+        CHECK_EQ(fields, 1);
+    }
 }

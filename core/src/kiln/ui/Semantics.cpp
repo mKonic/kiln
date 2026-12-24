@@ -17,7 +17,7 @@ namespace kiln::ui {
                setSelection || requestFocus || setProgress || onImeAction || copyText || cutText || pasteText || expand ||
                collapse || dismiss || setTextSubstitution || showTextSubstitution || clearTextSubstitution ||
                !customActions.empty() || getTextLayoutResult || scrollBy || scrollToIndex || scrollViewportLength ||
-               pageUp || pageDown || pageLeft || pageRight;
+               pageUp || pageDown || pageLeft || pageRight || isContainer;
     }
 
     namespace {
@@ -73,6 +73,7 @@ namespace kiln::ui {
         password = password || c.password;
         textEntryKey = textEntryKey || c.textEntryKey;
         selectableGroup = selectableGroup || c.selectableGroup;
+        isContainer = isContainer || c.isContainer;
         if (!isTraversalGroup) isTraversalGroup = c.isTraversalGroup;
         // Actions: the parent's label and action, else the child's.
         Fill(onClick, c.onClick); Fill(onClickLabel, c.onClickLabel);
@@ -105,6 +106,7 @@ namespace kiln::ui {
 
     void SemanticsConfiguration::Overlay(const SemanticsConfiguration& o) {
         mergeDescendants = mergeDescendants || o.mergeDescendants;
+        isContainer = isContainer || o.isContainer;
         if (o.isTraversalGroup) isTraversalGroup = o.isTraversalGroup;
         if (!o.contentDescription.empty()) contentDescription = o.contentDescription;
         if (!o.text.empty()) { text = o.text; textSpans = o.textSpans; }
@@ -122,6 +124,7 @@ namespace kiln::ui {
         isPopup = isPopup || o.isPopup;
         hideFromAccessibility = hideFromAccessibility || o.hideFromAccessibility;
         invisibleToUser = invisibleToUser || o.invisibleToUser;
+        linkTestMarker = linkTestMarker || o.linkTestMarker;
         selectableGroup = selectableGroup || o.selectableGroup;
         Take(isPasswordObfuscated, o.isPasswordObfuscated); Take(isSensitiveData, o.isSensitiveData);
         Take(isEditable, o.isEditable); Take(maxTextLength, o.maxTextLength); Take(imeAction, o.imeAction);
@@ -173,14 +176,14 @@ namespace kiln::ui {
         auto rangeEq = [](const std::optional<ScrollAxisRange>& a, const std::optional<ScrollAxisRange>& b) {
             return bool(a) == bool(b) && (!a || a->reverseScrolling == b->reverseScrolling);
         };
-        return mergeDescendants == o.mergeDescendants && clearAndSet == o.clearAndSet && isTraversalGroup == o.isTraversalGroup &&
+        return mergeDescendants == o.mergeDescendants && clearAndSet == o.clearAndSet && isContainer == o.isContainer && isTraversalGroup == o.isTraversalGroup &&
                contentDescription == o.contentDescription && text == o.text && spansEq(textSpans, o.textSpans) &&
                editableText == o.editableText && stateDescription == o.stateDescription && paneTitle == o.paneTitle &&
                testTag == o.testTag && hintText == o.hintText && error == o.error && textSubstitution == o.textSubstitution &&
                isShowingTextSubstitution == o.isShowingTextSubstitution && role == o.role && heading == o.heading &&
                disabled == o.disabled && password == o.password && isPasswordObfuscated == o.isPasswordObfuscated &&
                textEntryKey == o.textEntryKey && isDialog == o.isDialog && isPopup == o.isPopup &&
-               hideFromAccessibility == o.hideFromAccessibility && invisibleToUser == o.invisibleToUser &&
+               hideFromAccessibility == o.hideFromAccessibility && invisibleToUser == o.invisibleToUser && linkTestMarker == o.linkTestMarker &&
                isSensitiveData == o.isSensitiveData && isEditable == o.isEditable && maxTextLength == o.maxTextLength &&
                textCompositionRange == o.textCompositionRange && inputTextSuggestionState == o.inputTextSuggestionState &&
                imeAction == o.imeAction && selected == o.selected && toggleableState == o.toggleableState &&
@@ -265,7 +268,7 @@ namespace kiln::ui {
         // test tag alone making a node), else only those with content.
         thread_local bool t_AllNodes = false, t_Uncovered = false;
         bool OwnConfig(LayoutNode& n, SemanticsConfiguration& out) {
-            return CalculateSemanticsConfiguration(n, out) && (t_AllNodes || (t_Uncovered && n.GetOwner() && n.GetOwner()->IsInteractionBarrier(n)) || out.HasContent() || out.mergeDescendants || out.isTraversalGroup.value_or(false));
+            return CalculateSemanticsConfiguration(n, out) && (t_AllNodes || (t_Uncovered && n.GetOwner() && n.GetOwner()->IsInteractionBarrier(n)) || out.HasContent() || out.mergeDescendants || out.isContainer || out.isTraversalGroup.value_or(false));
         }
         // findCoordinatorToGetBounds: the space of the outermost semantics modifier that is
         // important for bounds (a merging one first when the node merges), else the node's inner
@@ -304,8 +307,7 @@ namespace kiln::ui {
         // `clip` narrowed by the node's clipping modifiers, each in its own space (an offset
         // before the clip moves it, so the node's outer bounds are not the clip).
         Rect ClipOf(LayoutNode& n, Rect clip) {
-            for (const ModifierNode* m : n.ModifierNodes())
-                if (m->ClipsChildren() && n.IsModifierPlaced(m)) clip = Intersect(clip, n.RectInRoot(std::nullopt, m));
+            for (const Rect& c : n.ClipsInRoot()) clip = Intersect(clip, c);
             return clip;
         }
         // The tree being built is the unmerged one (BuildSemanticsTree's merged = false).

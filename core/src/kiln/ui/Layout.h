@@ -212,8 +212,7 @@ namespace kiln::ui {
         // Placed inside withMotionFrameOfReferencePlacement (a scroll offset, say).
         virtual void SetPlacedUnderMotionFrameOfReference(bool) {}
         // placeWithLayer: a layer drawn around the placed layout (its outermost draw modifier,
-        // so it also transforms hit testing and coordinates); null removes it. Only a layout
-        // node's outer placeable takes one.
+        // so it also transforms and cuts hit testing and coordinates); null removes it.
         virtual void SetPlacementLayer(std::shared_ptr<DrawModifier>) {}
 
     private:

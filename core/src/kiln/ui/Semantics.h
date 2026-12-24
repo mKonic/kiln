@@ -137,6 +137,7 @@ namespace kiln::ui {
 
         bool mergeDescendants = false;   // isMergingSemanticsOfDescendants
         bool clearAndSet = false;        // isClearingSemantics
+        bool isContainer = false;        // an opaque surface: what it covers is not there for accessibility
         std::optional<bool> isTraversalGroup;   // false: not one, also where a node would become one by itself
         std::vector<std::string> contentDescription;   // merged by concatenation
         std::vector<std::string> text;
@@ -158,6 +159,9 @@ namespace kiln::ui {
         bool isDialog = false, isPopup = false;
         bool hideFromAccessibility = false;
         bool invisibleToUser = false;     // deprecated in Compose; read like hideFromAccessibility
+        // LinkTestMarker: a link inside a text. Screen readers get it as a span of that text, so
+        // the node itself is not told to them.
+        bool linkTestMarker = false;
         std::optional<bool> isSensitiveData;
         std::optional<bool> isEditable;
         std::optional<int> maxTextLength;

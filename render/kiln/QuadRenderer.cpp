@@ -3,12 +3,17 @@
 #include <kiln/Shaders.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 
 namespace kiln {
 
     using namespace hearth;
+
+    namespace { std::atomic<std::uint64_t> g_TextureChanges{ 0 }; }
+    std::uint64_t TextureChanges() { return g_TextureChanges.load(std::memory_order_relaxed); }
+    void NoteTextureChange() { g_TextureChanges.fetch_add(1, std::memory_order_relaxed); }
 
     AtlasPage::AtlasPage(Device& device, std::uint32_t width, std::uint32_t height, Kind kind)
         : m_Width(width), m_Height(height) {
@@ -30,12 +35,14 @@ namespace kiln {
         desc.format = Format::RGBA8_UNORM;
         desc.debugName = "kiln.image";
         m_Texture = device.CreateTexture(desc);
+        NoteTextureChange();
         m_Texture->Upload(rgba, std::size_t(width) * height * 4);
     }
 
     void AtlasPage::Upload(const void* rgba, std::uint32_t strideBytes, std::uint32_t x,
                            std::uint32_t y, std::uint32_t w, std::uint32_t h) {
         if (w == 0 || h == 0) return;
+        NoteTextureChange();
         const auto* src = static_cast<const std::uint8_t*>(rgba);
         if (strideBytes == w * 4) {
             m_Texture->UploadRegion(src, x, y, w, h);
@@ -139,6 +146,14 @@ namespace kiln {
     }
 
     void QuadRenderer::Begin(std::uint32_t w, std::uint32_t h) {
+        if (m_Shown) {
+            m_Shown = false;
+            m_Last.targets = std::move(m_Targets);
+            m_Last.layerPages = std::move(m_LayerPages);
+            m_Last.layerOrder = std::move(m_LayerOrder);
+            m_Last.vertices = std::move(m_TriVerts);
+            std::copy(std::begin(m_RootClear), std::end(m_RootClear), m_Last.clear);
+        }
         m_Viewport[0] = float(w);
         m_Viewport[1] = float(h);
         m_Targets.clear();
@@ -164,6 +179,41 @@ namespace kiln {
         m_BlendMode = 3;
         m_TriVerts.clear();
         m_Transform = {};
+    }
+
+    bool QuadRenderer::SameAsShown() const {
+        const auto same = [](const auto& a, const auto& b) { return std::memcmp(&a, &b, sizeof a) == 0; };   // floats alone, so no padding
+        const auto all = [](const auto& a, const auto& b) {
+            return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof a[0]) == 0);
+        };
+        if (m_Last.targets.size() != m_Targets.size() || !m_Questions.empty() || !same(m_RootClear, m_Last.clear) || m_LayerOrder != m_Last.layerOrder ||
+            m_LayerPages.size() != m_Last.layerPages.size() || !all(m_TriVerts, m_Last.vertices)) return false;
+        // A layer's page is of the frame's own pool: the same one is the same target's.
+        const auto page = [this](const AtlasPage* a, const AtlasPage* b) {
+            if (!a || !b) return a == b;
+            const auto now = std::find(m_LayerPages.begin(), m_LayerPages.end(), a);
+            const auto then = std::find(m_Last.layerPages.begin(), m_Last.layerPages.end(), b);
+            const bool layer = now != m_LayerPages.end(), was = then != m_Last.layerPages.end();
+            if (layer != was) return false;
+            if (!layer) return a == b;
+            return now - m_LayerPages.begin() == then - m_Last.layerPages.begin() && a->Width() == b->Width() && a->Height() == b->Height();
+        };
+        const auto clip = [&](const Clip& a, const Clip& b) {
+            return a.enabled == b.enabled && a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1 && same(a.radii, b.radii) &&
+                   same(a.inverse, b.inverse) && same(a.outer, b.outer);
+        };
+        for (std::size_t i = 0; i < m_Targets.size(); ++i) {
+            const Target &a = m_Targets[i], &b = m_Last.targets[i];
+            if (!same(a.origin, b.origin) || !same(a.size, b.size) || !same(a.scissor, b.scissor) || !same(a.clear, b.clear) || a.pixel != b.pixel ||
+                a.aliased != b.aliased || a.alias != b.alias || a.runs.size() != b.runs.size() || !all(a.instances, b.instances)) return false;
+            for (std::size_t r = 0; r < a.runs.size(); ++r) {
+                const Run &x = a.runs[r], &y = b.runs[r];
+                if (x.lite == 5) return false;   // an external frame's pixels change on their own
+                if (x.first != y.first || x.count != y.count || x.mask != y.mask || x.filtered != y.filtered || x.triangles != y.triangles || x.lite != y.lite ||
+                    !same(x.dstOrigin, y.dstOrigin) || !page(x.page, y.page) || !page(x.dst, y.dst) || !page(x.aux, y.aux) || !clip(x.clip, y.clip)) return false;
+            }
+        }
+        return true;
     }
 
     void QuadRenderer::BeginMeasure() { m_Measures.emplace_back(); }

@@ -1,4 +1,5 @@
 #include "kiln/Filters.h"
+#include "kiln/QuadRenderer.h"
 
 #include <algorithm>
 
@@ -55,6 +56,7 @@ namespace kiln {
         if (m_NextData >= int(kDataRows) || count > kCols * 4) return -1;
         const int row = int(kRows - kDataRows) + m_NextData++;
         float* r = &m_Data[std::size_t(row) * kCols * 4];
+        if (std::equal(data, data + count, r) && std::all_of(r + count, r + kCols * 4, [](float v) { return v == 0; })) return row;
         std::fill(r, r + kCols * 4, 0.0f);
         std::copy(data, data + count, r);
         m_Dirty = true;
@@ -65,7 +67,10 @@ namespace kiln {
         if (rows <= 0 || m_NextData + rows > int(kDataRows)) return -1;
         const int row = int(kRows - kDataRows) + m_NextData;
         m_NextData += rows;
-        std::copy(data, data + std::size_t(rows) * kCols * 4, &m_Data[std::size_t(row) * kCols * 4]);
+        const std::size_t count = std::size_t(rows) * kCols * 4;
+        float* r = &m_Data[std::size_t(row) * kCols * 4];
+        if (std::equal(data, data + count, r)) return row;
+        std::copy(data, data + count, r);
         m_Dirty = true;
         return row;
     }
@@ -73,6 +78,7 @@ namespace kiln {
     void FilterTable::Sync() {
         if (!m_Dirty) return;
         m_Dirty = false;
+        NoteTextureChange();
         m_Texture->Upload(m_Data.data(), m_Data.size() * sizeof(float));
     }
 

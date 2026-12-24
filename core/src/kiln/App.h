@@ -42,6 +42,7 @@ namespace kiln {
         ~App();
 
         void SetCallbacks(const kiln_app_callbacks& callbacks);
+        // A frame that is shown even when nothing in it changed (a new surface, a host's own redraw).
         void RequestFrame();
 
         // Runs posted work and due timers. Hosts call it when woken and before each frame.
@@ -135,6 +136,9 @@ namespace kiln {
         float FontScale() const { return m_FontScale; }
         TextBackend* Text() const { return m_Services.text; }
         bool FramePending() const { return m_FramePending; }
+        // The last frame came out as what is on screen already, so it was not shown: a host whose
+        // display paces its frames has to wait for the next one itself.
+        bool FrameUnchanged() const { return m_FrameUnchanged; }
         // The last frame's GPU half (cache uploads, acquire, command recording, submit and
         // present), in ms: what a render thread would take off the main thread.
         double LastSubmitMs() const { return m_SubmitMs; }
@@ -181,7 +185,10 @@ namespace kiln {
         std::uint32_t Height() const { return m_Height; }
 
     private:
-        bool m_MainPresented = false;
+        // A frame to run what waits for one: shown only when that changes the picture.
+        void RequestWork();
+        bool m_MainPresented = false, m_FrameUnchanged = false, m_ShowAnyway = true;
+        std::uint64_t m_ShownTextureChanges = 0;
         HostServices m_Services;
         // The window's owners, as a ComponentActivity is: lifecycle, ViewModels (living as long
         // as the app object, which configuration changes keep), and saved state (the app's

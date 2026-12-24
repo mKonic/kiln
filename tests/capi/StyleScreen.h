@@ -31,7 +31,7 @@ inline void CheckStyleScreen(void (*content)()) {
     CHECK(near(width("chip"), 100));
     CHECK(color(0xFFFF0000) && !color(0xFF0000FF));
     CHECK(near(left("label"), 8 + 5));
-    CHECK(near(width("label"), 52.5f));         // half of the chip and the inset, as in Compose
+    CHECK(near(width("label"), 50));            // half of the chip: one side alone takes nothing, as in Compose
     CHECK(color(0xFF00FF00));
 
     // What it says, by the kind of property.

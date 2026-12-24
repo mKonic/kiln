@@ -34,7 +34,10 @@ namespace kiln::foundation {
                 if (params.block && *params.block) (*params.block)(scope);
                 auto px = [&](ui::Dp d) { return d.Specified() ? s.ToPx(d) : 0.0f; };
                 const float start = px(scope.left), end = px(scope.right), top = px(scope.top), bottom = px(scope.bottom);
-                const int horizontal = ui::RoundJava(start + end), vertical = ui::RoundJava(top + bottom);
+                // An unspecified side is NaN in Compose, and so is the sum of both, which rounds to 0: the
+                // sides only take from the space (and add to the size) when both are given.
+                const int horizontal = scope.left.Specified() && scope.right.Specified() ? ui::RoundJava(start + end) : 0;
+                const int vertical = scope.top.Specified() && scope.bottom.Specified() ? ui::RoundJava(top + bottom) : 0;
                 int minWidth = std::max(constraints.minWidth - horizontal, 0);
                 int maxWidth = AddMaxWithMinimum(constraints.maxWidth, horizontal);
                 int minHeight = std::max(constraints.minHeight - vertical, 0);

@@ -1086,6 +1086,7 @@ namespace kiln::foundation {
                 slot.policy = policy.get();
                 slot.holder->SetMeasurePolicy(policy);
                 slot.holder->SetForwardsChildRemeasure(true);
+                slot.holder->SetZIndexFromChildren(true);   // in Compose the item itself is the list's child
                 slot.composition = std::make_unique<rt::Composition>(*slot.holder, d);
             }
             slot.holder->SetLayoutDirection(direction);
@@ -2394,7 +2395,7 @@ namespace kiln::foundation {
         // A cell's constraints: its slots' width in a grid, the page in a pager.
         auto cellConstraints = [&](int slot, int span) {
             if (grid) return GridCellConstraints(slotSizes, crossSpacingPx, slot, span);
-            if (pager) return vertical ? Constraints{ 0, crossAvailable, pagePx, pagePx } : Constraints{ pagePx, pagePx, 0, crossAvailable };
+            if (pager) return Constraints{ 0, vertical ? crossAvailable : pagePx, 0, vertical ? pagePx : crossAvailable };
             return vertical ? Constraints{ 0, crossAvailable, 0, Constraints::Infinity } : Constraints{ 0, Constraints::Infinity, 0, crossAvailable };
         };
         auto measureLine = [&](int line) -> MLine {
@@ -2412,6 +2413,7 @@ namespace kiln::foundation {
                 ml.size = std::max(ml.size, vertical ? p.Height() : p.Width());
                 slot += span;
             }
+            if (pager) ml.size = pagePx;   // a page is that long whatever is in it
             ml.step = std::max(0, ml.size + (line == LineCount() - 1 ? 0 : spacing));
             return ml;
         };

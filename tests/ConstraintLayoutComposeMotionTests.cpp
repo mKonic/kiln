@@ -376,3 +376,19 @@ TEST(ClOnSwipe_simpleCornerToCornerRightSwipe_Dsl) {
                      [](MotionLayoutScope&) { Box(foundation::TestTag(foundation::LayoutId(Background({}, Color::Red()), "box"), "box")); });
     });
 }
+
+// Sizes and margins of a scene are dp.
+TEST(ClMotionLayout_sceneNumbersAreDp) {
+    test::ComposeUiTest t({ .density = 2 });
+    Content(t, [] {
+        MotionLayout(RememberMotionScene(R"({
+            ConstraintSets: {
+                start: { a: { width: 30, height: 20, start: ['parent', 'start', 10], top: ['parent', 'top', 5] } },
+                end: { a: { width: 50, height: 20, start: ['parent', 'start', 40], top: ['parent', 'top', 5] } }
+            },
+            Transitions: { default: { from: 'start', to: 'end' } }
+        })"), 1.0f, foundation::SizeMod({}, Dp(200), Dp(100)), [](MotionLayoutScope&) { Box(LayoutTestId({}, "a")); });
+    });
+    t.WaitForIdle();
+    CHECK_EQ(t.OnNodeWithTag("a").FetchSemanticsNode().boundsInRoot, (ui::Rect{ 80, 10, 180, 50 }));
+}

@@ -35,8 +35,7 @@ namespace kiln::foundation::selection {
         // boundsInWindow: the bounds through the ancestors' clips and the window, mapped back.
         Rect r = c.node->RectInRoot(std::nullopt, c.at);
         for (const ui::LayoutNode* n = c.node->Parent(); n; n = n->Parent())
-            for (const ui::ModifierNode* m : n->ModifierNodes())
-                if (m->ClipsChildren()) r = r.Intersect(n->RectInRoot(std::nullopt, m));
+            for (const Rect& clip : n->ClipsInRoot()) r = r.Intersect(clip);
         if (const ui::Owner* o = c.node->GetOwner()) {
             const ui::IntSize w = const_cast<ui::Owner*>(o)->Root().Size();
             r = r.Intersect({ 0, 0, float(w.width), float(w.height) });

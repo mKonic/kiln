@@ -139,6 +139,9 @@ int main() {
 
     glfwSetWindowCloseCallback(window, [](GLFWwindow*) { std::fprintf(stderr, "kiln: the window was asked to close at %.3f s\n", glfwGetTime()); });
 
+    // Damaged by something else: the same picture is needed once more.
+    glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { g_App->RequestFrame(); });
+
     hearth::GlfwSurface surface(window);
     app.SurfaceCreated(surface);
     // A desktop window is RESUMED while open (Compose Desktop's window lifecycle, minus
@@ -183,7 +186,15 @@ int main() {
                 dispatcher.AdvanceTimeBy(frameStep);
                 ++frameCount;
             }
-            app.Frame(fixedFrame > 0 ? std::chrono::duration<double>(dispatcher.Now().time_since_epoch()).count() : glfwGetTime());
+            const double began = glfwGetTime();
+            app.Frame(fixedFrame > 0 ? std::chrono::duration<double>(dispatcher.Now().time_since_epoch()).count() : began);
+            // Nothing was shown, so the display did not hold the next frame back.
+            if (fixedFrame <= 0 && app.FrameUnchanged()) {
+                GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+                const GLFWvidmode* mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+                const double next = began + 1.0 / (mode && mode->refreshRate > 0 ? mode->refreshRate : 60);
+                for (double now = glfwGetTime(); now < next; now = glfwGetTime()) glfwWaitEventsTimeout(next - now);
+            }
         }
     }
     g_App = nullptr;

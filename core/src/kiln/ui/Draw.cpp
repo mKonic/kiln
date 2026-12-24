@@ -835,35 +835,30 @@ namespace kiln::ui {
                                std::shared_ptr<const gfx::PathEffect> pathEffect, float alpha, const gfx::ColorFilter* colorFilter,
                                gfx::BlendMode blendMode) {
         if (points.empty()) return;
+        // Each point and each line is drawn by itself (SkDrawBase::drawDevicePoints): a polygon has
+        // the caps at every corner, no joins, and what is see-through adds up where two meet. An
+        // opaque colour looks the same drawn at once.
+        const bool atOnce = alpha >= 1 && !colorFilter && blendMode == gfx::BlendMode::SrcOver &&
+                            brush.kind == gfx::Brush::Kind::Solid && !brush.colors.empty() && brush.colors.front().Alpha() >= 1;
+        const bool dots = mode == PointMode::Points && cap == gfx::StrokeCap::Butt;   // squares of the stroke width
+        const DrawStyle style = dots ? DrawStyle::Fill() : DrawStyle::Stroke(LineStroke(strokeWidth, cap, std::move(pathEffect)));
         gfx::Path p;
-        const gfx::Stroke stroke = LineStroke(strokeWidth, cap, std::move(pathEffect));
-        switch (mode) {
-            case PointMode::Points:
-                // Each point a zero-length segment: the cap draws the dot (Butt draws nothing,
-                // as Canvas.drawPoints with a butt cap draws a square of the stroke width).
-                for (const Offset& pt : points) {
-                    if (cap == gfx::StrokeCap::Butt) {
-                        const float h = std::max(strokeWidth, 1.0f) / 2;
-                        p.AddRect({ pt.x - h, pt.y - h, pt.x + h, pt.y + h });
-                    } else {
-                        p.MoveTo(pt.x, pt.y);
-                        p.LineTo(pt.x, pt.y);
-                    }
-                }
-                if (cap == gfx::StrokeCap::Butt) { DrawPath(p, brush, alpha, DrawStyle::Fill(), colorFilter, blendMode); return; }
-                break;
-            case PointMode::Lines:
-                for (std::size_t i = 0; i + 1 < points.size(); i += 2) {
-                    p.MoveTo(points[i].x, points[i].y);
-                    p.LineTo(points[i + 1].x, points[i + 1].y);
-                }
-                break;
-            case PointMode::Polygon:
-                p.MoveTo(points[0].x, points[0].y);
-                for (std::size_t i = 1; i < points.size(); ++i) p.LineTo(points[i].x, points[i].y);
-                break;
-        }
-        DrawPath(p, brush, alpha, DrawStyle::Stroke(stroke), colorFilter, blendMode);
+        const auto line = [&](Offset from, Offset to) {
+            if (dots) {
+                const float h = std::max(strokeWidth, 1.0f) / 2;
+                p.AddRect({ from.x - h, from.y - h, from.x + h, from.y + h });
+            } else {
+                p.MoveTo(from.x, from.y);
+                p.LineTo(to.x, to.y);
+            }
+            if (atOnce) return;
+            DrawPath(p, brush, alpha, style, colorFilter, blendMode);
+            p = {};
+        };
+        const std::size_t step = mode == PointMode::Lines ? 2 : 1, ahead = mode == PointMode::Points ? 0 : 1;
+        // A point is a line to itself: the cap draws the dot.
+        for (std::size_t i = 0; i + ahead < points.size(); i += step) line(points[i], points[i + ahead]);
+        if (atOnce) DrawPath(p, brush, alpha, style, colorFilter, blendMode);
     }
 
     void DrawScope::DrawRect(const gfx::Brush& brush, Offset topLeft, std::optional<Size> size, float alpha, const DrawStyle& style,

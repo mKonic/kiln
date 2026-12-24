@@ -58,7 +58,8 @@ namespace kiln::material3 {
             UncontainedToggleHeight{ 140 }, VibrantPeriodToggleHorizontalHeight{ 40 }, VibrantPeriodTogglePadding{ 8 },
             VibrantPeriodToggleLargePadding{ 16 }, VibrantHorizontalTimePickerGap{ 52 }, VibrantVerticalTimePickerGap{ 12 };
 
-        constexpr float FullCircle = float(std::numbers::pi * 2), HalfCircle = FullCircle / 2, QuarterCircle = float(std::numbers::pi / 2);
+        constexpr float FullCircle = float(std::numbers::pi * 2), HalfCircle = FullCircle / 2;
+        constexpr double QuarterCircle = std::numbers::pi / 2;   // a Double in Compose, and what it is added to
         constexpr float RadiansPerMinute = FullCircle / 60, RadiansPerHour = FullCircle / 12;
         constexpr float SeparatorZIndex = 2;
         constexpr float OuterCircleToSizeRatio = 101.0f / TimePickerTokens::ClockDialContainerSize.value;
@@ -98,7 +99,7 @@ namespace kiln::material3 {
 
         // atan2 turned a quarter clockwise, in [0, 2pi).
         float Atan(float y, float x) {
-            const float ret = std::atan2(y, x) - QuarterCircle;
+            const float ret = std::atan2(y, x) - float(QuarterCircle);
             return ret < 0 ? ret + FullCircle : ret;
         }
         float Dist(float x1, float y1, int x2, int y2) { return std::hypot(float(x2) - x1, float(y2) - y1); }
@@ -213,7 +214,7 @@ namespace kiln::material3 {
         int AnalogTimePickerState::ToHour(float angle) { return int((angle + (RadiansPerHour / 2 + QuarterCircle)) / RadiansPerHour) % 12; }
         int AnalogTimePickerState::ToMinute(float angle) { return int((angle + (RadiansPerMinute / 2 + QuarterCircle)) / RadiansPerMinute) % 60; }
         float AnalogTimePickerState::OffsetAngle(float angle) {
-            const float ret = angle + QuarterCircle;
+            const float ret = angle + float(QuarterCircle);
             return ret < 0 ? ret + FullCircle : ret;
         }
     }
@@ -780,9 +781,10 @@ namespace kiln::material3 {
                 return s.Layout(c.minWidth, c.minHeight, [items, inner, c, radius, theta](ui::PlacementScope& p) {
                     for (std::size_t i = 0; i < items.size(); ++i) {
                         const int cx = c.maxWidth / 2 - items[i]->Width() / 2, cy = c.maxHeight / 2 - items[i]->Height() / 2;
-                        const float x = radius * std::cos(theta * float(i) - QuarterCircle) + float(cx);
-                        const float y = radius * std::sin(theta * float(i) - QuarterCircle) + float(cy);
-                        p.Place(*items[i], int(std::lround(x)), int(std::lround(y)));
+                        // In Double, as in Compose: a float's last bit can tip a half.
+                        const double angle = double(theta * float(i)) - QuarterCircle;
+                        const double x = double(radius) * std::cos(angle) + cx, y = double(radius) * std::sin(angle) + cy;
+                        p.Place(*items[i], int(std::floor(x + 0.5)), int(std::floor(y + 0.5)));
                     }
                     if (inner) p.Place(*inner, (c.minWidth - inner->Width()) / 2, (c.minHeight - inner->Height()) / 2);
                 });

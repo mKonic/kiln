@@ -259,15 +259,12 @@ namespace kiln::ui {
     }
 
     namespace {
-        // Bounds in root, cut by every ancestor's clipping modifiers (each in its own space).
+        // Bounds in root, cut by every ancestor's clips (each in its own space).
         Rect ClippedBoundsInRoot(const LayoutNode& n, const ModifierNode* at) {
             Rect r = n.RectInRoot(std::nullopt, at);
             for (const LayoutNode* p = n.Parent(); p; p = p->Parent())
-                for (const ModifierNode* m : p->ModifierNodes()) {
-                    if (!m->ClipsChildren()) continue;
-                    const Rect c = p->RectInRoot(std::nullopt, m);
+                for (const Rect& c : p->ClipsInRoot())
                     r = { std::max(r.left, c.left), std::max(r.top, c.top), std::min(r.right, c.right), std::min(r.bottom, c.bottom) };
-                }
             return r;
         }
         int Depth(const LayoutNode* n) { int d = 0; for (; n; n = n->Parent()) ++d; return d; }

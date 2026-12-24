@@ -29,7 +29,9 @@ namespace kiln::constraintlayout {
 
     namespace detail {
 
-        MotionMeasurer::MotionMeasurer(float density) : transition([density](float dp) { return dp * density; }) {}
+        MotionMeasurer::MotionMeasurer(float density) : transition([density](float dp) { return dp * density; }) {
+            m_State.setDpToPixel([density](float dp) { return dp * density; });
+        }
 
         void MotionMeasurer::ApplyRootSize(const ui::Constraints& constraints) {
             m_Root.setWidth(constraints.maxWidth);

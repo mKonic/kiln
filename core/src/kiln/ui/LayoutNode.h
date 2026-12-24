@@ -163,6 +163,7 @@ namespace kiln::ui {
         void HitSteps(const Mat3& parentInner, std::vector<HitStep>& out, Mat3& inner) const;
         // The node's position in its parent's children space, then (when asked) its placement layer.
         Mat3 Placed(const Mat3& parentInner, bool withPlacementLayer) const;
+        Mat3 PastModifier(Mat3 m, ModifierNode& node, std::size_t& coordinator) const;
         // Coordinator `index`'s space (0: the outer bounds, the last: the children's) -> root.
         Mat3 CoordinatorToRoot(std::size_t index) const;
         // The space and size a pointer modifier of this node receives events in.
@@ -174,6 +175,12 @@ namespace kiln::ui {
         // coordinates, through every layer above it (the bounding box).
         // With `at`, the space is that modifier's: its coordinator, through the layers before it.
         Rect RectInRoot(std::optional<Rect> local, const ModifierNode* at = nullptr) const;
+        // Where this node's clipping modifiers (ClipsChildren) and placement layers cut what is in
+        // them, innermost first; with `before`, only those around that modifier. A layer cuts what
+        // it moves, so after its own transformation.
+        std::vector<Rect> ClipsInRoot(const ModifierNode* before = nullptr) const;
+        // isTransparent: a layer with alpha 0 among those (this node's own only).
+        bool InTransparentLayer(const ModifierNode* before = nullptr) const;
         // The space at a modifier of this node (its coordinator, through the layers before it;
         // null: the outer bounds) -> root, projective, with that space's size
         // (LayoutCoordinates.localToRoot for a modifier node's coordinates).
@@ -309,7 +316,8 @@ namespace kiln::ui {
         std::vector<std::unique_ptr<Coordinator>> m_Coordinators;   // outer .. inner
         // The layer its parent placed it in (placeWithLayer): first in the outer coordinator's draws.
         std::shared_ptr<DrawModifier> m_PlacementLayer;
-        void SetPlacementLayer(std::shared_ptr<DrawModifier> layer);
+        void SetPlacementLayer(std::size_t coordinator, std::shared_ptr<DrawModifier> layer);
+        const DrawModifier* PlacementLayerAt(std::size_t coordinator) const;
         std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
         ParentData m_ParentData;
 
@@ -515,6 +523,9 @@ namespace kiln::ui {
         // moving focus itself. nullopt when a focusProperties destination cancels the search.
         std::optional<bool> FocusSearch(FocusDirection direction, const Rect* focusedRect,
                                         const kiln::Function<bool(FocusTargetNode&)>& onFound);
+        // The host view was asked to take focus before there was content: what the search finds gets
+        // it once there is, unless touch is used or something else has it by then.
+        void FocusWhenShown(FocusDirection direction) { if (m_ContentRoot->Children().empty()) m_FocusWhenShown = direction; }
         // resetFocus: clear (unless held), then focus whatever a fresh search finds.
         bool ResetFocus(FocusDirection direction);
         // The focused item's focus rect in root pixels, if anything is focused.
@@ -1055,16 +1066,14 @@ namespace kiln::ui {
         std::vector<FocusTargetNode*> SortedChildren(const FocusTargetNode& t) const;
         FocusTargetNode* ActiveChild(const FocusTargetNode& t) const;
     public:
-        // A hit-path step. inBounds: the point is inside the modifier's bounds; nearby: inside
-        // its minimum touch target or expanded touch bounds instead.
-        struct HitEntry { LayoutNode* node; PointerInputModifier* mod; bool inBounds = true; bool nearby = false; };
+        struct HitEntry { LayoutNode* node; PointerInputModifier* mod; };
 
     private:
-        void HitTest(LayoutNode& n, const LayoutNode::Mat3& parentInner, Offset p, PointerType type, std::vector<HitEntry>& path,
-                     std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors);
+        struct HitTestResult;   // PointerDispatch.cpp
+        void HitTest(LayoutNode& n, const LayoutNode::Mat3& parentInner, Offset p, PointerType type, HitTestResult& result, bool inLayer);
         // Hit testing with the popups' rules (see Popup.h); `press` lets outside presses dismiss.
-        void HitTestWindow(Offset p, PointerType type, bool press, std::vector<HitEntry>& path,
-                           std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors);
+        // The handlers that get the pointer, outermost first.
+        std::vector<HitEntry> HitTestWindow(Offset p, PointerType type, bool press);
         void RequestFullRemeasure();
 
         kiln::Function<void(int)> m_PlaySound;
@@ -1104,6 +1113,7 @@ namespace kiln::ui {
         bool m_ProcessingPointer = false;
         FocusTargetNode m_RootFocus;
         FocusTargetNode* m_ActiveFocus = nullptr;
+        std::optional<FocusDirection> m_FocusWhenShown;
         int m_DisabledInteractionCount = 0;
         std::vector<const ModifierNode*> m_Barriers;
         void CancelPointerInputInSubtree(LayoutNode& root);

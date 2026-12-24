@@ -83,6 +83,9 @@ void kiln_main(kiln_app* a) {
   callback, such as a click, they live until it returns. `kiln_mod_clip(m, kiln_shape_rounded(8))`
   needs no cleaning up. For longer, `_keep` makes one that stays and `_free` gives it back. On a thread of your own, or in a long loop, put the
   calls between `kiln_pool_begin()` and `kiln_pool_end()`: what they gave goes at the end.
+* **A struct your callback fills** (`kiln_mod_backdrop_blur_scoped`, `kiln_mod_illuminate_scoped`) is read after the callback
+  returns, and so is what its pointers point to. A local variable is gone by then: use a `static` or the callback's
+  `user` data. Fill it anew on each call, as what kiln's functions put into it is lent for that call only.
 * **What is yours.** What `_new` makes is yours until its `_free`, and what `_open` opens until its
   `_close`. What `kiln_remember_*` gives lives as long as its call stays in the content.
 * **Strings** you pass are UTF-8 and copied. A string a callback is given can be `NULL` when there is

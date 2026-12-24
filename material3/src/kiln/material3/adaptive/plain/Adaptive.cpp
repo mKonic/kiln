@@ -302,9 +302,10 @@ namespace kiln::material3::adaptive::plain {
     void Panes::Go(Pane pane, std::optional<std::string> content) { m_Job = rt::Launch(rt::Dispatcher::Main(), m_Nav->NavigateTo(RoleOf(pane), std::move(content))); }
     bool Panes::CanGoBack(BackUntil until) const { return m_Nav->CanNavigateBack(BackOf(until)); }
     bool Panes::GoBack(BackUntil until) {
-        if (!CanGoBack(until)) return false;
+        const bool can = CanGoBack(until);
+        // With nothing to go back to it still leaves the current destination (navigateBack).
         m_Job = rt::Launch(rt::Dispatcher::Main(), Back(m_Nav, BackOf(until)));
-        return true;
+        return can;
     }
     void Panes::SeekBack(float part, BackUntil until) {
         if (CanGoBack(until)) m_Job = rt::Launch(rt::Dispatcher::Main(), m_Nav->SeekBack(BackOf(until), std::clamp(part, 0.0f, 1.0f)));
