@@ -163,7 +163,7 @@ namespace kiln::ui {
         void HitSteps(const Mat3& parentInner, std::vector<HitStep>& out, Mat3& inner) const;
         // The node's position in its parent's children space, then (when asked) its placement layer.
         Mat3 Placed(const Mat3& parentInner, bool withPlacementLayer) const;
-        Mat3 PastModifier(Mat3 m, ModifierNode& node, std::size_t& coordinator) const;
+        void PastModifier(Mat3& m, const DrawModifier* draw, bool isLayout, std::size_t& coordinator) const;
         // Coordinator `index`'s space (0: the outer bounds, the last: the children's) -> root.
         Mat3 CoordinatorToRoot(std::size_t index) const;
         // The space and size a pointer modifier of this node receives events in.

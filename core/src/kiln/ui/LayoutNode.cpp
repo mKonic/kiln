@@ -639,10 +639,11 @@ namespace kiln::ui {
             const ui::Size size = sizeOf(ci);
             if (auto* p = node->AsPointerInput()) out.push_back({ p, m, size });
             const std::size_t own = ci;
-            m = PastModifier(m, *node, ci);
+            const DrawModifier* d = node->AsDraw();
+            const bool isLayout = node->AsLayout();
+            if (d || isLayout) PastModifier(m, d, isLayout, ci);
             if (ci != own) placedIn();
-            if (node->ClipsChildren())
-                if (const DrawModifier* d = node->AsDraw()) out.push_back({ nullptr, m, d->IsLayerOfWrapped() ? sizeOf(ci) : size, d });
+            if (d && node->ClipsChildren()) out.push_back({ nullptr, m, d->IsLayerOfWrapped() ? sizeOf(ci) : size, d });
         }
         inner = m;
     }
@@ -654,23 +655,22 @@ namespace kiln::ui {
 
     // `m`, the space of coordinator `ci`, on past the modifier: through its layer, and into the
     // coordinator it wraps when it is a layout modifier (`ci` then is that one's).
-    LayoutNode::Mat3 LayoutNode::PastModifier(Mat3 m, ModifierNode& node, std::size_t& ci) const {
-        const DrawModifier* d = node.AsDraw();
-        const auto layer = [&] {
+    void LayoutNode::PastModifier(Mat3& m, const DrawModifier* d, bool isLayout, std::size_t& ci) const {
+        const auto layer = [&](const DrawModifier* l) {
             const IntSize size = m_Coordinators[ci]->MeasuredSize();
             Mat3 t;
-            if (LayerOf(d, { float(size.width), float(size.height) }, t)) m = Mul3(m, t);
+            if (LayerOf(l, { float(size.width), float(size.height) }, t)) m = Mul3(m, t);
         };
-        if (d && !d->IsLayerOfWrapped()) layer();
-        if (node.AsLayout() && ci + 1 < m_Coordinators.size()) {
+        const bool wrapped = d && d->IsLayerOfWrapped();
+        if (d && !wrapped) layer(d);
+        if (isLayout && ci + 1 < m_Coordinators.size()) {
             const auto& c = *m_Coordinators[++ci];
-            m = Mul3(m, Translate3(CoordX(c), CoordY(c)));
-            const IntSize size = c.MeasuredSize();
-            Mat3 t;
-            if (c.placementLayer && LayerOf(c.placementLayer.get(), { float(size.width), float(size.height) }, t)) m = Mul3(m, t);
+            // Mul3(m, Translate3(x, y)).
+            const float x = CoordX(c), y = CoordY(c);
+            for (int r = 0; r < 9; r += 3) m[r + 2] += m[r] * x + m[r + 1] * y;
+            if (c.placementLayer) layer(c.placementLayer.get());
         }
-        if (d && d->IsLayerOfWrapped()) layer();
-        return m;
+        if (wrapped) layer(d);
     }
 
     LayoutNode::Mat3 LayoutNode::Placed(const Mat3& parentInner, bool withPlacementLayer) const {
@@ -737,7 +737,7 @@ namespace kiln::ui {
                     if (sizeOut) *sizeOut = size;
                     return m;
                 }
-                m = PastModifier(m, *node, ci);
+                PastModifier(m, node->AsDraw(), node->AsLayout(), ci);
             }
             m = Mul3(ParentInner(m_Parent), Translate3(float(PosX()), float(PosY())));
         }
@@ -795,7 +795,12 @@ namespace kiln::ui {
 
     std::vector<Rect> LayoutNode::ClipsInRoot(const ModifierNode* before) const {
         std::vector<Rect> out;
-        if (!m_PlacementLayer && std::none_of(m_Nodes.begin(), m_Nodes.end(), [](const auto& n) { return n->ClipsChildren() || n->AsLayout(); })) return out;
+        // Most nodes cut nothing: no walk to the root for them.
+        bool cuts = false;
+        for (std::size_t i = 0; i < m_Coordinators.size() && !cuts; ++i)
+            if (const DrawModifier* d = PlacementLayerAt(i)) cuts = d->PlacementLayerClips();
+        for (std::size_t i = 0; i < m_Nodes.size() && !cuts && m_Nodes[i].get() != before; ++i) cuts = m_Nodes[i]->ClipsChildren();
+        if (!cuts) return out;
         Mat3 m = Placed(ParentInner(m_Parent), true);
         std::size_t ci = 0;
         const auto cut = [&](std::size_t i) {
@@ -807,7 +812,7 @@ namespace kiln::ui {
         for (const auto& node : m_Nodes) {
             if (node.get() == before || (ci > 0 && !m_Coordinators[ci]->placed)) break;
             const std::size_t own = ci;
-            m = PastModifier(m, *node, ci);
+            PastModifier(m, node->AsDraw(), node->AsLayout(), ci);
             if (ci != own) placedIn();
             if (!node->ClipsChildren()) continue;
             const DrawModifier* d = node->AsDraw();
@@ -842,7 +847,7 @@ namespace kiln::ui {
                 if (d && LayerOf(d, size, t)) m = Mul3(m, t);
                 return MapBox(m, { 0, 0, size.width, size.height });
             }
-            m = PastModifier(m, *node, ci);
+            PastModifier(m, node->AsDraw(), node->AsLayout(), ci);
         }
         return RectInRoot(std::nullopt);
     }
@@ -1854,7 +1859,7 @@ namespace kiln::ui {
                 Mat3 t;
                 return d && !d->IsLayerOfWrapped() && LayerOf(d, size, t) ? Mul3(m, t) : m;
             }
-            m = PastModifier(m, *node, ci);
+            PastModifier(m, node->AsDraw(), node->AsLayout(), ci);
         }
         return m;
     }

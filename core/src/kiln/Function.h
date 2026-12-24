@@ -88,7 +88,8 @@ namespace kiln {
         ~Function() { Reset(); }
 
         Function& operator=(const Function& o) {
-            if (this != &o) Function(o).swap(*this);
+            // Two empty ones: most of a semantics configuration's, copied for every node.
+            if (this != &o && (m_Invoke || o.m_Invoke)) Function(o).swap(*this);
             return *this;
         }
         Function& operator=(Function&& o) noexcept {
