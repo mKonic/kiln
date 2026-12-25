@@ -511,6 +511,8 @@ namespace {
     }
 
     int OnLooperWake(int fd, int, void*) {
+        // The looper still calls back for a wake it had already seen when Destroy removed the fd.
+        if (!g_Host || (fd != g_Host->eventFd && fd != g_Host->timerFd)) return 0;
         std::uint64_t value = 0;
         (void)!read(fd, &value, sizeof(value));
         g_Host->app->RunIdle();
