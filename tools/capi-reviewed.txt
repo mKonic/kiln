@@ -811,7 +811,7 @@ foundation/foundation/style/StyleResolver.h
 
 foundation/foundation/style/StyleState.h
     functions: GetValueFrom SetValueTo
-    MutableStyleState: Flag Flags GetCustomValue InteractionSource IsChecked ProcessInteractions Remove SetCustomValue UpdateFlags
+    MutableStyleState: Flag Flags GetCustomValue InteractionSource IsChecked ProcessInteractions Remove SetCustomValue SetDisabled UpdateFlags
     StyleStateKey: DefaultValue
 
 foundation/foundation/text/BasicText.h
@@ -974,10 +974,10 @@ material3/material3/Scrollbar.h
     InteractiveScrollbarColors: ThumbColor
 
 material3/material3/SearchBar.h
-    functions: searchTopAppBarColors colors
+    functions: colors searchTopAppBarColors
+    SearchBarScrollState: Saver content
+    SearchBarState: Saver animationSpecForCollapse animationSpecForContentFadeIn animationSpecForContentFadeOut animationSpecForExpand collapsedBounds collapsedPlaced expandOrigin expandsToFullScreen fullScreenDrawn
     SearchTopAppBarColors: AppBarContainerColor SearchBarContainerColor
-    SearchBarScrollState: Saver
-    SearchBarState: Saver animationSpecForCollapse animationSpecForContentFadeIn animationSpecForContentFadeOut animationSpecForExpand collapsedBounds collapsedPlaced expandsToFullScreen
 
 material3/material3/SegmentedButton.h
     functions: colors

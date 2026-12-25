@@ -2498,6 +2498,7 @@ pub trait StyleScopeMethods: Copy {
     fn pressed(self, block: impl IntoCallback<sys::kiln_fn>);
     fn hovered(self, block: impl IntoCallback<sys::kiln_fn>);
     fn focused(self, block: impl IntoCallback<sys::kiln_fn>);
+    fn dragged(self, block: impl IntoCallback<sys::kiln_fn>);
     fn selected(self, block: impl IntoCallback<sys::kiln_fn>);
     fn disabled(self, block: impl IntoCallback<sys::kiln_fn>);
     fn checked(self, block: impl IntoCallback<sys::kiln_fn>);
@@ -2527,6 +2528,7 @@ impl StyleScopeMethods for *mut sys::kiln_style_scope {
     fn pressed(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_pressed(self, block.into_callback()) } }
     fn hovered(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_hovered(self, block.into_callback()) } }
     fn focused(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_focused(self, block.into_callback()) } }
+    fn dragged(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_dragged(self, block.into_callback()) } }
     fn selected(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_selected(self, block.into_callback()) } }
     fn disabled(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_disabled(self, block.into_callback()) } }
     fn checked(self, block: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_style_scope_checked(self, block.into_callback()) } }
@@ -2548,6 +2550,7 @@ pub trait StyleStateMethods: Copy {
     fn is_pressed(self) -> bool;
     fn is_hovered(self) -> bool;
     fn is_focused(self) -> bool;
+    fn is_dragged(self) -> bool;
     fn is_selected(self) -> bool;
     fn is_enabled(self) -> bool;
     fn toggle(self) -> sys::kiln_toggleable_state;
@@ -2556,6 +2559,7 @@ pub trait StyleStateMethods: Copy {
     fn set_pressed(self, v: bool);
     fn set_hovered(self, v: bool);
     fn set_focused(self, v: bool);
+    fn set_dragged(self, v: bool);
     fn set_selected(self, v: bool);
     fn set_enabled(self, v: bool);
     fn set_checked(self, v: bool);
@@ -2567,6 +2571,7 @@ impl StyleStateMethods for *mut sys::kiln_style_state {
     fn is_pressed(self) -> bool { unsafe { sys::kiln_style_state_is_pressed(self) } }
     fn is_hovered(self) -> bool { unsafe { sys::kiln_style_state_is_hovered(self) } }
     fn is_focused(self) -> bool { unsafe { sys::kiln_style_state_is_focused(self) } }
+    fn is_dragged(self) -> bool { unsafe { sys::kiln_style_state_is_dragged(self) } }
     fn is_selected(self) -> bool { unsafe { sys::kiln_style_state_is_selected(self) } }
     fn is_enabled(self) -> bool { unsafe { sys::kiln_style_state_is_enabled(self) } }
     fn toggle(self) -> sys::kiln_toggleable_state { unsafe { sys::kiln_style_state_toggle(self) } }
@@ -2575,6 +2580,7 @@ impl StyleStateMethods for *mut sys::kiln_style_state {
     fn set_pressed(self, v: bool) { unsafe { sys::kiln_style_state_set_pressed(self, v) } }
     fn set_hovered(self, v: bool) { unsafe { sys::kiln_style_state_set_hovered(self, v) } }
     fn set_focused(self, v: bool) { unsafe { sys::kiln_style_state_set_focused(self, v) } }
+    fn set_dragged(self, v: bool) { unsafe { sys::kiln_style_state_set_dragged(self, v) } }
     fn set_selected(self, v: bool) { unsafe { sys::kiln_style_state_set_selected(self, v) } }
     fn set_enabled(self, v: bool) { unsafe { sys::kiln_style_state_set_enabled(self, v) } }
     fn set_checked(self, v: bool) { unsafe { sys::kiln_style_state_set_checked(self, v) } }
@@ -3515,6 +3521,8 @@ pub fn image_store_sizes_with(store: impl std::fmt::Display) -> sys::kiln_image_
 pub fn image_store_sizes() -> sys::kiln_image_cache_sizes { let mut out: sys::kiln_image_cache_sizes = init(sys::kiln_image_cache_sizes_init); unsafe { sys::kiln_image_store_sizes(null(), &mut out) }; out }
 pub fn image_store_set_memory_limit_with(bytes: i64, store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_image_store_set_memory_limit(bytes, keep.str(store.to_string())) } }
 pub fn image_store_set_memory_limit(bytes: i64) { unsafe { sys::kiln_image_store_set_memory_limit(bytes, null()) } }
+pub fn image_store_set_background_share_with(share: impl Num, store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_image_store_set_background_share(share.num(), keep.str(store.to_string())) } }
+pub fn image_store_set_background_share(share: impl Num) { unsafe { sys::kiln_image_store_set_background_share(share.num(), null()) } }
 pub fn image_store_clear_memory_with(store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_image_store_clear_memory(keep.str(store.to_string())) } }
 pub fn image_store_clear_memory() { unsafe { sys::kiln_image_store_clear_memory(null()) } }
 pub fn image_store_clear_disk_with(store: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_image_store_clear_disk(keep.str(store.to_string())) } }

@@ -197,6 +197,85 @@ namespace kiln::material3 {
             PaddingValues m_ItemPadding;
         };
 
+        // The children: the indicator ripple, the indicator, then the icon and the label, of which
+        // either may be missing.
+        class FullIndicatorPolicy final : public ui::MeasurePolicy {
+        public:
+            FullIndicatorPolicy(bool top, bool hasIcon, std::shared_ptr<anim::Animatable> progress, PaddingValues indicatorPadding, Dp iconToLabel, PaddingValues itemPadding)
+                : m_Top(top), m_HasIcon(hasIcon), m_Progress(std::move(progress)), m_IndicatorPadding(indicatorPadding), m_IconToLabel(iconToLabel), m_ItemPadding(itemPadding) {}
+
+            ui::MeasureResult Measure(ui::MeasureScope& s, std::span<ui::Measurable* const> children, const ui::Constraints& c) override {
+                const float progress = Progress(m_Progress);
+                const ui::Constraints loose = c.CopyMaxDimensions();
+                const LayoutDirection dir = s.Direction();
+                const int indicatorH = s.RoundToPx(Horizontal(m_IndicatorPadding, dir)), indicatorV = s.RoundToPx(Vertical(m_IndicatorPadding));
+                const int start = s.RoundToPx(StartOf(m_ItemPadding, dir)), end = s.RoundToPx(EndOf(m_ItemPadding, dir));
+                const int top = s.RoundToPx(m_ItemPadding.top), bottom = s.RoundToPx(m_ItemPadding.bottom);
+                const int itemH = start + end, itemV = top + bottom;
+                const ui::Constraints inside = loose.Offset(-itemH, -itemV);
+
+                ui::Placeable* icon = m_HasIcon ? &children[2]->Measure(inside) : nullptr;
+                const int iconWidth = icon ? icon->Width() : 0, iconHeight = icon ? icon->Height() : 0;
+                int spacing = (m_Top ? iconHeight : iconWidth) > 0 ? s.RoundToPx(m_IconToLabel) : 0;
+                ui::Measurable* labelM = Label(children);
+                ui::Placeable* label = !labelM ? nullptr
+                    : &labelM->Measure(m_Top ? inside.Offset(-indicatorH, -(indicatorV + iconHeight + spacing)) : inside.Offset(-(indicatorH + iconWidth + spacing), -indicatorV));
+                const int labelWidth = label ? label->Width() : 0, labelHeight = label ? label->Height() : 0;
+                if ((m_Top ? labelHeight : labelWidth) == 0) spacing = 0;
+                const int blockWidth = m_Top ? std::max(iconWidth, labelWidth) : iconWidth + spacing + labelWidth;
+                const int blockHeight = m_Top ? iconHeight + spacing + labelHeight : std::max(iconHeight, labelHeight);
+
+                const int indicatorWidth = std::max(blockWidth + indicatorH, c.minWidth - itemH), indicatorHeight = std::max(blockHeight + indicatorV, c.minHeight - itemV);
+                ui::Placeable& ripple = MeasureFixed(children[RippleChild], inside, indicatorWidth, indicatorHeight);
+                ui::Placeable& indicator = MeasureFixed(children[IndicatorChild], inside, ui::RoundJava(float(indicatorWidth) * progress), indicatorHeight);
+
+                const int width = c.ConstrainWidth(ripple.Width() + itemH), height = c.ConstrainHeight(ripple.Height() + itemV);
+                const int contentWidth = std::max(0, width - itemH), contentHeight = std::max(0, height - itemV);
+                const int padStart = s.RoundToPx(StartOf(m_IndicatorPadding, dir)), padTop = s.RoundToPx(m_IndicatorPadding.top);
+                const int innerWidth = contentWidth - padStart - s.RoundToPx(EndOf(m_IndicatorPadding, dir));
+                const int innerHeight = contentHeight - padTop - s.RoundToPx(m_IndicatorPadding.bottom);
+                const int innerStart = start + padStart, innerTop = top + padTop;
+                const bool isTop = m_Top;
+                return s.Layout(width, height, [=, &ripple, &indicator](ui::PlacementScope& p) {
+                    p.PlaceRelative(indicator, start + (contentWidth - indicator.Width()) / 2, top + (contentHeight - indicator.Height()) / 2);
+                    if (isTop) {
+                        const int y = innerTop + (innerHeight - blockHeight) / 2;
+                        if (icon) p.PlaceRelative(*icon, innerStart + (innerWidth - iconWidth) / 2, y);
+                        if (label) p.PlaceRelative(*label, innerStart + (innerWidth - labelWidth) / 2, y + iconHeight + spacing);
+                    } else {
+                        const int x = innerStart + (innerWidth - blockWidth) / 2;
+                        if (icon) p.PlaceRelative(*icon, x, innerTop + (innerHeight - iconHeight) / 2);
+                        if (label) p.PlaceRelative(*label, x + iconWidth + spacing, innerTop + (innerHeight - labelHeight) / 2);
+                    }
+                    p.PlaceRelative(ripple, start + (contentWidth - ripple.Width()) / 2, top + (contentHeight - ripple.Height()) / 2);
+                });
+            }
+            int MaxIntrinsicWidth(ui::MeasureScope& s, std::span<ui::Measurable* const> children, int height) override {
+                const LayoutDirection dir = s.Direction();
+                ui::Measurable* labelM = Label(children);
+                const int icon = m_HasIcon ? children[2]->MaxIntrinsicWidth(height) : 0, label = labelM ? labelM->MaxIntrinsicWidth(height) : 0;
+                const int content = m_Top ? std::max(icon, label) : icon + label + (icon > 0 && label > 0 ? s.RoundToPx(m_IconToLabel) : 0);
+                return content + s.RoundToPx(Horizontal(m_IndicatorPadding, dir)) + s.RoundToPx(Horizontal(m_ItemPadding, dir));
+            }
+            int MaxIntrinsicHeight(ui::MeasureScope& s, std::span<ui::Measurable* const> children, int width) override {
+                ui::Measurable* labelM = Label(children);
+                const int icon = m_HasIcon ? children[2]->MaxIntrinsicHeight(width) : 0, label = labelM ? labelM->MaxIntrinsicHeight(width) : 0;
+                const int content = m_Top ? icon + label + (icon > 0 && label > 0 ? s.RoundToPx(m_IconToLabel) : 0) : std::max(icon, label);
+                return content + s.RoundToPx(Vertical(m_IndicatorPadding)) + s.RoundToPx(Vertical(m_ItemPadding));
+            }
+
+        private:
+            ui::Measurable* Label(std::span<ui::Measurable* const> children) const {
+                const std::size_t i = m_HasIcon ? 3 : 2;
+                return children.size() > i ? children[i] : nullptr;
+            }
+            bool m_Top, m_HasIcon;
+            std::shared_ptr<anim::Animatable> m_Progress;
+            PaddingValues m_IndicatorPadding;
+            Dp m_IconToLabel;
+            PaddingValues m_ItemPadding;
+        };
+
         class AnimatedPolicy final : public ui::MeasurePolicy {
         public:
             AnimatedPolicy(NavigationItemIconPosition iconPosition, std::shared_ptr<anim::Animatable> iconPositionProgress,
@@ -300,9 +379,9 @@ namespace kiln::material3 {
                 Alignment::TopStart(), false, {});
         }
 
-        // The selectable item box, at least the minimum interactive size, recording its width.
+        // The selectable item box, at least the minimum interactive size (or a larger one).
         ui::Modifier ItemModifier(const ui::Modifier& modifier, bool selected, kiln::Function<void()> onClick, bool enabled,
-                                  const std::shared_ptr<MutableInteractionSource>& source, const std::shared_ptr<rt::State<int>>& width) {
+                                  const std::shared_ptr<MutableInteractionSource>& source, Dp minWidth = Dp::Unspecified(), Dp minHeight = Dp::Unspecified()) {
             ClickableOptions click;
             click.enabled = enabled;
             click.role = ui::Role::Tab;
@@ -310,8 +389,13 @@ namespace kiln::material3 {
             click.indication = nullptr;
             click.useLocalIndication = false;
             const Dp minimum = rt::Composition::Here().Read(LocalMinimumInteractiveComponentSize);
-            ui::Modifier m = Selectable(modifier, selected, std::move(onClick), click);
-            m = DefaultMinSize(std::move(m), minimum, minimum);
+            const auto larger = [minimum](Dp own) { return !own.Specified() || own.value < minimum.value ? minimum : own; };
+            return DefaultMinSize(Selectable(modifier, selected, std::move(onClick), click), larger(minWidth), larger(minHeight));
+        }
+        // The same, recording its width.
+        ui::Modifier ItemModifier(const ui::Modifier& modifier, bool selected, kiln::Function<void()> onClick, bool enabled,
+                                  const std::shared_ptr<MutableInteractionSource>& source, const std::shared_ptr<rt::State<int>>& width) {
+            ui::Modifier m = ItemModifier(modifier, selected, std::move(onClick), enabled, source);
             return OnSizeChanged(std::move(m), [width](ui::IntSize size) { width->Set(size.width); });
         }
 
@@ -375,6 +459,24 @@ namespace kiln::material3 {
                     Indicator(indicatorColor, shape, progress);
                     Box({}, Alignment::TopStart(), false, styledIcon);
                     if (hasLabel) Box({}, Alignment::TopStart(), false, styledLabel);
+                });
+            });
+        }
+
+        void FullIndicatorNavigationItem(const NavigationItemParams& p, Dp minWidth, Dp minHeight) {
+            const auto source = p.interactionSource ? p.interactionSource : RememberInteractionSource();
+            Box(ItemModifier(p.modifier, p.selected, p.onClick, p.enabled, source, minWidth, minHeight), Alignment::Center(), true, [=] {
+                const auto progress = AnimatedProgress(p.selected, Value(MotionSchemeKeyTokens::DefaultSpatial));
+                const bool top = p.iconPosition == NavigationItemIconPosition::Top;
+                foundation::Layout(BadgeBounds({}),
+                                   std::make_shared<FullIndicatorPolicy>(top, bool(p.icon), progress, p.indicatorPadding,
+                                                                         top ? p.indicatorToLabelVerticalPadding : p.startIconToLabelHorizontalPadding,
+                                                                         top ? p.topIconItemPadding : p.startIconItemPadding),
+                                   [=] {
+                    IndicatorRipple(source, p.indicatorShape);
+                    Indicator(p.indicatorColor, p.indicatorShape, progress);
+                    if (p.icon) Box({}, Alignment::TopStart(), false, [=] { rt::Composition::Here().Provide(LocalContentColor, p.iconColor, p.icon); });
+                    if (p.label) Box({}, Alignment::TopStart(), false, [=] { ProvideContentColorTextStyle(p.textColor, p.labelTextStyle, p.label); });
                 });
             });
         }

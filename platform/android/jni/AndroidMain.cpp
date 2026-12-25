@@ -976,6 +976,15 @@ namespace {
                     if (win->view) MainEnv()->CallVoidMethod(win->view, setBack, jboolean(on));
             };
             if (back.HasEnabledCallbacks()) env->CallVoidMethod(w->view, setBack, jboolean(true));
+            static jmethodID setTitle = env->GetMethodID(env->GetObjectClass(view), "setActivityTitle", "(Ljava/lang/String;)V");
+            back.onTitleChanged = [](const std::string& title) {
+                JNIEnv* e = MainEnv();
+                const jstring t = JavaString(e, kiln::foundation::ToUtf16(title));
+                for (auto& [id, win] : g_Wins)
+                    if (win->view) e->CallVoidMethod(win->view, setTitle, t);
+                e->DeleteLocalRef(t);
+            };
+            if (back.Title()) back.onTitleChanged(*back.Title());
         }
         {
             jclass vc = env->GetObjectClass(view);
@@ -3761,6 +3770,7 @@ namespace {
         ReleaseExternalSurfaces();
         g_Host->app.reset();
         kiln::ui::BackDispatcher::Main().onHasEnabledChanged = nullptr;
+        kiln::ui::BackDispatcher::Main().onTitleChanged = nullptr;
         auto& d = kiln::rt::Dispatcher::Main();
         d.wake = nullptr;
         d.SetRemoteWake(nullptr);

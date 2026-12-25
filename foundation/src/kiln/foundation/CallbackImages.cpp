@@ -153,6 +153,7 @@ namespace kiln::foundation {
         return { std::int64_t(l.Memory().Size()), std::int64_t(l.Memory().MaxSize()), l.Disk().Size(), l.Disk().MaxSize() };
     }
     void SetImageMemoryLimit(std::int64_t bytes, const std::string& store) { LoaderOf(store).Memory().SetMaxSize(bytes > 0 ? std::size_t(bytes) : 0); }
+    void SetImageMemoryShareInBackground(float share, const std::string& store) { LoaderOf(store).SetMemoryShareInBackground(share); }
     void ClearImageMemory(const std::string& store) { LoaderOf(store).Memory().Clear(); }
     void ClearImageDisk(const std::string& store) { LoaderOf(store).Disk().Clear(); }
     bool ForgetImage(const std::string& memoryKey, const std::string& diskKey, const std::string& store) {

@@ -2129,6 +2129,7 @@ namespace kpp {
         void pressed(Callback<kiln_fn> block) const;
         void hovered(Callback<kiln_fn> block) const;
         void focused(Callback<kiln_fn> block) const;
+        void dragged(Callback<kiln_fn> block) const;
         void selected(Callback<kiln_fn> block) const;
         void disabled(Callback<kiln_fn> block) const;
         void checked(Callback<kiln_fn> block) const;
@@ -2155,6 +2156,7 @@ namespace kpp {
         bool is_pressed() const;
         bool is_hovered() const;
         bool is_focused() const;
+        bool is_dragged() const;
         bool is_selected() const;
         bool is_enabled() const;
         kiln_toggleable_state toggle() const;
@@ -2163,6 +2165,7 @@ namespace kpp {
         void set_pressed(bool v) const;
         void set_hovered(bool v) const;
         void set_focused(bool v) const;
+        void set_dragged(bool v) const;
         void set_selected(bool v) const;
         void set_enabled(bool v) const;
         void set_checked(bool v) const;
@@ -2679,6 +2682,7 @@ namespace kpp {
     inline void StyleScope::pressed(Callback<kiln_fn> block) const { kiln_style_scope_pressed(m_H, block.release()); }
     inline void StyleScope::hovered(Callback<kiln_fn> block) const { kiln_style_scope_hovered(m_H, block.release()); }
     inline void StyleScope::focused(Callback<kiln_fn> block) const { kiln_style_scope_focused(m_H, block.release()); }
+    inline void StyleScope::dragged(Callback<kiln_fn> block) const { kiln_style_scope_dragged(m_H, block.release()); }
     inline void StyleScope::selected(Callback<kiln_fn> block) const { kiln_style_scope_selected(m_H, block.release()); }
     inline void StyleScope::disabled(Callback<kiln_fn> block) const { kiln_style_scope_disabled(m_H, block.release()); }
     inline void StyleScope::checked(Callback<kiln_fn> block) const { kiln_style_scope_checked(m_H, block.release()); }
@@ -2696,6 +2700,7 @@ namespace kpp {
     inline bool StyleState::is_pressed() const { return kiln_style_state_is_pressed(m_H); }
     inline bool StyleState::is_hovered() const { return kiln_style_state_is_hovered(m_H); }
     inline bool StyleState::is_focused() const { return kiln_style_state_is_focused(m_H); }
+    inline bool StyleState::is_dragged() const { return kiln_style_state_is_dragged(m_H); }
     inline bool StyleState::is_selected() const { return kiln_style_state_is_selected(m_H); }
     inline bool StyleState::is_enabled() const { return kiln_style_state_is_enabled(m_H); }
     inline kiln_toggleable_state StyleState::toggle() const { return kiln_style_state_toggle(m_H); }
@@ -2704,6 +2709,7 @@ namespace kpp {
     inline void StyleState::set_pressed(bool v) const { kiln_style_state_set_pressed(m_H, v); }
     inline void StyleState::set_hovered(bool v) const { kiln_style_state_set_hovered(m_H, v); }
     inline void StyleState::set_focused(bool v) const { kiln_style_state_set_focused(m_H, v); }
+    inline void StyleState::set_dragged(bool v) const { kiln_style_state_set_dragged(m_H, v); }
     inline void StyleState::set_selected(bool v) const { kiln_style_state_set_selected(m_H, v); }
     inline void StyleState::set_enabled(bool v) const { kiln_style_state_set_enabled(m_H, v); }
     inline void StyleState::set_checked(bool v) const { kiln_style_state_set_checked(m_H, v); }
@@ -3614,6 +3620,7 @@ namespace kpp {
     inline bool image_store_set_up(Words store, Built<kiln_image_store> options = {}) { return kiln_image_store_set_up(store.c_str(), options.get()); }
     inline kiln_image_cache_sizes image_store_sizes(Words store = nullptr) { kiln_image_cache_sizes o; kiln_image_cache_sizes_init(&o); kiln_image_store_sizes(store.c_str(), &o); return o; }
     inline void image_store_set_memory_limit(int64_t bytes, Words store = nullptr) { kiln_image_store_set_memory_limit(bytes, store.c_str()); }
+    inline void image_store_set_background_share(float share, Words store = nullptr) { kiln_image_store_set_background_share(share, store.c_str()); }
     inline void image_store_clear_memory(Words store = nullptr) { kiln_image_store_clear_memory(store.c_str()); }
     inline void image_store_clear_disk(Words store = nullptr) { kiln_image_store_clear_disk(store.c_str()); }
     inline bool image_store_remove(Words memory_key, Words disk_key = nullptr, Words store = nullptr) { return kiln_image_store_remove(memory_key.c_str(), disk_key.c_str(), store.c_str()); }

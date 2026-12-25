@@ -334,7 +334,7 @@ The back stack of navigation 3 by its C++ parts. C has a back stack with texts a
 (kiln_adaptive_back_stack_*), shown in panes or whole, or the graph of kiln_nav.h.
     navigation3/navigation3/DecoratedNavEntries.h: RememberDecoratedNavEntries SaveableStateHolderNavEntryDecorator
     navigation3/navigation3/DeepLink.h: MakeRequestExtras MimeTypeFilter ActionFilter WithBackStack RequestExtrasKey RequestExtras DeepLinkMatcher StaticKeyDeepLinkMatcher BackStackMatch BackStackMatcher
-    navigation3/navigation3/NavDisplay.h: DefaultTransitionSpec DefaultPopTransitionSpec DefaultPredictivePopTransitionSpec
+    navigation3/navigation3/NavDisplay.h: DefaultPredictivePopTransformSpec DefaultTransitionSpec DefaultPopTransitionSpec DefaultPredictivePopTransitionSpec
     navigation3/navigation3/NavEntry.h: DefaultContentKey Metadata NavKeyTraits NavMetadataKey MetadataScope EntryProviderScope EntryProvider
     navigation3/navigation3/ResultEventBus.h: CurrentResultEventBus RememberResultEventBus ConflateAsState RememberResultEventBusNavEntryDecorator
     navigation3/navigation3/Scene.h: SameScene CalculateSceneWithSinglePaneFallback RememberSceneSetupNavEntryDecorator NavAnimatedContentScope RememberSharedEntryInSceneNavEntryDecorator RememberBackStackAwareLifecycleNavEntryDecorator OverlayScene SceneStrategy SceneDecoratorStrategy SinglePaneScene DialogScene SceneInfo CurrentScene

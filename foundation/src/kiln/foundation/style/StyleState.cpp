@@ -19,6 +19,14 @@ namespace kiln::foundation {
             int m_Mask;
         };
 
+        class DisabledKey final : public StyleStateKey<bool> {
+        public:
+            DisabledKey() : StyleStateKey<bool>(false) {}
+            bool GetValueFrom(const MutableStyleState& s) const override { return s.IsDisabled(); }
+            void SetValueTo(bool v, MutableStyleState& s) const override { s.SetDisabled(v); }
+            bool IsPredefined() const override { return true; }
+        };
+
         class ToggleKey final : public StyleStateKey<ui::ToggleableState> {
         public:
             ToggleKey() : StyleStateKey<ui::ToggleableState>(ui::ToggleableState::Off) {}
@@ -31,9 +39,12 @@ namespace kiln::foundation {
     const StyleStateKey<bool>& StyleStateKeys::Pressed() { static const BooleanPredefinedKey k(MutableStyleState::kPressed, false); return k; }
     const StyleStateKey<bool>& StyleStateKeys::Hovered() { static const BooleanPredefinedKey k(MutableStyleState::kHovered, false); return k; }
     const StyleStateKey<bool>& StyleStateKeys::Focused() { static const BooleanPredefinedKey k(MutableStyleState::kFocused, false); return k; }
+    const StyleStateKey<bool>& StyleStateKeys::Dragged() { static const BooleanPredefinedKey k(MutableStyleState::kDragged, false); return k; }
     const StyleStateKey<bool>& StyleStateKeys::Selected() { static const BooleanPredefinedKey k(MutableStyleState::kSelected, false); return k; }
     const StyleStateKey<bool>& StyleStateKeys::Enabled() { static const BooleanPredefinedKey k(MutableStyleState::kEnabled, true); return k; }
-    const StyleStateKey<ui::ToggleableState>& StyleStateKeys::Toggle() { static const ToggleKey k; return k; }
+    const StyleStateKey<bool>& StyleStateKeys::Disabled() { static const DisabledKey k; return k; }
+    const StyleStateKey<ui::ToggleableState>& StyleStateKeys::Toggled() { static const ToggleKey k; return k; }
+    const StyleStateKey<ui::ToggleableState>& StyleStateKeys::Toggle() { return Toggled(); }
 
     ui::ToggleableState MutableStyleState::TriStateToggle() const {
         switch (Flags() & kToggleMask) {
@@ -63,12 +74,13 @@ namespace kiln::foundation {
         if (!source) return [] {};
         // Interactions still in progress, by kind (a press ends with its release or cancel).
         struct Tracker {
-            std::vector<std::uint64_t> pressed, hovered, focused;
+            std::vector<std::uint64_t> pressed, hovered, focused, dragged;
         };
         auto tracker = std::make_shared<Tracker>();
         SetPressed(false);
         SetHovered(false);
         SetFocused(false);
+        SetDragged(false);
         const std::uint64_t token = source->Subscribe([this, tracker](const Interaction& i) {
             auto track = [&](std::vector<std::uint64_t>& set) {
                 if (i.phase == Interaction::Phase::Start) {
@@ -82,6 +94,7 @@ namespace kiln::foundation {
                 case Interaction::Kind::Press: SetPressed(track(tracker->pressed)); break;
                 case Interaction::Kind::Hover: SetHovered(track(tracker->hovered)); break;
                 case Interaction::Kind::Focus: SetFocused(track(tracker->focused)); break;
+                case Interaction::Kind::Drag: SetDragged(track(tracker->dragged)); break;
                 default: {
                     // Other interactions go to the custom keys.
                     std::vector<const StyleStateKeyBase*> keys;

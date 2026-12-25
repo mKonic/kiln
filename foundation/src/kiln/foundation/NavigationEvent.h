@@ -79,8 +79,8 @@ namespace kiln::foundation {
     namespace detail {
         // The handler behind NavigationEventHandler: reports the gesture as transition states.
         void NavigationEventHandlerImpl(void* stateId, kiln::Function<void(NavigationEventTransitionState)> onTransition, bool& registered,
-                                        bool isBackEnabled, kiln::Function<void()> onBackCancelled, kiln::Function<void()> onBackCompleted,
-                                        rt::Key key);
+                                        bool isForwardEnabled, bool isBackEnabled, kiln::Function<void()> onBackCancelled,
+                                        kiln::Function<void()> onBackCompleted, kiln::Function<std::optional<std::string>()> title, rt::Key key);
     }
 
     // NavigationEventHandler(state, ...): the back gesture drives state's transition state;
@@ -89,10 +89,11 @@ namespace kiln::foundation {
     void NavigationEventHandler(NavigationEventState<I>& state, bool isForwardEnabled = true, kiln::Function<void()> onForwardCancelled = {},
                                 kiln::Function<void()> onForwardCompleted = {}, bool isBackEnabled = true,
                                 kiln::Function<void()> onBackCancelled = {}, kiln::Function<void()> onBackCompleted = {}, rt::Key key = {}) {
-        (void)isForwardEnabled; (void)onForwardCancelled; (void)onForwardCompleted;
+        (void)onForwardCancelled; (void)onForwardCompleted;
         auto* s = &state;
-        detail::NavigationEventHandlerImpl(s, [s](NavigationEventTransitionState t) { s->m_Transition.Set(t); }, s->m_Registered, isBackEnabled,
-                                           std::move(onBackCancelled), std::move(onBackCompleted), key);
+        detail::NavigationEventHandlerImpl(s, [s](NavigationEventTransitionState t) { s->m_Transition.Set(t); }, s->m_Registered, isForwardEnabled,
+                                           isBackEnabled, std::move(onBackCancelled), std::move(onBackCompleted),
+                                           [s] { return s->m_Current.Peek().title; }, key);
     }
 
     // NavigationBackHandler(state, isBackEnabled, onBackCancelled, onBackCompleted).

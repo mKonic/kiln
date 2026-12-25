@@ -27,25 +27,28 @@ namespace kiln::foundation {
     void Focused(StyleStateScope& s, const kiln::Function<void()>& b) {
         s.State<bool>(StyleStateKeys::Focused(), b, [](const auto&, const StyleState& st) { return st.IsFocused(); });
     }
+    void Dragged(StyleStateScope& s, const kiln::Function<void()>& b) {
+        s.State<bool>(StyleStateKeys::Dragged(), b, [](const auto&, const StyleState& st) { return st.IsDragged(); });
+    }
     void Selected(StyleStateScope& s, const kiln::Function<void()>& b) {
         s.State<bool>(StyleStateKeys::Selected(), b, [](const auto&, const StyleState& st) { return st.IsSelected(); });
     }
     void Disabled(StyleStateScope& s, const kiln::Function<void()>& b) {
-        s.State<bool>(StyleStateKeys::Enabled(), b, [](const auto&, const StyleState& st) { return !st.IsEnabled(); });
+        s.State<bool>(StyleStateKeys::Disabled(), b, [](const auto&, const StyleState& st) { return st.IsDisabled(); });
     }
     void Checked(StyleStateScope& s, const kiln::Function<void()>& b) {
-        s.State<ui::ToggleableState>(StyleStateKeys::Toggle(), b, [](const auto&, const StyleState& st) { return st.IsChecked(); });
+        s.State<ui::ToggleableState>(StyleStateKeys::Toggled(), b, [](const auto&, const StyleState& st) { return st.IsChecked(); });
     }
     void TriStateToggleOn(StyleStateScope& s, const kiln::Function<void()>& b) {
-        s.State<ui::ToggleableState>(StyleStateKeys::Toggle(), b,
+        s.State<ui::ToggleableState>(StyleStateKeys::Toggled(), b,
                                      [](const auto&, const StyleState& st) { return st.TriStateToggle() == ui::ToggleableState::On; });
     }
     void TriStateToggleOff(StyleStateScope& s, const kiln::Function<void()>& b) {
-        s.State<ui::ToggleableState>(StyleStateKeys::Toggle(), b,
+        s.State<ui::ToggleableState>(StyleStateKeys::Toggled(), b,
                                      [](const auto&, const StyleState& st) { return st.TriStateToggle() == ui::ToggleableState::Off; });
     }
     void TriStateToggleIndeterminate(StyleStateScope& s, const kiln::Function<void()>& b) {
-        s.State<ui::ToggleableState>(StyleStateKeys::Toggle(), b,
+        s.State<ui::ToggleableState>(StyleStateKeys::Toggled(), b,
                                      [](const auto&, const StyleState& st) { return st.TriStateToggle() == ui::ToggleableState::Indeterminate; });
     }
 

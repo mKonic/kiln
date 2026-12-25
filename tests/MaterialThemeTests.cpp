@@ -29,6 +29,7 @@
 #include "kiln/material3/Scaffold.h"
 #include "kiln/material3/NavigationBar.h"
 #include "kiln/material3/NavigationRail.h"
+#include "kiln/material3/FloatingNavigationBar.h"
 #include "kiln/material3/ShortNavigationBar.h"
 #include "kiln/foundation/Lazy.h"
 #include "kiln/material3/AppBar.h"
@@ -4144,6 +4145,26 @@ TEST(DropdownMenuItemClicksAndPlacesItsTrailingIconAtTheEnd) {   // dropdownMenu
     CHECK(text->left < icon->left);
     // Compose: right edge minus the selectable items' start padding and 4 dp, within 2.
     CHECK_NEAR(icon->right, item->right - selectablePadding - 4, 2);
+}
+
+// selectableItem_selectionAnimation_doesNotRecomposeItem: the colour's change is drawn, not composed.
+TEST(MenuItemSelectionColourComposesNothingWhileItMoves) {
+    PhoneHarness h;
+    std::int64_t nanos = 0;
+    rt::State<bool> selected(false);
+    int composed = 0;
+    Color content, expected;
+    h.Run([&] { MaterialTheme({}, [&] { Column({}, Arrangement::Top(), AlignmentH::Start(), [&] {
+        expected = MenuDefaults::selectableItemColors().selectedTextColor;
+        SelectableDropdownMenuItem(selected.Get(), [] {}, [&] { ++composed; content = rt::Composition::Here().Read(LocalContentColor); Text("Left"); },
+                                   MenuDefaults::itemShape(0, 1), {}, {});
+    }); }); });
+    selected.Set(true);
+    Frames(h, nanos, 2);
+    CHECK_EQ(content, expected);
+    const int before = composed;
+    Frames(h, nanos, 20);
+    CHECK(composed - before <= 1);
 }
 
 // A plain action has no selected state: "not selected" is not said of "Delete".
@@ -12353,6 +12374,180 @@ TEST(DockedSearchResultsOpenAtTheBarFromRightToLeft) {
         CHECK_NEAR(open->left, closed->left, 0.5);
         CHECK_NEAR(open->top, closed->top, 0.5);
     }
+}
+
+// Ported from Compose's FloatingNavigationBarTest.
+TEST(FloatingNavigationBarItemEnclosesItsContent) {
+    PhoneHarness h;
+    std::int64_t t = 1000;
+    rt::State<int> selected{ 0 };
+    int disabledClicks = 0;
+    Color icon, label, disabledLabel;
+    NavigationItemColors defaults, unspecified;
+    h.Run([&] { MaterialTheme({}, [&] {
+        defaults = FloatingNavigationBarItemDefaults::colors();
+        unspecified = FloatingNavigationBarItemDefaults::colors(Color::Unspecified());
+        const auto box = [](const char* tag, float w, float hh) { return [=] { Box(SizeMod(Tag({}, tag), ui::Dp(w), ui::Dp(hh))); }; };
+        Column({}, [&] {
+            FloatingNavigationBarItem(true, [] {}, {}, [] { Text("A"); }, Tag({}, "label only"));
+            FloatingNavigationBarItem(true, [] {}, box("only icon", 24, 24), {}, Tag({}, "icon only"));
+            FloatingNavigationBarItem(true, [] {}, box("top icon", 24, 24), box("top label", 40, 16), Tag({}, "top"));
+            FloatingNavigationBarItemOptions o;
+            o.iconPosition = NavigationItemIconPosition::Start;
+            FloatingNavigationBarItem(true, [] {}, box("start icon", 24, 24), box("start label", 40, 16), Tag({}, "start"), o);
+            FloatingNavigationBarItem(true, [] {}, box("wide icon", 24, 24), box("wide label", 100, 60), Tag({}, "wide"));
+            rt::Composition::Here().Provide(LocalMinimumInteractiveComponentSize, ui::Dp(64),
+                                            [&] { FloatingNavigationBarItem(true, [] {}, {}, [] { Text("A"); }, Tag({}, "touch")); });
+            const auto colors = FloatingNavigationBarItemDefaults::colors(Color::Red(), Color::Blue(), Color::Unspecified(), Color::Unspecified(), Color::Green(),
+                                                                          Color::Gray(), Color::Magenta());
+            Row({}, [&, colors] {   // composed again after this one has returned
+                for (int i = 0; i < 2; ++i) {
+                    FloatingNavigationBarItemOptions c;
+                    c.colors = colors;
+                    FloatingNavigationBarItem(selected.Get() == i, [&, i] { selected.Set(i); }, [&, i] { if (!i) icon = rt::Composition::Here().Read(LocalContentColor); NavIcon(); },
+                                              [&, i] { if (!i) label = rt::Composition::Here().Read(LocalContentColor); Text("Item"); }, Tag({}, i ? "item1" : "item0"), c);
+                }
+                FloatingNavigationBarItemOptions c;
+                c.colors = colors;
+                c.enabled = false;
+                FloatingNavigationBarItem(false, [&] { ++disabledClicks; }, {}, [&] { disabledLabel = rt::Composition::Here().Read(LocalContentColor); Text("Item"); }, Tag({}, "off"), c);
+            });
+        });
+    }); });
+    h.AdvanceTimeBy(500);
+    const auto at = [&](const char* tag) { const auto b = BoundsDp(h, tag); CHECK(b); return b.value_or(ui::Rect{}); };
+    for (const char* tag : { "label only", "icon only", "top" }) {
+        CHECK_NEAR(at(tag).Width(), 72, 0.5);
+        CHECK_NEAR(at(tag).Height(), 56, 0.5);
+    }
+    CHECK_NEAR(at("top label").top, at("top icon").bottom, 0.5);
+    CHECK_NEAR(at("top icon").top - at("top").top, 8, 0.5);   // 24 + 16 in the middle of 56
+    CHECK_NEAR(at("start").Width(), 20 + 24 + 4 + 40 + 20, 0.5);
+    CHECK_NEAR(at("start").Height(), 56, 0.5);
+    CHECK_NEAR(at("start label").left - at("start icon").right, 4, 0.5);
+    CHECK_NEAR(at("wide").Width(), 132, 0.5);
+    CHECK_NEAR(at("wide").Height(), 92, 0.5);
+    CHECK_NEAR(at("touch").Width(), 72, 0.5);
+    CHECK_NEAR(at("touch").Height(), 64, 0.5);
+    CHECK(defaults == unspecified);
+    CHECK_EQ(icon, Color::Red());
+    CHECK_EQ(label, Color::Blue());
+    CHECK_EQ(disabledLabel, Color::Magenta());
+    const auto click = [&](const char* tag) {
+        const auto b = at(tag);
+        const int x = int(b.left + b.right), y = int(b.top + b.bottom);   // 2 px a dp
+        Swipe(h, t, x, y, x, y, 1);
+        h.AdvanceTimeBy(500);
+    };
+    click("item1");
+    CHECK_EQ(selected.Peek(), 1);
+    CHECK_EQ(label, Color::Green());
+    click("off");
+    CHECK_EQ(disabledClicks, 0);
+}
+
+// SearchBarWidth.adaptive: all the space up to 312 dp, 312 to twice that, then half; and where the
+// bar is in the space it leaves. The expanded docked bar is as wide as the collapsed one.
+TEST(SearchTopAppBarAdaptsItsWidth) {
+    struct Case { float bar, width; SearchBarWidth rule; };
+    for (const Case& k : { Case{ 200, 184, SearchBarWidth::Adaptive() }, Case{ 400, 312, SearchBarWidth::Adaptive() }, Case{ 816, 400, SearchBarWidth::Adaptive() },
+                           Case{ 816, 350, SearchBarWidth::Adaptive(ui::Dp(350)) }, Case{ 816, 360, SearchBarWidth::Bounded() } })
+        for (const auto alignment : { ui::AlignmentH::Start(), ui::AlignmentH::CenterHorizontally(), ui::AlignmentH::End() }) {
+            PhoneHarness h;
+            TextFieldState field;
+            std::shared_ptr<SearchBarState> bar;
+            h.Run([&] { MaterialTheme({}, [&] {
+                bar = RememberSearchBarState(SearchBarValue::Expanded);
+                const auto input = [&field, bar] { SearchField(field, bar, Tag({}, "field")); };
+                SearchTopAppBarOptions o;
+                o.searchBarWidth = k.rule;
+                o.searchBarHorizontalAlignment = alignment;
+                o.windowInsets = WindowInsets{};
+                SearchTopAppBar(bar, input, SizeIn(Tag({}, "app bar"), ui::Dp(k.bar), ui::Dp::Unspecified(), ui::Dp(k.bar), ui::Dp::Unspecified(), false), o);
+                ExpandedDockedSearchBar(bar, input, Tag({}, "open"), {}, [] { Text("Content"); });
+            }); });
+            h.AdvanceTimeBy(1000);
+            const auto b = bar->collapsedBounds.Peek();
+            CHECK_NEAR(b.Width() / 2, k.width, 0.6);
+            // From the middle of the space to its edges.
+            const auto whole = UnclippedBoundsDp(h, "app bar");
+            CHECK(whole);
+            if (whole) CHECK_NEAR((b.left + b.right) / 4 - (whole->left + whole->right) / 2, alignment.bias * (k.bar - 16 - k.width) / 2, 0.6);
+            const auto open = UnclippedBoundsDp(h, "open");
+            CHECK(open);
+            if (open) CHECK_NEAR(open->Width(), k.width, 0.6);
+        }
+}
+
+// A width modifier on the expanded docked bar has the last word.
+TEST(DockedSearchBarTakesAWidthModifier) {
+    PhoneHarness h;
+    TextFieldState field;
+    std::shared_ptr<SearchBarState> bar;
+    h.Run([&] { MaterialTheme({}, [&] {
+        bar = RememberSearchBarState(SearchBarValue::Expanded);
+        const auto input = [&field, bar] { SearchField(field, bar); };
+        SearchBar(bar, input, Width({}, ui::Dp(300)), {});
+        ExpandedDockedSearchBar(bar, input, SizeIn(Tag({}, "open"), ui::Dp(220), ui::Dp::Unspecified(), ui::Dp(220), ui::Dp::Unspecified(), false), {}, [] { Text("Content"); });
+    }); });
+    h.AdvanceTimeBy(1000);
+    const auto open = UnclippedBoundsDp(h, "open");
+    CHECK(open && Near(open->Width(), 220));
+}
+
+// The bar's icons may go as it expands: what grows still grows out of where the bar was.
+TEST(SearchBarGrowsFromWhereItsExpansionBegan) {
+    PhoneHarness h;
+    std::shared_ptr<SearchBarState> bar;
+    h.Run([&] { MaterialTheme({}, [&] { bar = RememberSearchBarState(); }); });
+    const SearchBarBounds before{ 100, 20, 500, 132 }, after{ 20, 20, 580, 132 };
+    bar->collapsedBounds.Set(before);
+    auto open = rt::Launch(rt::Dispatcher::Main(), bar->AnimateToExpanded());
+    h.AdvanceTimeBy(48);
+    CHECK(bar->IsAnimating() && bar->expandOrigin == before);
+    bar->collapsedBounds.Set(after);
+    auto again = rt::Launch(rt::Dispatcher::Main(), bar->AnimateToExpanded());   // still the same expansion
+    h.AdvanceTimeBy(16);
+    CHECK(bar->expandOrigin == before);
+    h.AdvanceTimeBy(2000);
+    auto close = rt::Launch(rt::Dispatcher::Main(), bar->AnimateToCollapsed());
+    h.AdvanceTimeBy(2000);
+    auto next = rt::Launch(rt::Dispatcher::Main(), bar->AnimateToExpanded());
+    h.AdvanceTimeBy(48);
+    CHECK(bar->expandOrigin == after);
+}
+
+TEST(SearchBarScrollStateKnowsWhatIsUnderIt) {
+    SearchBarScrollState s(-100, 0, 0);
+    CHECK_EQ(s.OverlappedFraction(), 0.0f);
+    s.SetContentOffset(-50);
+    CHECK_NEAR(s.OverlappedFraction(), 0.5f, 1e-5f);
+    s.SetContentOffset(-500);
+    CHECK_EQ(s.OverlappedFraction(), 1.0f);
+    s.SetScrollOffsetLimit(0);
+    CHECK_EQ(s.OverlappedFraction(), 0.0f);
+    // From the content itself, for one that begins scrolled; null specs neither fling nor snap.
+    PhoneHarness h;
+    std::shared_ptr<SearchBarScrollBehavior> behavior;
+    ScrollState content(300);
+    rt::State<bool> shown{ true };
+    h.Run([&] { MaterialTheme({}, [&] {
+        if (!shown.Get()) return;
+        behavior = SearchBarDefaults::enterAlwaysSearchBarScrollBehavior(content, nullptr, {}, anim::SpecPtr{}, std::shared_ptr<const anim::DecaySpec>{});
+        Column(VerticalScroll(FillMax({}, Axis::Both), content), [] { Box(SizeMod({}, ui::Dp(100), ui::Dp(5000))); });
+    }); });
+    h.AdvanceTimeBy(100);
+    const auto state = behavior->ScrollState();
+    state->SetScrollOffsetLimit(-600);
+    CHECK_NEAR(behavior->OverlappedFraction(), 0.5f, 0.01f);
+    state->SetScrollOffset(-200);
+    auto job = rt::Launch(rt::Dispatcher::Main(), [](std::shared_ptr<ui::NestedScrollConnection> c) -> rt::Task<> { co_await c->OnPostFling({}, { 0, 1500 }); }(behavior->NestedScrollConnection()));
+    h.AdvanceTimeBy(1000);
+    CHECK(job.Done());
+    CHECK_EQ(state->ScrollOffset(), -200.0f);
+    shown.Set(false);
+    h.AdvanceTimeBy(100);
+    CHECK(!state->content.Peek());
 }
 
 TEST(SearchTopAppBarScrollStateRestores) {

@@ -7,6 +7,7 @@
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/image/ImageLoader.h"
+#include "kiln/lifecycle/ProcessLifecycleOwner.h"
 #include "kiln/net/Http.h"
 #include "kiln/runtime/Composition.h"
 
@@ -218,6 +219,40 @@ TEST(ImageMemoryCacheIsAnLruByBytes) {
     CHECK(loader.Memory().Count() == 1);
     loader.TrimMemory(40);   // BACKGROUND: all
     CHECK(loader.Memory().Count() == 0);
+    RemoveTree(loader.Disk().Directory());
+}
+
+// AndroidSystemCallbacks: a smaller memory cache while no window is on screen.
+TEST(ImageMemoryIsLimitedInTheBackground) {
+    auto image = [] { std::vector<std::uint8_t> px(400, 1); return gfx::ImageBitmap::FromPixels(10, 10, px); };
+    auto& process = lifecycle::ProcessLifecycleOwner::Get();
+    ImageLoader loader({ .memoryCacheBytes = 1600, .diskCacheDirectory = TempDir() });
+    process.ActivityStarted();
+    process.ActivityResumed();
+    loader.SetMemoryShareInBackground(0.25);
+    for (const char* key : { "a", "b", "c", "d" }) loader.Memory().Set(key, { image() });
+    CHECK_EQ(int(loader.Memory().Count()), 4);
+    const auto leave = [&] {
+        process.ActivityPaused();
+        process.ActivityStopped();
+        rt::Dispatcher::Main().AdvanceTimeBy(std::chrono::milliseconds(lifecycle::ProcessLifecycleOwner::kTimeoutMs + 1));
+        rt::Dispatcher::Main().RunPending();
+    };
+    leave();
+    CHECK_EQ(int(loader.Memory().MaxSize()), 400);
+    CHECK_EQ(int(loader.Memory().Count()), 1);
+    loader.TrimMemory(20);   // UI_HIDDEN too: nothing more
+    CHECK_EQ(int(loader.Memory().MaxSize()), 400);
+    process.ActivityStarted();
+    process.ActivityResumed();
+    CHECK_EQ(int(loader.Memory().MaxSize()), 1600);
+    // A size the app gives in the background stays.
+    leave();
+    loader.Memory().SetMaxSize(800);
+    process.ActivityStarted();
+    process.ActivityResumed();
+    CHECK_EQ(int(loader.Memory().MaxSize()), 800);
+    leave();
     RemoveTree(loader.Disk().Directory());
 }
 

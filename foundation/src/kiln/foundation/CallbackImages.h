@@ -111,6 +111,8 @@ namespace kiln::foundation {
     struct ImageCacheSizes { std::int64_t memoryBytes = 0, maxMemoryBytes = 0, diskBytes = 0, maxDiskBytes = 0; };
     ImageCacheSizes CurrentImageCacheSizes(const std::string& store = {});       // reads the folder
     void SetImageMemoryLimit(std::int64_t bytes, const std::string& store = {});
+    // How much of its limit the memory keeps while the app is not on screen: 0 to 1, all of it unless set.
+    void SetImageMemoryShareInBackground(float share, const std::string& store = {});
     void ClearImageMemory(const std::string& store = {});
     void ClearImageDisk(const std::string& store = {});
     bool ForgetImage(const std::string& memoryKey, const std::string& diskKey = {}, const std::string& store = {});     // empty: not there

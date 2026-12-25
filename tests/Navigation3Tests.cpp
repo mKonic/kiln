@@ -591,3 +591,76 @@ TEST(Nav3_BackStackListOperations) {
     for (const auto& k : stack) joined += k;
     CHECK(joined == "yc");
 }
+
+// NavDisplay.android.kt's defaults: Material's horizontal shared axis (AnimatedTest,
+// NavDisplayPredictiveBackTest). The harness is 400 px wide at density 1.
+TEST(NavDisplayMovesAlongTheHorizontalSharedAxisByDefault) {
+    std::optional<ContentTransform> forward, backward;
+    EntrySpots spots;   // outlives the composition's disposal
+    Harness h;
+    NavBackStack<Route>* stack = nullptr;
+    h.Run([&] {
+        auto& s = RememberNavBackStack<Route>(kNoSave, { Home{}, Detail{ 2 } });
+        stack = &s;
+        NavDisplayOptions<Route> options;
+        options.transitionSpec = [&, spec = options.transitionSpec](AnimatedContentTransitionScope& scope) { forward = spec(scope); return *forward; };
+        options.popTransitionSpec = [&, spec = options.popTransitionSpec](AnimatedContentTransitionScope& scope) { backward = spec(scope); return *backward; };
+        NavDisplay(s, EntryProvider<Route>([&](EntryProviderScope<Route>& p) {
+            p.Entry<Home>([&](const Home&) { spots.Content("first"); });
+            p.Entry<Detail>([&](const Detail&) { spots.Content("second"); });
+        }), Modifier{}, options);
+    });
+    h.Frames(2);
+    CHECK_NEAR(spots.at["second"].x, 0.0f, 0.5f);
+    // The gesture: the page behind waits a fifth of the width to the left.
+    h.back.Started(Back(0.1f, ui::SwipeEdge::Left, 10, 10));
+    h.Frames(2);
+    h.back.Progressed(Back(0.5f, ui::SwipeEdge::Left, 50, 10));
+    h.Frames(2);
+    CHECK(spots.composed["first"]);
+    CHECK(spots.at["first"].x < -40.0f);
+    CHECK(spots.at["second"].x > 0.0f);   // smaller, towards the far edge
+    h.back.Completed();
+    h.Frames(60);
+    CHECK_EQ(stack->Size(), std::size_t(1));
+    CHECK_NEAR(spots.at["first"].x, 0.0f, 0.5f);
+    CHECK(!spots.composed["second"]);
+    stack->Add(Detail{ 3 });
+    h.Frames(60);
+    CHECK(spots.composed["second"]);
+    CHECK((forward && forward->enter.config.slide && forward->enter.config.slide->offset({ 400, 600 }) == ui::IntOffset{ 80, 0 }));
+    CHECK((forward && forward->exit.config.slide && forward->exit.config.slide->offset({ 400, 600 }) == ui::IntOffset{ -80, 0 }));
+    CHECK((backward && backward->enter.config.slide && backward->enter.config.slide->offset({ 400, 600 }) == ui::IntOffset{ -80, 0 }));
+}
+
+// ComponentActivityTest's titles: the active destination's title goes to the host, and one
+// without a title leaves it as it was.
+TEST(NavigationTitlesReachTheHost) {
+    std::vector<std::string> titles;
+    Harness h;
+    h.back.onTitleChanged = [&](const std::string& t) { titles.push_back(t); };
+    rt::State<std::optional<std::string>> title(std::nullopt);
+    rt::State<bool> enabled(true);
+    h.Run([&] {
+        auto& state = RememberNavigationEventState(NavigationEventInfo{ title.Get(), std::nullopt });
+        NavigationBackHandler(state, enabled.Get(), [] {}, [] {});
+    });
+    CHECK(titles.empty());
+    title.Set("Inbox");
+    h.Pump();
+    CHECK((titles == std::vector<std::string>{ "Inbox" }));
+    title.Set(std::nullopt);
+    h.Pump();
+    CHECK_EQ(titles.size(), std::size_t(1));
+    enabled.Set(false);                       // no active handler: nothing is said
+    title.Set("Letter");
+    h.Pump();
+    CHECK_EQ(titles.size(), std::size_t(1));
+    enabled.Set(true);
+    h.Pump();
+    CHECK((titles == std::vector<std::string>{ "Inbox", "Letter" }));
+    h.composition.SetContent([] {});
+    h.Pump();
+    CHECK(!h.back.Title());                   // the next host starts over
+    h.back.onTitleChanged = nullptr;
+}

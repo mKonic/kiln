@@ -2659,6 +2659,7 @@ KILN_API const kiln_image_bitmap* kiln_image_store_find(const kiln_image_load* l
 KILN_API bool kiln_image_store_set_up(const char* store, const kiln_image_store* options);
 KILN_API void kiln_image_store_sizes(const char* store, kiln_image_cache_sizes* out);
 KILN_API void kiln_image_store_set_memory_limit(int64_t bytes, const char* store);
+KILN_API void kiln_image_store_set_background_share(float share, const char* store);
 KILN_API void kiln_image_store_clear_memory(const char* store);
 KILN_API void kiln_image_store_clear_disk(const char* store);
 KILN_API bool kiln_image_store_remove(const char* memory_key, const char* disk_key, const char* store);
@@ -3330,6 +3331,7 @@ KILN_API void kiln_style_scope_bool(kiln_style_scope* self, kiln_style_property*
 KILN_API void kiln_style_scope_pressed(kiln_style_scope* self, kiln_fn block);
 KILN_API void kiln_style_scope_hovered(kiln_style_scope* self, kiln_fn block);
 KILN_API void kiln_style_scope_focused(kiln_style_scope* self, kiln_fn block);
+KILN_API void kiln_style_scope_dragged(kiln_style_scope* self, kiln_fn block);
 KILN_API void kiln_style_scope_selected(kiln_style_scope* self, kiln_fn block);
 KILN_API void kiln_style_scope_disabled(kiln_style_scope* self, kiln_fn block);
 KILN_API void kiln_style_scope_checked(kiln_style_scope* self, kiln_fn block);
@@ -3348,6 +3350,7 @@ KILN_API float kiln_style_scope_density(const kiln_style_scope* self);
 KILN_API bool kiln_style_state_is_pressed(const kiln_style_state* self);
 KILN_API bool kiln_style_state_is_hovered(const kiln_style_state* self);
 KILN_API bool kiln_style_state_is_focused(const kiln_style_state* self);
+KILN_API bool kiln_style_state_is_dragged(const kiln_style_state* self);
 KILN_API bool kiln_style_state_is_selected(const kiln_style_state* self);
 KILN_API bool kiln_style_state_is_enabled(const kiln_style_state* self);
 KILN_API kiln_toggleable_state kiln_style_state_toggle(const kiln_style_state* self);
@@ -3356,6 +3359,7 @@ KILN_API float kiln_style_state_float(const kiln_style_state* self, const char* 
 KILN_API void kiln_style_state_set_pressed(kiln_style_state* self, bool v);
 KILN_API void kiln_style_state_set_hovered(kiln_style_state* self, bool v);
 KILN_API void kiln_style_state_set_focused(kiln_style_state* self, bool v);
+KILN_API void kiln_style_state_set_dragged(kiln_style_state* self, bool v);
 KILN_API void kiln_style_state_set_selected(kiln_style_state* self, bool v);
 KILN_API void kiln_style_state_set_enabled(kiln_style_state* self, bool v);
 KILN_API void kiln_style_state_set_checked(kiln_style_state* self, bool v);

@@ -213,10 +213,20 @@ namespace kiln::image {
         // ComponentCallbacks2.onTrimMemory: clears memory at the background levels and above
         // (TRIM_MEMORY_BACKGROUND, 40), halves it at RUNNING_LOW (10) and above.
         void TrimMemory(int level);
+        // memoryCacheMaxSizePercentWhileInBackground: the share of its size the memory cache keeps
+        // while no window is on screen, also when a foreground service keeps the process going (the
+        // system sends no onTrimMemory then). 1, the default: all of it. Main thread.
+        void SetMemoryShareInBackground(double share);
 
     private:
+        void Restrict();
+        void Restore();
         Options m_Options;
         MemoryCache m_Memory;
+        double m_BackgroundShare = 1;
+        std::size_t m_InitialMax = m_Memory.MaxSize(), m_PreviousMax = 0, m_AppliedMax = 0;
+        bool m_Restricted = false;
+        std::shared_ptr<char> m_Observing;   // the process observer looks at it: gone with the loader
         std::unique_ptr<DiskCache> m_Disk;
         std::mutex m_DiskMutex;
     };

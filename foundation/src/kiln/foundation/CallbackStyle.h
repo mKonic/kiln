@@ -73,7 +73,8 @@ namespace kiln::foundation {
 
     // --- The state of an element -------------------------------------------------------------------
 
-    // What a style may ask about its element. Pressed, hovered and focused follow the interaction source;
+    // What a style may ask about its element. Pressed, hovered, focused and dragged follow the interaction
+    // source;
     // the rest is the element's to set. Custom states go by name, and are false or 0 until set.
     class ElementStyleState : public LongLived {
     public:
@@ -82,6 +83,7 @@ namespace kiln::foundation {
         bool IsPressed() const { return m_S->IsPressed(); }
         bool IsHovered() const { return m_S->IsHovered(); }
         bool IsFocused() const { return m_S->IsFocused(); }
+        bool IsDragged() const { return m_S->IsDragged(); }
         bool IsSelected() const { return m_S->IsSelected(); }
         bool IsEnabled() const { return m_S->IsEnabled(); }
         ui::ToggleableState Toggle() const { return m_S->TriStateToggle(); }
@@ -90,6 +92,7 @@ namespace kiln::foundation {
         void SetPressed(bool v) { m_S->SetPressed(v); }
         void SetHovered(bool v) { m_S->SetHovered(v); }
         void SetFocused(bool v) { m_S->SetFocused(v); }
+        void SetDragged(bool v) { m_S->SetDragged(v); }
         void SetSelected(bool v) { m_S->SetSelected(v); }
         void SetEnabled(bool v) { m_S->SetEnabled(v); }
         void SetChecked(bool v) { m_S->SetChecked(v); }
@@ -124,6 +127,7 @@ namespace kiln::foundation {
         void Pressed(const kiln::Function<void()>& block) { foundation::Pressed(*m_S, block); }
         void Hovered(const kiln::Function<void()>& block) { foundation::Hovered(*m_S, block); }
         void Focused(const kiln::Function<void()>& block) { foundation::Focused(*m_S, block); }
+        void Dragged(const kiln::Function<void()>& block) { foundation::Dragged(*m_S, block); }
         void Selected(const kiln::Function<void()>& block) { foundation::Selected(*m_S, block); }
         void Disabled(const kiln::Function<void()>& block) { foundation::Disabled(*m_S, block); }
         void Checked(const kiln::Function<void()>& block) { foundation::Checked(*m_S, block); }

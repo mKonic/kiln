@@ -13492,6 +13492,7 @@ kiln_image_store_find	const kiln_image_bitmap *(const kiln_image_load *)
 kiln_image_store_init	void (kiln_image_store *)
 kiln_image_store_init_sized	void (kiln_image_store *, size_t)
 kiln_image_store_remove	_Bool (const char *, const char *, const char *)
+kiln_image_store_set_background_share	void (float, const char *)
 kiln_image_store_set_memory_limit	void (int64_t, const char *)
 kiln_image_store_set_up	_Bool (const char *, const kiln_image_store *)
 kiln_image_store_sizes	void (const char *, kiln_image_cache_sizes *)
@@ -14723,6 +14724,7 @@ kiln_m3_elevated_toggle_button	void (kiln_key, _Bool, kiln_fn_bool, const kiln_m
 kiln_m3_elevated_toggle_button_colors	void (kiln_key, kiln_m3_toggle_button_colors *)
 kiln_m3_elevated_toggle_button_elevation	void (kiln_key, kiln_m3_button_elevation *)
 kiln_m3_enter_always_search_bar_behavior	kiln_m3_search_bar_behavior *(kiln_key, kiln_m3_search_bar_scroll_state *, kiln_fn_to_bool, const kiln_anim_spec *, kiln_decay_spec *, _Bool)
+kiln_m3_enter_always_search_bar_for_state	kiln_m3_search_bar_behavior *(kiln_key, kiln_scrollable_state *, kiln_m3_search_bar_scroll_state *, kiln_fn_to_bool, const kiln_anim_spec *, kiln_decay_spec *)
 kiln_m3_expandable_search_bar_options	struct
 kiln_m3_expandable_search_bar_options.colors	2 const kiln_m3_search_bar_colors *
 kiln_m3_expandable_search_bar_options.shadow_elevation	4 kiln_opt_float
@@ -14858,6 +14860,17 @@ kiln_m3_flexible_bottom_app_bar_options.size	0 size_t
 kiln_m3_flexible_bottom_app_bar_options.window_insets	6 const kiln_window_insets *
 kiln_m3_flexible_bottom_app_bar_options_init	void (kiln_m3_flexible_bottom_app_bar_options *)
 kiln_m3_flexible_bottom_app_bar_options_init_sized	void (kiln_m3_flexible_bottom_app_bar_options *, size_t)
+kiln_m3_floating_navigation_bar_item	void (kiln_key, _Bool, kiln_fn, kiln_fn, kiln_fn, const kiln_modifier *, const kiln_m3_floating_navigation_bar_item_options *)
+kiln_m3_floating_navigation_bar_item_colors	void (kiln_key, kiln_m3_navigation_item_colors *)
+kiln_m3_floating_navigation_bar_item_colors_of	void (kiln_key, kiln_color, kiln_color, kiln_color, kiln_color, kiln_color, kiln_color, kiln_color, kiln_m3_navigation_item_colors *)
+kiln_m3_floating_navigation_bar_item_options	struct
+kiln_m3_floating_navigation_bar_item_options.colors	3 const kiln_m3_navigation_item_colors *
+kiln_m3_floating_navigation_bar_item_options.enabled	1 _Bool
+kiln_m3_floating_navigation_bar_item_options.icon_position	2 kiln_m3_navigation_item_icon_position
+kiln_m3_floating_navigation_bar_item_options.interaction_source	4 kiln_interaction_source *
+kiln_m3_floating_navigation_bar_item_options.size	0 size_t
+kiln_m3_floating_navigation_bar_item_options_init	void (kiln_m3_floating_navigation_bar_item_options *)
+kiln_m3_floating_navigation_bar_item_options_init_sized	void (kiln_m3_floating_navigation_bar_item_options *, size_t)
 kiln_m3_floating_toolbar_animation_spec	const kiln_anim_spec *(kiln_key)
 kiln_m3_floating_toolbar_behavior	opaque
 kiln_m3_floating_toolbar_behavior_connection	kiln_nested_scroll_connection *(const kiln_m3_floating_toolbar_behavior *)
@@ -16148,6 +16161,7 @@ kiln_m3_search_bar_options_init_sized	void (kiln_m3_search_bar_options *, size_t
 kiln_m3_search_bar_scroll_state	opaque
 kiln_m3_search_bar_scroll_state_offset	float (const kiln_m3_search_bar_scroll_state *)
 kiln_m3_search_bar_scroll_state_offset_limit	float (const kiln_m3_search_bar_scroll_state *)
+kiln_m3_search_bar_scroll_state_overlapped	float (const kiln_m3_search_bar_scroll_state *)
 kiln_m3_search_bar_scroll_state_scrolled	float (const kiln_m3_search_bar_scroll_state *)
 kiln_m3_search_bar_scroll_state_set_offset	void (kiln_m3_search_bar_scroll_state *, float)
 kiln_m3_search_bar_scroll_state_set_offset_limit	void (kiln_m3_search_bar_scroll_state *, float)
@@ -16167,6 +16181,14 @@ kiln_m3_search_bar_state_snap_to	void (kiln_m3_search_bar_state *, float)
 kiln_m3_search_bar_state_target_value	kiln_m3_search_bar_value (const kiln_m3_search_bar_state *)
 kiln_m3_search_bar_tonal_elevation	float (void)
 kiln_m3_search_bar_value	enum
+kiln_m3_search_bar_width	struct
+kiln_m3_search_bar_width.adaptive	1 _Bool
+kiln_m3_search_bar_width.max_width	2 float
+kiln_m3_search_bar_width.size	0 size_t
+kiln_m3_search_bar_width_adaptive	void (kiln_key, float, kiln_m3_search_bar_width *)
+kiln_m3_search_bar_width_bounded	void (kiln_key, kiln_m3_search_bar_width *)
+kiln_m3_search_bar_width_init	void (kiln_m3_search_bar_width *)
+kiln_m3_search_bar_width_init_sized	void (kiln_m3_search_bar_width *, size_t)
 kiln_m3_search_bar_window_insets	const kiln_window_insets *(kiln_key)
 kiln_m3_search_top_app_bar	void (kiln_key, kiln_m3_search_bar_state *, kiln_fn, const kiln_modifier *, const kiln_m3_search_top_app_bar_options *)
 kiln_m3_search_top_app_bar_colors	struct
@@ -16186,6 +16208,8 @@ kiln_m3_search_top_app_bar_options.colors	4 const kiln_m3_search_top_app_bar_col
 kiln_m3_search_top_app_bar_options.content_padding	7 kiln_padding
 kiln_m3_search_top_app_bar_options.navigation_icon	1 kiln_fn
 kiln_m3_search_top_app_bar_options.scroll_behavior	9 kiln_m3_search_bar_behavior *
+kiln_m3_search_top_app_bar_options.search_bar_horizontal_alignment	10 float
+kiln_m3_search_top_app_bar_options.search_bar_width	11 const kiln_m3_search_bar_width *
 kiln_m3_search_top_app_bar_options.shadow_elevation	6 kiln_opt_float
 kiln_m3_search_top_app_bar_options.shape	3 const kiln_shape *
 kiln_m3_search_top_app_bar_options.size	0 size_t
@@ -19872,6 +19896,7 @@ kiln_style_scope_checked	void (kiln_style_scope *, kiln_fn)
 kiln_style_scope_color	void (kiln_style_scope *, kiln_style_property *, kiln_color)
 kiln_style_scope_density	float (const kiln_style_scope *)
 kiln_style_scope_disabled	void (kiln_style_scope *, kiln_fn)
+kiln_style_scope_dragged	void (kiln_style_scope *, kiln_fn)
 kiln_style_scope_fill	void (kiln_style_scope *, kiln_style_property *, const kiln_style_fill *)
 kiln_style_scope_float	void (kiln_style_scope *, kiln_style_property *, float)
 kiln_style_scope_focused	void (kiln_style_scope *, kiln_fn)
@@ -19892,6 +19917,7 @@ kiln_style_shadows_property	kiln_style_property *(const char *, _Bool)
 kiln_style_shape_property	kiln_style_property *(const char *, _Bool)
 kiln_style_state	opaque
 kiln_style_state_float	float (const kiln_style_state *, const char *)
+kiln_style_state_is_dragged	_Bool (const kiln_style_state *)
 kiln_style_state_is_enabled	_Bool (const kiln_style_state *)
 kiln_style_state_is_focused	_Bool (const kiln_style_state *)
 kiln_style_state_is_hovered	_Bool (const kiln_style_state *)
@@ -19899,6 +19925,7 @@ kiln_style_state_is_on	_Bool (const kiln_style_state *, const char *)
 kiln_style_state_is_pressed	_Bool (const kiln_style_state *)
 kiln_style_state_is_selected	_Bool (const kiln_style_state *)
 kiln_style_state_set_checked	void (kiln_style_state *, _Bool)
+kiln_style_state_set_dragged	void (kiln_style_state *, _Bool)
 kiln_style_state_set_enabled	void (kiln_style_state *, _Bool)
 kiln_style_state_set_float	void (kiln_style_state *, const char *, float)
 kiln_style_state_set_focused	void (kiln_style_state *, _Bool)

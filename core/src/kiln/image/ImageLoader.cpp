@@ -4,6 +4,7 @@
 #include "kiln/Uri.h"
 
 #include "kiln/Assets.h"
+#include "kiln/lifecycle/ProcessLifecycleOwner.h"
 #include "kiln/runtime/TaskDispatchers.h"
 #include "kiln/ui/AppDirectories.h"
 #include "kiln/ui/ContentResolver.h"
@@ -21,6 +22,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace kiln::image {
@@ -351,7 +353,36 @@ namespace kiln::image {
     void ImageLoader::TrimMemory(int level) {
         // RealMemoryCache.trimMemory with ComponentCallbacks2's levels.
         if (level >= 40) m_Memory.Clear();
+        else if (level >= 20) Restrict();
         else if (level >= 10 && level < 20) m_Memory.TrimToSize(m_Memory.Size() / 2);
+    }
+
+    // AndroidSystemCallbacks: the smaller size from the moment the process stops until it starts.
+    void ImageLoader::Restrict() {
+        if (m_Restricted || m_BackgroundShare >= 1) return;
+        const std::size_t current = m_Memory.MaxSize(), next = std::size_t(m_BackgroundShare * double(m_InitialMax));
+        if (current <= next) return;
+        m_PreviousMax = current;
+        m_AppliedMax = next;
+        m_Restricted = true;
+        m_Memory.SetMaxSize(next);
+    }
+    void ImageLoader::Restore() {
+        if (!std::exchange(m_Restricted, false)) return;
+        // A size the app gave meanwhile stays.
+        if (m_Memory.MaxSize() == m_AppliedMax) m_Memory.SetMaxSize(m_PreviousMax);
+    }
+    void ImageLoader::SetMemoryShareInBackground(double share) {
+        Restore();
+        m_BackgroundShare = std::clamp(share, 0.0, 1.0);
+        if (m_BackgroundShare >= 1 || m_Observing) return;
+        m_Observing = std::make_shared<char>();
+        lifecycle::AddObserver(lifecycle::ProcessLifecycleOwner::Get().GetLifecycle(),
+                               [this, alive = std::weak_ptr(m_Observing)](lifecycle::LifecycleOwner&, lifecycle::Event e) {
+                                   if (alive.expired()) return;
+                                   if (e == lifecycle::Event::OnStart) Restore();
+                                   else if (e == lifecycle::Event::OnStop) Restrict();
+                               });
     }
 
     namespace {

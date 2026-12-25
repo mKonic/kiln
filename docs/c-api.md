@@ -572,7 +572,7 @@ kiln++ and in Rust; in C use its `_keep` and `_free` functions.
 ## Styles
 
 A design system can keep what its elements look like in styles: blocks that give properties their
-values, some only while the element is pressed, hovered, selected, or in a state of the app's own. An
+values, some only while the element is pressed, hovered, dragged, selected, or in a state of the app's own. An
 element remembers the style with its state, says it is `styled_by` it, and reads the values where it is
 measured and drawn:
 
@@ -1012,6 +1012,7 @@ fn cover(address: &str) {
 - `ImageLoad` takes request headers, a size, rounded corners, which caches to use, and `change`: a
   function that makes another picture of the loaded one.
 - `image_store_clear_memory`, `image_store_remove` and `image_store_set_memory_limit` look after the caches.
+  `image_store_set_background_share` lets the memory keep less while the app is not on screen.
 
 `external_surface` is a place that something else draws, such as a game or a decoder. Its window is an
 `ANativeWindow*`, valid from `on_created` until `on_destroyed`:

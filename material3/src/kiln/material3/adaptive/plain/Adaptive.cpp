@@ -486,12 +486,13 @@ namespace kiln::material3::adaptive::plain {
             }
             o.sceneStrategies.push_back(std::make_shared<n3::SinglePaneSceneStrategy<Text>>());
 
-            const auto usual = foundation::TogetherWith(foundation::FadeIn(anim::Tween(n3::DefaultTransitionDurationMillisecond)),
-                                                        foundation::FadeOut(anim::Tween(n3::DefaultTransitionDurationMillisecond)));
+            const auto usual = n3::detail::shared_axis::ForwardTransform(), usualBack = n3::detail::shared_axis::BackwardTransform();
             const EnterTransition enter = options.enter.value_or(usual.enter);
             const ExitTransition exit = options.exit.value_or(usual.exit);
-            o.transitionSpec = SpecOf(enter, exit);
-            o.popTransitionSpec = SpecOf(options.popEnter.value_or(enter), options.popExit.value_or(exit));
+            if (options.enter || options.exit) o.transitionSpec = SpecOf(enter, exit);
+            // Going back is the way in again, once that was chosen.
+            if (options.enter || options.exit || options.popEnter || options.popExit)
+                o.popTransitionSpec = SpecOf(options.popEnter.value_or(options.enter ? enter : usualBack.enter), options.popExit.value_or(options.exit ? exit : usualBack.exit));
             if (options.gestureEnter || options.gestureExit)
                 o.predictivePopTransitionSpec = [e = options.gestureEnter.value_or(enter), x = options.gestureExit.value_or(exit)](
                                                     foundation::AnimatedContentTransitionScope&, ui::SwipeEdge) { return foundation::TogetherWith(e, x); };

@@ -5,6 +5,7 @@
 // gesture is in progress. Scenes and their entries see LocalNavAnimatedContentScope; with a
 // sharedTransitionScope, entries move between scenes as shared elements.
 
+#include "kiln/navigation3/detail/SharedAxis.h"
 #include "kiln/navigation3/SceneState.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/AnimatedVisibility.h"
@@ -50,16 +51,20 @@ namespace kiln::navigation3 {
         }
     }
 
-    inline constexpr int DefaultTransitionDurationMillisecond = 700;
-
-    // fadeIn(tween(700)) togetherWith fadeOut(tween(700)), for navigating and popping alike.
+    // The horizontal shared axis: the scenes slide a fifth of the width and fade.
     inline SceneTransitionSpec DefaultTransitionSpec() {
-        return [](foundation::AnimatedContentTransitionScope&) {
-            return foundation::TogetherWith(foundation::FadeIn(anim::Tween(DefaultTransitionDurationMillisecond)),
-                                            foundation::FadeOut(anim::Tween(DefaultTransitionDurationMillisecond)));
+        return [](foundation::AnimatedContentTransitionScope&) { return detail::shared_axis::ForwardTransform(); };
+    }
+    inline SceneTransitionSpec DefaultPopTransitionSpec() {
+        return [](foundation::AnimatedContentTransitionScope&) { return detail::shared_axis::BackwardTransform(); };
+    }
+    // The shared axis' gesture phase (inside a composition: it reads the density and dark theme).
+    inline PredictivePopTransformSpec DefaultPredictivePopTransformSpec() {
+        const ui::Density density = rt::Composition::Here().Read(ui::LocalDensity);
+        return [density, scrim = detail::shared_axis::ScrimColor()](foundation::AnimatedContentTransitionScope&, const BackEventProvider& backEvent) {
+            return detail::shared_axis::PredictiveBackTransform(backEvent, density, scrim, true);
         };
     }
-    inline SceneTransitionSpec DefaultPopTransitionSpec() { return DefaultTransitionSpec(); }
     // fadeIn(spring(1, 1600)) togetherWith scaleOut(0.7).
     inline PredictivePopTransitionSpec DefaultPredictivePopTransitionSpec() {
         return [](foundation::AnimatedContentTransitionScope&, ui::SwipeEdge) {
@@ -83,8 +88,9 @@ namespace kiln::navigation3 {
         SceneTransitionSpec transitionSpec = DefaultTransitionSpec();
         SceneTransitionSpec popTransitionSpec = DefaultPopTransitionSpec();
         // Used while a back gesture is in progress, set along the gesture's progress (the
-        // NavDisplay overloads that take a predictivePopTransitionSpec).
-        PredictivePopTransitionSpec predictivePopTransitionSpec = DefaultPredictivePopTransitionSpec();
+        // NavDisplay overloads that take a predictivePopTransitionSpec). Neither this nor
+        // predictivePopTransformSpec set: DefaultPredictivePopTransformSpec().
+        PredictivePopTransitionSpec predictivePopTransitionSpec;
         // Set: replaces predictivePopTransitionSpec with a transform of its own (the
         // NavDisplayTransform overloads).
         PredictivePopTransformSpec predictivePopTransformSpec;
@@ -276,7 +282,8 @@ namespace kiln::navigation3 {
             }
 
             auto bookRef = book;
-            const NavDisplayOptions<T> opts = options;
+            NavDisplayOptions<T> opts = options;
+            if (!opts.predictivePopTransformSpec && !opts.predictivePopTransitionSpec) opts.predictivePopTransformSpec = DefaultPredictivePopTransformSpec();
             auto contentTransform = [bookRef, opts](AnimatedContentTransitionScope& scope) -> ContentTransform {
                 const float initialZLocal = bookRef->zIndices[scope.initialState.value];
                 const float targetZLocal = bookRef->zIndices[scope.targetState.value];

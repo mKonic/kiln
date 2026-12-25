@@ -57,6 +57,9 @@ TEST(StyleStateFollowsKeysAndInteractions) {
     CHECK(state.IsChecked() && state.Get(StyleStateKeys::Toggle()) == ui::ToggleableState::On);
     state.Set(StyleStateKeys::Enabled(), false);
     CHECK(!state.IsEnabled() && !state.Get(StyleStateKeys::Enabled()));
+    CHECK(state.IsDisabled() && state.Get(StyleStateKeys::Disabled()));
+    state.Set(StyleStateKeys::Disabled(), false);
+    CHECK(state.IsEnabled() && state.Get(StyleStateKeys::Toggled()) == ui::ToggleableState::On);
     // Custom keys: their default until set; removed back to it; predefined keys can't go.
     static const StyleStateKey<int> level(3);
     CHECK_EQ(state.Get(level), 3);
@@ -82,16 +85,16 @@ TEST(StyleStateFollowsKeysAndInteractions) {
 
     // An interaction source: overlapping presses keep it pressed until the last ends; other
     // interactions go to the custom keys.
-    struct DragKey final : StyleStateKey<bool> {
-        DragKey() : StyleStateKey<bool>(false) {}
+    struct DropKey final : StyleStateKey<bool> {
+        DropKey() : StyleStateKey<bool>(false) {}
         void ProcessInteraction(const Interaction& i, MutableStyleState& s) const override {
-            if (i.kind == Interaction::Kind::Drag) s.Set(*this, i.phase == Interaction::Phase::Start);
+            if (i.kind == Interaction::Kind::DragAndDropHover) s.Set(*this, i.phase == Interaction::Phase::Start);
         }
     };
-    static const DragKey dragged;
+    static const DropKey dropping;
     auto source = std::make_shared<MutableInteractionSource>();
     MutableStyleState follow(source);
-    follow.Set<bool>(dragged, false);
+    follow.Set<bool>(dropping, false);
     auto stop = follow.ProcessInteractions(source);
     const auto a = source->Start(Interaction::Kind::Press), b = source->Start(Interaction::Kind::Press);
     CHECK(follow.IsPressed());
@@ -101,9 +104,11 @@ TEST(StyleStateFollowsKeysAndInteractions) {
     CHECK(!follow.IsPressed());
     const auto f = source->Start(Interaction::Kind::Focus);
     const auto d = source->Start(Interaction::Kind::Drag);
-    CHECK(follow.IsFocused() && follow.Get<bool>(dragged));
-    source->End(Interaction::Kind::Drag, d);
-    CHECK(!follow.Get<bool>(dragged));
+    const auto over = source->Start(Interaction::Kind::DragAndDropHover);
+    CHECK(follow.IsFocused() && follow.IsDragged() && follow.Get(StyleStateKeys::Dragged()) && follow.Get<bool>(dropping));
+    source->Cancel(Interaction::Kind::Drag, d);
+    source->End(Interaction::Kind::DragAndDropHover, over);
+    CHECK(!follow.IsDragged() && !follow.Get<bool>(dropping));
     stop();
     source->End(Interaction::Kind::Focus, f);
     CHECK(follow.IsFocused());   // no longer following

@@ -134,6 +134,10 @@ namespace kiln::material3 {
     }
 
     rt::Task<> SearchBarState::AnimateToExpanded() {
+        if (!(TargetValue() == SearchBarValue::Expanded && IsAnimating()) || !expandOrigin) {
+            const SearchBarBounds now = collapsedBounds.Peek();
+            expandOrigin = now == SearchBarBounds{} ? std::nullopt : std::optional(now);
+        }
         co_await Both(AnimateFloat(m_Animatable, 1, animationSpecForExpand, [this] { Derive(); }),
                       AnimateFloat(m_ContentAnimatable, 1, animationSpecForContentFadeIn));
     }
@@ -217,16 +221,19 @@ namespace kiln::material3 {
                                                                           SearchBarScrollState::Saver(), rt::Keys(), key);
     }
 
-    float SearchBarScrollBehavior::OverlappedFraction() const {
-        const auto& s = *ScrollState();
-        const float limit = s.ScrollOffsetLimit();
-        if (limit == 0) return 0;
-        return 1 - std::clamp(limit - s.ContentOffset(), limit, 0.0f) / limit;
+    float SearchBarScrollState::OverlappedFraction() const {
+        const float limit = ScrollOffsetLimit();
+        if (!(limit < 0)) return 0;
+        float under = std::abs(ContentOffset());
+        if (const auto* c = content.Get())
+            if (const auto* indicator = c->ScrollIndicator())
+                if (const int offset = indicator->ScrollOffset(); offset != std::numeric_limits<int>::max()) under = float(offset);
+        return std::clamp(under / -limit, 0.0f, 1.0f);
     }
 
     namespace {
         // settleSearchBar: what is left of a fling carries the bar on, then it snaps to shown or
-        // hidden, whichever is nearer. Returns the velocity left.
+        // hidden, whichever is nearer. Returns the velocity it used.
         rt::Task<float> SettleSearchBar(std::shared_ptr<SearchBarScrollState> state, float velocity, std::shared_ptr<const anim::DecaySpec> fling,
                                         anim::SpecPtr snap) {
             const float fraction = state->ScrollOffsetLimit() != 0 ? state->ScrollOffset() / state->ScrollOffsetLimit() : 0.0f;
@@ -245,12 +252,12 @@ namespace kiln::material3 {
                 });
                 remaining = r.reason == anim::EndReason::Finished ? 0.0f : r.endVelocity[0];
             }
-            if (state->ScrollOffsetLimit() < state->ScrollOffset() && state->ScrollOffset() < 0) {
+            if (snap && state->ScrollOffsetLimit() < state->ScrollOffset() && state->ScrollOffset() < 0) {
                 anim::Animatable a(state->ScrollOffset());
-                const float target = fraction < 0.5f ? 0.0f : state->ScrollOffsetLimit();
+                const float target = state->ScrollOffset() / state->ScrollOffsetLimit() < 0.5f ? 0.0f : state->ScrollOffsetLimit();
                 co_await a.AnimateTo(anim::Vec{ target, 0, 0, 0 }, snap, std::nullopt, [&](const anim::Vec& v) { state->SetScrollOffset(v[0]); });
             }
-            co_return remaining;
+            co_return velocity - remaining;
         }
         rt::Task<> SettleAfterDrag(std::shared_ptr<SearchBarScrollState> state, float velocity, std::shared_ptr<const anim::DecaySpec> fling, anim::SpecPtr snap) {
             co_await SettleSearchBar(std::move(state), velocity, std::move(fling), std::move(snap));
@@ -304,19 +311,15 @@ namespace kiln::material3 {
                 if (reverseLayout && available.y > 0) {
                     // A reversed layout takes a pull down to reveal the bar, not a pull up to hide it.
                     state->SetScrollOffset(state->ScrollOffset() + available.y);
-                    state->SetContentOffset(state->ContentOffset() + available.y);
                     return { 0, available.y };
                 }
-                if (!reverseLayout) {
-                    state->SetScrollOffset(state->ScrollOffset() + consumed.y);
-                    state->SetContentOffset(state->ContentOffset() + consumed.y);
-                }
+                if (!reverseLayout) state->SetContentOffset(state->ContentOffset() + consumed.y);
                 return {};
             }
             rt::Task<ui::Offset> OnPostFling(ui::Offset, ui::Offset available) override {
                 if (!CanScroll()) co_return ui::Offset{};
-                const float left = co_await SettleSearchBar(state, available.y, fling, snap);
-                co_return ui::Offset{ 0, left };
+                if (!reverseLayout && available.y > 0) state->SetContentOffset(0);   // back at the top: no rounding left
+                co_return ui::Offset{ 0, co_await SettleSearchBar(state, available.y, fling, snap) };
             }
         };
     }
@@ -352,15 +355,14 @@ namespace kiln::material3 {
         WindowInsets fullScreenWindowInsets() { return WindowInsets::SafeDrawing(); }
 
         std::shared_ptr<SearchBarScrollBehavior> enterAlwaysSearchBarScrollBehavior(std::shared_ptr<SearchBarScrollState> scrollState, kiln::Function<bool()> canScroll,
-                                                                                   anim::SpecPtr snap, std::shared_ptr<const anim::DecaySpec> fling, bool reverseLayout) {
+                                                                                   std::optional<anim::SpecPtr> snapSpec,
+                                                                                   std::optional<std::shared_ptr<const anim::DecaySpec>> flingSpec, bool reverseLayout) {
             auto& c = rt::Composition::Here();
             if (!scrollState) scrollState = RememberSearchBarScrollState();
-            if (!snap) snap = Value(MotionSchemeKeyTokens::DefaultEffects);
-            if (!fling) {
-                const float density = c.Read(ui::LocalDensity).density;
-                fling = c.Remember<std::shared_ptr<const anim::DecaySpec>>(
-                    [density] { return std::make_shared<anim::SplineDecay>(density); }, rt::Keys(density));
-            }
+            const anim::SpecPtr snap = snapSpec ? *snapSpec : Value(MotionSchemeKeyTokens::DefaultEffects);
+            const float density = c.Read(ui::LocalDensity).density;
+            const std::shared_ptr<const anim::DecaySpec> fling = flingSpec ? *flingSpec
+                : c.Remember<std::shared_ptr<const anim::DecaySpec>>([density] { return std::make_shared<anim::SplineDecay>(density); }, rt::Keys(density));
             const auto scope = internal::RememberCoroutineScope();
             auto behavior = c.Remember<std::shared_ptr<EnterAlwaysSearchBarScrollBehavior>>(
                 [] { return std::make_shared<EnterAlwaysSearchBarScrollBehavior>(); },
@@ -374,6 +376,18 @@ namespace kiln::material3 {
             behavior->fling = fling;
             behavior->scope = scope;
             return behavior;
+        }
+        std::shared_ptr<SearchBarScrollBehavior> enterAlwaysSearchBarScrollBehavior(foundation::ScrollableState& scrollableState,
+                                                                                   std::shared_ptr<SearchBarScrollState> scrollState, kiln::Function<bool()> canScroll,
+                                                                                   std::optional<anim::SpecPtr> snapSpec,
+                                                                                   std::optional<std::shared_ptr<const anim::DecaySpec>> flingSpec) {
+            if (!scrollState) scrollState = RememberSearchBarScrollState();
+            rt::Composition::Here().DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(scrollState.get()), reinterpret_cast<std::uintptr_t>(&scrollableState)),
+                [scrollState, content = &scrollableState]() -> kiln::Function<void()> {
+                    scrollState->content.Set(content);
+                    return [scrollState, content] { if (scrollState->content.Peek() == content) scrollState->content.Set(nullptr); };
+                });
+            return enterAlwaysSearchBarScrollBehavior(scrollState, std::move(canScroll), std::move(snapSpec), std::move(flingSpec), false);
         }
 
         SearchBarColors colors(Color containerColor, Color dividerColor, TextFieldColors inputFieldColors) {

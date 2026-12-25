@@ -25,6 +25,7 @@
 #include "kiln/material3/ExposedDropdownMenu.h"
 #include "kiln/material3/FloatingActionButton.h"
 #include "kiln/material3/FloatingActionButtonMenu.h"
+#include "kiln/material3/FloatingNavigationBar.h"
 #include "kiln/material3/FloatingToolbar.h"
 #include "kiln/material3/IconButton.h"
 #include "kiln/material3/Label.h"
@@ -340,6 +341,12 @@ namespace {
 [[maybe_unused]] kiln::material3::ToggleFloatingActionButtonScope ToCpp(const kiln_m3_toggle_fab_content* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::ToggleFloatingActionButtonScope& v, kiln_m3_toggle_fab_content* out, bool defaults = false);
 [[maybe_unused]] const kiln_m3_toggle_fab_content* FromCppTransient(const kiln::material3::ToggleFloatingActionButtonScope& v);
+[[maybe_unused]] kiln::material3::NavigationItemColors ToCpp(const kiln_m3_navigation_item_colors* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::NavigationItemColors& v, kiln_m3_navigation_item_colors* out, bool defaults = false);
+[[maybe_unused]] const kiln_m3_navigation_item_colors* FromCppTransient(const kiln::material3::NavigationItemColors& v);
+[[maybe_unused]] kiln::material3::FloatingNavigationBarItemOptions ToCpp(const kiln_m3_floating_navigation_bar_item_options* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::FloatingNavigationBarItemOptions& v, kiln_m3_floating_navigation_bar_item_options* out, bool defaults = false);
+[[maybe_unused]] const kiln_m3_floating_navigation_bar_item_options* FromCppTransient(const kiln::material3::FloatingNavigationBarItemOptions& v);
 [[maybe_unused]] kiln::material3::FloatingToolbarColors ToCpp(const kiln_m3_floating_toolbar_colors* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::FloatingToolbarColors& v, kiln_m3_floating_toolbar_colors* out, bool defaults = false);
 [[maybe_unused]] const kiln_m3_floating_toolbar_colors* FromCppTransient(const kiln::material3::FloatingToolbarColors& v);
@@ -523,6 +530,9 @@ namespace {
 [[maybe_unused]] kiln::material3::SearchTopAppBarColors ToCpp(const kiln_m3_search_top_app_bar_colors* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::SearchTopAppBarColors& v, kiln_m3_search_top_app_bar_colors* out, bool defaults = false);
 [[maybe_unused]] const kiln_m3_search_top_app_bar_colors* FromCppTransient(const kiln::material3::SearchTopAppBarColors& v);
+[[maybe_unused]] kiln::material3::SearchBarWidth ToCpp(const kiln_m3_search_bar_width* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::SearchBarWidth& v, kiln_m3_search_bar_width* out, bool defaults = false);
+[[maybe_unused]] const kiln_m3_search_bar_width* FromCppTransient(const kiln::material3::SearchBarWidth& v);
 [[maybe_unused]] kiln::material3::SearchTopAppBarOptions ToCpp(const kiln_m3_search_top_app_bar_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::SearchTopAppBarOptions& v, kiln_m3_search_top_app_bar_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_m3_search_top_app_bar_options* FromCppTransient(const kiln::material3::SearchTopAppBarOptions& v);
@@ -544,9 +554,6 @@ namespace {
 [[maybe_unused]] kiln::material3::ShortNavigationBarOptions ToCpp(const kiln_m3_short_navigation_bar_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::ShortNavigationBarOptions& v, kiln_m3_short_navigation_bar_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_m3_short_navigation_bar_options* FromCppTransient(const kiln::material3::ShortNavigationBarOptions& v);
-[[maybe_unused]] kiln::material3::NavigationItemColors ToCpp(const kiln_m3_navigation_item_colors* c);
-[[maybe_unused]] void FromCpp(const kiln::material3::NavigationItemColors& v, kiln_m3_navigation_item_colors* out, bool defaults = false);
-[[maybe_unused]] const kiln_m3_navigation_item_colors* FromCppTransient(const kiln::material3::NavigationItemColors& v);
 [[maybe_unused]] kiln::material3::ShortNavigationBarItemOptions ToCpp(const kiln_m3_short_navigation_bar_item_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::ShortNavigationBarItemOptions& v, kiln_m3_short_navigation_bar_item_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_m3_short_navigation_bar_item_options* FromCppTransient(const kiln::material3::ShortNavigationBarItemOptions& v);
@@ -796,8 +803,8 @@ kiln::Function<void (kiln::material3::AppBarMenuState &)> ToCpp_kiln_m3_fn_app_b
     if (!o) return {};
     return [o](kiln::material3::AppBarMenuState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h24 = kiln::capi::HandleTo<kiln_m3_app_bar_menu_state>(x0);
-        o->f.call(o->f.user, h24);
+        auto* h25 = kiln::capi::HandleTo<kiln_m3_app_bar_menu_state>(x0);
+        o->f.call(o->f.user, h25);
     };
 }
 kiln::Function<void (kiln::material3::AppBarScope &)> ToCpp_kiln_m3_fn_app_bar(kiln_m3_fn_app_bar f) {
@@ -805,8 +812,8 @@ kiln::Function<void (kiln::material3::AppBarScope &)> ToCpp_kiln_m3_fn_app_bar(k
     if (!o) return {};
     return [o](kiln::material3::AppBarScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h25 = kiln::capi::HandleTo<kiln_m3_app_bar>(x0);
-        o->f.call(o->f.user, h25);
+        auto* h26 = kiln::capi::HandleTo<kiln_m3_app_bar>(x0);
+        o->f.call(o->f.user, h26);
     };
 }
 kiln::Function<float ()> ToCpp_kiln_fn_to_float(kiln_fn_to_float f) {
@@ -844,10 +851,10 @@ kiln::Function<void (std::shared_ptr<kiln::material3::SnackbarData>)> ToCpp_kiln
     if (!o) return {};
     return [o](std::shared_ptr<kiln::material3::SnackbarData> x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto h26_owner = std::const_pointer_cast<kiln::material3::SnackbarData>(x0);
-        auto* h26 = h26_owner ? kiln::capi::NewTransient<kiln_m3_snackbar_data>() : nullptr;
-        if (h26) { h26->ptr = h26_owner.get(); h26->owner = std::move(h26_owner); }
-        o->f.call(o->f.user, h26);
+        auto h27_owner = std::const_pointer_cast<kiln::material3::SnackbarData>(x0);
+        auto* h27 = h27_owner ? kiln::capi::NewTransient<kiln_m3_snackbar_data>() : nullptr;
+        if (h27) { h27->ptr = h27_owner.get(); h27->owner = std::move(h27_owner); }
+        o->f.call(o->f.user, h27);
     };
 }
 kiln::Function<void (kiln::material3::SnackbarHostState &)> ToCpp_kiln_m3_fn_snackbar_host_state(kiln_m3_fn_snackbar_host_state f) {
@@ -855,8 +862,8 @@ kiln::Function<void (kiln::material3::SnackbarHostState &)> ToCpp_kiln_m3_fn_sna
     if (!o) return {};
     return [o](kiln::material3::SnackbarHostState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h27 = kiln::capi::HandleTo<kiln_m3_snackbar_host_state>(x0);
-        o->f.call(o->f.user, h27);
+        auto* h28 = kiln::capi::HandleTo<kiln_m3_snackbar_host_state>(x0);
+        o->f.call(o->f.user, h28);
     };
 }
 kiln::Function<void (const kiln::foundation::PaddingValues &)> ToCpp_kiln_m3_fn_padding_values(kiln_m3_fn_padding_values f) {
@@ -873,8 +880,8 @@ kiln::Function<void (kiln::material3::ButtonGroupMenuState &)> ToCpp_kiln_m3_fn_
     if (!o) return {};
     return [o](kiln::material3::ButtonGroupMenuState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h28 = kiln::capi::HandleTo<kiln_m3_button_group_menu_state>(x0);
-        o->f.call(o->f.user, h28);
+        auto* h29 = kiln::capi::HandleTo<kiln_m3_button_group_menu_state>(x0);
+        o->f.call(o->f.user, h29);
     };
 }
 kiln::Function<void (kiln::material3::ButtonGroupScope &)> ToCpp_kiln_m3_fn_button_group_scope(kiln_m3_fn_button_group_scope f) {
@@ -882,8 +889,8 @@ kiln::Function<void (kiln::material3::ButtonGroupScope &)> ToCpp_kiln_m3_fn_butt
     if (!o) return {};
     return [o](kiln::material3::ButtonGroupScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h29 = kiln::capi::HandleTo<kiln_m3_button_group_scope>(x0);
-        o->f.call(o->f.user, h29);
+        auto* h30 = kiln::capi::HandleTo<kiln_m3_button_group_scope>(x0);
+        o->f.call(o->f.user, h30);
     };
 }
 kiln::Function<int ()> ToCpp_kiln_m3_fn_to_int(kiln_m3_fn_to_int f) {
@@ -901,8 +908,8 @@ kiln::Function<void (const kiln::material3::CarouselItemScope &, int)> ToCpp_kil
     if (!o) return {};
     return [o](const kiln::material3::CarouselItemScope & x0, int x1) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h30 = kiln::capi::HandleTo<kiln_m3_carousel_item>(x0);
-        o->f.call(o->f.user, h30, int32_t(x1));
+        auto* h31 = kiln::capi::HandleTo<kiln_m3_carousel_item>(x0);
+        o->f.call(o->f.user, h31, int32_t(x1));
     };
 }
 kiln::Function<void (kiln::material3::ColorScheme &)> ToCpp_kiln_m3_fn_color_scheme(kiln_m3_fn_color_scheme f) {
@@ -910,9 +917,9 @@ kiln::Function<void (kiln::material3::ColorScheme &)> ToCpp_kiln_m3_fn_color_sch
     if (!o) return {};
     return [o](kiln::material3::ColorScheme & x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_m3_color_scheme t31; t31.size = sizeof(t31); FromCpp(x0, &t31);
-        o->f.call(o->f.user, &t31);
-        x0 = ToCpp(&t31);
+        kiln_m3_color_scheme t32; t32.size = sizeof(t32); FromCpp(x0, &t32);
+        o->f.call(o->f.user, &t32);
+        x0 = ToCpp(&t32);
     };
 }
 kiln::Function<void (const kiln::material3::TextFieldLabelScope &)> ToCpp_kiln_m3_fn_text_field_label(kiln_m3_fn_text_field_label f) {
@@ -920,8 +927,8 @@ kiln::Function<void (const kiln::material3::TextFieldLabelScope &)> ToCpp_kiln_m
     if (!o) return {};
     return [o](const kiln::material3::TextFieldLabelScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_m3_text_field_label t32; t32.size = sizeof(t32); FromCpp(x0, &t32);
-        o->f.call(o->f.user, &t32);
+        kiln_m3_text_field_label t33; t33.size = sizeof(t33); FromCpp(x0, &t33);
+        o->f.call(o->f.user, &t33);
     };
 }
 kiln::Function<void (kiln::Function<void ()>)> ToCpp_kiln_fn_fn(kiln_fn_fn f) {
@@ -958,8 +965,8 @@ kiln::Function<void (const kiln::material3::ExposedDropdownMenuBoxScope &)> ToCp
     if (!o) return {};
     return [o](const kiln::material3::ExposedDropdownMenuBoxScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h33 = kiln::capi::HandleTo<kiln_m3_exposed_dropdown>(x0);
-        o->f.call(o->f.user, h33);
+        auto* h34 = kiln::capi::HandleTo<kiln_m3_exposed_dropdown>(x0);
+        o->f.call(o->f.user, h34);
     };
 }
 kiln::Function<void (const kiln::material3::FloatingActionButtonMenuScope &)> ToCpp_kiln_m3_fn_fab_menu_scope(kiln_m3_fn_fab_menu_scope f) {
@@ -967,8 +974,8 @@ kiln::Function<void (const kiln::material3::FloatingActionButtonMenuScope &)> To
     if (!o) return {};
     return [o](const kiln::material3::FloatingActionButtonMenuScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_m3_fab_menu_scope t34; t34.size = sizeof(t34); FromCpp(x0, &t34);
-        o->f.call(o->f.user, &t34);
+        kiln_m3_fab_menu_scope t35; t35.size = sizeof(t35); FromCpp(x0, &t35);
+        o->f.call(o->f.user, &t35);
     };
 }
 kiln::Function<kiln::ui::Color (float)> ToCpp_kiln_m3_fn_float_to_color(kiln_m3_fn_float_to_color f) {
@@ -996,8 +1003,8 @@ kiln::Function<void (const kiln::material3::ToggleFloatingActionButtonScope &)> 
     if (!o) return {};
     return [o](const kiln::material3::ToggleFloatingActionButtonScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_m3_toggle_fab_content t35; t35.size = sizeof(t35); FromCpp(x0, &t35);
-        o->f.call(o->f.user, &t35);
+        kiln_m3_toggle_fab_content t36; t36.size = sizeof(t36); FromCpp(x0, &t36);
+        o->f.call(o->f.user, &t36);
     };
 }
 kiln::Function<void (const kiln::material3::TooltipScope &)> ToCpp_kiln_m3_fn_tooltip(kiln_m3_fn_tooltip f) {
@@ -1005,8 +1012,8 @@ kiln::Function<void (const kiln::material3::TooltipScope &)> ToCpp_kiln_m3_fn_to
     if (!o) return {};
     return [o](const kiln::material3::TooltipScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h36 = kiln::capi::HandleTo<kiln_m3_tooltip>(x0);
-        o->f.call(o->f.user, h36);
+        auto* h37 = kiln::capi::HandleTo<kiln_m3_tooltip>(x0);
+        o->f.call(o->f.user, h37);
     };
 }
 kiln::Function<int (int, int)> ToCpp_kiln_m3_fn_int_int_to_int(kiln_m3_fn_int_int_to_int f) {
@@ -1074,8 +1081,8 @@ kiln::Function<void (kiln::material3::SliderState &)> ToCpp_kiln_m3_fn_slider_st
     if (!o) return {};
     return [o](kiln::material3::SliderState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h37 = kiln::capi::HandleTo<kiln_m3_slider_state>(x0);
-        o->f.call(o->f.user, h37);
+        auto* h38 = kiln::capi::HandleTo<kiln_m3_slider_state>(x0);
+        o->f.call(o->f.user, h38);
     };
 }
 kiln::Function<void (kiln::material3::SliderRange)> ToCpp_kiln_m3_fn_slider_range(kiln_m3_fn_slider_range f) {
@@ -1083,8 +1090,8 @@ kiln::Function<void (kiln::material3::SliderRange)> ToCpp_kiln_m3_fn_slider_rang
     if (!o) return {};
     return [o](kiln::material3::SliderRange x0) -> void {
         kiln::capi::CallbackScope scope;
-        kiln_m3_slider_range t38; t38.size = sizeof(t38); FromCpp(x0, &t38);
-        o->f.call(o->f.user, &t38);
+        kiln_m3_slider_range t39; t39.size = sizeof(t39); FromCpp(x0, &t39);
+        o->f.call(o->f.user, &t39);
     };
 }
 kiln::Function<void (kiln::material3::RangeSliderState &)> ToCpp_kiln_m3_fn_range_slider_state(kiln_m3_fn_range_slider_state f) {
@@ -1092,8 +1099,8 @@ kiln::Function<void (kiln::material3::RangeSliderState &)> ToCpp_kiln_m3_fn_rang
     if (!o) return {};
     return [o](kiln::material3::RangeSliderState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h39 = kiln::capi::HandleTo<kiln_m3_range_slider_state>(x0);
-        o->f.call(o->f.user, h39);
+        auto* h40 = kiln::capi::HandleTo<kiln_m3_range_slider_state>(x0);
+        o->f.call(o->f.user, h40);
     };
 }
 kiln::Function<void (kiln::ui::DrawScope &, kiln::ui::Offset)> ToCpp_kiln_m3_fn_draw_offset(kiln_m3_fn_draw_offset f) {
@@ -1146,8 +1153,8 @@ kiln::Function<void (kiln::material3::TabIndicatorScope &)> ToCpp_kiln_m3_fn_tab
     if (!o) return {};
     return [o](kiln::material3::TabIndicatorScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h40 = kiln::capi::HandleTo<kiln_m3_tab_indicator>(x0);
-        o->f.call(o->f.user, h40);
+        auto* h41 = kiln::capi::HandleTo<kiln_m3_tab_indicator>(x0);
+        o->f.call(o->f.user, h41);
     };
 }
 kiln::Function<void (const kiln::Function<void ()> &)> ToCpp_kiln_fn_fn_adapter_2(kiln_fn_fn f) {
@@ -1202,9 +1209,9 @@ kiln::Function<kiln::ui::MeasureResult (kiln::ui::MeasureScope &, kiln::ui::Meas
     if (!o) return {};
     return [o](kiln::ui::MeasureScope & x0, kiln::ui::Measurable & x1, const kiln::ui::Constraints & x2, const std::vector<kiln::material3::TabPosition> & x3) -> kiln::ui::MeasureResult {
         kiln::capi::CallbackScope scope;
-        auto* t41 = kiln::capi::NewTransient<std::vector<kiln_m3_tab_position>>(); for (const auto& x : x3) { kiln_m3_tab_position c{}; c.size = sizeof(c); FromCpp(x, &c); t41->push_back(c); }
-        auto* t41l = kiln::capi::NewTransient<kiln_m3_tab_position_list>(); t41l->items = t41->data(); t41l->count = t41->size();
-        auto r = o->f.call(o->f.user, reinterpret_cast<kiln_measure*>(&(x0)), reinterpret_cast<kiln_measurable*>(&(x1)), kiln::capi::FromConstraints(x2), t41l);
+        auto* t42 = kiln::capi::NewTransient<std::vector<kiln_m3_tab_position>>(); for (const auto& x : x3) { kiln_m3_tab_position c{}; c.size = sizeof(c); FromCpp(x, &c); t42->push_back(c); }
+        auto* t42l = kiln::capi::NewTransient<kiln_m3_tab_position_list>(); t42l->items = t42->data(); t42l->count = t42->size();
+        auto r = o->f.call(o->f.user, reinterpret_cast<kiln_measure*>(&(x0)), reinterpret_cast<kiln_measurable*>(&(x1)), kiln::capi::FromConstraints(x2), t42l);
         return kiln::capi::TakeMeasureResult(r);
     };
 }
@@ -1880,7 +1887,7 @@ void FromCpp(const kiln::material3::TopAppBarOptions& v, kiln_m3_top_app_bar_opt
     c.expanded_height = (v.expandedHeight).value;
     if (!defaults) { c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }()); }
     if (!defaults) { c.colors = ([&]() -> const kiln_m3_top_app_bar_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
-    if (!defaults) { auto h42_owner = std::const_pointer_cast<kiln::material3::TopAppBarScrollBehavior>(v.scrollBehavior); auto* h42 = h42_owner ? kiln::capi::NewTransient<kiln_m3_top_app_bar_behavior>() : nullptr; if (h42) { h42->ptr = h42_owner.get(); h42->owner = std::move(h42_owner); } c.scroll_behavior = h42; }
+    if (!defaults) { auto h43_owner = std::const_pointer_cast<kiln::material3::TopAppBarScrollBehavior>(v.scrollBehavior); auto* h43 = h43_owner ? kiln::capi::NewTransient<kiln_m3_top_app_bar_behavior>() : nullptr; if (h43) { h43->ptr = h43_owner.get(); h43->owner = std::move(h43_owner); } c.scroll_behavior = h43; }
     c.content_padding = kiln::capi::FromPadding(v.contentPadding);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_top_app_bar_options to write into needs kiln_m3_top_app_bar_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
@@ -1920,7 +1927,7 @@ void FromCpp(const kiln::material3::TwoRowsTopAppBarOptions& v, kiln_m3_two_rows
     c.expanded_height = (v.expandedHeight).value;
     if (!defaults) { c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }()); }
     if (!defaults) { c.colors = ([&]() -> const kiln_m3_top_app_bar_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
-    if (!defaults) { auto h43_owner = std::const_pointer_cast<kiln::material3::TopAppBarScrollBehavior>(v.scrollBehavior); auto* h43 = h43_owner ? kiln::capi::NewTransient<kiln_m3_top_app_bar_behavior>() : nullptr; if (h43) { h43->ptr = h43_owner.get(); h43->owner = std::move(h43_owner); } c.scroll_behavior = h43; }
+    if (!defaults) { auto h44_owner = std::const_pointer_cast<kiln::material3::TopAppBarScrollBehavior>(v.scrollBehavior); auto* h44 = h44_owner ? kiln::capi::NewTransient<kiln_m3_top_app_bar_behavior>() : nullptr; if (h44) { h44->ptr = h44_owner.get(); h44->owner = std::move(h44_owner); } c.scroll_behavior = h44; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_two_rows_top_app_bar_options to write into needs kiln_m3_two_rows_top_app_bar_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -1956,7 +1963,7 @@ void FromCpp(const kiln::material3::BottomAppBarOptions& v, kiln_m3_bottom_app_b
     c.tonal_elevation = (v.tonalElevation).value;
     c.content_padding = kiln::capi::FromPadding(v.contentPadding);
     if (!defaults) { c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }()); }
-    if (!defaults) { auto h44_owner = std::const_pointer_cast<kiln::material3::BottomAppBarScrollBehavior>(v.scrollBehavior); auto* h44 = h44_owner ? kiln::capi::NewTransient<kiln_m3_bottom_app_bar_behavior>() : nullptr; if (h44) { h44->ptr = h44_owner.get(); h44->owner = std::move(h44_owner); } c.scroll_behavior = h44; }
+    if (!defaults) { auto h45_owner = std::const_pointer_cast<kiln::material3::BottomAppBarScrollBehavior>(v.scrollBehavior); auto* h45 = h45_owner ? kiln::capi::NewTransient<kiln_m3_bottom_app_bar_behavior>() : nullptr; if (h45) { h45->ptr = h45_owner.get(); h45->owner = std::move(h45_owner); } c.scroll_behavior = h45; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_bottom_app_bar_options to write into needs kiln_m3_bottom_app_bar_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -1994,7 +2001,7 @@ void FromCpp(const kiln::material3::FlexibleBottomAppBarOptions& v, kiln_m3_flex
     c.horizontal_arrangement = kiln::capi::FromArrangement(v.horizontalArrangement);
     c.expanded_height = (v.expandedHeight).value;
     if (!defaults) { c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }()); }
-    if (!defaults) { auto h45_owner = std::const_pointer_cast<kiln::material3::BottomAppBarScrollBehavior>(v.scrollBehavior); auto* h45 = h45_owner ? kiln::capi::NewTransient<kiln_m3_bottom_app_bar_behavior>() : nullptr; if (h45) { h45->ptr = h45_owner.get(); h45->owner = std::move(h45_owner); } c.scroll_behavior = h45; }
+    if (!defaults) { auto h46_owner = std::const_pointer_cast<kiln::material3::BottomAppBarScrollBehavior>(v.scrollBehavior); auto* h46 = h46_owner ? kiln::capi::NewTransient<kiln_m3_bottom_app_bar_behavior>() : nullptr; if (h46) { h46->ptr = h46_owner.get(); h46->owner = std::move(h46_owner); } c.scroll_behavior = h46; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_flexible_bottom_app_bar_options to write into needs kiln_m3_flexible_bottom_app_bar_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -2319,7 +2326,7 @@ void FromCpp(const kiln::material3::BottomSheetOptions& v, kiln_m3_bottom_sheet_
     if (!out) return;
     kiln_m3_bottom_sheet_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h46_owner = std::const_pointer_cast<kiln::material3::SheetState>(v.state); auto* h46 = h46_owner ? kiln::capi::NewTransient<kiln_m3_sheet_state>() : nullptr; if (h46) { h46->ptr = h46_owner.get(); h46->owner = std::move(h46_owner); } c.state = h46; }
+    if (!defaults) { auto h47_owner = std::const_pointer_cast<kiln::material3::SheetState>(v.state); auto* h47 = h47_owner ? kiln::capi::NewTransient<kiln_m3_sheet_state>() : nullptr; if (h47) { h47->ptr = h47_owner.get(); h47->owner = std::move(h47_owner); } c.state = h47; }
     c.max_width = (v.maxWidth).value;
     c.gestures_enabled = bool(v.gesturesEnabled);
     c.back_handler_enabled = bool(v.backHandlerEnabled);
@@ -2431,8 +2438,8 @@ void FromCpp(const kiln::material3::BottomSheetScaffoldState& v, kiln_m3_bottom_
     if (!out) return;
     kiln_m3_bottom_sheet_scaffold_state c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h47_owner = std::const_pointer_cast<kiln::material3::SheetState>(v.bottomSheetState); auto* h47 = h47_owner ? kiln::capi::NewTransient<kiln_m3_sheet_state>() : nullptr; if (h47) { h47->ptr = h47_owner.get(); h47->owner = std::move(h47_owner); } c.bottom_sheet_state = h47; }
-    if (!defaults) { auto h48_owner = std::const_pointer_cast<kiln::material3::SnackbarHostState>(v.snackbarHostState); auto* h48 = h48_owner ? kiln::capi::NewTransient<kiln_m3_snackbar_host_state>() : nullptr; if (h48) { h48->ptr = h48_owner.get(); h48->owner = std::move(h48_owner); } c.snackbar_host_state = h48; }
+    if (!defaults) { auto h48_owner = std::const_pointer_cast<kiln::material3::SheetState>(v.bottomSheetState); auto* h48 = h48_owner ? kiln::capi::NewTransient<kiln_m3_sheet_state>() : nullptr; if (h48) { h48->ptr = h48_owner.get(); h48->owner = std::move(h48_owner); } c.bottom_sheet_state = h48; }
+    if (!defaults) { auto h49_owner = std::const_pointer_cast<kiln::material3::SnackbarHostState>(v.snackbarHostState); auto* h49 = h49_owner ? kiln::capi::NewTransient<kiln_m3_snackbar_host_state>() : nullptr; if (h49) { h49->ptr = h49_owner.get(); h49->owner = std::move(h49_owner); } c.snackbar_host_state = h49; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_bottom_sheet_scaffold_state to write into needs kiln_m3_bottom_sheet_scaffold_state_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -3962,7 +3969,7 @@ void FromCpp(const kiln::material3::DatePickerOptions& v, kiln_m3_date_picker_op
     if (!out) return;
     kiln_m3_date_picker_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h49_owner = std::const_pointer_cast<kiln::material3::DatePickerFormatter>(v.dateFormatter); auto* h49 = h49_owner ? kiln::capi::NewTransient<kiln_m3_date_picker_formatter>() : nullptr; if (h49) { h49->ptr = h49_owner.get(); h49->owner = std::move(h49_owner); } c.date_formatter = h49; }
+    if (!defaults) { auto h50_owner = std::const_pointer_cast<kiln::material3::DatePickerFormatter>(v.dateFormatter); auto* h50 = h50_owner ? kiln::capi::NewTransient<kiln_m3_date_picker_formatter>() : nullptr; if (h50) { h50->ptr = h50_owner.get(); h50->owner = std::move(h50_owner); } c.date_formatter = h50; }
     if (!defaults) { c.colors = ([&]() -> const kiln_m3_date_picker_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
     c.show_mode_toggle = bool(v.showModeToggle);
     if (!defaults) { c.focus_requester = ([&]() -> kiln_focus_requester* { if (!(v.focusRequester)) return nullptr;  return reinterpret_cast<kiln_focus_requester*>((*(v.focusRequester))); }()); }
@@ -4609,6 +4616,78 @@ const kiln_m3_toggle_fab_content* FromCppTransient(const kiln::material3::Toggle
     FromCpp(v, c);
     return c;
 }
+kiln::material3::NavigationItemColors ToCpp(const kiln_m3_navigation_item_colors* in) {
+    kiln::material3::NavigationItemColors v{};
+    if (!in) return v;
+    kiln_m3_navigation_item_colors c;
+    kiln_m3_navigation_item_colors_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.selectedIconColor = kiln::capi::ToColor(c.selected_icon_color);
+    v.selectedTextColorTopIconPosition = kiln::capi::ToColor(c.selected_text_color_top_icon_position);
+    v.selectedTextColorStartIconPosition = kiln::capi::ToColor(c.selected_text_color_start_icon_position);
+    v.selectedIndicatorColor = kiln::capi::ToColor(c.selected_indicator_color);
+    v.unselectedIconColor = kiln::capi::ToColor(c.unselected_icon_color);
+    v.unselectedTextColor = kiln::capi::ToColor(c.unselected_text_color);
+    v.disabledIconColor = kiln::capi::ToColor(c.disabled_icon_color);
+    v.disabledTextColor = kiln::capi::ToColor(c.disabled_text_color);
+    return v;
+}
+void FromCpp(const kiln::material3::NavigationItemColors& v, kiln_m3_navigation_item_colors* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_m3_navigation_item_colors c{};
+    c.size = sizeof(c);
+    c.selected_icon_color = kiln::capi::FromColor(v.selectedIconColor);
+    c.selected_text_color_top_icon_position = kiln::capi::FromColor(v.selectedTextColorTopIconPosition);
+    c.selected_text_color_start_icon_position = kiln::capi::FromColor(v.selectedTextColorStartIconPosition);
+    c.selected_indicator_color = kiln::capi::FromColor(v.selectedIndicatorColor);
+    c.unselected_icon_color = kiln::capi::FromColor(v.unselectedIconColor);
+    c.unselected_text_color = kiln::capi::FromColor(v.unselectedTextColor);
+    c.disabled_icon_color = kiln::capi::FromColor(v.disabledIconColor);
+    c.disabled_text_color = kiln::capi::FromColor(v.disabledTextColor);
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_navigation_item_colors to write into needs kiln_m3_navigation_item_colors_init first");
+    const size_t n = std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_navigation_item_colors* FromCppTransient(const kiln::material3::NavigationItemColors& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_navigation_item_colors>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::material3::FloatingNavigationBarItemOptions ToCpp(const kiln_m3_floating_navigation_bar_item_options* in) {
+    kiln::material3::FloatingNavigationBarItemOptions v{};
+    if (!in) return v;
+    kiln_m3_floating_navigation_bar_item_options c;
+    kiln_m3_floating_navigation_bar_item_options_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.enabled = c.enabled;
+    v.iconPosition = kiln::material3::NavigationItemIconPosition(c.icon_position);
+    if (c.colors) v.colors = (c.colors ? std::optional<kiln::material3::NavigationItemColors>(ToCpp(c.colors)) : std::nullopt);
+    if (c.interaction_source) v.interactionSource = (c.interaction_source ? c.interaction_source->source : nullptr);
+    return v;
+}
+void FromCpp(const kiln::material3::FloatingNavigationBarItemOptions& v, kiln_m3_floating_navigation_bar_item_options* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_m3_floating_navigation_bar_item_options c{};
+    c.size = sizeof(c);
+    c.enabled = bool(v.enabled);
+    c.icon_position = kiln_m3_navigation_item_icon_position(v.iconPosition);
+    if (!defaults) { c.colors = ([&]() -> const kiln_m3_navigation_item_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
+    if (!defaults) { c.interaction_source = kiln::capi::TransientSource(v.interactionSource); }
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_floating_navigation_bar_item_options to write into needs kiln_m3_floating_navigation_bar_item_options_init first");
+    const size_t n = std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_floating_navigation_bar_item_options* FromCppTransient(const kiln::material3::FloatingNavigationBarItemOptions& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_floating_navigation_bar_item_options>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::material3::FloatingToolbarColors ToCpp(const kiln_m3_floating_toolbar_colors* in) {
     kiln::material3::FloatingToolbarColors v{};
     if (!in) return v;
@@ -4664,7 +4743,7 @@ void FromCpp(const kiln::material3::FloatingToolbarOptions& v, kiln_m3_floating_
     c.size = sizeof(c);
     if (!defaults) { c.colors = ([&]() -> const kiln_m3_floating_toolbar_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
     c.content_padding = kiln::capi::FromPadding(v.contentPadding);
-    if (!defaults) { auto h50_owner = std::const_pointer_cast<kiln::material3::FloatingToolbarScrollBehavior>(v.scrollBehavior); auto* h50 = h50_owner ? kiln::capi::NewTransient<kiln_m3_floating_toolbar_behavior>() : nullptr; if (h50) { h50->ptr = h50_owner.get(); h50->owner = std::move(h50_owner); } c.scroll_behavior = h50; }
+    if (!defaults) { auto h51_owner = std::const_pointer_cast<kiln::material3::FloatingToolbarScrollBehavior>(v.scrollBehavior); auto* h51 = h51_owner ? kiln::capi::NewTransient<kiln_m3_floating_toolbar_behavior>() : nullptr; if (h51) { h51->ptr = h51_owner.get(); h51->owner = std::move(h51_owner); } c.scroll_behavior = h51; }
     if (!defaults) { c.shape = kiln::capi::TransientShape(v.shape); }
     c.expanded_shadow_elevation = (v.expandedShadowElevation).value;
     c.collapsed_shadow_elevation = (v.collapsedShadowElevation).value;
@@ -4703,7 +4782,7 @@ void FromCpp(const kiln::material3::FloatingToolbarWithFabOptions& v, kiln_m3_fl
     c.size = sizeof(c);
     if (!defaults) { c.colors = ([&]() -> const kiln_m3_floating_toolbar_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
     c.content_padding = kiln::capi::FromPadding(v.contentPadding);
-    if (!defaults) { auto h51_owner = std::const_pointer_cast<kiln::material3::FloatingToolbarScrollBehavior>(v.scrollBehavior); auto* h51 = h51_owner ? kiln::capi::NewTransient<kiln_m3_floating_toolbar_behavior>() : nullptr; if (h51) { h51->ptr = h51_owner.get(); h51->owner = std::move(h51_owner); } c.scroll_behavior = h51; }
+    if (!defaults) { auto h52_owner = std::const_pointer_cast<kiln::material3::FloatingToolbarScrollBehavior>(v.scrollBehavior); auto* h52 = h52_owner ? kiln::capi::NewTransient<kiln_m3_floating_toolbar_behavior>() : nullptr; if (h52) { h52->ptr = h52_owner.get(); h52->owner = std::move(h52_owner); } c.scroll_behavior = h52; }
     if (!defaults) { c.shape = kiln::capi::TransientShape(v.shape); }
     c.horizontal_fab_position = kiln_m3_floating_toolbar_horizontal_fab_position(v.horizontalFabPosition);
     c.vertical_fab_position = kiln_m3_floating_toolbar_vertical_fab_position(v.verticalFabPosition);
@@ -5309,7 +5388,7 @@ void FromCpp(const kiln::material3::MaterialThemeArgs& v, kiln_m3_material_theme
     kiln_m3_material_theme_args c{};
     c.size = sizeof(c);
     if (!defaults) { c.color_scheme = ([&]() -> const kiln_m3_color_scheme* { if (!(v.colorScheme)) return nullptr;  return FromCppTransient((*(v.colorScheme))); }()); }
-    if (!defaults) { c.motion_scheme = ([&]() -> kiln_m3_motion_scheme* { if (!(v.motionScheme)) return nullptr; auto h52_owner = std::const_pointer_cast<kiln::material3::MotionScheme>((*(v.motionScheme))); auto* h52 = h52_owner ? kiln::capi::NewTransient<kiln_m3_motion_scheme>() : nullptr; if (h52) { h52->ptr = h52_owner.get(); h52->owner = std::move(h52_owner); } return h52; }()); }
+    if (!defaults) { c.motion_scheme = ([&]() -> kiln_m3_motion_scheme* { if (!(v.motionScheme)) return nullptr; auto h53_owner = std::const_pointer_cast<kiln::material3::MotionScheme>((*(v.motionScheme))); auto* h53 = h53_owner ? kiln::capi::NewTransient<kiln_m3_motion_scheme>() : nullptr; if (h53) { h53->ptr = h53_owner.get(); h53->owner = std::move(h53_owner); } return h53; }()); }
     if (!defaults) { c.shapes = ([&]() -> const kiln_m3_shapes* { if (!(v.shapes)) return nullptr;  return FromCppTransient((*(v.shapes))); }()); }
     if (!defaults) { c.typography = ([&]() -> const kiln_m3_typography* { if (!(v.typography)) return nullptr;  return FromCppTransient((*(v.typography))); }()); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_material_theme_args to write into needs kiln_m3_material_theme_args_init first");
@@ -5712,7 +5791,7 @@ void FromCpp(const kiln::material3::ModalBottomSheetOptions& v, kiln_m3_modal_bo
     if (!out) return;
     kiln_m3_modal_bottom_sheet_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h53_owner = std::const_pointer_cast<kiln::material3::SheetState>(v.sheetState); auto* h53 = h53_owner ? kiln::capi::NewTransient<kiln_m3_sheet_state>() : nullptr; if (h53) { h53->ptr = h53_owner.get(); h53->owner = std::move(h53_owner); } c.sheet_state = h53; }
+    if (!defaults) { auto h54_owner = std::const_pointer_cast<kiln::material3::SheetState>(v.sheetState); auto* h54 = h54_owner ? kiln::capi::NewTransient<kiln_m3_sheet_state>() : nullptr; if (h54) { h54->ptr = h54_owner.get(); h54->owner = std::move(h54_owner); } c.sheet_state = h54; }
     c.sheet_max_width = (v.sheetMaxWidth).value;
     c.sheet_gestures_enabled = bool(v.sheetGesturesEnabled);
     if (!defaults) { c.shape = kiln::capi::TransientShape(v.shape); }
@@ -5852,7 +5931,7 @@ void FromCpp(const kiln::material3::ModalNavigationDrawerOptions& v, kiln_m3_mod
     if (!out) return;
     kiln_m3_modal_navigation_drawer_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h54_owner = std::const_pointer_cast<kiln::material3::DrawerState>(v.drawerState); auto* h54 = h54_owner ? kiln::capi::NewTransient<kiln_m3_drawer_state>() : nullptr; if (h54) { h54->ptr = h54_owner.get(); h54->owner = std::move(h54_owner); } c.drawer_state = h54; }
+    if (!defaults) { auto h55_owner = std::const_pointer_cast<kiln::material3::DrawerState>(v.drawerState); auto* h55 = h55_owner ? kiln::capi::NewTransient<kiln_m3_drawer_state>() : nullptr; if (h55) { h55->ptr = h55_owner.get(); h55->owner = std::move(h55_owner); } c.drawer_state = h55; }
     c.gestures_enabled = bool(v.gesturesEnabled);
     c.scrim_color = ((v.scrimColor) ? kiln::capi::FromColor(*(v.scrimColor)) : KILN_COLOR_UNSPECIFIED);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_modal_navigation_drawer_options to write into needs kiln_m3_modal_navigation_drawer_options_init first");
@@ -5881,7 +5960,7 @@ void FromCpp(const kiln::material3::DismissibleNavigationDrawerOptions& v, kiln_
     if (!out) return;
     kiln_m3_dismissible_navigation_drawer_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h55_owner = std::const_pointer_cast<kiln::material3::DrawerState>(v.drawerState); auto* h55 = h55_owner ? kiln::capi::NewTransient<kiln_m3_drawer_state>() : nullptr; if (h55) { h55->ptr = h55_owner.get(); h55->owner = std::move(h55_owner); } c.drawer_state = h55; }
+    if (!defaults) { auto h56_owner = std::const_pointer_cast<kiln::material3::DrawerState>(v.drawerState); auto* h56 = h56_owner ? kiln::capi::NewTransient<kiln_m3_drawer_state>() : nullptr; if (h56) { h56->ptr = h56_owner.get(); h56->owner = std::move(h56_owner); } c.drawer_state = h56; }
     c.gestures_enabled = bool(v.gesturesEnabled);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_dismissible_navigation_drawer_options to write into needs kiln_m3_dismissible_navigation_drawer_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
@@ -6315,7 +6394,7 @@ void FromCpp(const kiln::material3::PullToRefreshBoxOptions& v, kiln_m3_pull_to_
     if (!out) return;
     kiln_m3_pull_to_refresh_box_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h56_owner = std::const_pointer_cast<kiln::material3::PullToRefreshState>(v.state); auto* h56 = h56_owner ? kiln::capi::NewTransient<kiln_m3_pull_to_refresh_state>() : nullptr; if (h56) { h56->ptr = h56_owner.get(); h56->owner = std::move(h56_owner); } c.state = h56; }
+    if (!defaults) { auto h57_owner = std::const_pointer_cast<kiln::material3::PullToRefreshState>(v.state); auto* h57 = h57_owner ? kiln::capi::NewTransient<kiln_m3_pull_to_refresh_state>() : nullptr; if (h57) { h57->ptr = h57_owner.get(); h57->owner = std::move(h57_owner); } c.state = h57; }
     c.content_alignment = kiln_alignment{ (v.contentAlignment).horizontal, (v.contentAlignment).vertical, (v.contentAlignment).absolute };
     c.enabled = bool(v.enabled);
     c.threshold = (v.threshold).value;
@@ -6845,6 +6924,34 @@ const kiln_m3_search_top_app_bar_colors* FromCppTransient(const kiln::material3:
     FromCpp(v, c);
     return c;
 }
+kiln::material3::SearchBarWidth ToCpp(const kiln_m3_search_bar_width* in) {
+    kiln::material3::SearchBarWidth v{};
+    if (!in) return v;
+    kiln_m3_search_bar_width c;
+    kiln_m3_search_bar_width_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.adaptive = c.adaptive;
+    v.maxWidth = kiln::capi::ToDp(c.max_width);
+    return v;
+}
+void FromCpp(const kiln::material3::SearchBarWidth& v, kiln_m3_search_bar_width* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_m3_search_bar_width c{};
+    c.size = sizeof(c);
+    c.adaptive = bool(v.adaptive);
+    c.max_width = (v.maxWidth).value;
+    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_search_bar_width to write into needs kiln_m3_search_bar_width_init first");
+    const size_t n = std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_search_bar_width* FromCppTransient(const kiln::material3::SearchBarWidth& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_search_bar_width>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::material3::SearchTopAppBarOptions ToCpp(const kiln_m3_search_top_app_bar_options* in) {
     kiln::material3::SearchTopAppBarOptions v{};
     if (!in) return v;
@@ -6860,6 +6967,8 @@ kiln::material3::SearchTopAppBarOptions ToCpp(const kiln_m3_search_top_app_bar_o
     v.contentPadding = kiln::capi::ToPadding(c.content_padding);
     if (c.window_insets) v.windowInsets = (c.window_insets ? std::optional<kiln::foundation::WindowInsets>((c.window_insets ? c.window_insets->insets : kiln::foundation::WindowInsets{})) : std::nullopt);
     if (c.scroll_behavior) v.scrollBehavior = (c.scroll_behavior ? c.scroll_behavior->Shared() : nullptr);
+    v.searchBarHorizontalAlignment = kiln::ui::AlignmentH{ c.search_bar_horizontal_alignment };
+    if (c.search_bar_width) v.searchBarWidth = ToCpp(c.search_bar_width);
     return v;
 }
 void FromCpp(const kiln::material3::SearchTopAppBarOptions& v, kiln_m3_search_top_app_bar_options* out, bool defaults) {
@@ -6873,7 +6982,9 @@ void FromCpp(const kiln::material3::SearchTopAppBarOptions& v, kiln_m3_search_to
     c.shadow_elevation = kiln_opt_float{ (v.shadowElevation).has_value(), (v.shadowElevation) ? (v.shadowElevation)->value : 0.0f };
     c.content_padding = kiln::capi::FromPadding(v.contentPadding);
     if (!defaults) { c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }()); }
-    if (!defaults) { auto h57_owner = std::const_pointer_cast<kiln::material3::SearchBarScrollBehavior>(v.scrollBehavior); auto* h57 = h57_owner ? kiln::capi::NewTransient<kiln_m3_search_bar_behavior>() : nullptr; if (h57) { h57->ptr = h57_owner.get(); h57->owner = std::move(h57_owner); } c.scroll_behavior = h57; }
+    if (!defaults) { auto h58_owner = std::const_pointer_cast<kiln::material3::SearchBarScrollBehavior>(v.scrollBehavior); auto* h58 = h58_owner ? kiln::capi::NewTransient<kiln_m3_search_bar_behavior>() : nullptr; if (h58) { h58->ptr = h58_owner.get(); h58->owner = std::move(h58_owner); } c.scroll_behavior = h58; }
+    c.search_bar_horizontal_alignment = (v.searchBarHorizontalAlignment).bias;
+    if (!defaults) { c.search_bar_width = FromCppTransient(v.searchBarWidth); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_search_top_app_bar_options to write into needs kiln_m3_search_top_app_bar_options_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -7106,46 +7217,6 @@ void FromCpp(const kiln::material3::ShortNavigationBarOptions& v, kiln_m3_short_
 }
 const kiln_m3_short_navigation_bar_options* FromCppTransient(const kiln::material3::ShortNavigationBarOptions& v) {
     auto* c = kiln::capi::NewTransient<kiln_m3_short_navigation_bar_options>();
-    c->size = sizeof(*c);
-    FromCpp(v, c);
-    return c;
-}
-kiln::material3::NavigationItemColors ToCpp(const kiln_m3_navigation_item_colors* in) {
-    kiln::material3::NavigationItemColors v{};
-    if (!in) return v;
-    kiln_m3_navigation_item_colors c;
-    kiln_m3_navigation_item_colors_init(&c);
-    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
-    v.selectedIconColor = kiln::capi::ToColor(c.selected_icon_color);
-    v.selectedTextColorTopIconPosition = kiln::capi::ToColor(c.selected_text_color_top_icon_position);
-    v.selectedTextColorStartIconPosition = kiln::capi::ToColor(c.selected_text_color_start_icon_position);
-    v.selectedIndicatorColor = kiln::capi::ToColor(c.selected_indicator_color);
-    v.unselectedIconColor = kiln::capi::ToColor(c.unselected_icon_color);
-    v.unselectedTextColor = kiln::capi::ToColor(c.unselected_text_color);
-    v.disabledIconColor = kiln::capi::ToColor(c.disabled_icon_color);
-    v.disabledTextColor = kiln::capi::ToColor(c.disabled_text_color);
-    return v;
-}
-void FromCpp(const kiln::material3::NavigationItemColors& v, kiln_m3_navigation_item_colors* out, bool defaults) {
-    (void)v; (void)defaults;
-    if (!out) return;
-    kiln_m3_navigation_item_colors c{};
-    c.size = sizeof(c);
-    c.selected_icon_color = kiln::capi::FromColor(v.selectedIconColor);
-    c.selected_text_color_top_icon_position = kiln::capi::FromColor(v.selectedTextColorTopIconPosition);
-    c.selected_text_color_start_icon_position = kiln::capi::FromColor(v.selectedTextColorStartIconPosition);
-    c.selected_indicator_color = kiln::capi::FromColor(v.selectedIndicatorColor);
-    c.unselected_icon_color = kiln::capi::FromColor(v.unselectedIconColor);
-    c.unselected_text_color = kiln::capi::FromColor(v.unselectedTextColor);
-    c.disabled_icon_color = kiln::capi::FromColor(v.disabledIconColor);
-    c.disabled_text_color = kiln::capi::FromColor(v.disabledTextColor);
-    if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_navigation_item_colors to write into needs kiln_m3_navigation_item_colors_init first");
-    const size_t n = std::min(out->size, sizeof(c));
-    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
-    out->size = n;
-}
-const kiln_m3_navigation_item_colors* FromCppTransient(const kiln::material3::NavigationItemColors& v) {
-    auto* c = kiln::capi::NewTransient<kiln_m3_navigation_item_colors>();
     c->size = sizeof(*c);
     FromCpp(v, c);
     return c;
@@ -7805,7 +7876,7 @@ void FromCpp(const kiln::text::FontVariation::Settings& v, kiln_font_variation_s
     if (!out) return;
     kiln_font_variation_settings c{};
     c.size = sizeof(c);
-    if (!defaults && !v.settings.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font_variation_setting>>(); for (const auto& x : v.settings) { kiln_font_variation_setting t58{}; t58.size = sizeof(t58); FromCpp(x, &t58); l->push_back(t58); } c.settings = l->data(); c.settings_count = l->size(); }
+    if (!defaults && !v.settings.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font_variation_setting>>(); for (const auto& x : v.settings) { kiln_font_variation_setting t59{}; t59.size = sizeof(t59); FromCpp(x, &t59); l->push_back(t59); } c.settings = l->data(); c.settings_count = l->size(); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_variation_settings to write into needs kiln_font_variation_settings_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -7875,7 +7946,7 @@ void FromCpp(const kiln::text::FontFamily& v, kiln_font_family* out, bool defaul
     c.size = sizeof(c);
     c.kind = kiln_font_family_kind(v.kind);
     if (!defaults) { c.name = kiln::capi::TransientString(std::string(v.name)); }
-    if (!defaults && !v.fonts.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font>>(); for (const auto& x : v.fonts) { kiln_font t59{}; t59.size = sizeof(t59); FromCpp(x, &t59); l->push_back(t59); } c.fonts = l->data(); c.fonts_count = l->size(); }
+    if (!defaults && !v.fonts.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font>>(); for (const auto& x : v.fonts) { kiln_font t60{}; t60.size = sizeof(t60); FromCpp(x, &t60); l->push_back(t60); } c.fonts = l->data(); c.fonts_count = l->size(); }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_font_family to write into needs kiln_font_family_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -7920,7 +7991,7 @@ void FromCpp(const kiln::material3::TextOptions& v, kiln_m3_text_options* out, b
     c.size = sizeof(c);
     c.color = kiln::capi::FromColor(v.color);
     if (!defaults) c.color_by = Lend_kiln_fn_to_color(v.colorProducer);
-    if (!defaults) { auto h60_owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); auto* h60 = h60_owner ? kiln::capi::NewTransient<kiln_text_auto_size>() : nullptr; if (h60) { h60->ptr = h60_owner.get(); h60->owner = std::move(h60_owner); } c.auto_size = h60; }
+    if (!defaults) { auto h61_owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); auto* h61 = h61_owner ? kiln::capi::NewTransient<kiln_text_auto_size>() : nullptr; if (h61) { h61->ptr = h61_owner.get(); h61->owner = std::move(h61_owner); } c.auto_size = h61; }
     c.font_size = kiln::capi::FromTextUnit(v.fontSize);
     if (!defaults) { c.font_style = ([&]() -> const kiln_font_style* { if (!(v.fontStyle)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_font_style>(); *p = kiln_font_style((*(v.fontStyle))); return p; }()); }
     if (!defaults) { c.font_weight = ([&]() -> const kiln_font_weight* { if (!(v.fontWeight)) return nullptr;  return FromCppTransient((*(v.fontWeight))); }()); }
@@ -8317,7 +8388,7 @@ void FromCpp(const kiln::material3::WideNavigationRailOptions& v, kiln_m3_wide_r
     if (!out) return;
     kiln_m3_wide_rail_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h61_owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); auto* h61 = h61_owner ? kiln::capi::NewTransient<kiln_m3_wide_rail_state>() : nullptr; if (h61) { h61->ptr = h61_owner.get(); h61->owner = std::move(h61_owner); } c.state = h61; }
+    if (!defaults) { auto h62_owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); auto* h62 = h62_owner ? kiln::capi::NewTransient<kiln_m3_wide_rail_state>() : nullptr; if (h62) { h62->ptr = h62_owner.get(); h62->owner = std::move(h62_owner); } c.state = h62; }
     if (!defaults) { c.shape = kiln::capi::TransientShape(v.shape); }
     if (!defaults) { c.colors = ([&]() -> const kiln_m3_wide_rail_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }()); }
     if (!defaults) { c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }()); }
@@ -8386,7 +8457,7 @@ void FromCpp(const kiln::material3::ModalWideNavigationRailOptions& v, kiln_m3_m
     if (!out) return;
     kiln_m3_modal_wide_rail_options c{};
     c.size = sizeof(c);
-    if (!defaults) { auto h62_owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); auto* h62 = h62_owner ? kiln::capi::NewTransient<kiln_m3_wide_rail_state>() : nullptr; if (h62) { h62->ptr = h62_owner.get(); h62->owner = std::move(h62_owner); } c.state = h62; }
+    if (!defaults) { auto h63_owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); auto* h63 = h63_owner ? kiln::capi::NewTransient<kiln_m3_wide_rail_state>() : nullptr; if (h63) { h63->ptr = h63_owner.get(); h63->owner = std::move(h63_owner); } c.state = h63; }
     c.hide_on_collapse = bool(v.hideOnCollapse);
     if (!defaults) { c.collapsed_shape = kiln::capi::TransientShape(v.collapsedShape); }
     if (!defaults) { c.expanded_shape = kiln::capi::TransientShape(v.expandedShape); }
@@ -8853,7 +8924,7 @@ void FromCpp(const kiln::material3::MaterialThemeValues& v, kiln_m3_material_the
     if (!defaults) { c.color_scheme = FromCppTransient(v.colorScheme); }
     if (!defaults) { c.typography = FromCppTransient(v.typography); }
     if (!defaults) { c.shapes = FromCppTransient(v.shapes); }
-    if (!defaults) { auto h63_owner = std::const_pointer_cast<kiln::material3::MotionScheme>(v.motionScheme); auto* h63 = h63_owner ? kiln::capi::NewTransient<kiln_m3_motion_scheme>() : nullptr; if (h63) { h63->ptr = h63_owner.get(); h63->owner = std::move(h63_owner); } c.motion_scheme = h63; }
+    if (!defaults) { auto h64_owner = std::const_pointer_cast<kiln::material3::MotionScheme>(v.motionScheme); auto* h64 = h64_owner ? kiln::capi::NewTransient<kiln_m3_motion_scheme>() : nullptr; if (h64) { h64->ptr = h64_owner.get(); h64->owner = std::move(h64_owner); } c.motion_scheme = h64; }
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_m3_material_theme_values to write into needs kiln_m3_material_theme_values_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -9378,6 +9449,18 @@ KILN_API void kiln_m3_toggle_fab_content_init_sized(kiln_m3_toggle_fab_content* 
     s->size = size;
     KILN_CAPI_TRY { FromCpp(kiln::material3::ToggleFloatingActionButtonScope{}, s, true); } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_navigation_item_colors_init_sized(kiln_m3_navigation_item_colors* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::material3::NavigationItemColors{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_floating_navigation_bar_item_options_init_sized(kiln_m3_floating_navigation_bar_item_options* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::material3::FloatingNavigationBarItemOptions{}, s, true); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_floating_toolbar_colors_init_sized(kiln_m3_floating_toolbar_colors* s, size_t size) {
     if (!s || size < sizeof(size_t)) return;
     std::memset(static_cast<void*>(s), 0, size);
@@ -9726,6 +9809,12 @@ KILN_API void kiln_m3_search_top_app_bar_colors_init_sized(kiln_m3_search_top_ap
     s->size = size;
     KILN_CAPI_TRY { FromCpp(kiln::material3::SearchTopAppBarColors{}, s, true); } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_search_bar_width_init_sized(kiln_m3_search_bar_width* s, size_t size) {
+    if (!s || size < sizeof(size_t)) return;
+    std::memset(static_cast<void*>(s), 0, size);
+    s->size = size;
+    KILN_CAPI_TRY { FromCpp(kiln::material3::SearchBarWidth{}, s, true); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_search_top_app_bar_options_init_sized(kiln_m3_search_top_app_bar_options* s, size_t size) {
     if (!s || size < sizeof(size_t)) return;
     std::memset(static_cast<void*>(s), 0, size);
@@ -9767,12 +9856,6 @@ KILN_API void kiln_m3_short_navigation_bar_options_init_sized(kiln_m3_short_navi
     std::memset(static_cast<void*>(s), 0, size);
     s->size = size;
     KILN_CAPI_TRY { FromCpp(kiln::material3::ShortNavigationBarOptions{}, s, true); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_m3_navigation_item_colors_init_sized(kiln_m3_navigation_item_colors* s, size_t size) {
-    if (!s || size < sizeof(size_t)) return;
-    std::memset(static_cast<void*>(s), 0, size);
-    s->size = size;
-    KILN_CAPI_TRY { FromCpp(kiln::material3::NavigationItemColors{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_short_navigation_bar_item_options_init_sized(kiln_m3_short_navigation_bar_item_options* s, size_t size) {
     if (!s || size < sizeof(size_t)) return;
@@ -13222,6 +13305,38 @@ KILN_API kiln_modifier* kiln_m3_toggle_fab_animate_icon_by(kiln_key key, const k
         return kiln::capi::NewModifier(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API void kiln_m3_floating_navigation_bar_item_colors(kiln_key key, kiln_m3_navigation_item_colors* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FloatingNavigationBarItemDefaults::colors())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FloatingNavigationBarItemDefaults::colors()); });
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_floating_navigation_bar_item_colors_of(kiln_key key, kiln_color selected_icon_color, kiln_color selected_text_color, kiln_color selected_indicator_color, kiln_color unselected_icon_color, kiln_color unselected_text_color, kiln_color disabled_icon_color, kiln_color disabled_text_color, kiln_m3_navigation_item_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(selected_icon_color);
+        auto&& a1 = selected_text_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(selected_text_color)) : [] { using namespace kiln; using namespace kiln::material3::FloatingNavigationBarItemDefaults; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        auto&& a2 = selected_indicator_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(selected_indicator_color)) : [] { using namespace kiln; using namespace kiln::material3::FloatingNavigationBarItemDefaults; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        auto&& a3 = unselected_icon_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(unselected_icon_color)) : [] { using namespace kiln; using namespace kiln::material3::FloatingNavigationBarItemDefaults; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        auto&& a4 = unselected_text_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(unselected_text_color)) : [] { using namespace kiln; using namespace kiln::material3::FloatingNavigationBarItemDefaults; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        auto&& a5 = disabled_icon_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(disabled_icon_color)) : [] { using namespace kiln; using namespace kiln::material3::FloatingNavigationBarItemDefaults; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        auto&& a6 = disabled_text_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(disabled_text_color)) : [] { using namespace kiln; using namespace kiln::material3::FloatingNavigationBarItemDefaults; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FloatingNavigationBarItemDefaults::colors(a0, a1, a2, a3, a4, a5, a6))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FloatingNavigationBarItemDefaults::colors(a0, a1, a2, a3, a4, a5, a6)); });
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_floating_navigation_bar_item(kiln_key key, bool selected, kiln_fn on_click, kiln_fn icon, kiln_fn label, const kiln_modifier* modifier, const kiln_m3_floating_navigation_bar_item_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = selected;
+        auto&& a1 = kiln::capi::Fn(on_click);
+        auto&& a2 = kiln::capi::Fn(icon);
+        auto&& a3 = kiln::capi::Fn(label);
+        auto&& a4 = kiln::capi::ToModifier(modifier);
+        auto&& a5 = ToCpp(options);
+        kiln::capi::InGroup(key, [&] { kiln::material3::FloatingNavigationBarItem(a0, a1, a2, a3, a4, a5); });
+    } KILN_CAPI_CATCH()
+}
 KILN_API kiln_m3_floating_toolbar_state* kiln_m3_remember_floating_toolbar_state(kiln_key key, float initial_offset_limit, float initial_offset, float initial_content_offset) {
     KILN_CAPI_TRY {
         auto&& a0 = initial_offset_limit;
@@ -15382,8 +15497,8 @@ KILN_API kiln_m3_search_bar_behavior* kiln_m3_enter_always_search_bar_behavior(k
     KILN_CAPI_TRY {
         auto&& a0 = (scroll_state ? scroll_state->Shared() : nullptr);
         auto&& a1 = ToCpp_kiln_fn_to_bool(can_scroll);
-        auto&& a2 = (snap_animation_spec ? snap_animation_spec->spec : nullptr);
-        auto&& a3 = (fling_animation_spec ? std::const_pointer_cast<const kiln::anim::DecaySpec>(std::static_pointer_cast<const kiln::anim::DecaySpec>(fling_animation_spec->p)) : std::shared_ptr<const kiln::anim::DecaySpec>{});
+        auto&& a2 = (snap_animation_spec ? std::optional<std::shared_ptr<const kiln::anim::AnimationSpec>>((snap_animation_spec ? snap_animation_spec->spec : nullptr)) : std::nullopt);
+        auto&& a3 = (fling_animation_spec ? std::optional<std::shared_ptr<const kiln::anim::DecaySpec>>((fling_animation_spec ? std::const_pointer_cast<const kiln::anim::DecaySpec>(std::static_pointer_cast<const kiln::anim::DecaySpec>(fling_animation_spec->p)) : std::shared_ptr<const kiln::anim::DecaySpec>{})) : std::nullopt);
         auto&& a4 = reverse_layout;
         std::optional<std::remove_cvref_t<decltype(kiln::material3::SearchBarDefaults::enterAlwaysSearchBarScrollBehavior(a0, a1, a2, a3, a4))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SearchBarDefaults::enterAlwaysSearchBarScrollBehavior(a0, a1, a2, a3, a4)); });
@@ -15391,6 +15506,21 @@ KILN_API kiln_m3_search_bar_behavior* kiln_m3_enter_always_search_bar_behavior(k
         auto* h15 = h15_owner ? kiln::capi::NewTransient<kiln_m3_search_bar_behavior>() : nullptr;
         if (h15) { h15->ptr = h15_owner.get(); h15->owner = std::move(h15_owner); }
         return h15;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_m3_search_bar_behavior* kiln_m3_enter_always_search_bar_for_state(kiln_key key, kiln_scrollable_state* scrollable_state, kiln_m3_search_bar_scroll_state* scroll_state, kiln_fn_to_bool can_scroll, const kiln_anim_spec* snap_animation_spec, kiln_decay_spec* fling_animation_spec) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::foundation::ScrollableState*>(scrollable_state);
+        auto&& a1 = (scroll_state ? scroll_state->Shared() : nullptr);
+        auto&& a2 = ToCpp_kiln_fn_to_bool(can_scroll);
+        auto&& a3 = (snap_animation_spec ? std::optional<std::shared_ptr<const kiln::anim::AnimationSpec>>((snap_animation_spec ? snap_animation_spec->spec : nullptr)) : std::nullopt);
+        auto&& a4 = (fling_animation_spec ? std::optional<std::shared_ptr<const kiln::anim::DecaySpec>>((fling_animation_spec ? std::const_pointer_cast<const kiln::anim::DecaySpec>(std::static_pointer_cast<const kiln::anim::DecaySpec>(fling_animation_spec->p)) : std::shared_ptr<const kiln::anim::DecaySpec>{})) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::SearchBarDefaults::enterAlwaysSearchBarScrollBehavior(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SearchBarDefaults::enterAlwaysSearchBarScrollBehavior(a0, a1, a2, a3, a4)); });
+        auto h16_owner = std::const_pointer_cast<kiln::material3::SearchBarScrollBehavior>(std::move(*r));
+        auto* h16 = h16_owner ? kiln::capi::NewTransient<kiln_m3_search_bar_behavior>() : nullptr;
+        if (h16) { h16->ptr = h16_owner.get(); h16->owner = std::move(h16_owner); }
+        return h16;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_m3_search_bar_default_colors(kiln_key key, kiln_m3_search_bar_colors* out) {
@@ -15450,6 +15580,21 @@ KILN_API void kiln_m3_search_bar(kiln_key key, kiln_m3_search_bar_state* state, 
         auto&& a2 = kiln::capi::ToModifier(modifier);
         auto&& a3 = ToCpp(options);
         kiln::capi::InGroup(key, [&] { kiln::material3::SearchBar(a0, a1, a2, a3); });
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_search_bar_width_bounded(kiln_key key, kiln_m3_search_bar_width* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::SearchBarWidth::Bounded())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SearchBarWidth::Bounded()); });
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_search_bar_width_adaptive(kiln_key key, float max_width, kiln_m3_search_bar_width* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToDp(max_width);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::SearchBarWidth::Adaptive(a0))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SearchBarWidth::Adaptive(a0)); });
+        FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_search_top_app_bar(kiln_key key, kiln_m3_search_bar_state* state, kiln_fn input_field, const kiln_modifier* modifier, const kiln_m3_search_top_app_bar_options* options) {
@@ -17852,8 +17997,8 @@ KILN_API kiln_m3_top_app_bar_state* kiln_m3_top_app_bar_behavior_state(const kil
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->State())>* r = nullptr;
         r = &self->ptr->State();
-        auto* h16 = kiln::capi::HandleTo<kiln_m3_top_app_bar_state>((*r));
-        return h16;
+        auto* h17 = kiln::capi::HandleTo<kiln_m3_top_app_bar_state>((*r));
+        return h17;
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_m3_top_app_bar_behavior_is_pinned(const kiln_m3_top_app_bar_behavior* self) {
@@ -17946,8 +18091,8 @@ KILN_API kiln_m3_bottom_app_bar_state* kiln_m3_bottom_app_bar_behavior_state(con
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->State())>* r = nullptr;
         r = &self->ptr->State();
-        auto* h17 = kiln::capi::HandleTo<kiln_m3_bottom_app_bar_state>((*r));
-        return h17;
+        auto* h18 = kiln::capi::HandleTo<kiln_m3_bottom_app_bar_state>((*r));
+        return h18;
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_m3_bottom_app_bar_behavior_is_pinned(const kiln_m3_bottom_app_bar_behavior* self) {
@@ -18215,10 +18360,10 @@ KILN_API kiln_m3_snackbar_data* kiln_m3_snackbar_host_state_data(const kiln_m3_s
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->CurrentSnackbarData())>> r;
         r.emplace(self->ptr->CurrentSnackbarData());
-        auto h18_owner = std::const_pointer_cast<kiln::material3::SnackbarData>(std::move(*r));
-        auto* h18 = h18_owner ? kiln::capi::NewTransient<kiln_m3_snackbar_data>() : nullptr;
-        if (h18) { h18->ptr = h18_owner.get(); h18->owner = std::move(h18_owner); }
-        return h18;
+        auto h19_owner = std::const_pointer_cast<kiln::material3::SnackbarData>(std::move(*r));
+        auto* h19 = h19_owner ? kiln::capi::NewTransient<kiln_m3_snackbar_data>() : nullptr;
+        if (h19) { h19->ptr = h19_owner.get(); h19->owner = std::move(h19_owner); }
+        return h19;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_m3_snackbar_host_state_show(kiln_m3_snackbar_host_state* self, const char* message, const char* action_label, bool with_dismiss_action, const kiln_m3_snackbar_duration* duration, kiln_m3_fn_snackbar_result done) {
@@ -18387,8 +18532,8 @@ KILN_API kiln_m3_carousel_item_measures* kiln_m3_carousel_item_current_measures(
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->DrawInfo())>* r = nullptr;
         r = &self->ptr->DrawInfo();
-        auto* h19 = kiln::capi::HandleTo<kiln_m3_carousel_item_measures>((*r));
-        return h19;
+        auto* h20 = kiln::capi::HandleTo<kiln_m3_carousel_item_measures>((*r));
+        return h20;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_modifier* kiln_m3_carousel_item_mask_clip(const kiln_m3_carousel_item* self, const kiln_modifier* m, const kiln_shape* shape) {
@@ -18535,10 +18680,10 @@ KILN_API kiln_m3_selectable_dates* kiln_m3_date_picker_state_selectable_dates(co
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetSelectableDates())>> r;
         r.emplace(self->ptr->GetSelectableDates());
-        auto h20_owner = std::const_pointer_cast<kiln::material3::SelectableDates>(std::move(*r));
-        auto* h20 = h20_owner ? kiln::capi::NewTransient<kiln_m3_selectable_dates>() : nullptr;
-        if (h20) { h20->ptr = h20_owner.get(); h20->owner = std::move(h20_owner); }
-        return h20;
+        auto h21_owner = std::const_pointer_cast<kiln::material3::SelectableDates>(std::move(*r));
+        auto* h21 = h21_owner ? kiln::capi::NewTransient<kiln_m3_selectable_dates>() : nullptr;
+        if (h21) { h21->ptr = h21_owner.get(); h21->owner = std::move(h21_owner); }
+        return h21;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_m3_date_picker_state_set_selectable(kiln_m3_date_picker_state* self, kiln_m3_selectable_dates* s) {
@@ -18623,10 +18768,10 @@ KILN_API kiln_m3_selectable_dates* kiln_m3_date_range_picker_state_selectable_da
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->GetSelectableDates())>> r;
         r.emplace(self->ptr->GetSelectableDates());
-        auto h21_owner = std::const_pointer_cast<kiln::material3::SelectableDates>(std::move(*r));
-        auto* h21 = h21_owner ? kiln::capi::NewTransient<kiln_m3_selectable_dates>() : nullptr;
-        if (h21) { h21->ptr = h21_owner.get(); h21->owner = std::move(h21_owner); }
-        return h21;
+        auto h22_owner = std::const_pointer_cast<kiln::material3::SelectableDates>(std::move(*r));
+        auto* h22 = h22_owner ? kiln::capi::NewTransient<kiln_m3_selectable_dates>() : nullptr;
+        if (h22) { h22->ptr = h22_owner.get(); h22->owner = std::move(h22_owner); }
+        return h22;
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_m3_date_range_picker_state_set_selectable(kiln_m3_date_range_picker_state* self, kiln_m3_selectable_dates* s) {
@@ -18739,8 +18884,8 @@ KILN_API kiln_m3_floating_toolbar_state* kiln_m3_floating_toolbar_behavior_state
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->State())>* r = nullptr;
         r = &self->ptr->State();
-        auto* h22 = kiln::capi::HandleTo<kiln_m3_floating_toolbar_state>((*r));
-        return h22;
+        auto* h23 = kiln::capi::HandleTo<kiln_m3_floating_toolbar_state>((*r));
+        return h23;
     } KILN_CAPI_CATCH({})
 }
 KILN_API const kiln_anim_spec* kiln_m3_floating_toolbar_behavior_snap_spec(const kiln_m3_floating_toolbar_behavior* self) {
@@ -19118,6 +19263,14 @@ KILN_API void kiln_m3_search_bar_scroll_state_set_scrolled(kiln_m3_search_bar_sc
         self->ptr->SetContentOffset(a0);
     } KILN_CAPI_CATCH()
 }
+KILN_API float kiln_m3_search_bar_scroll_state_overlapped(const kiln_m3_search_bar_scroll_state* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->OverlappedFraction())>> r;
+        r.emplace(self->ptr->OverlappedFraction());
+        return float(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API float kiln_m3_search_bar_state_progress(const kiln_m3_search_bar_state* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -19208,10 +19361,10 @@ KILN_API kiln_m3_search_bar_scroll_state* kiln_m3_search_bar_behavior_scroll_sta
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->ScrollState())>> r;
         r.emplace(self->ptr->ScrollState());
-        auto h23_owner = std::const_pointer_cast<kiln::material3::SearchBarScrollState>(std::move(*r));
-        auto* h23 = h23_owner ? kiln::capi::NewTransient<kiln_m3_search_bar_scroll_state>() : nullptr;
-        if (h23) { h23->ptr = h23_owner.get(); h23->owner = std::move(h23_owner); }
-        return h23;
+        auto h24_owner = std::const_pointer_cast<kiln::material3::SearchBarScrollState>(std::move(*r));
+        auto* h24 = h24_owner ? kiln::capi::NewTransient<kiln_m3_search_bar_scroll_state>() : nullptr;
+        if (h24) { h24->ptr = h24_owner.get(); h24->owner = std::move(h24_owner); }
+        return h24;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_nested_scroll_connection* kiln_m3_search_bar_behavior_connection(const kiln_m3_search_bar_behavior* self) {

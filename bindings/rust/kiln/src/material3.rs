@@ -629,6 +629,7 @@ pub trait SearchBarScrollStateMethods: Copy {
     fn set_offset_limit(self, limit: impl Num);
     fn scrolled(self) -> f32;
     fn set_scrolled(self, offset: impl Num);
+    fn overlapped(self) -> f32;
 }
 impl SearchBarScrollStateMethods for *mut sys::kiln_m3_search_bar_scroll_state {
     fn get_offset(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_state_offset(self) } }
@@ -637,6 +638,7 @@ impl SearchBarScrollStateMethods for *mut sys::kiln_m3_search_bar_scroll_state {
     fn set_offset_limit(self, limit: impl Num) { unsafe { sys::kiln_m3_search_bar_scroll_state_set_offset_limit(self, limit.num()) } }
     fn scrolled(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_state_scrolled(self) } }
     fn set_scrolled(self, offset: impl Num) { unsafe { sys::kiln_m3_search_bar_scroll_state_set_scrolled(self, offset.num()) } }
+    fn overlapped(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_state_overlapped(self) } }
 }
 /// What a `*mut sys::kiln_m3_search_bar_state` can do.
 pub trait SearchBarStateMethods: Copy {
@@ -2325,6 +2327,18 @@ impl ToggleFab {
 #[track_caller] pub fn toggle_fab_animate_icon(modifier: Modifier, checked_progress: impl Num) -> crate::Modifier { crate::Modifier::of(unsafe { sys::kiln_m3_toggle_fab_animate_icon(crate::here(), modifier.0, checked_progress.num(), Default::default(), Default::default()) }) }
 #[track_caller] pub fn toggle_fab_animate_icon_by_with(modifier: Modifier, progress: impl IntoCallback<sys::kiln_fn_to_float>, color: impl IntoCallback<sys::kiln_m3_fn_float_to_color>, size: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> crate::Modifier { crate::Modifier::of(unsafe { sys::kiln_m3_toggle_fab_animate_icon_by(crate::here(), modifier.0, progress.into_callback(), color.into_callback(), size.into_callback()) }) }
 #[track_caller] pub fn toggle_fab_animate_icon_by(modifier: Modifier, progress: impl IntoCallback<sys::kiln_fn_to_float>) -> crate::Modifier { crate::Modifier::of(unsafe { sys::kiln_m3_toggle_fab_animate_icon_by(crate::here(), modifier.0, progress.into_callback(), Default::default(), Default::default()) }) }
+#[track_caller] pub fn floating_navigation_bar_item_colors() -> sys::kiln_m3_navigation_item_colors { let mut out: sys::kiln_m3_navigation_item_colors = init(sys::kiln_m3_navigation_item_colors_init); unsafe { sys::kiln_m3_floating_navigation_bar_item_colors(crate::here(), &mut out) }; out }
+#[track_caller] pub fn floating_navigation_bar_item_colors_of_with(selected_icon_color: sys::kiln_color, selected_text_color: sys::kiln_color, selected_indicator_color: sys::kiln_color, unselected_icon_color: sys::kiln_color, unselected_text_color: sys::kiln_color, disabled_icon_color: sys::kiln_color, disabled_text_color: sys::kiln_color) -> sys::kiln_m3_navigation_item_colors { let mut out: sys::kiln_m3_navigation_item_colors = init(sys::kiln_m3_navigation_item_colors_init); unsafe { sys::kiln_m3_floating_navigation_bar_item_colors_of(crate::here(), selected_icon_color, selected_text_color, selected_indicator_color, unselected_icon_color, unselected_text_color, disabled_icon_color, disabled_text_color, &mut out) }; out }
+#[track_caller] pub fn floating_navigation_bar_item_colors_of(selected_icon_color: sys::kiln_color) -> sys::kiln_m3_navigation_item_colors { let mut out: sys::kiln_m3_navigation_item_colors = init(sys::kiln_m3_navigation_item_colors_init); unsafe { sys::kiln_m3_floating_navigation_bar_item_colors_of(crate::here(), selected_icon_color, Default::default(), Default::default(), Default::default(), Default::default(), Default::default(), Default::default(), &mut out) }; out }
+element! { FloatingNavigationBarItem floating_navigation_bar_item(selected: bool, icon: impl IntoCallback<sys::kiln_fn>, label: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_fn = icon.into_callback(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_floating_navigation_bar_item_options = init(sys::kiln_m3_floating_navigation_bar_item_options_init) }
+    |s| sys::kiln_m3_floating_navigation_bar_item(s.key, s.selected, s.on_click, s.icon, s.label, s.modifier.raw(), &s.options) }
+impl FloatingNavigationBarItem {
+    pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
+    pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
+    pub fn icon_position(mut self, v: impl Into<sys::kiln_m3_navigation_item_icon_position>) -> Self { self.options.icon_position = v.into(); self }
+    pub fn colors(mut self, v: sys::kiln_m3_navigation_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
+}
 #[track_caller] pub fn remember_floating_toolbar_state_with(initial_offset_limit: impl Num, initial_offset: impl Num, initial_content_offset: impl Num) -> *mut sys::kiln_m3_floating_toolbar_state { unsafe { sys::kiln_m3_remember_floating_toolbar_state(crate::here(), initial_offset_limit.num(), initial_offset.num(), initial_content_offset.num()) } }
 #[track_caller] pub fn remember_floating_toolbar_state(initial_offset_limit: impl Num) -> *mut sys::kiln_m3_floating_toolbar_state { unsafe { sys::kiln_m3_remember_floating_toolbar_state(crate::here(), initial_offset_limit.num(), 0.0, 0.0) } }
 #[track_caller] pub fn floating_toolbar_container_shape() -> *const sys::kiln_shape { unsafe { sys::kiln_m3_floating_toolbar_container_shape(crate::here()) } }
@@ -3209,6 +3223,8 @@ impl ScrollField {
 #[track_caller] pub fn search_bar_full_screen_window_insets() -> *const sys::kiln_window_insets { unsafe { sys::kiln_m3_search_bar_full_screen_window_insets(crate::here()) } }
 #[track_caller] pub fn enter_always_search_bar_behavior_with(scroll_state: *mut sys::kiln_m3_search_bar_scroll_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: impl crate::Handle<sys::kiln_anim_spec>, fling_animation_spec: impl crate::Handle<sys::kiln_decay_spec>, reverse_layout: bool) -> *mut sys::kiln_m3_search_bar_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_m3_enter_always_search_bar_behavior(crate::here(), scroll_state, can_scroll.into_callback(), snap_animation_spec.hold(&mut keep), fling_animation_spec.hold(&mut keep), reverse_layout) } }
 #[track_caller] pub fn enter_always_search_bar_behavior() -> *mut sys::kiln_m3_search_bar_behavior { unsafe { sys::kiln_m3_enter_always_search_bar_behavior(crate::here(), null_mut(), Default::default(), null(), null_mut(), false) } }
+#[track_caller] pub fn enter_always_search_bar_for_state_with(scrollable_state: impl crate::Handle<sys::kiln_scrollable_state>, scroll_state: *mut sys::kiln_m3_search_bar_scroll_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: impl crate::Handle<sys::kiln_anim_spec>, fling_animation_spec: impl crate::Handle<sys::kiln_decay_spec>) -> *mut sys::kiln_m3_search_bar_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_m3_enter_always_search_bar_for_state(crate::here(), scrollable_state.hold(&mut keep), scroll_state, can_scroll.into_callback(), snap_animation_spec.hold(&mut keep), fling_animation_spec.hold(&mut keep)) } }
+#[track_caller] pub fn enter_always_search_bar_for_state(scrollable_state: impl crate::Handle<sys::kiln_scrollable_state>) -> *mut sys::kiln_m3_search_bar_behavior { let mut keep = Keep::default(); unsafe { sys::kiln_m3_enter_always_search_bar_for_state(crate::here(), scrollable_state.hold(&mut keep), null_mut(), Default::default(), null(), null_mut()) } }
 #[track_caller] pub fn search_bar_default_colors() -> sys::kiln_m3_search_bar_colors { let mut out: sys::kiln_m3_search_bar_colors = init(sys::kiln_m3_search_bar_colors_init); unsafe { sys::kiln_m3_search_bar_default_colors(crate::here(), &mut out) }; out }
 #[track_caller] pub fn search_bar_contained_colors(state: *mut sys::kiln_m3_search_bar_state) -> sys::kiln_m3_search_bar_colors { let mut out: sys::kiln_m3_search_bar_colors = init(sys::kiln_m3_search_bar_colors_init); unsafe { sys::kiln_m3_search_bar_contained_colors(crate::here(), state, &mut out) }; out }
 #[track_caller] pub fn search_top_app_bar_default_colors() -> sys::kiln_m3_search_top_app_bar_colors { let mut out: sys::kiln_m3_search_top_app_bar_colors = init(sys::kiln_m3_search_top_app_bar_colors_init); unsafe { sys::kiln_m3_search_top_app_bar_default_colors(crate::here(), &mut out) }; out }
@@ -3266,6 +3282,9 @@ impl SearchBar {
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
 }
+#[track_caller] pub fn search_bar_width_bounded() -> sys::kiln_m3_search_bar_width { let mut out: sys::kiln_m3_search_bar_width = init(sys::kiln_m3_search_bar_width_init); unsafe { sys::kiln_m3_search_bar_width_bounded(crate::here(), &mut out) }; out }
+#[track_caller] pub fn search_bar_width_adaptive_with(max_width: impl Num) -> sys::kiln_m3_search_bar_width { let mut out: sys::kiln_m3_search_bar_width = init(sys::kiln_m3_search_bar_width_init); unsafe { sys::kiln_m3_search_bar_width_adaptive(crate::here(), max_width.num(), &mut out) }; out }
+#[track_caller] pub fn search_bar_width_adaptive() -> sys::kiln_m3_search_bar_width { let mut out: sys::kiln_m3_search_bar_width = init(sys::kiln_m3_search_bar_width_init); unsafe { sys::kiln_m3_search_bar_width_adaptive(crate::here(), f32::NAN, &mut out) }; out }
 element! { SearchTopAppBar search_top_app_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_search_top_app_bar_options = init(sys::kiln_m3_search_top_app_bar_options_init) }
     |s| sys::kiln_m3_search_top_app_bar(s.key, s.state, s.input_field, s.modifier.raw(), &s.options) }
 impl SearchTopAppBar {
@@ -3278,6 +3297,8 @@ impl SearchTopAppBar {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_search_bar_behavior) -> Self { self.options.scroll_behavior = v; self }
+    pub fn search_bar_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.search_bar_horizontal_alignment = v.num(); self }
+    pub fn search_bar_width(mut self, v: sys::kiln_m3_search_bar_width) -> Self { self.options.search_bar_width = self.keep.put(v); self }
 }
 element! { TopSearchBar top_search_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_search_bar_options = init(sys::kiln_m3_search_bar_options_init), window_insets: *const sys::kiln_window_insets = null(), scroll_behavior: *mut sys::kiln_m3_search_bar_behavior = null_mut() }
     |s| sys::kiln_m3_top_search_bar(s.key, s.state, s.input_field, s.modifier.raw(), &s.options, s.window_insets, s.scroll_behavior) }

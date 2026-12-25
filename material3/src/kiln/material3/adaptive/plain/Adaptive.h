@@ -306,7 +306,7 @@ namespace kiln::material3::adaptive::plain {
         bool dragHandle = false;                               // between them
         std::optional<foundation::SizeTransform> sizeTransform;             // how the space goes from one screen's size to the other's
         bool sharedScreens = false;                            // a screen moves from one place to another, it does not fade
-        std::optional<EnterTransition> enter, popEnter, gestureEnter;       // a cross fade; a gesture makes the screen smaller
+        std::optional<EnterTransition> enter, popEnter, gestureEnter;       // slides a little and fades; a gesture makes the screen smaller
         std::optional<ExitTransition> exit, popExit, gestureExit;
         kiln::Function<void()> onBack;                         // instead of BackStack's Pop
         kiln::Function<void(const std::string& id)> onRemoved; // a screen that is gone for good

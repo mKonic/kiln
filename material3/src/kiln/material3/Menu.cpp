@@ -4,6 +4,7 @@
 #include "kiln/foundation/Animate.h"
 #include "kiln/foundation/AnimatedVisibility.h"
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Hover.h"
 #include "kiln/foundation/Semantics.h"
@@ -142,7 +143,11 @@ namespace kiln::material3 {
                 const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
                 const anim::SpecPtr expandAndShrinkSpec = Value(MotionSchemeKeyTokens::FastSpatial), fadeSpec = Value(MotionSchemeKeyTokens::FastEffects),
                                     morphSpec = Value(MotionSchemeKeyTokens::FastSpatial), colorSpec = Value(MotionSchemeKeyTokens::FastEffects);
-                const Color container = AnimateColorAsState(colors.container, colorSpec);
+                // Read while drawing: the selection's colour change composes nothing.
+                const auto* container = &AnimateValueAsStateRef<Color>(colors.container, foundation::converters::Color(), colorSpec);
+                const Dp absoluteElevation = c.Read(LocalAbsoluteTonalElevation);
+                const bool tonalElevationEnabled = c.Read(LocalTonalElevationEnabled);
+                const ColorScheme scheme = MaterialTheme::colorScheme();
                 const ShapePtr itemShape = ItemShapeByInteraction(shapes.shape && shapes.selectedShape ? shapes : MenuDefaults::itemShapes(shapes.shape, shapes.selectedShape), selected.value_or(false), morphSpec);
                 const bool hasLeadingIcon = bool(o.leadingIcon) || bool(o.selectedLeadingIcon);
                 const bool hasTrailingContent = bool(o.trailingContent);
@@ -150,16 +155,21 @@ namespace kiln::material3 {
                 if (dynamic_cast<const MenuArrangementPolicy*>(arrangement.policy.get()))
                     arrangement = ItemHorizontalArrangement(hasLeadingIcon, hasTrailingContent);
                 const PaddingValues contentPadding = o.contentPadding ? *o.contentPadding : MenuDefaults::DropdownMenuSelectableItemContentPadding();
-                (void)c;
 
                 SurfaceOptions surface;
-                surface.shape = itemShape;
-                surface.color = container;
+                surface.shape = itemShape;   // clips the background below
+                surface.color = Color::Transparent();
+                surface.contentColor = ContentColorFor(colors.container);
                 const Modifier m = Padding(FillMax(modifier, Axis::Horizontal),
                                            o.supportingText ? DropdownMenuSelectableItemWithSupportTextPadding : DropdownMenuSelectableItemPadding);
                 auto body = [=] {
                     ProvideTextStyle(MaterialTheme::typography().labelLarge, [=] {
-                        const Modifier row = Padding(SizeIn({}, DropdownMenuItemDefaultMinWidth, SegmentedMenuTokens::Item, DropdownMenuItemDefaultMaxWidth,
+                        const Modifier background = foundation::DrawBehind({}, [=](ui::DrawScope& s) {
+                            const Color raw = container->Value();
+                            if (raw == Color::Unspecified()) return;
+                            s.DrawRect(raw == scheme.surface && tonalElevationEnabled ? SurfaceColorAtElevation(scheme, absoluteElevation) : raw, {}, s.GetSize());
+                        });
+                        const Modifier row = Padding(SizeIn(background, DropdownMenuItemDefaultMinWidth, SegmentedMenuTokens::Item, DropdownMenuItemDefaultMaxWidth,
                                                             Dp::Unspecified()),
                                                      contentPadding);
                         Row(row, arrangement, AlignmentV::CenterVertically(), [=] {

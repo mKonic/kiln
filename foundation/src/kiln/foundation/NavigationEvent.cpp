@@ -30,8 +30,8 @@ namespace kiln::foundation::detail {
     }
 
     void NavigationEventHandlerImpl(void* stateId, kiln::Function<void(NavigationEventTransitionState)> onTransition, bool& registered,
-                                    bool isBackEnabled, kiln::Function<void()> onBackCancelled, kiln::Function<void()> onBackCompleted,
-                                    rt::Key key) {
+                                    bool isForwardEnabled, bool isBackEnabled, kiln::Function<void()> onBackCancelled,
+                                    kiln::Function<void()> onBackCompleted, kiln::Function<std::optional<std::string>()> title, rt::Key key) {
         auto& c = rt::Composition::Here();
         ui::BackDispatcher* d = c.Read(LocalBackDispatcher);
         auto& h = c.Remember<std::shared_ptr<Handler>>([] { auto p = std::make_shared<Handler>(); p->enabled = false; return p; },
@@ -45,12 +45,14 @@ namespace kiln::foundation::detail {
             d->Add(keep.get());
             return [d, keep, reg] { d->Remove(keep.get()); *reg = false; };
         }, key);
-        c.SideEffect([d, raw, isBackEnabled, onTransition = std::move(onTransition), onBackCancelled = std::move(onBackCancelled),
+        c.SideEffect([d, raw, isForwardEnabled, isBackEnabled, title = std::move(title), onTransition = std::move(onTransition), onBackCancelled = std::move(onBackCancelled),
                       onBackCompleted = std::move(onBackCompleted)] {
             raw->onTransition = onTransition;
             raw->onCancelled = onBackCancelled;
             raw->onCompleted = onBackCompleted;
             raw->enabled = isBackEnabled;
+            raw->forwardEnabled = isForwardEnabled;
+            raw->title = title();   // the state took its new infos in the side effect before
             d->EnabledChanged();
         });
     }

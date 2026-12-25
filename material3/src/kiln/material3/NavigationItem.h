@@ -65,6 +65,11 @@ namespace kiln::material3 {
         };
         void NavigationItem(const NavigationItemParams& params);
 
+        // The indicator is around the whole item, icon and label, and fills its minimum size. The
+        // icon or the label may be missing. Uses indicatorToLabelVerticalPadding as the space between
+        // icon and label (Top); indicatorWidth is not used.
+        void FullIndicatorNavigationItem(const NavigationItemParams& params, ui::Dp minWidth = ui::Dp::Unspecified(), ui::Dp minHeight = ui::Dp::Unspecified());
+
         struct AnimatedNavigationItemParams {
             bool selected = false;
             kiln::Function<void()> onClick, icon;

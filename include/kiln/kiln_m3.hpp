@@ -409,6 +409,7 @@ namespace kpp::m3 {
         void set_offset_limit(float limit) const;
         float scrolled() const;
         void set_scrolled(float offset) const;
+        float overlapped() const;
     private:
         kiln_m3_search_bar_scroll_state* m_H;
     };
@@ -802,6 +803,7 @@ namespace kpp::m3 {
     inline void SearchBarScrollState::set_offset_limit(float limit) const { kiln_m3_search_bar_scroll_state_set_offset_limit(m_H, limit); }
     inline float SearchBarScrollState::scrolled() const { return kiln_m3_search_bar_scroll_state_scrolled(m_H); }
     inline void SearchBarScrollState::set_scrolled(float offset) const { kiln_m3_search_bar_scroll_state_set_scrolled(m_H, offset); }
+    inline float SearchBarScrollState::overlapped() const { return kiln_m3_search_bar_scroll_state_overlapped(m_H); }
     inline float SearchBarState::progress() const { return kiln_m3_search_bar_state_progress(m_H); }
     inline bool SearchBarState::is_animating() const { return kiln_m3_search_bar_state_is_animating(m_H); }
     inline kiln_m3_search_bar_value SearchBarState::target_value() const { return kiln_m3_search_bar_state_target_value(m_H); }
@@ -2518,6 +2520,22 @@ namespace kpp::m3 {
         kiln_m3_toggle_fab_options m_options;
         kiln_m3_fn_toggle_fab_content m_content{};
     };
+    template<int = 0> class FloatingNavigationBarItem : public kpp::Element<FloatingNavigationBarItem<>> {
+    public:
+        FloatingNavigationBarItem(bool selected, kpp::Callback<kiln_fn> icon, kpp::Callback<kiln_fn> label, const kpp::Key& key) : kpp::Element<FloatingNavigationBarItem<>>(key) { m_selected = selected; m_icon = icon.release(); m_label = label.release(); kiln_m3_floating_navigation_bar_item_options_init(&m_options); }
+        ~FloatingNavigationBarItem() { kiln_m3_floating_navigation_bar_item(this->m_Key, m_selected, m_on_click, m_icon, m_label, this->m_M, &m_options); }
+        FloatingNavigationBarItem& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
+        FloatingNavigationBarItem& enabled(bool v) { m_options.enabled = v; return *this; }
+        FloatingNavigationBarItem& icon_position(kiln_m3_navigation_item_icon_position v) { m_options.icon_position = v; return *this; }
+        FloatingNavigationBarItem& colors(kiln_m3_navigation_item_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
+        FloatingNavigationBarItem& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
+    private:
+        bool m_selected;
+        kiln_fn m_on_click{};
+        kiln_fn m_icon;
+        kiln_fn m_label;
+        kiln_m3_floating_navigation_bar_item_options m_options;
+    };
     template<int = 0> class FloatingToolbarVibrantFab : public kpp::Element<FloatingToolbarVibrantFab<>> {
     public:
         explicit FloatingToolbarVibrantFab(const kpp::Key& key) : kpp::Element<FloatingToolbarVibrantFab<>>(key) { kiln_m3_fab_options_init(&m_options); }
@@ -3567,6 +3585,8 @@ namespace kpp::m3 {
         SearchTopAppBar& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
         SearchTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
         SearchTopAppBar& scroll_behavior(kiln_m3_search_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
+        SearchTopAppBar& search_bar_horizontal_alignment(float v) { m_options.search_bar_horizontal_alignment = v; return *this; }
+        SearchTopAppBar& search_bar_width(kiln_m3_search_bar_width v) { m_options.search_bar_width = this->m_Keep.put(v); return *this; }
     private:
         kiln_m3_search_bar_state* m_state;
         kiln_fn m_input_field;
@@ -4785,6 +4805,7 @@ namespace kpp::m3 {
     template<int = 0> elements::FabMenu<> fab_menu(bool expanded, kpp::Callback<kiln_fn> button, float horizontal_alignment, kpp::Key key = {}) { return elements::FabMenu<>(expanded, std::move(button), horizontal_alignment, key); }
     template<int = 0> elements::FabMenuItem<> fab_menu_item(kpp::Callback<kiln_fn> text, kpp::Callback<kiln_fn> icon, kpp::Key key = {}) { return elements::FabMenuItem<>(std::move(text), std::move(icon), key); }
     template<int = 0> elements::ToggleFab<> toggle_fab(bool checked, kpp::Key key = {}) { return elements::ToggleFab<>(checked, key); }
+    template<int = 0> elements::FloatingNavigationBarItem<> floating_navigation_bar_item(bool selected, kpp::Callback<kiln_fn> icon, kpp::Callback<kiln_fn> label, kpp::Key key = {}) { return elements::FloatingNavigationBarItem<>(selected, std::move(icon), std::move(label), key); }
     template<int = 0> elements::FloatingToolbarVibrantFab<> floating_toolbar_vibrant_fab(kpp::Key key = {}) { return elements::FloatingToolbarVibrantFab<>(key); }
     template<int = 0> elements::FloatingToolbarStandardFab<> floating_toolbar_standard_fab(kpp::Key key = {}) { return elements::FloatingToolbarStandardFab<>(key); }
     template<int = 0> elements::HorizontalFloatingToolbar<> horizontal_floating_toolbar(bool expanded, kpp::Key key = {}) { return elements::HorizontalFloatingToolbar<>(expanded, key); }
@@ -5209,6 +5230,8 @@ namespace kpp::m3 {
     inline kiln_m3_fn_float_to_dp toggle_fab_icon_size_large(kpp::Key key = {}) { return kiln_m3_toggle_fab_icon_size_large(key); }
     inline kpp::Modifier toggle_fab_animate_icon(kpp::Modifier modifier, float checked_progress, kpp::Callback<kiln_m3_fn_float_to_color> color = {}, kpp::Callback<kiln_m3_fn_float_to_dp> size = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_toggle_fab_animate_icon(key, modifier, checked_progress, color.release(), size.release()))); }
     inline kpp::Modifier toggle_fab_animate_icon_by(kpp::Modifier modifier = {}, kpp::Callback<kiln_fn_to_float> progress = {}, kpp::Callback<kiln_m3_fn_float_to_color> color = {}, kpp::Callback<kiln_m3_fn_float_to_dp> size = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_toggle_fab_animate_icon_by(key, modifier, progress.release(), color.release(), size.release()))); }
+    inline kiln_m3_navigation_item_colors floating_navigation_bar_item_colors(kpp::Key key = {}) { kiln_m3_navigation_item_colors o; kiln_m3_navigation_item_colors_init(&o); kiln_m3_floating_navigation_bar_item_colors(key, &o); return o; }
+    inline kiln_m3_navigation_item_colors floating_navigation_bar_item_colors_of(kiln_color selected_icon_color = {}, kiln_color selected_text_color = {}, kiln_color selected_indicator_color = {}, kiln_color unselected_icon_color = {}, kiln_color unselected_text_color = {}, kiln_color disabled_icon_color = {}, kiln_color disabled_text_color = {}, kpp::Key key = {}) { kiln_m3_navigation_item_colors o; kiln_m3_navigation_item_colors_init(&o); kiln_m3_floating_navigation_bar_item_colors_of(key, selected_icon_color, selected_text_color, selected_indicator_color, unselected_icon_color, unselected_text_color, disabled_icon_color, disabled_text_color, &o); return o; }
     inline FloatingToolbarState remember_floating_toolbar_state(float initial_offset_limit, float initial_offset, float initial_content_offset, kpp::Key key = {}) { return FloatingToolbarState(kiln_m3_remember_floating_toolbar_state(key, initial_offset_limit, initial_offset, initial_content_offset)); }
     inline const kiln_shape* floating_toolbar_container_shape(kpp::Key key = {}) { return kiln_m3_floating_toolbar_container_shape(key); }
     inline const kiln_anim_spec* floating_toolbar_animation_spec(kpp::Key key = {}) { return kiln_m3_floating_toolbar_animation_spec(key); }
@@ -5410,10 +5433,13 @@ namespace kpp::m3 {
     inline const kiln_window_insets* search_bar_window_insets(kpp::Key key = {}) { return kiln_m3_search_bar_window_insets(key); }
     inline const kiln_window_insets* search_bar_full_screen_window_insets(kpp::Key key = {}) { return kiln_m3_search_bar_full_screen_window_insets(key); }
     inline SearchBarBehavior enter_always_search_bar_behavior(SearchBarScrollState scroll_state, kpp::Callback<kiln_fn_to_bool> can_scroll, const kiln_anim_spec* snap_animation_spec, kiln_decay_spec* fling_animation_spec, bool reverse_layout, kpp::Key key = {}) { return SearchBarBehavior(kiln_m3_enter_always_search_bar_behavior(key, scroll_state, can_scroll.release(), snap_animation_spec, fling_animation_spec, reverse_layout)); }
+    inline SearchBarBehavior enter_always_search_bar_for_state(kiln_scrollable_state* scrollable_state, SearchBarScrollState scroll_state, kpp::Callback<kiln_fn_to_bool> can_scroll = {}, const kiln_anim_spec* snap_animation_spec = {}, kiln_decay_spec* fling_animation_spec = {}, kpp::Key key = {}) { return SearchBarBehavior(kiln_m3_enter_always_search_bar_for_state(key, scrollable_state, scroll_state, can_scroll.release(), snap_animation_spec, fling_animation_spec)); }
     inline kiln_m3_search_bar_colors search_bar_default_colors(kpp::Key key = {}) { kiln_m3_search_bar_colors o; kiln_m3_search_bar_colors_init(&o); kiln_m3_search_bar_default_colors(key, &o); return o; }
     inline kiln_m3_search_bar_colors search_bar_contained_colors(SearchBarState state, kpp::Key key = {}) { kiln_m3_search_bar_colors o; kiln_m3_search_bar_colors_init(&o); kiln_m3_search_bar_contained_colors(key, state, &o); return o; }
     inline kiln_m3_search_top_app_bar_colors search_top_app_bar_default_colors(kpp::Key key = {}) { kiln_m3_search_top_app_bar_colors o; kiln_m3_search_top_app_bar_colors_init(&o); kiln_m3_search_top_app_bar_default_colors(key, &o); return o; }
     inline kiln_m3_text_field_colors search_bar_input_field_colors(kpp::Key key = {}) { kiln_m3_text_field_colors o; kiln_m3_text_field_colors_init(&o); kiln_m3_search_bar_input_field_colors(key, &o); return o; }
+    inline kiln_m3_search_bar_width search_bar_width_bounded(kpp::Key key = {}) { kiln_m3_search_bar_width o; kiln_m3_search_bar_width_init(&o); kiln_m3_search_bar_width_bounded(key, &o); return o; }
+    inline kiln_m3_search_bar_width search_bar_width_adaptive(float max_width, kpp::Key key = {}) { kiln_m3_search_bar_width o; kiln_m3_search_bar_width_init(&o); kiln_m3_search_bar_width_adaptive(key, max_width, &o); return o; }
     inline kiln_m3_color_scheme color_scheme_from_seed(kiln_color seed, bool dark, kiln_m3_scheme_variant variant, double contrast_level, kpp::Key key = {}) { kiln_m3_color_scheme o; kiln_m3_color_scheme_init(&o); kiln_m3_color_scheme_from_seed(key, seed, dark, variant, contrast_level, &o); return o; }
     inline kiln_m3_segmented_button_colors segmented_button_default_colors(kpp::Key key = {}) { kiln_m3_segmented_button_colors o; kiln_m3_segmented_button_colors_init(&o); kiln_m3_segmented_button_default_colors(key, &o); return o; }
     inline const kiln_shape* segmented_button_base_shape(kpp::Key key = {}) { return kiln_m3_segmented_button_base_shape(key); }

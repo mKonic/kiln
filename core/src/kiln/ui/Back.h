@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <kiln/Function.h>
 #include <functional>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace kiln::ui {
@@ -30,6 +32,9 @@ namespace kiln::ui {
         virtual void OnBackCancelled() {}
         virtual void OnBack() = 0;   // completed (gesture released, back key or button)
         bool enabled = true;
+        // Takes part for its title alone: a handler of forward navigation, which has no gesture here.
+        bool forwardEnabled = false;
+        std::optional<std::string> title;   // NavigationEventInfo.title of the current destination
     };
 
     class BackDispatcher {
@@ -38,7 +43,7 @@ namespace kiln::ui {
 
         void Add(BackCallback* cb);
         void Remove(BackCallback* cb);
-        // Call after changing a callback's `enabled`.
+        // Call after changing a callback's `enabled` or `title`.
         void EnabledChanged();
         bool HasEnabledCallbacks() const;
 
@@ -51,12 +56,17 @@ namespace kiln::ui {
 
         // Host hook: register/unregister the platform callback.
         kiln::Function<void(bool hasEnabled)> onHasEnabledChanged;
+        // Host hook: the active destination's title, when it has one (the activity's title).
+        kiln::Function<void(const std::string& title)> onTitleChanged;
+        const std::optional<std::string>& Title() const { return m_Title; }
 
     private:
         BackCallback* Top() const;
         std::vector<BackCallback*> m_Callbacks;
         BackCallback* m_InProgress = nullptr;
         bool m_LastReported = false;
+        std::optional<std::string> m_Title;
+        void TitleChanged();
     };
 
 }

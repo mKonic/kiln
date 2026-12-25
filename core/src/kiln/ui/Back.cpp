@@ -25,7 +25,20 @@ namespace kiln::ui {
         return std::any_of(m_Callbacks.begin(), m_Callbacks.end(), [](const BackCallback* c) { return c->enabled; });
     }
 
+    // ComponentActivityInput.onHistoryChanged: no active handler, or one without a title, leaves
+    // the title as it is.
+    void BackDispatcher::TitleChanged() {
+        if (m_Callbacks.empty()) m_Title.reset();   // the next host starts over
+        const BackCallback* active = m_InProgress;
+        for (auto it = m_Callbacks.rbegin(); !active && it != m_Callbacks.rend(); ++it)
+            if ((*it)->enabled || (*it)->forwardEnabled) active = *it;
+        if (!active || !active->title || active->title == m_Title) return;
+        m_Title = active->title;
+        if (onTitleChanged) onTitleChanged(*m_Title);
+    }
+
     void BackDispatcher::EnabledChanged() {
+        TitleChanged();
         const bool has = HasEnabledCallbacks();
         if (has == m_LastReported) return;
         m_LastReported = has;

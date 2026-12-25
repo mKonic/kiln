@@ -86,6 +86,7 @@ namespace kiln::foundation {
     void Pressed(StyleStateScope& scope, const kiln::Function<void()>& block);
     void Hovered(StyleStateScope& scope, const kiln::Function<void()>& block);
     void Focused(StyleStateScope& scope, const kiln::Function<void()>& block);
+    void Dragged(StyleStateScope& scope, const kiln::Function<void()>& block);
     void Selected(StyleStateScope& scope, const kiln::Function<void()>& block);
     void Disabled(StyleStateScope& scope, const kiln::Function<void()>& block);
     void Checked(StyleStateScope& scope, const kiln::Function<void()>& block);

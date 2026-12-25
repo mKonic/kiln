@@ -1683,6 +1683,12 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     /** From native when the first handler becomes enabled or the last one disabled. */
     void setBackEnabled(boolean enabled) { back.setEnabled(enabled); }
 
+    /** From native: the destination shown now has a title (ComponentActivity sets it the same way). */
+    void setActivityTitle(String title) {
+        android.app.Activity activity = KilnPip.activityOf(this);
+        if (activity != null) activity.setTitle(title);
+    }
+
     // ThreadedRenderer's light for this window (elevation shadows): over the display's horizontal
     // centre, raised with the display's size, with the theme's shadow alphas.
     private float lastLightX = Float.NaN, lastLightY = Float.NaN, lastLightZ = Float.NaN;

@@ -11175,6 +11175,13 @@ KILN_API void kiln_image_store_set_memory_limit(int64_t bytes, const char* store
         kiln::foundation::SetImageMemoryLimit(a0, a1);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_image_store_set_background_share(float share, const char* store) {
+    KILN_CAPI_TRY {
+        auto&& a0 = share;
+        auto&& a1 = kiln::capi::ToString(store);
+        kiln::foundation::SetImageMemoryShareInBackground(a0, a1);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_image_store_clear_memory(const char* store) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToString(store);
@@ -16599,6 +16606,13 @@ KILN_API void kiln_style_scope_focused(kiln_style_scope* self, kiln_fn block) {
         self->ptr->Focused(a0);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_style_scope_dragged(kiln_style_scope* self, kiln_fn block) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::Fn(block);
+        self->ptr->Dragged(a0);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_style_scope_selected(kiln_style_scope* self, kiln_fn block) {
     KILN_CAPI_TRY {
         if (!self) return;
@@ -16729,6 +16743,14 @@ KILN_API bool kiln_style_state_is_focused(const kiln_style_state* self) {
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API bool kiln_style_state_is_dragged(const kiln_style_state* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsDragged())>> r;
+        r.emplace(self->ptr->IsDragged());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API bool kiln_style_state_is_selected(const kiln_style_state* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -16790,6 +16812,13 @@ KILN_API void kiln_style_state_set_focused(kiln_style_state* self, bool v) {
         if (!self) return;
         auto&& a0 = v;
         self->ptr->SetFocused(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_style_state_set_dragged(kiln_style_state* self, bool v) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = v;
+        self->ptr->SetDragged(a0);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_style_state_set_selected(kiln_style_state* self, bool v) {

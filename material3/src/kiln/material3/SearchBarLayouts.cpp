@@ -67,6 +67,23 @@ namespace kiln::material3 {
             });
         }
 
+        // appBarSearchBarWidth.
+        ui::Modifier AppBarSearchBarWidth(ui::Modifier m, SearchBarWidth w) {
+            if (!w.adaptive) return SizeIn(std::move(m), internal::SearchBarMinWidth, Dp::Unspecified(), internal::SearchBarMaxWidth, Dp::Unspecified());
+            const auto target = [w](const ui::Density& d, int available) {
+                const int breakpoint = d.RoundToPx(internal::SearchBarAdaptiveWidthBreakpoint);
+                const int width = available == ui::Constraints::Infinity ? breakpoint : available <= breakpoint ? available
+                                : std::max(breakpoint, int(std::lround(float(available) * 0.5f)));
+                return w.maxWidth.Specified() && !std::isinf(w.maxWidth.value) ? std::min(width, d.RoundToPx(w.maxWidth)) : width;
+            };
+            return LayoutMod(std::move(m), [target](ui::MeasureScope& s, ui::Measurable& measurable, const ui::Constraints& c) {
+                ui::Constraints fixed = c;
+                fixed.minWidth = fixed.maxWidth = c.ConstrainWidth(target(s, c.maxWidth));
+                ui::Placeable& p = measurable.Measure(fixed);
+                return s.Layout(p.Width(), p.Height(), [&p](ui::PlacementScope& place) { place.PlaceRelative(p, 0, 0); });
+            });
+        }
+
         // The collapsed bar records where it sits (collapsedCoords).
         ui::Modifier RecordCollapsedBounds(ui::Modifier m, const std::shared_ptr<SearchBarState>& state) {
             auto& c = rt::Composition::Here();
@@ -133,6 +150,8 @@ namespace kiln::material3 {
             const auto navigationIcon = o.navigationIcon, actions = o.actions;
             const ShapePtr shape = o.shape ? o.shape : SearchBarDefaults::inputFieldShape();
             const PaddingValues contentPadding = o.contentPadding;
+            const ui::AlignmentH horizontal = o.searchBarHorizontalAlignment;
+            const SearchBarWidth width = o.searchBarWidth;
             // Nothing of it once it has scrolled away (it has no height, but would draw past it).
             static const auto policy = std::make_shared<foundation::LambdaMeasurePolicy>(
                 [](ui::MeasureScope& s, std::span<ui::Measurable* const> children, const ui::Constraints& c) {
@@ -146,12 +165,14 @@ namespace kiln::material3 {
                         if (navigationIcon)
                             Box(Padding({}, PaddingValues{ internal::SearchTopAppBarHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
                                 [&c, color = colors.appBarNavigationIconColor, navigationIcon] { c.Provide(LocalContentColor, color, navigationIcon); });
-                        // Hidden while the full-screen bar shows (but not as it starts to expand: no flicker).
-                        const bool visible = !state->expandsToFullScreen.Get() || !state->IsExpanded() || state->TargetValue() == SearchBarValue::Expanded;
-                        Box(Alpha(Weight({}, 1), visible ? 1.0f : 0.0f), Alignment::TopStart(), false, [=] {
+                        // Hidden once the full-screen window has drawn: no flicker before, nothing of it beside
+                        // or behind the growing bar after.
+                        Box(GraphicsLayer(Weight({}, 1), [state](GraphicsLayerParams& l) {
+                            l.alpha = !state->expandsToFullScreen.Get() || !state->IsExpanded() || !state->fullScreenDrawn.Get() ? 1.0f : 0.0f;
+                        }), Alignment::TopStart(), false, [=] {
                             ui::Modifier bar = Padding({}, internal::SearchBarAsTopBarPadding, internal::SearchTopAppBarVerticalPadding);
-                            bar = SizeIn(std::move(bar), internal::SearchBarMinWidth, Dp::Unspecified(), internal::SearchBarMaxWidth, Dp::Unspecified());
-                            bar = AlignInBox(std::move(bar), Alignment::Center());
+                            bar = AppBarSearchBarWidth(std::move(bar), width);
+                            bar = AlignInBox(std::move(bar), horizontal + ui::AlignmentV::CenterVertically());
                             CollapsedSearchBar(state, inputField, bar, shape, searchBarColor, searchBarContent, transparent ? tonal : Dp(0), transparent ? shadow : Dp(0));
                         });
                         if (actions)
@@ -230,6 +251,9 @@ namespace kiln::material3 {
             const bool lightBars = Luminance(c.Read(LocalContentColor)) < 0.5f;
             foundation::EdgeToEdgeDialog(onDismiss, properties, onBack, [=] {
                 auto& cc = rt::Composition::Here();
+                cc.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(state.get())), [state]() -> kiln::Function<void()> {
+                    return [state] { state->fullScreenDrawn.Set(false); };
+                });
                 if (ui::Owner* window = cc.Read(ui::LocalOwner))
                     cc.SideEffect([window, lightBars] { window->SetSystemBarsAppearance(lightBars, lightBars); });
                 const auto focus = cc.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
@@ -300,7 +324,12 @@ namespace kiln::material3 {
                 const auto last = events->last.Get();
                 const float predictiveBackProgress = Transform(last);
                 const float progress = state->Progress();
-                const SearchBarBounds bounds = state->collapsedBounds.Get();
+                // An expansion under way grows out of where the bar was when it began.
+                SearchBarBounds bounds = state->collapsedBounds.Get();
+                if (state->TargetValue() == SearchBarValue::Expanded && state->IsAnimating()) {
+                    if (state->expandOrigin) bounds = *state->expandOrigin;
+                    else if (!(bounds == SearchBarBounds{})) state->expandOrigin = bounds;
+                }
                 const int boundsLeft = int(std::lround(bounds.left)), boundsTop = int(std::lround(bounds.top));
                 const int boundsRight = int(std::lround(bounds.right)), boundsW = int(std::lround(bounds.Width())), boundsH = int(std::lround(bounds.Height()));
                 const int collapsedWidth = boundsW != 0 ? boundsW : s.RoundToPx(internal::SearchBarMinWidth);
@@ -377,6 +406,10 @@ namespace kiln::material3 {
                 if (!(unconsumed->Peek() == next)) unconsumed->Set(next);
             });
             m = ConsumeWindowInsets(std::move(m), windowInsets);
+            m = DrawWithContent(std::move(m), [state](ContentDrawScope& d) {
+                d.DrawContent();
+                if (!state->fullScreenDrawn.Peek()) state->fullScreenDrawn.Set(true);
+            });
             const auto nonTop = [unconsumed] { return unconsumed->Get().Only(WindowInsetsSides::Horizontal() + WindowInsetsSides::Bottom()); };
             const auto horizontal = [unconsumed] { return unconsumed->Get().Only(WindowInsetsSides::Horizontal()); };
             const auto policy = c.Remember<std::shared_ptr<FullScreenPolicy>>([] { return std::make_shared<FullScreenPolicy>(); },
@@ -489,13 +522,16 @@ namespace kiln::material3 {
                 const int constraintMaxHeight = Lerp(collapsedHeight, maxHeightPx, std::max(0.0f, state->RawProgress()));
                 const auto collapsedWidth = state->CollapsedWidth();
                 const ui::Constraints constraints =
-                    base.Constrain(ui::Constraints{ 0, collapsedWidth.value_or(base.maxWidth), std::min(s.RoundToPx(minHeight), constraintMaxHeight), constraintMaxHeight });
+                    base.Constrain(ui::Constraints{ collapsedWidth.value_or(0), collapsedWidth.value_or(base.maxWidth), std::min(s.RoundToPx(minHeight), constraintMaxHeight), constraintMaxHeight });
                 ui::Constraints loose = constraints;
                 loose.minWidth = loose.minHeight = 0;
+                // As wide as the collapsed bar, unless a modifier says otherwise.
+                ui::Constraints inputConstraints = loose;
+                if (collapsedWidth) inputConstraints.minWidth = constraints.minWidth;
                 std::vector<ui::Placeable*> inputs, contentPlaceables;
                 int inputWidth = 0, inputHeight = 0;
                 for (ui::Measurable* m : contents[0]) {
-                    ui::Placeable& p = m->Measure(loose);
+                    ui::Placeable& p = m->Measure(inputConstraints);
                     inputs.push_back(&p);
                     inputWidth = std::max(inputWidth, p.Width());
                     inputHeight = std::max(inputHeight, p.Height());
@@ -549,7 +585,7 @@ namespace kiln::material3 {
             const bool hasDropdown = dropdownShape != nullptr;
             kiln::Function<void()> field = inputField;
             if (hasDropdown)
-                field = [=] { Box(Clip(Background({}, containerColor, searchBarShape), searchBarShape), Alignment::TopStart(), false, inputField); };
+                field = [=] { Box(Clip(Background({}, containerColor, searchBarShape), searchBarShape), Alignment::TopStart(), true, inputField); };
             kiln::Function<void()> results;
             if (hasDropdown) {
                 results = [=] {

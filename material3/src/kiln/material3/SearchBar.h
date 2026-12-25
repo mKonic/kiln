@@ -17,6 +17,7 @@
 #include "kiln/foundation/Interaction.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Popup.h"
+#include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Shapes.h"
 #include "kiln/foundation/text/BasicTextField.h"
 #include "kiln/material3/TextFieldColors.h"
@@ -71,9 +72,13 @@ namespace kiln::material3 {
         float RawProgress() const { return m_Animatable->Float(); }   // uncoerced
         bool IsExpanded() const { return CurrentValue() == SearchBarValue::Expanded; }
         rt::State<bool> expandsToFullScreen{ false };
+        // The full-screen window has drawn: the collapsed bar can go without a flicker.
+        rt::State<bool> fullScreenDrawn{ false };
         // The collapsed bar's bounds in its window (empty until it is placed).
         rt::State<SearchBarBounds> collapsedBounds{ SearchBarBounds{} };
         rt::State<bool> collapsedPlaced{ false };
+        // Where the expansion under way grows out of: a bar that moves meanwhile does not move that.
+        std::optional<SearchBarBounds> expandOrigin;
         // collapsedCoords?.size?.width, else unset.
         std::optional<int> CollapsedWidth() const;
         anim::SpecPtr animationSpecForExpand, animationSpecForCollapse, animationSpecForContentFadeIn, animationSpecForContentFadeOut;
@@ -109,7 +114,12 @@ namespace kiln::material3 {
         void SetScrollOffsetLimit(float limit) { m_Limit.Set(limit); }
         float ContentOffset() const { return m_ContentOffset.Get(); }
         void SetContentOffset(float offset) { m_ContentOffset.Set(offset); }
+        // How much of the bar has content scrolled under it, 0 to 1.
+        float OverlappedFraction() const;
         static rt::Saver<std::shared_ptr<SearchBarScrollState>> Saver();
+
+        // Internal: the content whose own scroll offset counts, not the sum of what it scrolled.
+        rt::State<const foundation::ScrollableState*> content{ nullptr };
 
     private:
         rt::State<float> m_Limit, m_ScrollOffset, m_ContentOffset;
@@ -129,8 +139,7 @@ namespace kiln::material3 {
         // rest on the content.
         virtual ui::Modifier DragModifier() const { return {}; }
         virtual ui::Modifier ContentScrollModifier() const { return SearchBarScrollBehaviorModifier(); }
-        // overlappedFraction: how far content has scrolled under the bar.
-        float OverlappedFraction() const;
+        float OverlappedFraction() const { return ScrollState()->OverlappedFraction(); }
     };
 
     struct SearchBarColors {
@@ -180,13 +189,21 @@ namespace kiln::material3 {
         foundation::WindowInsets fullScreenWindowInsets();   // safe drawing
 
         // enterAlwaysSearchBarScrollBehavior: the bar scrolls away with the content and comes back
-        // as soon as the content scrolls the other way. Null specs: default effects (snap) and
-        // the spline decay (fling).
+        // as soon as the content scrolls the other way. Unset specs: default effects (snap) and the
+        // spline decay (fling); null ones: no snapping, no fling. `reverseLayout` is Compose's older
+        // way for reversed content, deprecated there for the overload below.
         std::shared_ptr<SearchBarScrollBehavior> enterAlwaysSearchBarScrollBehavior(std::shared_ptr<SearchBarScrollState> scrollState = nullptr,
                                                                                    kiln::Function<bool()> canScroll = {},
-                                                                                   anim::SpecPtr snapAnimationSpec = nullptr,
-                                                                                   std::shared_ptr<const anim::DecaySpec> flingAnimationSpec = nullptr,
+                                                                                   std::optional<anim::SpecPtr> snapAnimationSpec = std::nullopt,
+                                                                                   std::optional<std::shared_ptr<const anim::DecaySpec>> flingAnimationSpec = std::nullopt,
                                                                                    bool reverseLayout = false);
+        // For content that starts scrolled, is scrolled from code or is laid out in reverse:
+        // `scrollableState`'s scroll indicator says what is under the bar. It must outlive the behaviour.
+        std::shared_ptr<SearchBarScrollBehavior> enterAlwaysSearchBarScrollBehavior(foundation::ScrollableState& scrollableState,
+                                                                                   std::shared_ptr<SearchBarScrollState> scrollState = nullptr,
+                                                                                   kiln::Function<bool()> canScroll = {},
+                                                                                   std::optional<anim::SpecPtr> snapAnimationSpec = std::nullopt,
+                                                                                   std::optional<std::shared_ptr<const anim::DecaySpec>> flingAnimationSpec = std::nullopt);
 
         SearchBarColors colors();
         SearchBarColors colors(ui::Color containerColor, ui::Color dividerColor, TextFieldColors inputFieldColors);
@@ -223,6 +240,17 @@ namespace kiln::material3 {
     void SearchBar(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier = {},
                    const SearchBarOptions& options = {});
 
+    // How wide the bar in a SearchTopAppBar is.
+    struct SearchBarWidth {
+        bool adaptive = false;
+        ui::Dp maxWidth = ui::Dp::Unspecified();   // of an adaptive one
+        // From 360 to 720 dp.
+        static SearchBarWidth Bounded() { return {}; }
+        // All the space up to 312 dp, 312 dp up to 624, and half of the space from there.
+        static SearchBarWidth Adaptive(ui::Dp maxWidth = ui::Dp::Unspecified()) { return { true, maxWidth }; }
+        bool operator==(const SearchBarWidth&) const = default;
+    };
+
     struct SearchTopAppBarOptions {
         kiln::Function<void()> navigationIcon, actions;
         foundation::ShapePtr shape;
@@ -231,6 +259,9 @@ namespace kiln::material3 {
         foundation::PaddingValues contentPadding = SearchBarDefaults::AppBarContentPadding;
         std::optional<foundation::WindowInsets> windowInsets;   // unset: SearchBarDefaults::windowInsets
         std::shared_ptr<SearchBarScrollBehavior> scrollBehavior;
+        // Where the bar is between the navigation icon and the actions, when it does not fill that.
+        ui::AlignmentH searchBarHorizontalAlignment = ui::AlignmentH::CenterHorizontally();
+        SearchBarWidth searchBarWidth;
     };
     // A top app bar holding a collapsed search bar between a navigation icon and actions; its
     // colour changes when content scrolls under it, and a scroll behaviour can hide it.
@@ -295,7 +326,7 @@ namespace kiln::material3 {
 
     namespace internal {
         inline constexpr ui::Dp SearchBarMinWidth{ 360 }, SearchBarMaxWidth{ 720 }, SearchBarVerticalPadding{ 8 }, SearchBarAsTopBarPadding{ 8 },
-            SearchTopAppBarVerticalPadding{ 4 }, DockedExpandedTableMinHeight{ 240 };
+            SearchTopAppBarVerticalPadding{ 4 }, DockedExpandedTableMinHeight{ 240 }, SearchBarAdaptiveWidthBreakpoint{ 312 };
     }
 
 }
