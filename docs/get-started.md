@@ -32,10 +32,9 @@ You clone kiln, and there is nothing to download by hand:
   minutes the first time. `KILN_READY=off` always compiles.
 * `kiln.aar`, on the release's page, is only for [an app that has a Gradle build already](android.md#build-with-gradle).
 
-Clone the release, here into your home folder (it uses Git submodules):
+Clone the release into any folder you like (it uses Git submodules):
 
 ```sh
-cd ~
 git clone --recurse-submodules --branch v0.1.0 https://github.com/mKonic/kiln.git
 cd kiln
 ```
@@ -59,11 +58,14 @@ the newest in the SDK. If yours are elsewhere, set `KILN_SDK` (or `ANDROID_HOME`
 
 ## Use kiln from any folder
 
-Add the clone's `bin` folder to your `PATH`, with its full path, in your shell's startup file (such as `~/.bashrc`):
+So that you can type `kiln` anywhere, tell your shell where the program is. Run this once in the clone's
+folder; it adds the folder's full path to Bash's startup file (for Zsh, write `~/.zshrc` instead):
 
 ```sh
-export PATH="$HOME/kiln/bin:$PATH"
+echo "export PATH=\"$PWD/bin:\$PATH\"" >> ~/.bashrc
 ```
+
+In Fish it is `fish_add_path $PWD/bin`. If you move the folder later, do this again.
 
 In a new terminal, `kiln` then works everywhere, as the rest of the guides write it.
 
