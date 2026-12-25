@@ -133,7 +133,7 @@ jobs:
         with:
           name: manifest
           path: downloads/manifest.json
-      # The tag's own message is what the release says.
+      # The tag's own message, after its first line, is what the release says.
       - name: Release
         if: github.ref_type == 'tag'
         run: |
@@ -144,6 +144,7 @@ jobs:
           done
           # v1.0.0-rc.1: to try, not the latest version.
           case $version in *-*) pre=--prerelease ;; *) pre= ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Kiln $GITHUB_REF_NAME" --notes-from-tag $pre downloads/*
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Kiln $GITHUB_REF_NAME" --notes-file notes.md $pre downloads/*
         env:
           GH_TOKEN: ${{ github.token }}
