@@ -1799,6 +1799,7 @@ namespace {
         if (!g_Host || !g_Host->app || !dir) return;
         const char* chars = env->GetStringUTFChars(dir, nullptr);
         g_Host->app->SetPipelineCachePath(std::string(chars) + "/kiln-pipelines.bin");
+        g_Host->app->PrepareDevice();
         env->ReleaseStringUTFChars(dir, chars);
     }
 
@@ -1841,6 +1842,8 @@ namespace {
         if (!g_Host || !g_Host->app) return JNI_FALSE;
         if (kiln::ui::SplashScreenKeptOnScreen()) return JNI_TRUE;
         // The first frame: waited for at most 2 s (a device that cannot draw still shows the app).
+        // Letting the window draw itself meanwhile shows it 10 ms sooner, but Android draws it again once
+        // kiln's surface is ready, and keeps a second buffer the size of the screen for it: 13 MB.
         return !g_Host->app->Presented(nullptr) && elapsedMillis < 2000 ? JNI_TRUE : JNI_FALSE;
     }
 

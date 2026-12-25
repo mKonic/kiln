@@ -15,6 +15,8 @@ namespace kiln {
     class PathCache {
     public:
         static constexpr std::uint32_t kPageSize = 2048;
+        // The first page: an app's icons fit, and a cold start waits for each megabyte it takes.
+        static constexpr std::uint32_t kFirstPageSize = 1024;
 
         struct Entry {
             const AtlasPage* page = nullptr;

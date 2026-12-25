@@ -357,6 +357,7 @@ namespace kiln {
         return bytes;
     }
     App::~App() {
+        if (m_Preparing.joinable()) m_Preparing.join();
         if (const auto* hooks = debug::Hooks()) hooks->destroyed(*this);
         ui::RemoveApplicationLocalesListener(m_LocalesListener);
         ui::RemoveNightModeListener(m_NightModeListener);
@@ -449,22 +450,59 @@ namespace kiln {
     }
 #endif
 
+    static DeviceDesc MainDeviceDesc(const std::string& pipelineCachePath) {
+        DeviceDesc desc;
+        desc.appName = "kiln";
+        desc.engineName = "kiln";
+        desc.pipelineCachePath = pipelineCachePath;
+        desc.vsync = !std::getenv("KILN_FIXED_FRAME_MS");   // a simulated frame clock needs no display to wait for
+#ifdef __ANDROID__
+        // External surfaces below kiln's frame show through where content clears it; the
+        // view marks its surface opaque while there are none, which makes alpha moot.
+        desc.swapchainTransparent = true;
+#endif
+        return desc;
+    }
+
+    void App::PrepareDevice() {
+        if (m_Device || m_Preparing.joinable()) return;
+        m_Preparing = std::thread([this, desc = MainDeviceDesc(m_PipelineCachePath)]() mutable {
+            trace::Section s("kiln:prepareDevice");
+            desc.expectedSwapchainFormat = Format::RGBA8_UNORM;   // what Android's surfaces take first
+            DeviceError error;
+            m_PreparedDevice = CreateDevice(desc, &error);
+            if (!m_PreparedDevice) return;   // SurfaceCreated tries again, and says why
+            m_PreparedQuads = std::make_unique<QuadRenderer>(*m_PreparedDevice);
+            m_PreparedDevice->SavePipelineCache();
+        });
+    }
+
     void App::SurfaceCreated(Surface& surface) {
+        if (m_Preparing.joinable()) {
+            m_Preparing.join();
+            if (m_PreparedDevice) {
+                const Format expected = m_PreparedDevice->SwapchainFormat();
+                m_PreparedDevice->OnSurfaceRecreated(surface);
+                if (m_PreparedDevice->GetSwapchain()) {
+                    if (m_PreparedDevice->SwapchainFormat() != expected) m_PreparedQuads = std::make_unique<QuadRenderer>(*m_PreparedDevice);
+                    m_Device = std::move(m_PreparedDevice);
+                    m_Quads = std::move(m_PreparedQuads);
+                    HEARTH_INFO("kiln: {} / {}", m_Device->Caps().deviceName, m_Device->Caps().driverInfo);
+#ifdef __ANDROID__
+                    ReturnFreedMemory();
+#endif
+                }
+                // Not a device for this surface: start over with one chosen for it.
+                m_PreparedQuads.reset();
+                m_PreparedDevice.reset();
+            }
+        }
         if (m_Device && m_SurfaceLost) {
             m_Device->OnSurfaceRecreated(surface);
             m_SurfaceLost = false;
         } else if (!m_Device) {
-            DeviceDesc desc;
+            DeviceDesc desc = MainDeviceDesc(m_PipelineCachePath);
             desc.surface = &surface;
-            desc.appName = "kiln";
-            desc.engineName = "kiln";
-            desc.pipelineCachePath = m_PipelineCachePath;
-            desc.vsync = !std::getenv("KILN_FIXED_FRAME_MS");   // a simulated frame clock needs no display to wait for
-#ifdef __ANDROID__
-            // External surfaces below kiln's frame show through where content clears it; the
-            // view marks its surface opaque while there are none, which makes alpha moot.
-            desc.swapchainTransparent = true;
-#endif
             DeviceError error;
             m_Device = CreateDevice(desc, &error);
             if (!m_Device) {

@@ -21,6 +21,7 @@
 
 #include <functional>
 #include <memory>
+#include <thread>
 #include <vector>
 
 namespace kiln {
@@ -56,6 +57,9 @@ namespace kiln {
         void SetAnimationScale(float scale);
         float AnimationScale() const { return m_AnimationScale; }
 
+        // Makes the GPU device and the renderer on a thread, before there is a surface, while the
+        // platform is still building the window; SurfaceCreated attaches the surface to them. Optional.
+        void PrepareDevice();
         void SurfaceCreated(hearth::Surface& surface);
         // Where the device keeps its pipeline cache between launches (Android: the app's cache
         // directory). Set before the first surface; SavePipelineCache writes it now.
@@ -228,6 +232,9 @@ namespace kiln {
         std::unique_ptr<hearth::Device> m_Device;
         std::string m_PipelineCachePath;
         std::unique_ptr<QuadRenderer> m_Quads;
+        std::thread m_Preparing;                       // fills the two below; SurfaceCreated joins it
+        std::unique_ptr<hearth::Device> m_PreparedDevice;
+        std::unique_ptr<QuadRenderer> m_PreparedQuads;
         std::vector<std::unique_ptr<AtlasPage>> m_Pages;
         std::unique_ptr<PathCache> m_Paths;
         std::unique_ptr<GradientRamps> m_Gradients;

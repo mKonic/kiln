@@ -23,6 +23,7 @@ namespace kiln {
         desc.format = kind == Kind::Coverage ? Format::R8_UNORM : Format::RGBA8_UNORM;
         desc.alphaOnly = kind == Kind::Coverage;
         desc.cleared = true;
+        desc.ownMemory = std::size_t(width) * height >= 1024 * 1024;   // kept for the app's life
         desc.debugName = "kiln.atlas";
         m_Texture = device.CreateTexture(desc);
     }

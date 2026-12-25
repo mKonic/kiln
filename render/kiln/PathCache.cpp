@@ -83,14 +83,16 @@ namespace kiln {
         } else {
             for (Page& p : m_Pages) {
                 if (Place(p, w, h, px, py)) { page = &p; break; }
-                if (!p.dedicated) m_Overflowed = true;   // full: reset at the next frame
+                if (!p.dedicated && p.width == int(kPageSize)) m_Overflowed = true;   // full: reset at the next frame
             }
             if (page) m_Overflowed = overflowed;
         }
         if (!page) {
             m_Pages.emplace_back();
             Page& p = m_Pages.back();
-            p.gpu = std::make_unique<AtlasPage>(m_Device, kPageSize, kPageSize, AtlasPage::Kind::Coverage);
+            const bool first = std::none_of(m_Pages.begin(), m_Pages.end() - 1, [](const Page& o) { return !o.dedicated; });
+            if (first && w <= int(kFirstPageSize) && h <= int(kFirstPageSize)) p.width = p.height = int(kFirstPageSize);
+            p.gpu = std::make_unique<AtlasPage>(m_Device, std::uint32_t(p.width), std::uint32_t(p.height), AtlasPage::Kind::Coverage);
             if (!Place(p, w, h, px, py)) return nullptr;
             page = &p;
         }
