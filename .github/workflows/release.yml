@@ -124,6 +124,12 @@ jobs:
       # The tag's own message is what the release says.
       - run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag downloads/*
+          version=${GITHUB_REF_NAME#v}
+          for f in toolkit/Cargo.toml bindings/rust/*/Cargo.toml; do
+            grep -qxF "version = \"$version\"" "$f" || { echo "$f does not have version $version"; exit 1; }
+          done
+          # v1.0.0-rc.1: to try, not the latest version.
+          case $version in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag $pre downloads/*
         env:
           GH_TOKEN: ${{ github.token }}
