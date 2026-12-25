@@ -33,13 +33,9 @@ final class KilnAutofill {
     /** AutofillManager wants screen coordinates: the box around the node's four corners there. */
     private void onScreen(int l, int t, int r, int b) {
         toScreen.reset();
-        view.transformMatrixToGlobal(toScreen);
+        view.transformMatrixToGlobal(toScreen);   // the window's place on the screen included
         android.graphics.RectF box = new android.graphics.RectF(l, t, r, b);
         toScreen.mapRect(box);
-        int[] inWindow = new int[2], onScreen = new int[2];
-        view.getLocationInWindow(inWindow);
-        view.getLocationOnScreen(onScreen);
-        box.offset(onScreen[0] - inWindow[0], onScreen[1] - inWindow[1]);
         box.round(rect);
     }
 
