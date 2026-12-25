@@ -19743,6 +19743,9 @@ kiln_snap_position_item_init_sized	void (kiln_snap_position_item *, size_t)
 kiln_snap_position_kind	enum
 kiln_snap_position_start	void (kiln_snap_position *)
 kiln_sound_effect_on_interaction	void (kiln_key, _Bool, kiln_fn)
+kiln_sound_load	int32_t (const char *)
+kiln_sound_start	_Bool (int32_t, float, float)
+kiln_sound_unload	void (int32_t)
 kiln_spacer	void (kiln_key, const kiln_modifier *)
 kiln_speech_options	struct
 kiln_speech_options.flush	1 _Bool

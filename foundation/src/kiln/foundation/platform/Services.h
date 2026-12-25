@@ -2,7 +2,7 @@
 
 // What Android does for an app outside its screen, as values and callbacks, for languages other than C++
 // (kiln_platform.h). C++ apps use ui/Notifications.h, ui/Shortcuts.h,
-// ui/Biometric.h, ui/Location.h, ui/Vibration.h, ui/DocumentFile.h and ui/PictureInPicture.h.
+// ui/Biometric.h, ui/Location.h, ui/Vibration.h, ui/Sounds.h, ui/DocumentFile.h and ui/PictureInPicture.h.
 
 #include <kiln/Function.h>
 
@@ -18,6 +18,7 @@
 #include "kiln/ui/PictureInPicture.h"
 #include "kiln/ui/Sensors.h"
 #include "kiln/ui/Shortcuts.h"
+#include "kiln/ui/Sounds.h"
 #include "kiln/ui/Vibration.h"
 
 #include <algorithm>
@@ -233,6 +234,15 @@ namespace kiln::foundation::platform {
     bool HasAmplitudeControl();
     bool VibrateOnce(std::int64_t millis, int amplitude = ui::VibrationEffect::kDefaultAmplitude);   // 1..255
     bool VibrateSteps(const std::vector<VibrationStep>& steps);
+
+    // --- Sounds --------------------------------------------------------------------------------------------
+
+    // A short sound of an asset:///, file:///, content:// or path (up to 1 MB decoded), to load ahead.
+    // 0: not there.
+    int LoadSound(const std::string& uri);
+    // It starts at once, over others. volume: 0..1; rate: 0.5..2, which changes the pitch too.
+    bool StartSound(int sound, float volume = 1, float rate = 1);
+    void UnloadSound(int sound);
 
     // --- Sensors --------------------------------------------------------------------------------------------
 

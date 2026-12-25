@@ -2351,6 +2351,10 @@ pub fn vibration_is_supported() -> bool { unsafe { sys::kiln_vibration_is_suppor
 pub fn vibration_has_amplitude() -> bool { unsafe { sys::kiln_vibration_has_amplitude() } }
 pub fn vibration_start(ms: i64, amplitude: i32) -> bool { unsafe { sys::kiln_vibration_start(ms, amplitude) } }
 pub fn vibration_start_steps(steps: impl IntoIterator<Item = crate::VibrationStep>) -> bool { let mut keep = Keep::default(); let steps = keep.all(steps); unsafe { sys::kiln_vibration_start_steps(steps.0, steps.1) } }
+pub fn sound_load(uri: impl std::fmt::Display) -> i32 { let mut keep = Keep::default(); unsafe { sys::kiln_sound_load(keep.str(uri.to_string())) } }
+pub fn sound_start_with(sound: i32, volume: impl Num, rate: impl Num) -> bool { unsafe { sys::kiln_sound_start(sound, volume.num(), rate.num()) } }
+pub fn sound_start(sound: i32) -> bool { unsafe { sys::kiln_sound_start(sound, 1.0, 1.0) } }
+pub fn sound_unload(sound: i32) { unsafe { sys::kiln_sound_unload(sound) } }
 pub fn sensor_is_available(type_: impl Into<sys::kiln_sensor_type>) -> bool { unsafe { sys::kiln_sensor_is_available(type_.into()) } }
 pub fn sensor_start<R: crate::elements::Shown>(type_: impl Into<sys::kiln_sensor_type>, every_us: i32, on_values: impl FnMut(*mut sys::kiln_sensor_reading) -> R + 'static) -> i64 { unsafe { sys::kiln_sensor_start(type_.into(), every_us, on_values.into_callback()) } }
 pub fn sensor_stop(sensor: i64) { unsafe { sys::kiln_sensor_stop(sensor) } }

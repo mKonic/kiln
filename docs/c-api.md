@@ -828,7 +828,7 @@ Also here:
   passwords and passkeys (`remember_credential_manager`).
 - **Notifications and shortcuts.** Channels and what the user made of them (`notification_channels`), replies
   (`notification_register_handler`), and what is shown now.
-- **The device.** Where it is (`on_position`), vibration, files and folders the user chose
+- **The device.** Where it is (`on_position`), vibration, short sounds (`sound_load`, `sound_start`), files and folders the user chose
   (`document_at`, `document_folder_at`), other apps' names and icons, and picture in picture.
 
 The permissions and manifest entries each needs are the same as from C++ ([Android](android.md)).

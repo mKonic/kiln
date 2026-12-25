@@ -1047,6 +1047,10 @@ fn unlock(unlocked: State<bool>) {
     });
 }
 
+thread_local!(static POP: i32 = sound_load("asset:///pop.ogg"));   // short sounds, loaded once
+
+fn popped(row: i32) { sound_start_with(POP.with(|p| *p), 0.8, 1.0 + row as f32 * 0.05); }
+
 fn place() {
     let place = remember_state(String::new());
     on_position(move |here| place.set(format!("{}, {}", here.latitude(), here.longitude())));

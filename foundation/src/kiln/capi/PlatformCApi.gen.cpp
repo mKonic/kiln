@@ -5316,6 +5316,30 @@ KILN_API bool kiln_vibration_start_steps(const kiln_vibration_step* steps, size_
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API int32_t kiln_sound_load(const char* uri) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(uri);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::LoadSound(a0))>> r;
+        r.emplace(kiln::foundation::platform::LoadSound(a0));
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_sound_start(int32_t sound, float volume, float rate) {
+    KILN_CAPI_TRY {
+        auto&& a0 = sound;
+        auto&& a1 = volume;
+        auto&& a2 = rate;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::StartSound(a0, a1, a2))>> r;
+        r.emplace(kiln::foundation::platform::StartSound(a0, a1, a2));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_sound_unload(int32_t sound) {
+    KILN_CAPI_TRY {
+        auto&& a0 = sound;
+        kiln::foundation::platform::UnloadSound(a0);
+    } KILN_CAPI_CATCH()
+}
 KILN_API bool kiln_sensor_is_available(kiln_sensor_type type) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::ui::SensorType(type);

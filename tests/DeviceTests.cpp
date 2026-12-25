@@ -5,13 +5,15 @@
 #include "kiln/lifecycle/Lifecycle.h"
 #include "kiln/security/KeyStore.h"
 #include "kiln/ui/Biometric.h"
-
-#include <map>
 #include "kiln/ui/Location.h"
 #include "kiln/ui/Sensors.h"
+#include "kiln/ui/Sounds.h"
 #include "kiln/ui/Vibration.h"
 
+#include <array>
+#include <cmath>
 #include <map>
+#include <vector>
 
 using namespace kiln;
 using namespace kiln::ui;
@@ -30,6 +32,25 @@ TEST(VibrationChecksPatternsAndUsesTheHost) {
     CancelVibration();
     CHECK(played.size() == 2 && played[1].primitives.size() == 2 && cancels == 1 && HasVibrator());
     SetVibrationHost({});
+}
+
+TEST(SoundsStayInRangeAndUseTheHost) {
+    SetSoundHost({});
+    CHECK(LoadSound("asset:///pop.ogg") == 0 && !StartSound(1));
+    std::vector<std::array<float, 3>> played;
+    std::vector<int> unloaded;
+    SetSoundHost({ .load = [](const std::string& uri) { return uri == "asset:///pop.ogg" ? 3 : 0; },
+                   .start = [&](int s, float v, float r) { played.push_back({ float(s), v, r }); return true; },
+                   .unload = [&](int s) { unloaded.push_back(s); } });
+    const int pop = LoadSound("asset:///pop.ogg");
+    CHECK(pop == 3 && LoadSound("asset:///gone.ogg") == 0 && LoadSound("") == 0);
+    CHECK(StartSound(pop) && StartSound(pop, 4, 9) && StartSound(pop, -1, 0));
+    CHECK((played == std::vector<std::array<float, 3>>{ { 3, 1, 1 }, { 3, 1, 2 }, { 3, 0, 0.5f } }));
+    CHECK(!StartSound(0) && !StartSound(pop, NAN) && played.size() == 3);   // one that did not load
+    UnloadSound(0);
+    UnloadSound(pop);
+    CHECK(unloaded == std::vector<int>{ 3 });
+    SetSoundHost({});
 }
 
 TEST(SensorEventsFlowWhileCollected) {

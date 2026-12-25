@@ -6,6 +6,7 @@
 #include "kiln/ui/Location.h"
 #include "AndroidServices.h"
 #include "kiln/ui/Sensors.h"
+#include "kiln/ui/Sounds.h"
 #include "kiln/ui/Vibration.h"
 
 #include <android/log.h>
@@ -178,6 +179,31 @@ namespace kiln::android {
         });
     }
 
+    void InstallSounds(JNIEnv* env) {
+        static const auto sounds = jvm::FindClass("dev/kiln/KilnSounds");
+        if (!sounds.get()) return;
+        static jmethodID load = env->GetStaticMethodID(sounds.get(), "load", "(Ljava/lang/String;)I");
+        static jmethodID start = env->GetStaticMethodID(sounds.get(), "start", "(IFF)Z");
+        static jmethodID unload = env->GetStaticMethodID(sounds.get(), "unload", "(I)V");
+        ui::SetSoundHost({
+            .load = [](const std::string& uri) {
+                JNIEnv* env = Env();
+                jstring u = env->NewStringUTF(uri.c_str());
+                const int id = env->CallStaticIntMethod(sounds.get(), load, u);
+                Clear(env);
+                env->DeleteLocalRef(u);
+                return id;
+            },
+            .start = [](int sound, float volume, float rate) {
+                JNIEnv* env = Env();
+                const bool ok = env->CallStaticBooleanMethod(sounds.get(), start, jint(sound), jfloat(volume), jfloat(rate));
+                Clear(env);
+                return ok;
+            },
+            .unload = [](int sound) { JNIEnv* env = Env(); env->CallStaticVoidMethod(sounds.get(), unload, jint(sound)); Clear(env); },
+        });
+    }
+
     void InstallLocation(JNIEnv* env) {
         static const JNINativeMethod natives[] = {
             { "locationResult", "(IZ[DLjava/lang/String;Z)V", reinterpret_cast<void*>(&LocationResult) },
@@ -269,4 +295,5 @@ namespace kiln::android {
 
 extern "C" void kiln_part_vibration() { kiln::android::InstallVibration(kiln::jvm::Env()); }
 extern "C" void kiln_part_location() { kiln::android::InstallLocation(kiln::jvm::Env()); }
+extern "C" void kiln_part_sounds() { kiln::android::InstallSounds(kiln::jvm::Env()); }
 extern "C" void kiln_part_sensors() { kiln::android::InstallSensors(); }

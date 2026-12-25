@@ -11,6 +11,7 @@
 #include "kiln/ui/Notifications.h"
 #include "kiln/ui/Share.h"
 #include "kiln/ui/Shortcuts.h"
+#include "kiln/ui/Sounds.h"
 #include "kiln/ui/Vibration.h"
 
 #include <filesystem>
@@ -24,6 +25,7 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
     std::optional<ui::NotificationChannel> made;
     std::vector<ui::Shortcut> shortcuts;
     std::vector<ui::VibrationEffect> played;
+    std::vector<string> sounds;
     std::optional<ui::BiometricPromptInfo> prompt;
     std::optional<ui::CryptoObject> crypto;
     kiln::Function<void(const ui::BiometricEvent&)> authenticated;
@@ -42,6 +44,9 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
     ui::SetShortcutHost({ .set = [&](const std::vector<ui::Shortcut>& s) { shortcuts = s; return true; }, .get = [&](int) { return shortcuts; },
                           .number = [](int which) { return which ? 40 + which : 15; }, .query = [](int which) { return which == 0; } });
     ui::SetVibrationHost({ .vibrate = [&](const ui::VibrationEffect& e) { played.push_back(e); return true; } });
+    ui::SetSoundHost({ .load = [&](const string& uri) { sounds.push_back(uri); return 4; },
+                       .start = [&](int s, float volume, float rate) { sounds.push_back(std::to_string(s) + " " + std::to_string(int(volume * 10)) + " " + std::to_string(int(rate * 10))); return true; },
+                       .unload = [&](int s) { sounds.push_back("no " + std::to_string(s)); } });
     ui::SetBiometricHost({ .authenticate = [&](const ui::BiometricPromptInfo& i, const std::optional<ui::CryptoObject>& c, auto done) {
         prompt = i;
         crypto = c;
@@ -126,6 +131,7 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
 
         click("vibrate");
         CHECK(played.size() == 1 && played[0].primitives.size() == 2 && played[0].primitives[1].primitive == ui::VibrationEffect::PrimitiveThud && played[0].primitives[1].delayMs == 50);
+        CHECK((sounds == std::vector<string>{ "asset:///pop.ogg", "4 5 15", "4 10 10", "no 4" }));
 
         click("unlock");
         CHECK(prompt && prompt->title == "Unlock" && crypto && crypto->keyAlias == "notes" && crypto->input == (std::vector<std::uint8_t>{ 1, 2, 3 }));
@@ -176,6 +182,7 @@ inline void CheckPlatformScreen(void (*content)(const char* folder)) {
     ui::SetNotificationHost({});
     ui::SetShortcutHost({});
     ui::SetVibrationHost({});
+    ui::SetSoundHost({});
     ui::SetBiometricHost({});
     ui::SetLocationHost({});
     ui::SetCredentialManagerHost({});

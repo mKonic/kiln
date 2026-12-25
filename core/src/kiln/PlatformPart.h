@@ -33,6 +33,7 @@ extern "C" {
     [[gnu::weak]] void kiln_part_security();
     [[gnu::weak]] void kiln_part_sensors();
     [[gnu::weak]] void kiln_part_shortcuts();
+    [[gnu::weak]] void kiln_part_sounds();
     [[gnu::weak]] void kiln_part_speech();
     [[gnu::weak]] void kiln_part_vibration();
     // Whether there is a Java VM yet to install a part with.

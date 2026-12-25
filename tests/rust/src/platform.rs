@@ -55,6 +55,10 @@ fn screen(folder: String) {
         });
         button("vibrate", || {
             vibration_start_steps([VibrationStep::new(), VibrationStep::new().primitive(sys::kiln_vibration_effect_primitive::KILN_VIBRATION_EFFECT_PRIMITIVE_THUD).delay_ms(50)]);
+            let pop = sound_load("asset:///pop.ogg");
+            sound_start_with(pop, 0.5, 1.5);
+            sound_start(pop);
+            sound_unload(pop);
         });
         let authenticator = remember_authenticator(AuthenticationEvents::new().on_success(move |r| {
             said.set(r.output().iter().fold(format!("{}:", r.method()), |s, b| s + &format!(" {b}")));

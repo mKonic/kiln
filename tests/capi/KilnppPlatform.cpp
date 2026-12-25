@@ -63,6 +63,10 @@ void kpp_platform_screen(const char* path) {
         });
         button("vibrate", [=] {
             kpp::vibration_start_steps({ kpp::VibrationStep(), kpp::VibrationStep().primitive(KILN_VIBRATION_EFFECT_PRIMITIVE_THUD).delay_ms(50) });
+            const auto pop = kpp::sound_load("asset:///pop.ogg");
+            kpp::sound_start(pop, 0.5f, 1.5f);
+            kpp::sound_start(pop);
+            kpp::sound_unload(pop);
         });
         const auto authenticator = kpp::remember_authenticator(kpp::AuthenticationEvents().on_success([=](kpp::Authenticated r) {
             std::string s = std::to_string(r.method()) + ":";

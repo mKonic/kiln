@@ -104,6 +104,10 @@ namespace kiln::foundation::platform {
         return ui::Vibrate(ui::VibrationEffect::Compose(std::move(all)));
     }
 
+    int LoadSound(const std::string& uri) { return ui::LoadSound(uri); }
+    bool StartSound(int sound, float volume, float rate) { return ui::StartSound(sound, volume, rate); }
+    void UnloadSound(int sound) { ui::UnloadSound(sound); }
+
     namespace {
         std::optional<Document> Of(std::optional<ui::DocumentFile> f) { return f ? std::optional<Document>(std::move(*f)) : std::nullopt; }
     }

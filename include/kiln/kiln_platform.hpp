@@ -2347,6 +2347,9 @@ namespace kpp {
     inline bool vibration_has_amplitude() { return kiln_vibration_has_amplitude(); }
     inline bool vibration_start(int64_t ms, int32_t amplitude) { return kiln_vibration_start(ms, amplitude); }
     inline bool vibration_start_steps(BuiltList<kiln_vibration_step> steps) { return kiln_vibration_start_steps(steps.data(), steps.size()); }
+    inline int32_t sound_load(Words uri) { return kiln_sound_load(uri.c_str()); }
+    inline bool sound_start(int32_t sound, float volume = 1.0f, float rate = 1.0f) { return kiln_sound_start(sound, volume, rate); }
+    inline void sound_unload(int32_t sound) { kiln_sound_unload(sound); }
     inline bool sensor_is_available(kiln_sensor_type type) { return kiln_sensor_is_available(type); }
     inline int64_t sensor_start(kiln_sensor_type type, int32_t every_us, Callback<kiln_fn_sensor_reading> on_values) { return kiln_sensor_start(type, every_us, on_values.release()); }
     inline void sensor_stop(int64_t sensor) { kiln_sensor_stop(sensor); }

@@ -791,13 +791,14 @@ g::ActionCallbackRegistration tap("tap", [](const g::ActionContext&) { ++taps; }
 
 ## Device features
 
-Vibration patterns, sensors, location and the biometric prompt, each in `kiln/ui`:
+Vibration patterns, short sounds, sensors, location and the biometric prompt, each in `kiln/ui`:
 
 ```cpp
 #include <kiln/runtime/Flow.h>
 #include <kiln/ui/Biometric.h>
 #include <kiln/ui/Location.h>
 #include <kiln/ui/Sensors.h>
+#include <kiln/ui/Sounds.h>
 #include <kiln/ui/Vibration.h>
 
 using namespace kiln;
@@ -806,6 +807,11 @@ rt::Task<> Unlock(rt::State<bool>& unlocked) {
     ui::Vibrate(ui::VibrationEffect::CreatePredefined(ui::VibrationEffect::EffectClick));
     ui::BiometricResult r = co_await ui::Authenticate({ .title = "Unlock your notes" });
     unlocked.Set(r.succeeded);
+}
+
+void Popped(int row) {
+    static const int pop = ui::LoadSound("asset:///pop.ogg");
+    ui::StartSound(pop, 0.8f, 1 + row * 0.05f);   // each row a little higher
 }
 
 rt::Task<> TagWithPlace(rt::State<std::string>& place) {
@@ -823,6 +829,9 @@ void Tilt() {
 * **Vibration** (`android.permission.VIBRATE`): `OneShot`, `Waveform` (off and on durations
   with amplitudes, repeating from an index), `CreatePredefined` (click, tick, heavy click) and
   `Compose` (primitives, API 30). `HasAmplitudeControl` tells whether amplitudes are kept.
+* **Short sounds**: `LoadSound` decodes a WAV or Ogg file of up to about 1 MB ahead of time, and `StartSound`
+  plays it at once, over others, with a volume and a rate that changes its pitch. They follow the media
+  volume and take no audio focus, so music goes on under them. What is longer is for [the player](#playing-media).
 * **Sensors**: `SensorEvents(type, period)` is a flow of events while collected, and
   `ListenToSensor` a subscription that stops when it goes. Values are `SensorEvent.values`.
 * **Location** (`ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION`, requested at run time with

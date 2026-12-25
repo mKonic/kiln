@@ -252,6 +252,7 @@ LIBRARIES = [
                 'ShortcutsAreLimited': 'shortcut_is_limited', 'RemoveLongLivedShortcuts': 'shortcut_remove_long_lived',
                 'IsLocationEnabled': 'location_is_enabled', 'LastPosition': 'position_last', 'RequestPosition': 'position_request', 'fn_bool_position': 'fn_found_position',
                 'HasVibrator': 'vibration_is_supported', 'HasAmplitudeControl': 'vibration_has_amplitude', 'VibrateOnce': 'vibration_start', 'VibrateSteps': 'vibration_start_steps',
+                'LoadSound': 'sound_load', 'StartSound': 'sound_start', 'UnloadSound': 'sound_unload',
                 'HasSensor': 'sensor_is_available', 'StartSensor': 'sensor_start', 'StopSensor': 'sensor_stop', 'KeptUris': 'content_kept_uris', 'FolderAt': 'document_folder_at', 'FileOfUri': 'content_file',
                 'EnterPictureInPicture': 'picture_in_picture_enter', 'SetPictureInPicture': 'picture_in_picture_set', 'IsInPictureInPicture': 'picture_in_picture_is_active',
                 'IsPictureInPictureTucked': 'picture_in_picture_is_tucked', 'IsPictureInPictureStarting': 'picture_in_picture_is_starting', 'HasSpeechRecognizer': 'speech_recognizer_is_available',

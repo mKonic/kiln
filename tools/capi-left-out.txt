@@ -94,6 +94,7 @@ Android's side, which kiln's own code (or a test) puts in place and calls. An ap
     core/ui/PictureInPicture.h: SetPictureInPictureHost PictureInPictureHost PictureInPictureActionClicked SetInPictureInPictureMode SetPictureInPictureUiState
     core/ui/ScrollCapture.h: ScrollCapture
     core/ui/Sensors.h: SetSensorHost SensorHost SensorEvents
+    core/ui/Sounds.h: SetSoundHost SoundHost
     core/ui/Share.h: SetPackageInfoHost PackageInfoHost
     core/ui/Shortcuts.h: SetShortcutHost ShortcutHost
     core/ui/SpellCheck.h: SpellCheckHost
