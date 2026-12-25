@@ -91,6 +91,7 @@ final class KilnCameraZsl implements AutoCloseable {
         if (vendor(brand, manufacturer, "Xiaomi") || vendor(brand, manufacturer, "Redmi") || vendor(brand, manufacturer, "Poco"))
             return modelStartsWith(model, "MI 8", "2201117", "23028RA60", "23129RA5F") || "tapas".equalsIgnoreCase(device) || "topaz".equalsIgnoreCase(device);
         if (vendor(brand, manufacturer, "Motorola")) return modelStartsWith(model, "MOTOROLA RAZR PLUS 2024");
+        if (vendor(brand, manufacturer, "OnePlus")) return modelStartsWith(model, "CPH2583");
         return vendor(brand, manufacturer, "Honor") && modelStartsWith(model, "REA-NX9");
     }
 

@@ -185,6 +185,22 @@ namespace kiln::android {
             return inconsistent;
         }
 
+        // CameraHalNotSetDataSpaceQuirk: these cameras leave a UHD recording's data space unset, and
+        // the encoder then calls SDR video BT.2020.
+        bool UhdNeedsItsDataSpace(ui::IntSize size) {
+            static const bool device = [] {
+                char manufacturer[PROP_VALUE_MAX]{}, brand[PROP_VALUE_MAX]{}, model[PROP_VALUE_MAX]{};
+                __system_property_get("ro.product.manufacturer", manufacturer);
+                __system_property_get("ro.product.brand", brand);
+                __system_property_get("ro.product.model", model);
+                const auto is = [](const char* value, const char* name) { return !strcasecmp(value, name); };
+                return (is(brand, "motorola") && is(model, "motorola edge 30")) ||
+                       ((is(manufacturer, "xiaomi") || is(brand, "xiaomi") || is(brand, "redmi") || is(brand, "poco")) &&
+                        (is(model, "redmi note 8") || is(model, "m2101k7ag") || is(model, "m2102j20sg")));
+            }();
+            return device && (size.width >= 3840 || size.height >= 3840 || std::int64_t(size.width) * size.height >= 3840LL * 1634);
+        }
+
         struct RecordingSourceStamp {
             // The first capture result from the new session identifies its timestamp domain.
             // Session identity is guarded by g_Mutex, and sensorUs publishes the other values.
@@ -2113,7 +2129,8 @@ namespace kiln::android {
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, HdrColorStandard(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, HdrColorTransfer(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
-            } else if (config.compositor || r->processor || config.displayMirrored || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
+            } else if (config.compositor || r->processor || config.displayMirrored || UsesSensorRecordingClock(camera) ||   // the latter: an SDR KilnCameraRecordingProcessor
+                       UhdNeedsItsDataSpace(config.size)) {
                 // Frames drawn by OpenGL carry no data space, and an encoder would guess one
                 // (MediaCodecDefaultDataSpaceQuirk): BT.709, SDR video, limited range.
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, 1);
@@ -2257,10 +2274,13 @@ namespace kiln::android {
                 __system_property_get("ro.product.model", model);
                 __system_property_get("ro.product.device", device);
                 const auto vendor = [&](const char* name) { return !strcasecmp(manufacturer, name) || !strcasecmp(brand, name); };
+                const auto either = [&](const char* name) { return !strcasecmp(device, name) || !strcasecmp(model, name); };
                 return !(vendor("tecno") || vendor("tecno-mobile") ||
-                         (vendor("samsung") && (!strcasecmp(device, "d2q") || !strcasecmp(device, "a54x") || !strncasecmp(model, "SM-A546", 7))) ||
+                         (vendor("samsung") && (either("d2q") || either("a53x") || either("SC-53C") || either("SCG15") || !strncasecmp(model, "SM-A536", 7) ||
+                                                either("a54x") || either("SC-53D") || either("SCG21") || !strncasecmp(model, "SM-A546", 7))) ||
+                         (vendor("motorola") && (!strcasecmp(model, "moto e13") || !strcasecmp(device, "sabahl"))) ||
                          (vendor("poco") && !strcasecmp(model, "M2102J20SG")) ||
-                         (vendor("xiaomi") && !strcasecmp(device, "rothko")) ||
+                         (vendor("xiaomi") && (!strcasecmp(device, "rothko") || !strcasecmp(device, "popsicle"))) ||
                          (vendor("realme") && !strcasecmp(model, "RMX3762")));
             }();
             return safe;

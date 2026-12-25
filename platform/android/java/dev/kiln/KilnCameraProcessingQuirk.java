@@ -49,7 +49,10 @@ final class KilnCameraProcessingQuirk {
             (sdk == 29 && "pixel 4 xl".equalsIgnoreCase(model)) ||
             (vendor("Motorola", brand, manufacturer) && "moto e13".equalsIgnoreCase(model)) ||
             (vendor("Samsung", brand, manufacturer) && ("gta8".equalsIgnoreCase(device) ||
-                "gta8wifi".equalsIgnoreCase(device) || model.startsWith("SM-A536"))) ||
+                "gta8wifi".equalsIgnoreCase(device) || "a53x".equalsIgnoreCase(device) ||
+                model.regionMatches(true, 0, "SM-A536", 0, 7) || either("SC-53C", model, device) || either("SCG15", model, device))) ||
+            // Not a preview intent quirk like the shared models: these two only fail with the video bound.
+            (vendor("Realme", brand, manufacturer) && ("RMX3231".equalsIgnoreCase(model) || "RMX3263".equalsIgnoreCase(model))) ||
             (sdk >= 31 && "Spreadtrum".equalsIgnoreCase(soc)) || hardware.regionMatches(true, 0, "ums", 0, 3) ||
             (vendor("Itel", brand, manufacturer) && hardware.regionMatches(true, 0, "sp", 0, 2))) return true;
 
@@ -61,6 +64,10 @@ final class KilnCameraProcessingQuirk {
                 product.regionMatches(true, 0, "zeroflte", 0, 8))) ||
             "sm-n9208".equalsIgnoreCase(model) ||
             ("oppo".equalsIgnoreCase(brand) && "pht110".equalsIgnoreCase(model));
+    }
+
+    private static boolean either(String name, String model, String device) {
+        return name.equalsIgnoreCase(model) || name.equalsIgnoreCase(device);
     }
 
     private static boolean vendor(String name, String brand, String manufacturer) {

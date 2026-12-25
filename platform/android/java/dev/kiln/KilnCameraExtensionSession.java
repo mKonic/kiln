@@ -78,9 +78,6 @@ final class KilnCameraExtensionSession {
             this.orientation = orientation;
             this.events = events;
         }
-        boolean matches(long timestamp) {
-            return timestamp >= 0 && (timestamp == startedAt || timestamp == resultAt);
-        }
     }
 
     private static final class Outputs {
@@ -93,12 +90,20 @@ final class KilnCameraExtensionSession {
         long repeatingId;
         Picture picture;
         boolean released;
+        // A shot ended without all of its images: one of them may still come.
+        boolean abandoned;
         Outputs(Surface preview, SurfaceTexture fallbackTexture, ImageReader pictures, ImageReader postviews, KilnCameraExtensionRequest controls) {
             this.preview = preview;
             this.fallbackTexture = fallbackTexture;
             this.pictures = pictures;
             this.postviews = postviews;
             this.controls = controls;
+        }
+        // Only one shot is out at a time, so an image is its own, whatever its timestamp: an extension
+        // that takes the photo again inside itself delivers it under a later one than it announced
+        // (NoMetadataImageReader). After an abandoned shot, what is older than this one is that one's.
+        boolean owns(Picture shot, long timestamp) {
+            return !abandoned || timestamp == shot.resultAt || (shot.startedAt >= 0 && timestamp >= shot.startedAt);
         }
         void release() {
             if (released) return;
@@ -457,6 +462,7 @@ final class KilnCameraExtensionSession {
     private void finish(Outputs out, byte[] jpeg, String error) {
         Picture picture = out.picture;
         out.picture = null;
+        if (picture != null && (jpeg == null || (!picture.postviewSent && out.postviews != null))) out.abandoned = true;
         if (picture != null) nativePicture(handle, picture.token, jpeg, error, jpeg == null ? -1 : picture.flashState);
     }
 
@@ -464,13 +470,13 @@ final class KilnCameraExtensionSession {
         Picture shot = out.picture;
         if (shot == null) return;
         final KilnCameraExtensionImage postview = shot.postview;
-        if (!shot.postviewSent && postview != null && shot.matches(postview.timestamp)) {
+        if (!shot.postviewSent && postview != null && out.owns(shot, postview.timestamp)) {
             shot.postviewSent = true;
             shot.postview = null;
             nativePostview(handle, shot.token, postview.width, postview.height, shot.orientation, postview.planes, postview.strides);
         }
         final KilnCameraExtensionImage image = shot.image;
-        if (image == null || shot.encoding || !shot.matches(image.timestamp)) return;
+        if (image == null || shot.encoding || !out.owns(shot, image.timestamp)) return;
         // A supporting extension can deliver the image before the total capture result.
         // If the sequence ends without that result, still return the image as Unknown.
         if (reportsFlashState && !shot.resultComplete) return;
@@ -502,7 +508,7 @@ final class KilnCameraExtensionSession {
             Picture shot = out.picture;
             if (image == null || current != out || shot == null || shot.postviewSent || (shot.events & REPORT_POSTVIEW) == 0) return;
             final long stamp = image.getTimestamp();
-            if (shot.startedAt >= 0 && shot.resultAt >= 0 && !shot.matches(stamp)) return;
+            if (shot.startedAt >= 0 && shot.resultAt >= 0 && !out.owns(shot, stamp)) return;
             shot.postview = KilnCameraExtensionImage.copy(image);
             deliver(out);
         } catch (RuntimeException ignored) {} // A bad preview must not fail the still capture.
@@ -514,8 +520,7 @@ final class KilnCameraExtensionSession {
             Picture shot = out.picture;
             if (image == null || current != out || shot == null || shot.encoding) return;
             long stamp = image.getTimestamp();
-            // A processed still may use the result timestamp rather than the first exposure.
-            if (shot.startedAt >= 0 && shot.resultAt >= 0 && !shot.matches(stamp)) return;
+            if (shot.startedAt >= 0 && shot.resultAt >= 0 && !out.owns(shot, stamp)) return;
             if (image.getFormat() != images.getImageFormat()) {
                 finish(out, null, "The extension returned a different still format.");
                 return;
