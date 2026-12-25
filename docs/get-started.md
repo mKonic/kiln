@@ -21,25 +21,24 @@ The Android Emulator works too, with an x86_64 system image.
 JDK (17 or newer), the Android SDK (platform 37) and NDK r30. For desktop windows and tests it is also Clang and
 LLD (19 or newer) and a few libraries, and for apps in Rust, [Rust](https://rustup.rs) with Android's targets.
 
-## Get the source
+## Get kiln
 
-Clone the release (it uses Git submodules):
+You clone kiln, and there is nothing to download by hand:
+
+* `bin/kiln` in the clone is the `kiln` program. The first time you run it, it downloads itself.
+* The first build of an app downloads kiln's compiled parts that fit your computer: for both Android
+  CPUs with NDK r30, and for desktop windows on Arch Linux. Where none fits, such as on another
+  distribution or with a kiln you changed, kiln is compiled on your computer, which takes some
+  minutes the first time. `KILN_READY=off` always compiles.
+* `kiln.aar`, on the release's page, is only for [an app that has a Gradle build already](android.md#build-with-gradle).
+
+Clone the release, here into your home folder (it uses Git submodules):
 
 ```sh
+cd ~
 git clone --recurse-submodules --branch v0.1.0 https://github.com/mKonic/kiln.git
 cd kiln
 ```
-
-Put the `kiln` program on your `PATH`, for example in your shell's startup file:
-
-```sh
-export PATH="$PWD/bin:$PATH"
-```
-
-The first use downloads the program, and the first build of an app downloads kiln's compiled parts.
-There are downloads for both Android CPUs with NDK r30, and for desktop windows on Arch Linux. Where
-none fits, such as on another distribution or with a kiln you changed, kiln is compiled on your computer,
-which takes some minutes the first time. `KILN_READY=off` always compiles.
 
 `kiln upgrade` brings the folder to the newest version later. See [Known limits](limits.md) for what
 to expect of 0.1.0.
@@ -47,7 +46,7 @@ to expect of 0.1.0.
 ## Check the setup
 
 ```sh
-kiln doctor
+./bin/kiln doctor
 ```
 
 This checks each thing kiln needs, and prints the commands that install what is missing. Run it
@@ -57,6 +56,16 @@ Android's SDK manager is in the [command line tools](https://developer.android.c
 and Android Studio has it too. kiln uses the SDK in `~/Android/Sdk` and the NDK in `/opt/android-ndk`, or else
 the newest in the SDK. If yours are elsewhere, set `KILN_SDK` (or `ANDROID_HOME`) and `KILN_NDK` (or
 `ANDROID_NDK_ROOT`) to their folders.
+
+## Use kiln from any folder
+
+Add the clone's `bin` folder to your `PATH`, with its full path, in your shell's startup file (such as `~/.bashrc`):
+
+```sh
+export PATH="$HOME/kiln/bin:$PATH"
+```
+
+In a new terminal, `kiln` then works everywhere, as the rest of the guides write it.
 
 ## Run a sample on a device
 

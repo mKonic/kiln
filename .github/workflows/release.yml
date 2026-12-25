@@ -82,6 +82,7 @@ jobs:
           export KILN_NDK=$PWD/../android-ndk-r30
           export KILN_READY=$PWD/parts
           mkdir downloads
+          cargo run --quiet --release --locked --manifest-path toolkit/Cargo.toml --target-dir build/toolkit -- dev ready --manifest --out parts
           cargo run --quiet --release --locked --manifest-path toolkit/Cargo.toml --target-dir build/toolkit -- dev aar --out downloads/kiln.aar
       - uses: actions/upload-artifact@v4
         with:
@@ -99,8 +100,8 @@ jobs:
           rustup target add x86_64-unknown-linux-musl
           cargo build --release --locked --manifest-path toolkit/Cargo.toml --target x86_64-unknown-linux-musl --target-dir build/toolkit
           mkdir downloads
-          cp build/toolkit/x86_64-unknown-linux-musl/release/kiln downloads/kiln-linux-x86_64
-          downloads/kiln-linux-x86_64 --help > /dev/null
+          cp build/toolkit/x86_64-unknown-linux-musl/release/kiln downloads/kiln-cli-linux-x86_64
+          downloads/kiln-cli-linux-x86_64 --help > /dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: program
@@ -108,7 +109,6 @@ jobs:
 
   publish:
     name: Publish
-    if: github.ref_type == 'tag'
     needs: [parts, aar, program]
     runs-on: ubuntu-latest
     permissions:
@@ -121,8 +121,22 @@ jobs:
         with:
           path: downloads
           merge-multiple: true
+      # What each file goes with, and its checksum.
+      - name: List them
+        run: |
+          rm -f downloads/manifest.json
+          chmod +x downloads/kiln-cli-linux-x86_64
+          KILN_ROOT=$PWD downloads/kiln-cli-linux-x86_64 dev ready --manifest --out downloads
+          rm downloads/*.fits
+          cat downloads/manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: downloads/manifest.json
       # The tag's own message is what the release says.
-      - run: |
+      - name: Release
+        if: github.ref_type == 'tag'
+        run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
           version=${GITHUB_REF_NAME#v}
           for f in toolkit/Cargo.toml bindings/rust/*/Cargo.toml; do
@@ -130,6 +144,6 @@ jobs:
           done
           # v1.0.0-rc.1: to try, not the latest version.
           case $version in *-*) pre=--prerelease ;; *) pre= ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-from-tag $pre downloads/*
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Kiln $GITHUB_REF_NAME" --notes-from-tag $pre downloads/*
         env:
           GH_TOKEN: ${{ github.token }}

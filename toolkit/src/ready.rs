@@ -1,13 +1,15 @@
 //! Kiln's compiled parts, ready-made: a release has the object files of kiln's libraries for the usual
 //! targets, and a build takes them in place of compiling kiln.
 //!
-//! They fit one state of kiln's sources and one compiler, and their name says which. Without a release,
-//! a fitting download or a network, kiln is compiled as ever.
+//! They fit one state of kiln's sources and one compiler, and the release's manifest.json says which.
+//! Without a release, a fitting download or a network, kiln is compiled as ever.
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::cache::{files, fresh};
@@ -15,6 +17,26 @@ use crate::cmake::{self, Target, Tree};
 use crate::{env, ui};
 
 const RELEASES: &str = "https://github.com/mKonic/kiln/releases/download";
+
+const MANIFEST: &str = "manifest.json";
+
+/// What a release's downloads are and what they go with.
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    version: String,
+    commit: String,
+    /// The state of kiln's sources (hash_of) that the compiled parts are of.
+    sources: String,
+    files: BTreeMap<String, Download>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Download {
+    sha256: String,
+    /// The compiler and libraries that compiled parts go with (platform).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fits: Option<String>,
+}
 
 /// What kiln's libraries are made from.
 const SOURCES: [&str; 17] = ["CMakeLists.txt", "cmake", "connect", "constraintlayout", "core", "foundation", "glass", "include", "material3",
@@ -36,7 +58,15 @@ fn hash_of(root: &Path) -> Result<String> {
             hash.update(bytes);
         }
     }
-    Ok(hash.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect())
+    Ok(hex(&hash.finalize()[..8]))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn checksum(file: &Path) -> Result<String> {
+    Ok(hex(&Sha256::digest(std::fs::read(file)?)))
 }
 
 /// The distribution whose libraries the desktop's objects link with, its older versions having older ones.
@@ -70,9 +100,12 @@ fn platform(target: Target) -> Option<String> {
     }
 }
 
-fn name(target: Target) -> Result<Option<String>> {
-    let Some(platform) = platform(target) else { return Ok(None) };
-    Ok(Some(format!("kiln-{platform}-{}", hash_of(&env::root())?)))
+/// What the download for target is called.
+fn file_name(target: Target) -> String {
+    match target {
+        Target::Android { abi, .. } => format!("kiln-android-{}.tar.zst", abi.name()),
+        Target::Desktop => format!("kiln-desktop-linux-{}.tar.zst", std::env::consts::ARCH),
+    }
 }
 
 /// Where the downloads are: those of the release that this kiln is, or comes after.
@@ -105,38 +138,40 @@ pub fn find(target: Target, dir: &Path) -> Option<PathBuf> {
 }
 
 fn fetch(place: &str, target: Target) -> Result<Option<PathBuf>> {
-    let Some(name) = name(target)? else { return Ok(None) };
+    let Some(platform) = platform(target) else { return Ok(None) };
+    let sources = hash_of(&env::root())?;
+    let name = format!("kiln-{platform}-{sources}");
     let all = env::root().join("build/ready");
     let folder = all.join(&name);
     if folder.join("done").exists() {
         return Ok(Some(folder));
     }
-    let file = format!("{name}.tar.zst");
     let absent = all.join(format!("{name}.absent"));
     if std::fs::read_to_string(&absent).is_ok_and(|p| p == place) {
         return Ok(None);
     }
     std::fs::create_dir_all(&all)?;
-    let download = all.join(&file);
-    if let Some(dir) = place.strip_prefix('/') {
-        let from = Path::new("/").join(dir).join(&file);
-        if !from.exists() {
-            return Ok(None);
-        }
-        std::fs::copy(&from, &download)?;
-    } else {
+    if !place.starts_with('/') {
         ui::status("Looking for ready-made parts of kiln");
-        let out = Command::new("curl").args(["--silent", "--show-error", "--location", "--connect-timeout", "10", "--write-out", "%{http_code}", "--output"])
-            .arg(&download).arg(format!("{place}/{file}")).output().context("curl")?;
-        let code = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if !out.status.success() || code != "200" {
-            let _ = std::fs::remove_file(&download);
-            if out.status.success() && code == "404" {
-                std::fs::write(&absent, place)?;
-                return Ok(None);
-            }
-            bail!("{place}: {}", if out.status.success() { code } else { String::from_utf8_lossy(&out.stderr).trim().to_string() });
+    }
+    let list = all.join(format!("{name}.json"));
+    let manifest = if get(place, MANIFEST, &list)? { Some(std::fs::read(&list)?) } else { None };
+    let _ = std::fs::remove_file(&list);
+    let fitting = match manifest {
+        Some(text) => fitting(serde_json::from_slice(&text).context(MANIFEST)?, &sources, &platform),
+        None => None,
+    };
+    let Some((file, sha256)) = fitting else {
+        if !place.starts_with('/') {
+            std::fs::write(&absent, place)?;
         }
+        return Ok(None);
+    };
+    let download = all.join(format!("{name}.tar.zst"));
+    ensure!(get(place, &file, &download)?, "{place} has no {file}");
+    if checksum(&download)? != sha256 {
+        let _ = std::fs::remove_file(&download);
+        bail!("{file} is not what {MANIFEST} says");
     }
     let part = all.join(format!("{name}.part"));
     fresh(&part)?;
@@ -151,6 +186,37 @@ fn fetch(place: &str, target: Target) -> Result<Option<PathBuf>> {
     Ok(Some(folder))
 }
 
+/// The download for these sources and this compiler, and its checksum.
+fn fitting(manifest: Manifest, sources: &str, platform: &str) -> Option<(String, String)> {
+    if manifest.sources != sources {
+        return None;
+    }
+    manifest.files.into_iter().find(|(_, d)| d.fits.as_deref() == Some(platform)).map(|(name, d)| (name, d.sha256))
+}
+
+/// Gets a file from a release, or from a folder; false when it has none.
+fn get(place: &str, file: &str, to: &Path) -> Result<bool> {
+    if place.starts_with('/') {
+        let from = Path::new(place).join(file);
+        if !from.exists() {
+            return Ok(false);
+        }
+        std::fs::copy(&from, to)?;
+        return Ok(true);
+    }
+    let out = Command::new("curl").args(["--silent", "--show-error", "--location", "--connect-timeout", "10", "--write-out", "%{http_code}", "--output"])
+        .arg(to).arg(format!("{place}/{file}")).output().context("curl")?;
+    let code = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if out.status.success() && code == "200" {
+        return Ok(true);
+    }
+    let _ = std::fs::remove_file(to);
+    if out.status.success() && code == "404" {
+        return Ok(false);
+    }
+    bail!("{place}: {}", if out.status.success() { code } else { String::from_utf8_lossy(&out.stderr).trim().to_string() });
+}
+
 fn unpack(from: impl Read, to: &Path) -> Result<()> {
     let plain = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(from)).map_err(|e| anyhow::anyhow!("{e}"))?;
     tar::Archive::new(plain).unpack(to)?;
@@ -159,8 +225,8 @@ fn unpack(from: impl Read, to: &Path) -> Result<()> {
 
 /// kiln dev ready: compiles kiln for target and writes the download that find looks for into out.
 pub fn make(target: Target, out: &Path) -> Result<PathBuf> {
-    let name = name(target)?.context("there are no ready-made parts for this target")?;
-    let platform = platform(target).unwrap_or_default();
+    let platform = platform(target).context("there are no ready-made parts for this target")?;
+    let sources = hash_of(&env::root())?;
     let tree = Tree::own(target, &env::root().join("build/ready-made").join(&platform), &[
         // As an app's build has it, but without debug information, which is most of the size, and without this folder's name.
         format!("-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -DNDEBUG -g0 -ffile-prefix-map={}=kiln", env::root().display()),
@@ -171,7 +237,8 @@ pub fn make(target: Target, out: &Path) -> Result<PathBuf> {
     tree.build(&libraries)?;
 
     std::fs::create_dir_all(out)?;
-    let plain = out.join(format!("{name}.tar"));
+    let made = out.join(file_name(target));
+    let plain = made.with_extension("");
     let mut archive = tar::Builder::new(std::io::BufWriter::new(std::fs::File::create(&plain)?));
     archive.mode(tar::HeaderMode::Deterministic);
     for library in &libraries {
@@ -182,9 +249,37 @@ pub fn make(target: Target, out: &Path) -> Result<PathBuf> {
         }
     }
     archive.into_inner()?;
-    let made = out.join(format!("{name}.tar.zst"));
     ui::output(Command::new("zstd").args(["-19", "-T0", "--long=23", "--force", "--quiet", "--rm"]).arg(&plain).arg("-o").arg(&made))?;
+    // For write_manifest: the targets are compiled on several computers.
+    std::fs::write(out.join(format!("{}.fits", file_name(target))), format!("{platform} {sources}"))?;
     Ok(made)
+}
+
+/// kiln dev ready --manifest: writes the manifest of the downloads in folder.
+pub fn write_manifest(folder: &Path) -> Result<PathBuf> {
+    let mut files = BTreeMap::new();
+    let mut sources = None;
+    for entry in std::fs::read_dir(folder).with_context(|| folder.display().to_string())? {
+        let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if !path.is_file() || name == MANIFEST || name.ends_with(".fits") {
+            continue;
+        }
+        let fits = match std::fs::read_to_string(folder.join(format!("{name}.fits"))) {
+            Ok(text) => {
+                let (platform, of) = text.trim().split_once(' ').with_context(|| format!("{name}.fits"))?;
+                ensure!(sources.get_or_insert(of.to_string()) == of, "{name} is of other sources than the rest");
+                Some(platform.to_string())
+            }
+            Err(_) => None,
+        };
+        files.insert(name, Download { sha256: checksum(&path)?, fits });
+    }
+    let commit = ui::output(Command::new("git").arg("-C").arg(env::root()).args(["rev-parse", "HEAD"]))?.trim().to_string();
+    let manifest = Manifest { version: env!("CARGO_PKG_VERSION").into(), commit, sources: sources.context("no compiled parts there")?, files };
+    let to = folder.join(MANIFEST);
+    std::fs::write(&to, serde_json::to_string_pretty(&manifest)? + "\n")?;
+    Ok(to)
 }
 
 /// The argument that has CMake use the objects in folder, or compile.
@@ -210,6 +305,27 @@ mod tests {
         assert_eq!(distribution("ID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"26.04\"\n").as_deref(), Some("ubuntu26.04"));
         assert_eq!(distribution("ID=gentoo\n"), None);
         assert_eq!(macro_number("#define __clang_major__ 21\n#define _GLIBCXX_RELEASE 15\n", "_GLIBCXX_RELEASE").as_deref(), Some("15"));
+    }
+
+    #[test]
+    fn a_download_fits_its_sources_and_its_compiler() {
+        let dir = std::env::temp_dir().join(format!("kiln-manifest-{}", std::process::id()));
+        fresh(&dir).unwrap();
+        for (name, fits) in [("kiln-android-x86_64.tar.zst", Some("x86_64-ndk30 aa")), ("kiln-desktop-linux-x86_64.tar.zst", Some("arch-clang23-gcc16 aa")), ("kiln.aar", None)] {
+            std::fs::write(dir.join(name), name).unwrap();
+            if let Some(fits) = fits {
+                std::fs::write(dir.join(format!("{name}.fits")), fits).unwrap();
+            }
+        }
+        let read = || -> Manifest { serde_json::from_slice(&std::fs::read(write_manifest(&dir).unwrap()).unwrap()).unwrap() };
+        assert_eq!(read().files.len(), 3);   // neither itself nor the notes
+        let (file, sum) = fitting(read(), "aa", "x86_64-ndk30").unwrap();
+        assert_eq!((file.as_str(), sum), ("kiln-android-x86_64.tar.zst", checksum(&dir.join(&file)).unwrap()));
+        assert!(fitting(read(), "aa", "x86_64-ndk31").is_none());
+        assert!(fitting(read(), "bb", "x86_64-ndk30").is_none());
+        std::fs::write(dir.join("kiln-android-x86_64.tar.zst.fits"), "x86_64-ndk30 bb").unwrap();
+        assert!(write_manifest(&dir).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

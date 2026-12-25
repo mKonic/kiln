@@ -14,7 +14,7 @@ take() {
     place=${KILN_READY:-https://github.com/mKonic/kiln/releases/download/$tag}
     case $place in /*) place=file://$place ;; esac
     mkdir -p "$out/release"
-    curl --fail --silent --location --connect-timeout 10 --output "$program.part" "$place/kiln-linux-x86_64" || { rm -f "$program.part"; return 1; }
+    curl --fail --silent --location --connect-timeout 10 --output "$program.part" "$place/kiln-cli-linux-x86_64" || { rm -f "$program.part"; return 1; }
     chmod +x "$program.part" && mv -f "$program.part" "$program"
 }
 

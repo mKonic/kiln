@@ -66,6 +66,9 @@ pub enum Dev {
         /// The folder to write them to [default: build/downloads]
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
+        /// Compile nothing: write the manifest.json of what is in the folder
+        #[arg(long, conflicts_with_all = ["desktop", "abi"])]
+        manifest: bool,
     },
     /// Android lint over kiln's Java
     Lint,
@@ -147,12 +150,14 @@ impl Dev {
             Dev::Check { parts, abi } => check(&parts, &abi),
             Dev::Android { abi } => android(&abi),
             Dev::Aar { abi, out } => aar(&abi, &out.unwrap_or_else(|| env::root().join("build/kiln.aar"))),
-            Dev::Ready { desktop, abi, out } => {
+            Dev::Ready { desktop, abi, out, manifest } => {
                 let out = out.unwrap_or_else(|| env::root().join("build/downloads"));
-                for target in ready::targets(desktop, &abi) {
-                    crate::build::built(&ready::make(target, &out)?)?;
+                if !manifest {
+                    for target in ready::targets(desktop, &abi) {
+                        crate::build::built(&ready::make(target, &out)?)?;
+                    }
                 }
-                Ok(())
+                crate::build::built(&ready::write_manifest(&out)?)
             }
             Dev::Lint => lint(),
             Dev::BridgeTest { device } => bridge_test(&device::choose_device(device.as_deref())?),
