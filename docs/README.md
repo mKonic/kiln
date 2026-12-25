@@ -34,6 +34,7 @@ to set it up, build a UI and ship it in an app.
 ## Tools
 
 * [The kiln program and testing](tools.md)
+* [Known limits](limits.md)
 
 ## Samples
 
