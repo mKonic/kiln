@@ -3554,23 +3554,23 @@ namespace kpp::m3 {
         kiln_fn m_input_field;
         kiln_m3_search_bar_options m_options;
     };
-    template<int = 0> class AppBarWithSearch : public kpp::Element<AppBarWithSearch<>> {
+    template<int = 0> class SearchTopAppBar : public kpp::Element<SearchTopAppBar<>> {
     public:
-        AppBarWithSearch(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, const kpp::Key& key) : kpp::Element<AppBarWithSearch<>>(key) { m_state = state; m_input_field = input_field.release(); kiln_m3_app_bar_with_search_options_init(&m_options); }
-        ~AppBarWithSearch() { kiln_m3_app_bar_with_search(this->m_Key, m_state, m_input_field, this->m_M, &m_options); }
-        AppBarWithSearch& navigation_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.navigation_icon, std::move(v)); return *this; }
-        AppBarWithSearch& actions(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.actions, std::move(v)); return *this; }
-        AppBarWithSearch& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
-        AppBarWithSearch& colors(kiln_m3_app_bar_with_search_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
-        AppBarWithSearch& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
-        AppBarWithSearch& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
-        AppBarWithSearch& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
-        AppBarWithSearch& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
-        AppBarWithSearch& scroll_behavior(kiln_m3_search_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
+        SearchTopAppBar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, const kpp::Key& key) : kpp::Element<SearchTopAppBar<>>(key) { m_state = state; m_input_field = input_field.release(); kiln_m3_search_top_app_bar_options_init(&m_options); }
+        ~SearchTopAppBar() { kiln_m3_search_top_app_bar(this->m_Key, m_state, m_input_field, this->m_M, &m_options); }
+        SearchTopAppBar& navigation_icon(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.navigation_icon, std::move(v)); return *this; }
+        SearchTopAppBar& actions(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_options.actions, std::move(v)); return *this; }
+        SearchTopAppBar& shape(kpp::ShapeArg v) { m_options.shape = this->m_Keep.shape(std::move(v)); return *this; }
+        SearchTopAppBar& colors(kiln_m3_search_top_app_bar_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
+        SearchTopAppBar& tonal_elevation(float v) { m_options.tonal_elevation = kiln_opt_float{ true, v }; return *this; }
+        SearchTopAppBar& shadow_elevation(float v) { m_options.shadow_elevation = kiln_opt_float{ true, v }; return *this; }
+        SearchTopAppBar& content_padding(kiln_padding v) { m_options.content_padding = v; return *this; }
+        SearchTopAppBar& window_insets(kpp::RefArg<kpp::WindowInsets> v) { m_options.window_insets = this->m_Keep.ref(std::move(v)); return *this; }
+        SearchTopAppBar& scroll_behavior(kiln_m3_search_bar_behavior* v) { m_options.scroll_behavior = v; return *this; }
     private:
         kiln_m3_search_bar_state* m_state;
         kiln_fn m_input_field;
-        kiln_m3_app_bar_with_search_options m_options;
+        kiln_m3_search_top_app_bar_options m_options;
     };
     template<int = 0> class TopSearchBar : public kpp::Element<TopSearchBar<>> {
     public:
@@ -4848,7 +4848,7 @@ namespace kpp::m3 {
     template<int = 0> elements::SearchBarInputField<> search_bar_input_field(kiln_text_field_state* text_field_state, kiln_m3_search_bar_state* search_bar_state, kpp::Key key = {}) { return elements::SearchBarInputField<>(text_field_state, search_bar_state, key); }
     template<int = 0> elements::SearchBarInputFieldState<> search_bar_input_field_state(kiln_text_field_state* state, bool expanded, kpp::Key key = {}) { return elements::SearchBarInputFieldState<>(state, expanded, key); }
     template<int = 0> elements::SearchBar<> search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::SearchBar<>(state, std::move(input_field), key); }
-    template<int = 0> elements::AppBarWithSearch<> app_bar_with_search(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::AppBarWithSearch<>(state, std::move(input_field), key); }
+    template<int = 0> elements::SearchTopAppBar<> search_top_app_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::SearchTopAppBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::TopSearchBar<> top_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::TopSearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::FullScreenSearchBar<> full_screen_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::FullScreenSearchBar<>(state, std::move(input_field), key); }
     template<int = 0> elements::FullScreenContainedSearchBar<> full_screen_contained_search_bar(kiln_m3_search_bar_state* state, kpp::Callback<kiln_fn> input_field, kpp::Key key = {}) { return elements::FullScreenContainedSearchBar<>(state, std::move(input_field), key); }
@@ -5412,7 +5412,7 @@ namespace kpp::m3 {
     inline SearchBarBehavior enter_always_search_bar_behavior(SearchBarScrollState scroll_state, kpp::Callback<kiln_fn_to_bool> can_scroll, const kiln_anim_spec* snap_animation_spec, kiln_decay_spec* fling_animation_spec, bool reverse_layout, kpp::Key key = {}) { return SearchBarBehavior(kiln_m3_enter_always_search_bar_behavior(key, scroll_state, can_scroll.release(), snap_animation_spec, fling_animation_spec, reverse_layout)); }
     inline kiln_m3_search_bar_colors search_bar_default_colors(kpp::Key key = {}) { kiln_m3_search_bar_colors o; kiln_m3_search_bar_colors_init(&o); kiln_m3_search_bar_default_colors(key, &o); return o; }
     inline kiln_m3_search_bar_colors search_bar_contained_colors(SearchBarState state, kpp::Key key = {}) { kiln_m3_search_bar_colors o; kiln_m3_search_bar_colors_init(&o); kiln_m3_search_bar_contained_colors(key, state, &o); return o; }
-    inline kiln_m3_app_bar_with_search_colors app_bar_with_search_default_colors(kpp::Key key = {}) { kiln_m3_app_bar_with_search_colors o; kiln_m3_app_bar_with_search_colors_init(&o); kiln_m3_app_bar_with_search_default_colors(key, &o); return o; }
+    inline kiln_m3_search_top_app_bar_colors search_top_app_bar_default_colors(kpp::Key key = {}) { kiln_m3_search_top_app_bar_colors o; kiln_m3_search_top_app_bar_colors_init(&o); kiln_m3_search_top_app_bar_default_colors(key, &o); return o; }
     inline kiln_m3_text_field_colors search_bar_input_field_colors(kpp::Key key = {}) { kiln_m3_text_field_colors o; kiln_m3_text_field_colors_init(&o); kiln_m3_search_bar_input_field_colors(key, &o); return o; }
     inline kiln_m3_color_scheme color_scheme_from_seed(kiln_color seed, bool dark, kiln_m3_scheme_variant variant, double contrast_level, kpp::Key key = {}) { kiln_m3_color_scheme o; kiln_m3_color_scheme_init(&o); kiln_m3_color_scheme_from_seed(key, seed, dark, variant, contrast_level, &o); return o; }
     inline kiln_m3_segmented_button_colors segmented_button_default_colors(kpp::Key key = {}) { kiln_m3_segmented_button_colors o; kiln_m3_segmented_button_colors_init(&o); kiln_m3_segmented_button_default_colors(key, &o); return o; }
@@ -5656,7 +5656,7 @@ namespace kpp::m3 {
     inline float search_bar_shadow_elevation() { return kiln_m3_search_bar_shadow_elevation(); }
     inline float search_bar_input_field_height() { return kiln_m3_search_bar_input_field_height(); }
     inline float search_bar_docked_dropdown_gap_size() { return kiln_m3_search_bar_docked_dropdown_gap_size(); }
-    inline kiln_padding app_bar_with_search_padding() { return kiln_m3_app_bar_with_search_padding(); }
+    inline kiln_padding search_top_app_bar_padding() { return kiln_m3_search_top_app_bar_padding(); }
     inline float segmented_button_border_width() { return kiln_m3_segmented_button_border_width(); }
     inline float segmented_button_icon_size() { return kiln_m3_segmented_button_icon_size(); }
     inline kiln_padding segmented_button_content_padding() { return kiln_m3_segmented_button_content_padding(); }

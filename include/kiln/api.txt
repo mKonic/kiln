@@ -13990,32 +13990,6 @@ kiln_m3_app_bar_overflow_indicator_options_init_sized	void (kiln_m3_app_bar_over
 kiln_m3_app_bar_row	void (kiln_key, const kiln_modifier *, kiln_m3_fn_app_bar)
 kiln_m3_app_bar_row_with_overflow	void (kiln_key, const kiln_modifier *, kiln_m3_fn_app_bar_menu_state, int32_t, kiln_m3_fn_app_bar)
 kiln_m3_app_bar_toggleable_item	void (kiln_m3_app_bar *, _Bool, kiln_fn_bool, kiln_fn, const char *, _Bool)
-kiln_m3_app_bar_with_search	void (kiln_key, kiln_m3_search_bar_state *, kiln_fn, const kiln_modifier *, const kiln_m3_app_bar_with_search_options *)
-kiln_m3_app_bar_with_search_colors	struct
-kiln_m3_app_bar_with_search_colors.app_bar_action_icon_color	6 kiln_color
-kiln_m3_app_bar_with_search_colors.app_bar_container_color	3 kiln_color
-kiln_m3_app_bar_with_search_colors.app_bar_navigation_icon_color	5 kiln_color
-kiln_m3_app_bar_with_search_colors.scrolled_app_bar_container_color	4 kiln_color
-kiln_m3_app_bar_with_search_colors.scrolled_search_bar_container_color	2 kiln_color
-kiln_m3_app_bar_with_search_colors.search_bar_colors	1 const kiln_m3_search_bar_colors *
-kiln_m3_app_bar_with_search_colors.size	0 size_t
-kiln_m3_app_bar_with_search_colors_init	void (kiln_m3_app_bar_with_search_colors *)
-kiln_m3_app_bar_with_search_colors_init_sized	void (kiln_m3_app_bar_with_search_colors *, size_t)
-kiln_m3_app_bar_with_search_default_colors	void (kiln_key, kiln_m3_app_bar_with_search_colors *)
-kiln_m3_app_bar_with_search_options	struct
-kiln_m3_app_bar_with_search_options.actions	2 kiln_fn
-kiln_m3_app_bar_with_search_options.colors	4 const kiln_m3_app_bar_with_search_colors *
-kiln_m3_app_bar_with_search_options.content_padding	7 kiln_padding
-kiln_m3_app_bar_with_search_options.navigation_icon	1 kiln_fn
-kiln_m3_app_bar_with_search_options.scroll_behavior	9 kiln_m3_search_bar_behavior *
-kiln_m3_app_bar_with_search_options.shadow_elevation	6 kiln_opt_float
-kiln_m3_app_bar_with_search_options.shape	3 const kiln_shape *
-kiln_m3_app_bar_with_search_options.size	0 size_t
-kiln_m3_app_bar_with_search_options.tonal_elevation	5 kiln_opt_float
-kiln_m3_app_bar_with_search_options.window_insets	8 const kiln_window_insets *
-kiln_m3_app_bar_with_search_options_init	void (kiln_m3_app_bar_with_search_options *)
-kiln_m3_app_bar_with_search_options_init_sized	void (kiln_m3_app_bar_with_search_options *, size_t)
-kiln_m3_app_bar_with_search_padding	kiln_padding (void)
 kiln_m3_apply_tonal_elevation	kiln_color (kiln_key, const kiln_m3_color_scheme *, kiln_color, float)
 kiln_m3_assist_chip	void (kiln_key, kiln_fn, kiln_fn, const kiln_modifier *, const kiln_m3_chip_options *)
 kiln_m3_assist_chip_arrangement	kiln_arrangement (kiln_key, float)
@@ -16194,6 +16168,32 @@ kiln_m3_search_bar_state_target_value	kiln_m3_search_bar_value (const kiln_m3_se
 kiln_m3_search_bar_tonal_elevation	float (void)
 kiln_m3_search_bar_value	enum
 kiln_m3_search_bar_window_insets	const kiln_window_insets *(kiln_key)
+kiln_m3_search_top_app_bar	void (kiln_key, kiln_m3_search_bar_state *, kiln_fn, const kiln_modifier *, const kiln_m3_search_top_app_bar_options *)
+kiln_m3_search_top_app_bar_colors	struct
+kiln_m3_search_top_app_bar_colors.app_bar_action_icon_color	6 kiln_color
+kiln_m3_search_top_app_bar_colors.app_bar_container_color	3 kiln_color
+kiln_m3_search_top_app_bar_colors.app_bar_navigation_icon_color	5 kiln_color
+kiln_m3_search_top_app_bar_colors.scrolled_app_bar_container_color	4 kiln_color
+kiln_m3_search_top_app_bar_colors.scrolled_search_bar_container_color	2 kiln_color
+kiln_m3_search_top_app_bar_colors.search_bar_colors	1 const kiln_m3_search_bar_colors *
+kiln_m3_search_top_app_bar_colors.size	0 size_t
+kiln_m3_search_top_app_bar_colors_init	void (kiln_m3_search_top_app_bar_colors *)
+kiln_m3_search_top_app_bar_colors_init_sized	void (kiln_m3_search_top_app_bar_colors *, size_t)
+kiln_m3_search_top_app_bar_default_colors	void (kiln_key, kiln_m3_search_top_app_bar_colors *)
+kiln_m3_search_top_app_bar_options	struct
+kiln_m3_search_top_app_bar_options.actions	2 kiln_fn
+kiln_m3_search_top_app_bar_options.colors	4 const kiln_m3_search_top_app_bar_colors *
+kiln_m3_search_top_app_bar_options.content_padding	7 kiln_padding
+kiln_m3_search_top_app_bar_options.navigation_icon	1 kiln_fn
+kiln_m3_search_top_app_bar_options.scroll_behavior	9 kiln_m3_search_bar_behavior *
+kiln_m3_search_top_app_bar_options.shadow_elevation	6 kiln_opt_float
+kiln_m3_search_top_app_bar_options.shape	3 const kiln_shape *
+kiln_m3_search_top_app_bar_options.size	0 size_t
+kiln_m3_search_top_app_bar_options.tonal_elevation	5 kiln_opt_float
+kiln_m3_search_top_app_bar_options.window_insets	8 const kiln_window_insets *
+kiln_m3_search_top_app_bar_options_init	void (kiln_m3_search_top_app_bar_options *)
+kiln_m3_search_top_app_bar_options_init_sized	void (kiln_m3_search_top_app_bar_options *, size_t)
+kiln_m3_search_top_app_bar_padding	kiln_padding (void)
 kiln_m3_secondary_scrollable_tab_row	void (kiln_key, int32_t, const kiln_modifier *, const kiln_m3_scrollable_tab_row_options *, kiln_fn)
 kiln_m3_secondary_tab_row	void (kiln_key, int32_t, const kiln_modifier *, const kiln_m3_tab_row_options *, kiln_fn)
 kiln_m3_secure_text_field	void (kiln_key, kiln_text_field_state *, const kiln_modifier *, const kiln_m3_secure_text_field_options *)
@@ -18821,6 +18821,7 @@ kiln_popup_position_provider_free	void (kiln_popup_position_provider *)
 kiln_popup_position_provider_keep	kiln_popup_position_provider *(const kiln_popup_position_provider *)
 kiln_popup_properties	struct
 kiln_popup_properties.clipping_enabled	6 _Bool
+kiln_popup_properties.covers_the_display	9 _Bool
 kiln_popup_properties.dismiss_on_back_press	2 _Bool
 kiln_popup_properties.dismiss_on_click_outside	3 _Bool
 kiln_popup_properties.exclude_from_system_gesture	5 _Bool

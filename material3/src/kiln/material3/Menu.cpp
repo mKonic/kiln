@@ -135,7 +135,7 @@ namespace kiln::material3 {
             Color container, leadingIcon, text, trailingContent;
         };
         // The expressive item (Menu.kt's private DropdownMenuItemContent).
-        void ExpressiveItemContent(bool selected, kiln::Function<void()> onClick, kiln::Function<void()> text, const Modifier& modifier,
+        void ExpressiveItemContent(std::optional<bool> selected, kiln::Function<void()> onClick, kiln::Function<void()> text, const Modifier& modifier,
                                    const MenuItemOptions& o, ItemColors colors, const MenuItemShapes& shapes) {
             internal::Restartable([=] {
                 auto& c = rt::Composition::Here();
@@ -143,7 +143,7 @@ namespace kiln::material3 {
                 const anim::SpecPtr expandAndShrinkSpec = Value(MotionSchemeKeyTokens::FastSpatial), fadeSpec = Value(MotionSchemeKeyTokens::FastEffects),
                                     morphSpec = Value(MotionSchemeKeyTokens::FastSpatial), colorSpec = Value(MotionSchemeKeyTokens::FastEffects);
                 const Color container = AnimateColorAsState(colors.container, colorSpec);
-                const ShapePtr itemShape = ItemShapeByInteraction(shapes.shape && shapes.selectedShape ? shapes : MenuDefaults::itemShapes(shapes.shape, shapes.selectedShape), selected, morphSpec);
+                const ShapePtr itemShape = ItemShapeByInteraction(shapes.shape && shapes.selectedShape ? shapes : MenuDefaults::itemShapes(shapes.shape, shapes.selectedShape), selected.value_or(false), morphSpec);
                 const bool hasLeadingIcon = bool(o.leadingIcon) || bool(o.selectedLeadingIcon);
                 const bool hasTrailingContent = bool(o.trailingContent);
                 Arrangement arrangement = o.horizontalArrangement ? *o.horizontalArrangement : MenuDefaults::DropdownMenuItemHorizontalArrangement();
@@ -168,10 +168,10 @@ namespace kiln::material3 {
                                     Box({}, Alignment::Center(), false, [=] {
                                         if (o.selectedLeadingIcon) {
                                             if (!o.leadingIcon) {
-                                                AnimatedVisibility(selected, {}, [&] { WrappedLeadingIcon(o.selectedLeadingIcon); },
+                                                AnimatedVisibility(selected == true, {}, [&] { WrappedLeadingIcon(o.selectedLeadingIcon); },
                                                                    ExpandHorizontally(expandAndShrinkSpec) + FadeIn(fadeSpec),
                                                                    ShrinkHorizontally(expandAndShrinkSpec) + FadeOut(fadeSpec));
-                                            } else if (selected) {
+                                            } else if (selected == true) {
                                                 WrappedLeadingIcon(o.selectedLeadingIcon);
                                             } else {
                                                 WrappedLeadingIcon(o.leadingIcon);
@@ -199,7 +199,9 @@ namespace kiln::material3 {
                         });
                     });
                 };
-                Surface(selected, std::move(onClick), m, surface, body, o.enabled, source);
+                // A plain action has no selected state to announce.
+                if (selected) Surface(*selected, std::move(onClick), m, surface, body, o.enabled, source);
+                else Surface(std::move(onClick), m, surface, body, o.enabled, source);
             });
         }
 
@@ -537,7 +539,7 @@ void internal::DropdownMenuContent(const Modifier& modifier, MutableTransitionSt
         const MenuItemColors c = colors ? *colors : MenuDefaults::itemColors();
         MenuItemOptions options = o;
         options.selectedLeadingIcon = nullptr;
-        ExpressiveItemContent(false, std::move(onClick), std::move(text), WithRole(modifier, Role::Button), options,
+        ExpressiveItemContent(std::nullopt, std::move(onClick), std::move(text), WithRole(modifier, Role::Button), options,
                               { c.ContainerColor(o.enabled), c.LeadingIconColor(o.enabled), c.TextColor(o.enabled), c.TrailingIconColor(o.enabled) },
                               MenuDefaults::itemShapes(std::move(shape)));
     }

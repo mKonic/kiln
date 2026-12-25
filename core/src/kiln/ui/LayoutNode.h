@@ -504,7 +504,8 @@ namespace kiln::ui {
         std::vector<FocusTargetNode*> FocusChildrenOf(const FocusTargetNode& t) const { return FocusChildren(t); }
         // invalidateFocusProperties: re-read the focus properties of `n`'s targets.
         void InvalidateFocusOf(LayoutNode& n) { ScheduleFocusInvalidation(n); }
-        bool ClearFocus(bool force = false);
+        // `direction` is what a group's onExit is told.
+        bool ClearFocus(bool force = false, FocusDirection direction = FocusDirection::Exit);
         // autoClearFocusBehavior (ComposeView's).
         // isCancelPointerInputOnUnplacedEnabled (on by default): an unplaced node still in the
         // composition has its pointer input cancelled and leaves the hit path. This does not

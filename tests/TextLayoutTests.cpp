@@ -1312,3 +1312,36 @@ TEST(TextDrawnWithAnotherDrawStyleTakesItsGlyphsOnce) {
     CHECK_EQ(backend.layouts, before + 1);
     CHECK(&p.DataDrawn(std::nullopt) == &p.Data());
 }
+
+// MultiSelectionLayout with both handles on one text: a short text beside a tall one joins the
+// layout, and the slots alone would call the handles crossed.
+TEST(SelectionHandlesOnOneOfSeveralTextsCrossByTheirOffsets) {
+    namespace sel = foundation::selection;
+    sel::SelectionLayout l;
+    for (int i = 0; i < 2; ++i) {
+        sel::SelectableInfo info;
+        info.selectableId = i + 1;
+        info.slot = i * 2 + 1;
+        info.rawStartHandleOffset = 2;
+        info.rawEndHandleOffset = 5;
+        l.infos.push_back(info);
+        l.indexById[i + 1] = i;
+    }
+    l.startSlot = 1;
+    l.endSlot = 0;
+    CHECK(l.Cross() == sel::CrossStatus::NotCrossed);
+    CHECK(l.StartInfo().selectableId == 1 && l.EndInfo().selectableId == 1);
+    std::swap(l.infos[0].rawStartHandleOffset, l.infos[0].rawEndHandleOffset);
+    CHECK(l.Cross() == sel::CrossStatus::Crossed);
+    l.startSlot = 1;
+    l.endSlot = 3;   // on two texts: their order
+    CHECK(l.Cross() == sel::CrossStatus::NotCrossed);
+
+    sel::Selection s;
+    s.start.selectableId = s.end.selectableId = 1;
+    s.start.offset = 2;
+    s.end.offset = 5;
+    s.handlesCrossed = true;
+    const auto subs = l.CreateSubSelections(s);
+    CHECK(subs.size() == 1 && subs.count(1) && !subs.at(1).handlesCrossed);
+}

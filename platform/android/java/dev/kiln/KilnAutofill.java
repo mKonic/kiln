@@ -20,6 +20,7 @@ final class KilnAutofill {
     private final View view;
     private AutofillManager manager;
     private final Rect rect = new Rect();
+    private final android.graphics.Matrix toScreen = new android.graphics.Matrix();
 
     KilnAutofill(View view) { this.view = view; }
     private int windowId() { return view instanceof KilnView ? ((KilnView) view).windowId : 0; }
@@ -29,10 +30,23 @@ final class KilnAutofill {
         return manager;
     }
 
+    /** AutofillManager wants screen coordinates: the box around the node's four corners there. */
+    private void onScreen(int l, int t, int r, int b) {
+        toScreen.reset();
+        view.transformMatrixToGlobal(toScreen);
+        android.graphics.RectF box = new android.graphics.RectF(l, t, r, b);
+        toScreen.mapRect(box);
+        int[] inWindow = new int[2], onScreen = new int[2];
+        view.getLocationInWindow(inWindow);
+        view.getLocationOnScreen(onScreen);
+        box.offset(onScreen[0] - inWindow[0], onScreen[1] - inWindow[1]);
+        box.round(rect);
+    }
+
     void notifyEntered(int id, int l, int t, int r, int b) {
         AutofillManager m = manager();
         if (m == null) return;
-        rect.set(l, t, r, b);
+        onScreen(l, t, r, b);
         m.notifyViewEntered(view, id, rect);
     }
 
@@ -64,7 +78,7 @@ final class KilnAutofill {
     void request(int id, int l, int t, int r, int b) {
         AutofillManager m = manager();
         if (m == null) return;
-        rect.set(l, t, r, b);
+        onScreen(l, t, r, b);
         m.requestAutofill(view, id, rect);
     }
 

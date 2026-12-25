@@ -83,21 +83,16 @@ namespace kiln::foundation {
             s.DrawPath(path, brush);
             return;
         }
-        // Generic: offscreen over the path bounds, a stroke of twice the width, then everything
-        // outside the path cleared (scaled up a pixel to clear the anti-aliased rim).
-        gfx::Path boundsPath;
-        boundsPath.AddRect(bounds);
-        const gfx::Path mask = gfx::Path::Combine(gfx::PathOperation::Difference, boundsPath, path);
-        const float w = std::ceil(bounds.Width()), h = std::ceil(bounds.Height());
-        s.Save();
-        s.BeginLayer({ bounds.left, bounds.top, bounds.left + w, bounds.top + h }, 1);
+        // Generic: the filled path, then a stroke of twice the width kept only where the path is
+        // (SrcIn), so both edges are smooth. The layers lie on whole pixels: nothing is cut off.
+        const Rect layer{ std::floor(bounds.left), std::floor(bounds.top), std::ceil(bounds.right), std::ceil(bounds.bottom) };
+        s.BeginLayer(layer, 1);
+        s.DrawPath(path, gfx::Brush::SolidColor(ui::Color::Black()));
+        s.BeginLayer(layer, 1, nullptr, gfx::BlendMode::SrcIn);
         const gfx::Stroke doubled{ strokeWidth * 2 };
         s.DrawPath(path, brush, &doubled);
-        s.SetBlendMode(gfx::BlendMode::Clear);
-        s.Scale((w + 1) / w, (h + 1) / h, { w / 2, h / 2 });
-        s.DrawPath(mask, brush);
         s.EndLayer();
-        s.Restore();
+        s.EndLayer();
     }
 
     namespace {

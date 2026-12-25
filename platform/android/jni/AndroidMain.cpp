@@ -691,7 +691,7 @@ namespace {
     };
 
     // Popups of this window's content as windows of their own (PopupHost).
-    void InstallPopupHost(JNIEnv* env, Win* w) {
+    void InstallPopupHost(JNIEnv* env, Win* w, bool coveringOnly = false) {
         jclass vc = env->GetObjectClass(w->view);
         static jmethodID origin = env->GetMethodID(vc, "popupWindowOrigin", "()[I");
         static jmethodID display = env->GetMethodID(vc, "popupDisplayBounds", "(Z)[I");
@@ -717,6 +717,7 @@ namespace {
             ints(e, static_cast<jintArray>(e->CallObjectMethod(w->view, display, jboolean(clipping))), v, 4);
             return kiln::ui::IntRect{ v[0], v[1], v[2], v[3] };
         };
+        host.coveringOnly = coveringOnly;
         w->owner->SetPopupHost(std::move(host));
     }
 
@@ -724,7 +725,7 @@ namespace {
         Win* w = WinOf(win);
         if (!w || !w->owner) return;
         if (on) InstallPopupHost(env, w);
-        else w->owner->SetPopupHost({});
+        else InstallPopupHost(env, w, true);
     }
 
     void WindowMovedOnScreen(JNIEnv*, jclass, jint win) {
@@ -781,7 +782,7 @@ namespace {
             return std::make_unique<AndroidDialog>(w, content, p, std::move(onDismiss));
         } });
         // A dialog's or a popup's window covers only its content: popups there are windows.
-        if (w->id != 0) InstallPopupHost(env, w);
+        InstallPopupHost(env, w, w->id == 0);
         {
             // LayoutCoordinates.localToScreen: the view's location on the screen.
             jclass vc = env->GetObjectClass(w->view);

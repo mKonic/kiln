@@ -24,6 +24,8 @@ namespace kiln::ui {
         return Owner()->GetOwner()->RequestFocus(*this, d);
     }
     void FocusTargetNode::OnDetach() {
+        // A focus callback of the clearing below must not get focus back to this node.
+        m_Detaching = true;
         // A focused node going away clears focus (FocusTargetNode.onDetach); the owner forgets it.
         if (auto* n = Owner(); n && n->GetOwner()) {
             if (n->GetOwner()->ActiveFocus() == this) n->GetOwner()->ClearFocus(true);
@@ -463,7 +465,7 @@ namespace kiln::ui {
     }
 
     bool Owner::RequestFocus(FocusTargetNode& t, FocusDirection dir) {
-        if (t.Owner() && t.Owner()->IsInUserInteractionDisabledSubtree()) return false;
+        if (t.m_Detaching || (t.Owner() && t.Owner()->IsInUserInteractionDisabledSubtree())) return false;
         if (!CanFocus(t)) return FindChildForEnter(t, dir, [&](FocusTargetNode& c) { return RequestFocus(c, dir); });
         if (IsOccludedByInteractionBarrier(t)) return false;
         if (m_ActiveFocus == &t) { DispatchFocusEvents(); return true; }
@@ -477,15 +479,16 @@ namespace kiln::ui {
         if (m_ActiveFocus == &t) { DispatchFocusEvents(); return true; }
         // The host view must hold platform focus for keys and IME to arrive.
         if (m_RequestHostFocus && !m_ActiveFocus && !m_RequestHostFocus()) return false;
+        if (t.m_Detaching) return false;   // a callback above took it out
         SetActive(&t);
         return true;
     }
 
-    bool Owner::ClearFocus(bool force) {
+    bool Owner::ClearFocus(bool force, FocusDirection direction) {
         if (!m_ActiveFocus) return true;
         if (m_FocusCaptured && !force) return false;
         // A group on the focused path with a custom exit can keep focus (or move it).
-        if (!force && CustomClearFocus(m_RootFocus, FocusDirection::Exit) != CustomResult::None) return false;
+        if (!force && CustomClearFocus(m_RootFocus, direction) != CustomResult::None) return false;
         SetActive(nullptr);
         return true;
     }
@@ -843,7 +846,7 @@ namespace kiln::ui {
         }
         if (found && m_ActiveFocus != before) return true;
         // 1D wraps around like the Android framework: clear, then take focus from the start.
-        if (wrapAround && (d == FocusDirection::Next || d == FocusDirection::Previous) && before && ClearFocus(false)) {
+        if (wrapAround && (d == FocusDirection::Next || d == FocusDirection::Previous) && before && ClearFocus(false, d)) {
             const bool wrapped = d == FocusDirection::Next ? Forward(m_RootFocus, request) : Backward(m_RootFocus, request);
             return wrapped;
         }
@@ -893,7 +896,7 @@ namespace kiln::ui {
     }
 
     bool Owner::ResetFocus(FocusDirection d) {
-        if (!ClearFocus(false)) return false;
+        if (!ClearFocus(false, d)) return false;
         return FocusSearch(d, nullptr, [&](FocusTargetNode& n) { return RequestFocus(n, d); }).value_or(false);
     }
 

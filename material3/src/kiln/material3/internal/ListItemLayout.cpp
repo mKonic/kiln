@@ -34,7 +34,7 @@ namespace kiln::material3::internal {
 
         class ListPolicy final : public MeasurePolicy {
         public:
-            ListPolicy(std::shared_ptr<Slots> slots, bool legacy, Dp padding, ListItemVerticalAlignment alignment)
+            ListPolicy(std::shared_ptr<Slots> slots, bool legacy, const PaddingValues& padding, ListItemVerticalAlignment alignment)
                 : m_Slots(std::move(slots)), m_Legacy(legacy), m_Padding(padding), m_Alignment(std::move(alignment)),
                   m_HeightFix(ComposeMaterial3Flags::isExpressiveListItemHeightBasedOnTextLinesFixEnabled) {}
 
@@ -108,8 +108,9 @@ namespace kiln::material3::internal {
                     height += s.RoundToPx(Dp(type == 3 ? 24 : 16));
                     minHeight = std::max(c.minHeight, s.RoundToPx(TokenHeight(type)));
                 } else {
-                    const auto noPadding = Dp(std::max(0.0f, (TokenHeight(m_HeightFix ? type : 1) - m_Padding).value));
-                    minHeight = c.minHeight == 0 ? std::clamp(s.RoundToPx(noPadding), 0, c.maxHeight) : c.minHeight;
+                    // Each padding rounded by itself, as it is measured.
+                    const int padding = s.RoundToPx(m_Padding.top) + s.RoundToPx(m_Padding.bottom);
+                    minHeight = c.minHeight == 0 ? std::clamp(s.RoundToPx(TokenHeight(m_HeightFix ? type : 1)) - padding, 0, c.maxHeight) : c.minHeight;
                 }
                 return std::min(c.maxHeight, std::max(minHeight, height));
             }
@@ -132,16 +133,16 @@ namespace kiln::material3::internal {
             }
             std::shared_ptr<Slots> m_Slots;
             bool m_Legacy;
-            Dp m_Padding;
+            PaddingValues m_Padding;
             ListItemVerticalAlignment m_Alignment;
             bool m_HeightFix;
         };
     }
 
-    void ListItemLayout(const Modifier& modifier, bool legacy, Dp verticalPadding, ListItemVerticalAlignment alignment, std::array<kiln::Function<void()>, 5> content) {
+    void ListItemLayout(const Modifier& modifier, bool legacy, const PaddingValues& padding, ListItemVerticalAlignment alignment, std::array<kiln::Function<void()>, 5> content) {
         const auto slots = std::make_shared<Slots>();
         const auto firstChild = std::make_shared<FirstChildPolicy>();
-        Layout(modifier, std::make_shared<ListPolicy>(slots, legacy, verticalPadding, std::move(alignment)), [=] {
+        Layout(modifier, std::make_shared<ListPolicy>(slots, legacy, padding, std::move(alignment)), [=] {
             for (int i = 0; i < Count; ++i) {
                 slots->nodes[i] = &Layout({}, firstChild, content[i], rt::Key(i));
             }

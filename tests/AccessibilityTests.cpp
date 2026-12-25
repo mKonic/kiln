@@ -851,3 +851,39 @@ TEST(OnlyAPopupThatTakesTheFocusHidesWhatIsUnderIt) {
         CHECK_EQ(kept, 2);
     }
 }
+
+// The anchor stays first for a backward selection, as TextView reports it (TalkBack needs it so);
+// what only autofill reads is no change for a screen reader.
+TEST(AccessibilityReportsABackwardSelectionAsItIsAndNoAutofillChanges) {
+    Harness h;
+    rt::State<int> end{ 4 };
+    rt::State<std::string> typed{ "a" };
+    h.Run([&] {
+        Box(Semantics(SizeMod({}, Dp(200), Dp(20)), [e = end.Get(), t = typed.Get()](SemanticsConfiguration& c) {
+            c.editableText = "hello";
+            c.contentDescription = {};
+            c.textSelection = std::pair(4, e);
+            c.inputText = t;
+            c.contentType = std::vector<std::string>{ t };
+        }));
+    });
+    int id = -1;
+    for (const auto& [i, n] : h.a11y.Nodes()) if (n.config.editableText) id = i;
+    CHECK(id != -1);
+    h.Pump();
+    h.a11y.CheckForSemanticsChanges();
+    h.a11y.TakeEvents();
+    end.Set(1);
+    h.Pump();
+    h.a11y.CheckForSemanticsChanges();
+    auto events = h.a11y.TakeEvents();
+    CHECK(std::any_of(events.begin(), events.end(), [](const AccessibilityEvent& e) {
+        return e.type == a11y::ViewTextSelectionChanged && e.fromIndex == 4 && e.toIndex == 1;
+    }));
+    const auto info = h.a11y.CreateNodeInfo(id);
+    CHECK(info && info->textSelection == std::pair(4, 1));
+    typed.Set("b");
+    h.Pump();
+    h.a11y.CheckForSemanticsChanges();
+    CHECK(h.a11y.TakeEvents().empty());
+}

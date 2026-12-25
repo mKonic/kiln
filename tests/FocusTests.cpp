@@ -379,6 +379,57 @@ TEST(FocusOnEnterCanCancelAndOnExitRedirect) {
     h.Key(keys::DpadLeft); CHECK_EQ(focused, std::string("c"));    // leaving: redirected to c
 }
 
+TEST(FocusOnExitIsToldTheDirectionThatWrapsAround) {
+    Harness h;
+    std::string focused;
+    std::vector<FocusDirection> asked;
+    FocusRequester last;
+    h.Run([&] {
+        Row(Modifier{}, [&] {
+            Item(focused, "a");
+            Row(FocusGroup(FocusPropertiesMod(Modifier{}, [&](ui::FocusProperties& p) {
+                    p.onExit = [&](FocusEnterExitScope& s) { asked.push_back(s.requestedFocusDirection); s.CancelFocusChange(); };
+                })), [&] {
+                Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(50), Dp(50)), last), Focusability::Always,
+                              [&focused](FocusState s) { if (IsFocused(s)) focused = "z"; }));
+            });
+        });
+    });
+    last.RequestFocus();
+    CHECK(!h.owner.MoveFocus(FocusDirection::Next));
+    CHECK(!h.owner.ResetFocus(FocusDirection::Down));
+    CHECK(!h.owner.ClearFocus());
+    CHECK((asked == std::vector{ FocusDirection::Next, FocusDirection::Down, FocusDirection::Exit }));
+    CHECK_EQ(focused, std::string("z"));
+}
+
+// A focus target on its way out takes no focus, also when a focus callback asks for it.
+TEST(FocusIsNotTakenBackByATargetThatIsLeaving) {
+    Harness h;
+    rt::State<bool> focusable{ true };
+    FocusRequester own;
+    int asked = 0;
+    bool granted = false;
+    h.Run([&] {
+        Modifier m = SizeMod(FocusRequesterModifier(OnFocusChanged(Modifier{}, [&](FocusState s) {
+            if (IsFocused(s) || focusable.Peek()) return;
+            ++asked;
+            granted = own.RequestFocus();
+        }), own), Dp(50), Dp(50));
+        Box(focusable.Get() ? Focusable(m) : m);
+    });
+    CHECK(own.RequestFocus());
+    CHECK(h.owner.ActiveFocus() != nullptr);
+    focusable.Set(false);
+    h.Update();
+    CHECK(asked >= 1);
+    CHECK(!granted);
+    CHECK(h.owner.ActiveFocus() == nullptr);
+    focusable.Set(true);
+    h.Update();
+    CHECK(own.RequestFocus());
+}
+
 TEST(FocusRectMovesTheSearchArea) {
     Harness h;
     std::string focused;

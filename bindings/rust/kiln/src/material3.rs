@@ -3211,7 +3211,7 @@ impl ScrollField {
 #[track_caller] pub fn enter_always_search_bar_behavior() -> *mut sys::kiln_m3_search_bar_behavior { unsafe { sys::kiln_m3_enter_always_search_bar_behavior(crate::here(), null_mut(), Default::default(), null(), null_mut(), false) } }
 #[track_caller] pub fn search_bar_default_colors() -> sys::kiln_m3_search_bar_colors { let mut out: sys::kiln_m3_search_bar_colors = init(sys::kiln_m3_search_bar_colors_init); unsafe { sys::kiln_m3_search_bar_default_colors(crate::here(), &mut out) }; out }
 #[track_caller] pub fn search_bar_contained_colors(state: *mut sys::kiln_m3_search_bar_state) -> sys::kiln_m3_search_bar_colors { let mut out: sys::kiln_m3_search_bar_colors = init(sys::kiln_m3_search_bar_colors_init); unsafe { sys::kiln_m3_search_bar_contained_colors(crate::here(), state, &mut out) }; out }
-#[track_caller] pub fn app_bar_with_search_default_colors() -> sys::kiln_m3_app_bar_with_search_colors { let mut out: sys::kiln_m3_app_bar_with_search_colors = init(sys::kiln_m3_app_bar_with_search_colors_init); unsafe { sys::kiln_m3_app_bar_with_search_default_colors(crate::here(), &mut out) }; out }
+#[track_caller] pub fn search_top_app_bar_default_colors() -> sys::kiln_m3_search_top_app_bar_colors { let mut out: sys::kiln_m3_search_top_app_bar_colors = init(sys::kiln_m3_search_top_app_bar_colors_init); unsafe { sys::kiln_m3_search_top_app_bar_default_colors(crate::here(), &mut out) }; out }
 #[track_caller] pub fn search_bar_input_field_colors() -> sys::kiln_m3_text_field_colors { let mut out: sys::kiln_m3_text_field_colors = init(sys::kiln_m3_text_field_colors_init); unsafe { sys::kiln_m3_search_bar_input_field_colors(crate::here(), &mut out) }; out }
 element! { SearchBarInputField search_bar_input_field(text_field_state: crate::TextFieldState, search_bar_state: *mut sys::kiln_m3_search_bar_state) |keep| { text_field_state: *mut sys::kiln_text_field_state = text_field_state.0, search_bar_state: *mut sys::kiln_m3_search_bar_state = search_bar_state, on_search: sys::kiln_fn_text = Default::default(), options: sys::kiln_m3_search_bar_input_field_options = init(sys::kiln_m3_search_bar_input_field_options_init) }
     |s| sys::kiln_m3_search_bar_input_field(s.key, s.text_field_state, s.search_bar_state, s.on_search, s.modifier.raw(), &s.options) }
@@ -3266,13 +3266,13 @@ impl SearchBar {
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
 }
-element! { AppBarWithSearch app_bar_with_search(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_app_bar_with_search_options = init(sys::kiln_m3_app_bar_with_search_options_init) }
-    |s| sys::kiln_m3_app_bar_with_search(s.key, s.state, s.input_field, s.modifier.raw(), &s.options) }
-impl AppBarWithSearch {
+element! { SearchTopAppBar search_top_app_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_search_top_app_bar_options = init(sys::kiln_m3_search_top_app_bar_options_init) }
+    |s| sys::kiln_m3_search_top_app_bar(s.key, s.state, s.input_field, s.modifier.raw(), &s.options) }
+impl SearchTopAppBar {
     pub fn navigation_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.navigation_icon, v.into_callback()); self }
     pub fn actions(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.actions, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
-    pub fn colors(mut self, v: sys::kiln_m3_app_bar_with_search_colors) -> Self { self.options.colors = self.keep.put(v); self }
+    pub fn colors(mut self, v: sys::kiln_m3_search_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
@@ -4259,7 +4259,7 @@ pub fn search_bar_tonal_elevation() -> f32 { unsafe { sys::kiln_m3_search_bar_to
 pub fn search_bar_shadow_elevation() -> f32 { unsafe { sys::kiln_m3_search_bar_shadow_elevation() } }
 pub fn search_bar_input_field_height() -> f32 { unsafe { sys::kiln_m3_search_bar_input_field_height() } }
 pub fn search_bar_docked_dropdown_gap_size() -> f32 { unsafe { sys::kiln_m3_search_bar_docked_dropdown_gap_size() } }
-pub fn app_bar_with_search_padding() -> sys::kiln_padding { unsafe { sys::kiln_m3_app_bar_with_search_padding() } }
+pub fn search_top_app_bar_padding() -> sys::kiln_padding { unsafe { sys::kiln_m3_search_top_app_bar_padding() } }
 pub fn segmented_button_border_width() -> f32 { unsafe { sys::kiln_m3_segmented_button_border_width() } }
 pub fn segmented_button_icon_size() -> f32 { unsafe { sys::kiln_m3_segmented_button_icon_size() } }
 pub fn segmented_button_content_padding() -> sys::kiln_padding { unsafe { sys::kiln_m3_segmented_button_content_padding() } }

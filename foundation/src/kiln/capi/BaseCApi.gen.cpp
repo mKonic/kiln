@@ -6354,6 +6354,7 @@ kiln::ui::PopupProperties ToCpp(const kiln_popup_properties* in) {
     v.clippingEnabled = c.clipping_enabled;
     v.usePlatformDefaultWidth = c.use_platform_default_width;
     v.scrimAlpha = c.scrim_alpha;
+    v.coversTheDisplay = c.covers_the_display;
     return v;
 }
 void FromCpp(const kiln::ui::PopupProperties& v, kiln_popup_properties* out, bool defaults) {
@@ -6369,6 +6370,7 @@ void FromCpp(const kiln::ui::PopupProperties& v, kiln_popup_properties* out, boo
     c.clipping_enabled = bool(v.clippingEnabled);
     c.use_platform_default_width = bool(v.usePlatformDefaultWidth);
     c.scrim_alpha = float(v.scrimAlpha);
+    c.covers_the_display = bool(v.coversTheDisplay);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_popup_properties to write into needs kiln_popup_properties_init first");
     const size_t n = std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));

@@ -9,7 +9,7 @@
 namespace kiln::material3::internal {
 
     inline constexpr int AnimationDelayMillis = 100;   // MotionTokens.DurationShort2
-    inline constexpr ui::Dp SearchBarIconOffsetX{ 4 }, FullScreenExpandedHorizontalPadding{ 8 }, AppBarWithSearchHorizontalPadding{ 4 },
+    inline constexpr ui::Dp SearchBarIconOffsetX{ 4 }, FullScreenExpandedHorizontalPadding{ 8 }, SearchTopAppBarHorizontalPadding{ 4 },
         SearchBarPredictiveBackMinMargin{ 8 }, SearchBarPredictiveBackMaxOffsetY{ 24 };
     inline constexpr float SearchBarPredictiveBackMinScale = 9.0f / 10.0f, SearchBarPredictiveBackMaxOffsetXRatio = 1.0f / 20.0f;
     inline constexpr float DockedExpandedTableMaxHeightScreenRatio = 2.0f / 3.0f, DockedExpandedWithGapTableMaxHeightScreenRatio = 1.0f / 2.0f;

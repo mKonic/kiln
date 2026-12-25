@@ -888,6 +888,7 @@ built! { PopupProperties kiln_popup_properties kiln_popup_properties_init
     pub fn clipping_enabled(mut self, v: bool) -> Self { self.0.clipping_enabled = v; self }
     pub fn use_platform_default_width(mut self, v: bool) -> Self { self.0.use_platform_default_width = v; self }
     pub fn scrim_alpha(mut self, v: impl Num) -> Self { self.0.scrim_alpha = v.num(); self }
+    pub fn covers_the_display(mut self, v: bool) -> Self { self.0.covers_the_display = v; self }
 }
 built! { ProgressRange kiln_progress_range kiln_progress_range_init
     pub fn current(mut self, v: impl Num) -> Self { self.0.current = v.num(); self }
@@ -3677,6 +3678,7 @@ impl PopupAt {
     pub fn clipping_enabled(mut self, v: bool) -> Self { self.properties.clipping_enabled = v; self }
     pub fn use_platform_default_width(mut self, v: bool) -> Self { self.properties.use_platform_default_width = v; self }
     pub fn scrim_alpha(mut self, v: impl Num) -> Self { self.properties.scrim_alpha = v.num(); self }
+    pub fn covers_the_display(mut self, v: bool) -> Self { self.properties.covers_the_display = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { Popup popup() |keep| { alignment: sys::kiln_alignment = crate::Alignment::TopStart.c(), offset: sys::kiln_int_offset = Default::default(), on_dismiss_request: sys::kiln_fn = Default::default(), properties: sys::kiln_popup_properties = init(sys::kiln_popup_properties_init), content: sys::kiln_fn = Default::default() }
@@ -3693,6 +3695,7 @@ impl Popup {
     pub fn clipping_enabled(mut self, v: bool) -> Self { self.properties.clipping_enabled = v; self }
     pub fn use_platform_default_width(mut self, v: bool) -> Self { self.properties.use_platform_default_width = v; self }
     pub fn scrim_alpha(mut self, v: impl Num) -> Self { self.properties.scrim_alpha = v.num(); self }
+    pub fn covers_the_display(mut self, v: bool) -> Self { self.properties.covers_the_display = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { LayoutByRules layout_by_rules() |keep| { rules: *const sys::kiln_layout_rules = null(), content: sys::kiln_fn = Default::default() }

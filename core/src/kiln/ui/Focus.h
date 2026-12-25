@@ -132,6 +132,7 @@ namespace kiln::ui {
         FocusState State() const;
         bool CanFocus() const;
         bool RequestFocus(FocusDirection direction = FocusDirection::Enter);
+        void OnAttach() override { m_Detaching = false; }
         void OnDetach() override;
         // The focusProperties above this target: earlier in its chain back to the previous
         // target, then up the parents until a target (fetchFocusProperties).
@@ -146,6 +147,7 @@ namespace kiln::ui {
         friend class Owner;
         FocusState m_LastReported = FocusState::Inactive;
         bool m_IsRoot = false;
+        bool m_Detaching = false;   // from OnDetach until attached again: takes no focus
         bool m_InCustomEnter = false, m_InCustomExit = false;   // re-entrancy guards
     };
 

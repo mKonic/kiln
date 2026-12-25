@@ -110,14 +110,22 @@ namespace kiln::foundation::selection {
             if (startSlot > endSlot) return CrossStatus::Crossed;
             return raw;
         }
-        if (startSlot < endSlot) return CrossStatus::NotCrossed;
-        if (startSlot > endSlot) return CrossStatus::Crossed;
-        if (startSlot % 2 == 0) return CrossStatus::Collapsed;   // both between texts
-        return infos[std::size_t(startSlot / 2)].RawCrossStatus();
+        // Both handles on one text (its neighbours may be of uneven height): its offsets decide.
+        const int startIndex = SlotToIndex(startSlot, true);
+        if (startIndex == SlotToIndex(endSlot, false)) {
+            const CrossStatus raw = infos[std::size_t(startIndex)].RawCrossStatus();
+            if (raw != CrossStatus::Collapsed) return raw;
+        }
+        return SlotCross();
+    }
+
+    // The order of the slots alone.
+    CrossStatus SelectionLayout::SlotCross() const {
+        return startSlot < endSlot ? CrossStatus::NotCrossed : startSlot > endSlot ? CrossStatus::Crossed : CrossStatus::Collapsed;
     }
 
     int SelectionLayout::SlotToIndex(int slot, bool isStartSlot) const {
-        const CrossStatus c = Cross();
+        const CrossStatus c = SlotCross();
         const bool roundDown = c == CrossStatus::Collapsed ? true : c == CrossStatus::NotCrossed ? !isStartSlot : isStartSlot;
         return (slot - (roundDown ? 1 : 0)) / 2;
     }
@@ -179,11 +187,11 @@ namespace kiln::foundation::selection {
     }
 
     SubSelections SelectionLayout::CreateSubSelections(const Selection& selection) const {
-        if (infos.size() == 1) {
+        if (selection.start.selectableId == selection.end.selectableId) {
             Selection s = selection;
             if ((!s.handlesCrossed && s.start.offset > s.end.offset) || (s.handlesCrossed && s.start.offset <= s.end.offset))
                 s.handlesCrossed = !s.handlesCrossed;
-            return { { infos[0].selectableId, s } };
+            return { { s.start.selectableId, s } };
         }
         return CreateSubSelectionsOf<SelectableInfo>(
             selection, infos, [](const SelectableInfo& i) { return i.selectableId; },

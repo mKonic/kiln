@@ -104,6 +104,10 @@ namespace kiln::ui {
         kiln::Function<IntOffset()> windowOrigin;
         // getWindowVisibleDisplayFrame (clipping) or the window manager's bounds, screen pixels.
         kiln::Function<IntRect(bool clippingEnabled)> displayBounds;
+        // Only popups that dim or cover the display: drawn in the window itself they would leave
+        // out what the system draws over it (the backing of three-button navigation).
+        bool coveringOnly = false;
+        bool Windows(const PopupProperties& p) const { return create && (!coveringOnly || p.coversTheDisplay || p.scrimAlpha > 0); }
     };
 
 }

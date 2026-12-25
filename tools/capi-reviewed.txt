@@ -974,8 +974,8 @@ material3/material3/Scrollbar.h
     InteractiveScrollbarColors: ThumbColor
 
 material3/material3/SearchBar.h
-    functions: appBarWithSearchColors colors
-    AppBarWithSearchColors: AppBarContainerColor SearchBarContainerColor
+    functions: searchTopAppBarColors colors
+    SearchTopAppBarColors: AppBarContainerColor SearchBarContainerColor
     SearchBarScrollState: Saver
     SearchBarState: Saver animationSpecForCollapse animationSpecForContentFadeIn animationSpecForContentFadeOut animationSpecForExpand collapsedBounds collapsedPlaced expandsToFullScreen
 

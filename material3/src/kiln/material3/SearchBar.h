@@ -1,6 +1,6 @@
 #pragma once
 
-// SearchBar.kt: search bars. A collapsed SearchBar (or one in an AppBarWithSearch, which can
+// SearchBar.kt: search bars. A collapsed SearchBar (or one in an SearchTopAppBar, which can
 // scroll away with the content) expands into ExpandedFullScreenSearchBar (its own window, the
 // input field moving and growing into it) or ExpandedDockedSearchBar (a popup dropping down
 // from it), both following the predictive back gesture or Back. The input field expands the
@@ -99,7 +99,7 @@ namespace kiln::material3 {
                                                                   anim::SpecPtr animationSpecForContentFadeIn = nullptr,
                                                                   anim::SpecPtr animationSpecForContentFadeOut = nullptr, rt::Key key = {});
 
-    // How far an AppBarWithSearch has scrolled away (0 shown .. scrollOffsetLimit hidden).
+    // How far an SearchTopAppBar has scrolled away (0 shown .. scrollOffsetLimit hidden).
     class SearchBarScrollState {
     public:
         SearchBarScrollState(float initialScrollOffsetLimit, float initialScrollOffset, float initialContentOffset);
@@ -139,7 +139,7 @@ namespace kiln::material3 {
         bool operator==(const SearchBarColors&) const = default;
     };
 
-    struct AppBarWithSearchColors {
+    struct SearchTopAppBarColors {
         SearchBarColors searchBarColors;
         ui::Color scrolledSearchBarContainerColor = ui::Color::Unspecified();   // Unspecified: no change on scroll
         ui::Color appBarContainerColor;
@@ -148,7 +148,7 @@ namespace kiln::material3 {
         // Between the plain and scrolled colours (FastOutLinearIn on the fraction).
         ui::Color SearchBarContainerColor(float colorTransitionFraction) const;
         ui::Color AppBarContainerColor(float colorTransitionFraction) const;
-        bool operator==(const AppBarWithSearchColors&) const = default;
+        bool operator==(const SearchTopAppBarColors&) const = default;
     };
 
     struct SearchBarInputFieldOptions {
@@ -192,8 +192,8 @@ namespace kiln::material3 {
         SearchBarColors colors(ui::Color containerColor, ui::Color dividerColor, TextFieldColors inputFieldColors);
         // The contained bar: its expanded colour while expanded, with a field in the collapsed colour.
         SearchBarColors containedColors(const SearchBarState& state);
-        AppBarWithSearchColors appBarWithSearchColors();
-        AppBarWithSearchColors appBarWithSearchColors(std::optional<SearchBarColors> searchBarColors,
+        SearchTopAppBarColors searchTopAppBarColors();
+        SearchTopAppBarColors searchTopAppBarColors(std::optional<SearchBarColors> searchBarColors,
                                                      std::optional<ui::Color> scrolledSearchBarContainerColor = {},
                                                      std::optional<ui::Color> appBarContainerColor = {},
                                                      std::optional<ui::Color> scrolledAppBarContainerColor = {},
@@ -223,10 +223,10 @@ namespace kiln::material3 {
     void SearchBar(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier = {},
                    const SearchBarOptions& options = {});
 
-    struct AppBarWithSearchOptions {
+    struct SearchTopAppBarOptions {
         kiln::Function<void()> navigationIcon, actions;
         foundation::ShapePtr shape;
-        std::optional<AppBarWithSearchColors> colors;   // unset: appBarWithSearchColors()
+        std::optional<SearchTopAppBarColors> colors;   // unset: searchTopAppBarColors()
         std::optional<ui::Dp> tonalElevation, shadowElevation;
         foundation::PaddingValues contentPadding = SearchBarDefaults::AppBarContentPadding;
         std::optional<foundation::WindowInsets> windowInsets;   // unset: SearchBarDefaults::windowInsets
@@ -234,9 +234,9 @@ namespace kiln::material3 {
     };
     // A top app bar holding a collapsed search bar between a navigation icon and actions; its
     // colour changes when content scrolls under it, and a scroll behaviour can hide it.
-    void AppBarWithSearch(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier = {},
-                          const AppBarWithSearchOptions& options = {});
-    // TopSearchBar (renamed AppBarWithSearch in Compose): the bar on a transparent app bar.
+    void SearchTopAppBar(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier = {},
+                          const SearchTopAppBarOptions& options = {});
+    // TopSearchBar (renamed SearchTopAppBar in Compose): the bar on a transparent app bar.
     void TopSearchBar(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier = {},
                       const SearchBarOptions& options = {}, std::optional<foundation::WindowInsets> windowInsets = std::nullopt,
                       std::shared_ptr<SearchBarScrollBehavior> scrollBehavior = nullptr);
@@ -295,7 +295,7 @@ namespace kiln::material3 {
 
     namespace internal {
         inline constexpr ui::Dp SearchBarMinWidth{ 360 }, SearchBarMaxWidth{ 720 }, SearchBarVerticalPadding{ 8 }, SearchBarAsTopBarPadding{ 8 },
-            AppBarWithSearchVerticalPadding{ 4 }, DockedExpandedTableMinHeight{ 240 };
+            SearchTopAppBarVerticalPadding{ 4 }, DockedExpandedTableMinHeight{ 240 };
     }
 
 }

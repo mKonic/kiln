@@ -1876,6 +1876,7 @@ struct kiln_popup_properties {
     bool clipping_enabled;
     bool use_platform_default_width;
     float scrim_alpha;
+    bool covers_the_display;
 };
 KILN_API void kiln_popup_properties_init_sized(kiln_popup_properties* s, size_t size);
 KILN_INLINE void kiln_popup_properties_init(kiln_popup_properties* s) { kiln_popup_properties_init_sized(s, sizeof(*s)); }

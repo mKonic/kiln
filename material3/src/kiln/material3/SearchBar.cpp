@@ -330,8 +330,8 @@ namespace kiln::material3 {
             return ui::Lerp(from, scrolled, fastOutLinearIn.Transform(fraction));
         }
     }
-    Color AppBarWithSearchColors::SearchBarContainerColor(float f) const { return LerpScrolled(searchBarColors.containerColor, scrolledSearchBarContainerColor, f); }
-    Color AppBarWithSearchColors::AppBarContainerColor(float f) const { return LerpScrolled(appBarContainerColor, scrolledAppBarContainerColor, f); }
+    Color SearchTopAppBarColors::SearchBarContainerColor(float f) const { return LerpScrolled(searchBarColors.containerColor, scrolledSearchBarContainerColor, f); }
+    Color SearchTopAppBarColors::AppBarContainerColor(float f) const { return LerpScrolled(appBarContainerColor, scrolledAppBarContainerColor, f); }
 
     namespace SearchBarDefaults {
         const Dp TonalElevation = ElevationTokens::Level0;
@@ -388,8 +388,8 @@ namespace kiln::material3 {
             return colors(container, Value(SearchViewTokens::DividerColor), field);
         }
 
-        AppBarWithSearchColors appBarWithSearchColors() { return appBarWithSearchColors(std::nullopt); }
-        AppBarWithSearchColors appBarWithSearchColors(std::optional<SearchBarColors> search, std::optional<Color> scrolledSearch,
+        SearchTopAppBarColors searchTopAppBarColors() { return searchTopAppBarColors(std::nullopt); }
+        SearchTopAppBarColors searchTopAppBarColors(std::optional<SearchBarColors> search, std::optional<Color> scrolledSearch,
                                                      std::optional<Color> appBar, std::optional<Color> scrolledAppBar,
                                                      std::optional<Color> navigationIcon, std::optional<Color> actionIcon) {
             return { search ? std::move(*search) : colors(),

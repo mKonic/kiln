@@ -234,7 +234,7 @@ namespace kiln::foundation {
         rt::Composition::Here().Child([popupPositionProvider, onDismissRequest, properties, content] {
             auto& c = rt::Composition::Here();
             ui::Owner* parent = c.Read(ui::LocalOwner);
-            const bool windowed = parent && parent->PopupWindows().create;
+            const bool windowed = parent && parent->PopupWindows().Windows(properties);
             auto& state = c.Remember<std::shared_ptr<PopupState>>([windowed] { return std::make_shared<PopupState>(windowed); });
             const LayoutDirection direction = c.Read(ui::LocalLayoutDirection);
             rt::Scope* parentScope = c.CurrentScope();

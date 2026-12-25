@@ -110,7 +110,7 @@ namespace kiln::material3 {
                     Decorate(o.leadingContent, leading, Value(ListTokens::ItemLeadingAvatarLabelFont), true, { Dp(0), Dp(0), ListTokens::ItemBetweenSpace, Dp(0) }, leadingMin),
                     Decorate(o.trailingContent, trailing, Value(ListTokens::ItemTrailingSupportingTextFont), true, { ListTokens::ItemBetweenSpace, Dp(0), Dp(0), Dp(0) }, trailingMin)
                 };
-                c.Provide(LocalContentColor, label, [=] { internal::ListItemLayout(Padding(m, padding), false, padding.top + padding.bottom, alignment, slots); });
+                c.Provide(LocalContentColor, label, [=] { internal::ListItemLayout(Padding(m, padding), false, padding, alignment, slots); });
             });
         }
         ListItemOptions SegmentedOptions(const ListItemShapes& shapes, const ListItemOptions& o) { auto result = o; result.shapes = shapes; return result; }
@@ -131,7 +131,7 @@ namespace kiln::material3 {
             Decorate(o.leadingContent, colors.LeadingContentColor(true, false, false), {}, true, { Dp(0), Dp(0), Dp(16), Dp(0) }),
             Decorate(o.trailingContent, colors.TrailingContentColor(true, false, false), Value(ListTokens::ItemTrailingSupportingTextFont), true, { Dp(16), Dp(0), Dp(0), Dp(0) })
         };
-        Surface(Semantics({}, [](ui::SemanticsConfiguration&) {}, true).Then(modifier), surface, [=] { internal::ListItemLayout({}, true, Dp(0), {}, slots); });
+        Surface(Semantics({}, [](ui::SemanticsConfiguration&) {}, true).Then(modifier), surface, [=] { internal::ListItemLayout({}, true, {}, {}, slots); });
     }
     void ListItem(const ui::Modifier& m, const ListItemOptions& o, Content content) { Interactive(false, Selection::None, false, {}, m, o, std::move(content)); }
     void ListItem(Content click, const ui::Modifier& m, const ListItemOptions& o, Content content) { Interactive(false, Selection::None, false, std::move(click), m, o, std::move(content)); }

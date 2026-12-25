@@ -106,10 +106,10 @@ namespace kiln::material3 {
                            o.shadowElevation.value_or(SearchBarDefaults::ShadowElevation));
     }
 
-    void AppBarWithSearch(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier,
-                          const AppBarWithSearchOptions& o) {
+    void SearchTopAppBar(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier,
+                          const SearchTopAppBarOptions& o) {
         internal::Restartable([=] {
-            const AppBarWithSearchColors colors = o.colors.value_or(SearchBarDefaults::appBarWithSearchColors());
+            const SearchTopAppBarColors colors = o.colors.value_or(SearchBarDefaults::searchTopAppBarColors());
             const bool transparent = colors.appBarContainerColor == Color::Transparent();
             const auto behavior = o.scrollBehavior;
             const float overlapped = behavior ? behavior->OverlappedFraction() : 0.0f;
@@ -144,18 +144,18 @@ namespace kiln::material3 {
                     Row(Padding(contentScroll, contentPadding), Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
                         auto& c = rt::Composition::Here();
                         if (navigationIcon)
-                            Box(Padding({}, PaddingValues{ internal::AppBarWithSearchHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
+                            Box(Padding({}, PaddingValues{ internal::SearchTopAppBarHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
                                 [&c, color = colors.appBarNavigationIconColor, navigationIcon] { c.Provide(LocalContentColor, color, navigationIcon); });
                         // Hidden while the full-screen bar shows (but not as it starts to expand: no flicker).
                         const bool visible = !state->expandsToFullScreen.Get() || !state->IsExpanded() || state->TargetValue() == SearchBarValue::Expanded;
                         Box(Alpha(Weight({}, 1), visible ? 1.0f : 0.0f), Alignment::TopStart(), false, [=] {
-                            ui::Modifier bar = Padding({}, internal::SearchBarAsTopBarPadding, internal::AppBarWithSearchVerticalPadding);
+                            ui::Modifier bar = Padding({}, internal::SearchBarAsTopBarPadding, internal::SearchTopAppBarVerticalPadding);
                             bar = SizeIn(std::move(bar), internal::SearchBarMinWidth, Dp::Unspecified(), internal::SearchBarMaxWidth, Dp::Unspecified());
                             bar = AlignInBox(std::move(bar), Alignment::Center());
                             CollapsedSearchBar(state, inputField, bar, shape, searchBarColor, searchBarContent, transparent ? tonal : Dp(0), transparent ? shadow : Dp(0));
                         });
                         if (actions)
-                            Box(Padding({}, PaddingValues{ Dp(0), Dp(0), internal::AppBarWithSearchHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&c, color = colors.appBarActionIconColor, actions] {
+                            Box(Padding({}, PaddingValues{ Dp(0), Dp(0), internal::SearchTopAppBarHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&c, color = colors.appBarActionIconColor, actions] {
                                 c.Provide(LocalContentColor, color,
                                           [=] { Row({}, Arrangement::End(), ui::AlignmentV::CenterVertically(), actions); });
                             });
@@ -167,8 +167,8 @@ namespace kiln::material3 {
 
     void TopSearchBar(std::shared_ptr<SearchBarState> state, kiln::Function<void()> inputField, const ui::Modifier& modifier, const SearchBarOptions& o,
                       std::optional<WindowInsets> windowInsets, std::shared_ptr<SearchBarScrollBehavior> scrollBehavior) {
-        AppBarWithSearchOptions a;
-        AppBarWithSearchColors colors = SearchBarDefaults::appBarWithSearchColors();
+        SearchTopAppBarOptions a;
+        SearchTopAppBarColors colors = SearchBarDefaults::searchTopAppBarColors();
         colors.searchBarColors = o.colors.value_or(SearchBarDefaults::colors());
         colors.scrolledSearchBarContainerColor = Color::Unspecified();
         colors.appBarContainerColor = Color::Transparent();
@@ -179,7 +179,7 @@ namespace kiln::material3 {
         a.shadowElevation = o.shadowElevation;
         a.windowInsets = windowInsets;
         a.scrollBehavior = std::move(scrollBehavior);
-        AppBarWithSearch(std::move(state), std::move(inputField), modifier, a);
+        SearchTopAppBar(std::move(state), std::move(inputField), modifier, a);
     }
 
     // --- expanded, full screen ------------------------------------------------------------------
@@ -323,7 +323,7 @@ namespace kiln::material3 {
                 const int endPadding = s.RoundToPx(rtl && inputFieldPadding.rtlAware ? inputFieldPadding.start : inputFieldPadding.end);
                 const int paddedInputFieldWidth = Lerp(collapsedWidth, width - startPadding - endPadding, state->RawProgress());
                 ui::Placeable& input = children[1]->Measure(ui::Constraints::Fixed(std::max(0, paddedInputFieldWidth), collapsedHeight));
-                const int topPadding = unconsumed->Get().Top(ctx) + s.RoundToPx(isContained ? internal::AppBarWithSearchVerticalPadding : internal::SearchBarVerticalPadding);
+                const int topPadding = unconsumed->Get().Top(ctx) + s.RoundToPx(isContained ? internal::SearchTopAppBarVerticalPadding : internal::SearchBarVerticalPadding);
                 const int animatedTopPadding = Lerp(0, topPadding, std::min(progress, 1 - predictiveBackProgress));
                 const int verticalPadding = s.RoundToPx(internal::SearchBarVerticalPadding);
                 const int bottomPadding = isContained ? verticalPadding : Lerp(0, verticalPadding, progress);
@@ -593,7 +593,9 @@ namespace kiln::material3 {
             const ShapePtr dropdownShape = withGap ? (o.dropdownShape ? o.dropdownShape : SearchBarDefaults::dockedDropdownShape()) : nullptr;
             const std::optional<Dp> gap = withGap ? std::optional<Dp>(o.dropdownGapSize.value_or(SearchBarDefaults::dockedDropdownGapSize)) : std::nullopt;
             const Dp tonal = o.tonalElevation.value_or(SearchBarDefaults::TonalElevation), shadow = o.shadowElevation.value_or(SearchBarDefaults::ShadowElevation);
-            Popup(position, onDismiss, o.properties, [=] {
+            ui::PopupProperties properties = o.properties;
+            properties.coversTheDisplay = hasScrim;
+            Popup(position, onDismiss, properties, [=] {
                 auto& cc = rt::Composition::Here();
                 const auto focus = cc.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
                 const auto layout = [=] {
@@ -607,8 +609,8 @@ namespace kiln::material3 {
                     m = OffsetMod(std::move(m), [state](const ui::Density&) {
                         const SearchBarBounds b = state->collapsedBounds.Get();
                         return ui::IntOffset{ int(std::lround(b.left)), int(std::lround(b.top)) };
-                    });
-                    Box(m, Alignment::TopStart(), false, layout);
+                    }, false);   // window coordinates: from the left in either direction
+                    Box(m, AbsoluteAlignment::TopLeft(), false, layout);
                 } else {
                     layout();
                 }

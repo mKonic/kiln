@@ -738,6 +738,7 @@ namespace kpp {
         PopupProperties& clipping_enabled(bool v) { m_C.clipping_enabled = v; return *this; }
         PopupProperties& use_platform_default_width(bool v) { m_C.use_platform_default_width = v; return *this; }
         PopupProperties& scrim_alpha(float v) { m_C.scrim_alpha = v; return *this; }
+        PopupProperties& covers_the_display(bool v) { m_C.covers_the_display = v; return *this; }
     };
     class LayoutRules : public Builder<kiln_layout_rules, kiln_layout_rules_init> {
     public:
@@ -3122,6 +3123,7 @@ namespace kpp {
         PopupAt& clipping_enabled(bool v) { m_properties.clipping_enabled = v; return *this; }
         PopupAt& use_platform_default_width(bool v) { m_properties.use_platform_default_width = v; return *this; }
         PopupAt& scrim_alpha(float v) { m_properties.scrim_alpha = v; return *this; }
+        PopupAt& covers_the_display(bool v) { m_properties.covers_the_display = v; return *this; }
         PopupAt& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_popup_position_provider* m_popup_position_provider;
@@ -3144,6 +3146,7 @@ namespace kpp {
         Popup& clipping_enabled(bool v) { m_properties.clipping_enabled = v; return *this; }
         Popup& use_platform_default_width(bool v) { m_properties.use_platform_default_width = v; return *this; }
         Popup& scrim_alpha(float v) { m_properties.scrim_alpha = v; return *this; }
+        Popup& covers_the_display(bool v) { m_properties.covers_the_display = v; return *this; }
         Popup& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_alignment m_alignment = kpp::Alignment::TopStart;

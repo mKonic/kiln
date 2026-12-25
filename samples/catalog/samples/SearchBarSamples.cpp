@@ -117,17 +117,17 @@ namespace catalog::samples {
         const StatePtr searchBarState = m3::RememberContainedSearchBarState();
         const LaunchScope scope = RememberCoroutineScope();
         const auto scrollBehavior = SD::enterAlwaysSearchBarScrollBehavior();
-        m3::AppBarWithSearchColors colors = SD::appBarWithSearchColors();
+        m3::SearchTopAppBarColors colors = SD::searchTopAppBarColors();
         colors.searchBarColors = SD::containedColors(*searchBarState);
         const auto inputField = InputField(textFieldState, searchBarState, scope, colors.searchBarColors.inputFieldColors);
         m3::ScaffoldOptions s;
         s.topBar = [=, &textFieldState] {
-            m3::AppBarWithSearchOptions o;
+            m3::SearchTopAppBarOptions o;
             o.scrollBehavior = scrollBehavior;
             o.colors = colors;
             o.navigationIcon = [searchBarState] { SampleNavigationIcon(searchBarState, true); };
             o.actions = [searchBarState] { SampleActions(searchBarState, true); };
-            m3::AppBarWithSearch(searchBarState, inputField, {}, o);
+            m3::SearchTopAppBar(searchBarState, inputField, {}, o);
             m3::ExpandedFullScreenSearchBarOptions e;
             e.colors = colors.searchBarColors;
             m3::ExpandedFullScreenContainedSearchBar(searchBarState, inputField, {}, e, Results(textFieldState, searchBarState, scope));
@@ -140,16 +140,16 @@ namespace catalog::samples {
         const StatePtr searchBarState = m3::RememberSearchBarWithGapState();
         const LaunchScope scope = RememberCoroutineScope();
         const auto scrollBehavior = SD::enterAlwaysSearchBarScrollBehavior();
-        const m3::AppBarWithSearchColors colors = SD::appBarWithSearchColors();
+        const m3::SearchTopAppBarColors colors = SD::searchTopAppBarColors();
         const auto inputField = InputField(textFieldState, searchBarState, scope, colors.searchBarColors.inputFieldColors);
         m3::ScaffoldOptions s;
         s.topBar = [=, &textFieldState] {
-            m3::AppBarWithSearchOptions o;
+            m3::SearchTopAppBarOptions o;
             o.scrollBehavior = scrollBehavior;
             o.colors = colors;
             o.navigationIcon = [searchBarState] { SampleNavigationIcon(searchBarState); };
             o.actions = [searchBarState] { SampleActions(searchBarState); };
-            m3::AppBarWithSearch(searchBarState, inputField, {}, o);
+            m3::SearchTopAppBar(searchBarState, inputField, {}, o);
             m3::ExpandedDockedSearchBarWithGap(searchBarState, inputField, {}, {}, Results(textFieldState, searchBarState, scope));
         };
         m3::Scaffold(NestedScroll({}, scrollBehavior->NestedScrollConnection()), s, TextList);

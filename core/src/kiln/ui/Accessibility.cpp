@@ -1050,12 +1050,13 @@ namespace kiln::ui {
         return true;
     }
 
+    // The anchor and the moving end, as TextView reports them: start > end for a backward selection.
     int AccessibilityDelegate::SelectionStart(const AccessibilityNode& node) const {
-        if (node.config.contentDescription.empty() && node.config.textSelection) return std::min(node.config.textSelection->first, node.config.textSelection->second);
+        if (node.config.contentDescription.empty() && node.config.textSelection) return node.config.textSelection->first;
         return m_CursorPosition;
     }
     int AccessibilityDelegate::SelectionEnd(const AccessibilityNode& node) const {
-        if (node.config.contentDescription.empty() && node.config.textSelection) return std::max(node.config.textSelection->first, node.config.textSelection->second);
+        if (node.config.contentDescription.empty() && node.config.textSelection) return node.config.textSelection->second;
         return m_CursorPosition;
     }
 
@@ -1742,8 +1743,8 @@ namespace kiln::ui {
                     e.className = "android.widget.EditText";
                     Send(e);
                     if (became && n.textSelection) {
-                        e.fromIndex = std::min(n.textSelection->first, n.textSelection->second);
-                        e.toIndex = std::max(n.textSelection->first, n.textSelection->second);
+                        e.fromIndex = n.textSelection->first;
+                        e.toIndex = n.textSelection->second;
                         Send(e);
                     }
                 } else {
@@ -1753,8 +1754,8 @@ namespace kiln::ui {
             if (n.textSelection && n.textSelection != o.textSelection) {
                 const std::string text = n.editableText.value_or("");
                 AccessibilityEvent e = CreateEvent(id, ViewTextSelectionChanged);
-                e.fromIndex = std::min(n.textSelection->first, n.textSelection->second);
-                e.toIndex = std::max(n.textSelection->first, n.textSelection->second);
+                e.fromIndex = n.textSelection->first;
+                e.toIndex = n.textSelection->second;
                 e.itemCount = int(U16(text).size());
                 e.text.push_back(TrimToSize(text, kParcelSafeTextLength));
                 Send(std::move(e));
@@ -1786,6 +1787,9 @@ namespace kiln::ui {
                     c->textSelection.reset(); c->focused.reset(); c->customActions.clear();
                     c->horizontalScrollAxisRange.reset(); c->verticalScrollAxisRange.reset();
                     c->mergeDescendants = c->clearAndSet = false;
+                    // Autofill's and the tests' own: screen readers never see them.
+                    c->contentType.reset(); c->contentDataType.reset(); c->fillableData.reset(); c->inputText.reset();
+                    c->credentialRequest.reset(); c->onFillData = nullptr;
                 }
                 return !a.Equivalent(b);
             };

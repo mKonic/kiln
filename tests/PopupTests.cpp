@@ -250,6 +250,27 @@ TEST(PopupInAWindowThatDoesNotCoverTheDisplayIsAWindowOfItsOwn) {
     CHECK(wm.shown[0]->removed);
 }
 
+TEST(PopupThatDimsOrCoversTheDisplayIsAWindowOfItsOwnInTheMainWindowToo) {
+    for (const auto& [dim, covers] : { std::pair(NAN, false), { 0.0f, false }, { 0.3f, false }, { NAN, true } }) {
+        const bool window = dim > 0 || covers;
+        Harness h;
+        FakePopupWindows wm;
+        PopupHost host = wm.Host();
+        host.coveringOnly = true;
+        h.owner.SetPopupHost(std::move(host));
+        PopupProperties properties;
+        properties.scrimAlpha = dim;
+        properties.coversTheDisplay = covers;
+        h.Run([&] {
+            rt::Composition::Current()->Provide(LocalOwner, &h.owner, [&] {
+                Popup(Alignment::TopStart(), {}, {}, properties, [] { Box(SizeMod(Modifier{}, 60_dp, 40_dp)); });
+            });
+        });
+        CHECK_EQ(int(wm.shown.size()), window ? 1 : 0);
+        CHECK_EQ(int(h.owner.Popups().size()), window ? 0 : 1);
+    }
+}
+
 TEST(PopupWindowReachesPastItsOwnersWindowAndFollowsIt) {
     Harness h;
     FakePopupWindows wm;

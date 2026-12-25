@@ -907,33 +907,20 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         // would create a second one at once, and keys the IME sends the first are dropped.
         imm().isActive(this);
         if (!inputConnectionCreatedForSession) imm().restartInput(this);
-        showSoftInputWhenFocused();
+        showSoftInput();
     }
 
-    // The IME ignores a show for a window without focus (a field focused as its window opens):
-    // show it once the window has focus.
-    private boolean pendingShowSoftInput;
-
-    private void showSoftInputWhenFocused() {
-        if (hasWindowFocus()) showSoftInput();
-        else pendingShowSoftInput = true;
-    }
-
-    // SoftwareKeyboardControllerCompat.show (API 30+): the window's insets controller shows the
-    // IME, then a posted showSoftInput (it also reports the tool type); a direct showSoftInput
-    // right after restartInput is refused while the IME still serves the previous input.
-    // Posted as a whole: a show in the same pass as the window gaining focus loses to the focus change's own
-    // hide (softInputMode stateUnspecified), which the system applies after it.
+    // SoftwareKeyboardControllerCompat.show: the window's insets controller (API 30+), then a posted
+    // showSoftInput, which also reports the tool type; right after restartInput a direct one is
+    // refused, as the IME still serves the previous input. A window without focus yet asks once:
+    // what its softInputMode says then decides, so an app does not open with the keyboard up.
     private void showSoftInput() {
-        post(() -> {
-            if (!inputActive) return;
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
-                if (android.os.Build.VERSION.SDK_INT < 33) imm().isActive();   // checkFocus() backport
-                android.view.WindowInsetsController c = getWindowInsetsController();
-                if (c != null) c.show(WindowInsets.Type.ime());
-            }
-            if (hasWindowFocus()) post(() -> imm().showSoftInput(this, 0));
-        });
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (android.os.Build.VERSION.SDK_INT < 33) imm().isActive();   // checkFocus() backport
+            android.view.WindowInsetsController c = getWindowInsetsController();
+            if (c != null) c.show(WindowInsets.Type.ime());
+        }
+        if (hasWindowFocus()) post(() -> imm().showSoftInput(this, 0));
     }
 
     // SoftwareKeyboardControllerCompat.hide (API 30+): through the insets controller, and the
@@ -951,7 +938,6 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     }
 
     void stopInput() {
-        pendingShowSoftInput = false;
         if (!inputActive) return;
         inputActive = false;
         hideSoftInput();
@@ -960,9 +946,9 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
 
     void restartInputFromNative() { if (inputActive) imm().restartInput(this); }
 
-    void showKeyboard() { if (inputActive) showSoftInputWhenFocused(); }
+    void showKeyboard() { if (inputActive) showSoftInput(); }
 
-    void hideKeyboard() { pendingShowSoftInput = false; hideSoftInput(); }
+    void hideKeyboard() { hideSoftInput(); }
 
     /** The field changed without a restart (AndroidTextInputSession.collectImeNotifications). */
     void imeUpdate(int selStart, int selEnd, int compStart, int compEnd, boolean selectionChanged) {
@@ -1963,10 +1949,6 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     public void onWindowFocusChanged(boolean hasWindowFocus) {
         super.onWindowFocusChanged(hasWindowFocus);
         KilnNative.windowFocusChanged(windowId, hasWindowFocus);
-        if (hasWindowFocus && pendingShowSoftInput) {
-            pendingShowSoftInput = false;
-            if (inputActive) showSoftInput();
-        }
     }
 
     private ContentObserver animationScaleObserver;   // the activity's view only

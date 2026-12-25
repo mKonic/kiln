@@ -127,6 +127,7 @@ namespace kiln::foundation {
 
         private:
             int SlotToIndex(int slot, bool isStartSlot) const;
+            CrossStatus SlotCross() const;
         };
 
         // SelectionAdjustment.adjust.

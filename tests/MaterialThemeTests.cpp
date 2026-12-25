@@ -2034,6 +2034,13 @@ TEST(ListItemsPreserveEmptyAndMultipleNodeSlotBehavior) {
     }
 }
 
+// Each padding is rounded by itself: 10 dp are 33 px twice, not 65 together.
+TEST(ModernListItemsAreTheirTokensHeightAtAnyDensity) {
+    Harness h(3.25f, { 1200, 2000 });
+    h.Run([&] { MaterialTheme([&] { Column({}, [&] { ListItem({}, {}, [] { ListTestLeaf(40, 20); }); }); }); });
+    CHECK_EQ(h.owner.Root().Children()[0]->Children()[0]->Size().height, 182);   // 56 dp
+}
+
 TEST(ModernListItemsHonorExplicitMinimumHeightAndHeightCompatibilityFlag) {
     for (bool fix : { false, true }) for (bool explicitMinimum : { false, true }) {
         const bool old = ComposeMaterial3Flags::isExpressiveListItemHeightBasedOnTextLinesFixEnabled;
@@ -4137,6 +4144,20 @@ TEST(DropdownMenuItemClicksAndPlacesItsTrailingIconAtTheEnd) {   // dropdownMenu
     CHECK(text->left < icon->left);
     // Compose: right edge minus the selectable items' start padding and 4 dp, within 2.
     CHECK_NEAR(icon->right, item->right - selectablePadding - 4, 2);
+}
+
+// A plain action has no selected state: "not selected" is not said of "Delete".
+TEST(ShapedDropdownMenuItemIsNotSelectable) {
+    PhoneHarness h;
+    h.Run([&] { MaterialTheme({}, [&] { Column({}, Arrangement::Top(), AlignmentH::Start(), [&] {
+        DropdownMenuItem([] {}, [] { Text("Delete"); }, nullptr, {}, MenuItemOptions{});
+        SelectableDropdownMenuItem(false, [] {}, [] { Text("Left"); }, MenuDefaults::itemShape(0, 1), {}, {});
+    }); }); });
+    const auto tree = h.owner.BuildSemanticsTree();
+    CHECK_EQ(int(tree.children.size()), 2);
+    if (tree.children.size() != 2) return;
+    CHECK(!tree.children[0].config.selected && tree.children[0].config.role == ui::Role::Button && tree.children[0].config.onClick);
+    CHECK(tree.children[1].config.selected == false);
 }
 
 TEST(ExpressiveDropdownMenuItemKeepsItsTrailingContentWithLongText) {   // expressiveDropdownMenuItem_longText_doesNotClipTrailingContent
@@ -11949,9 +11970,9 @@ TEST(SearchBarUsesAndConsumesWindowInsets) {
                 auto& field = RememberTextFieldState();
                 if (appBar) {
                     auto bar = RememberSearchBarState();
-                    AppBarWithSearchOptions o;
+                    SearchTopAppBarOptions o;
                     o.windowInsets = WindowInsets::Fixed(0, 25, 0, 0);
-                    AppBarWithSearch(bar, [&, bar] {
+                    SearchTopAppBar(bar, [&, bar] {
                         SearchField(field, bar, Tag({}, "input"));
                         Box(OnConsumedWindowInsetsChanged({}, [&](const WindowInsets& w) { childConsumed = w; }));
                     }, Tag({}, "bar"), o);
@@ -12101,7 +12122,7 @@ TEST(NewSearchBarResultsAreReachableWithDown) {
     CHECK(focused);
 }
 
-TEST(AppBarWithSearchScrollBehavior) {
+TEST(SearchTopAppBarScrollBehavior) {
     for (int variant = 0; variant < 3; ++variant) {   // plain, reversed layout, scrolling switched off and on
         PhoneHarness h;
         std::int64_t t = 1000;
@@ -12115,11 +12136,11 @@ TEST(AppBarWithSearchScrollBehavior) {
             auto& field = RememberTextFieldState();
             ScaffoldOptions o;
             o.topBar = [&, behavior, bar] {
-                AppBarWithSearchOptions a;
+                SearchTopAppBarOptions a;
                 a.scrollBehavior = behavior;
                 a.navigationIcon = [] { IconButton([] {}, {}, {}, [] { Icon(internal::Icons::Filled::Edit(), std::string("Menu")); }); };
                 a.actions = [] { IconButton([] {}, {}, {}, [] { Icon(internal::Icons::Filled::Edit(), std::string("Account")); }); };
-                AppBarWithSearch(bar, [&field, bar] { SearchField(field, bar); }, Tag({}, "SearchBar"), a);
+                SearchTopAppBar(bar, [&field, bar] { SearchField(field, bar); }, Tag({}, "SearchBar"), a);
             };
             Scaffold(NestedScroll({}, behavior->NestedScrollConnection()), o, [reverse](const PaddingValues& padding) {
                 LazyColumn(Tag(FillMax({}, Axis::Both), "Scrollable"), RememberLazyListState(), [](LazyListScope& s) {
@@ -12218,7 +12239,7 @@ TEST(FocusRingLeavesTheStateLayerUnderIt) {
     }
 }
 
-TEST(AppBarWithSearchPaintsAndHoldsItsWindowInsets) {
+TEST(SearchTopAppBarPaintsAndHoldsItsWindowInsets) {
     // A 40 dp status bar at 2 px a dp. Painted, the bar's background fills it, touches stop there
     // and only the content scrolls away; a transparent bar leaves the space alone.
     for (bool painted : { true, false }) {
@@ -12232,12 +12253,12 @@ TEST(AppBarWithSearchPaintsAndHoldsItsWindowInsets) {
             auto& field = RememberTextFieldState();
             Box(FillMax({}, Axis::Both), Alignment::TopStart(), false, [&, bar] {
                 Box(Clickable(FillMax({}, Axis::Both), [&] { ++behind; }));
-                AppBarWithSearchOptions o;
+                SearchTopAppBarOptions o;
                 o.scrollBehavior = behavior;
                 o.windowInsets = WindowInsets::Fixed(0, 80, 0, 0);
-                o.colors = SearchBarDefaults::appBarWithSearchColors(std::nullopt, std::nullopt, painted ? Color::Green() : Color::Transparent(),
+                o.colors = SearchBarDefaults::searchTopAppBarColors(std::nullopt, std::nullopt, painted ? Color::Green() : Color::Transparent(),
                                                                      painted ? Color::Red() : Color::Transparent());
-                AppBarWithSearch(bar, [&, bar] { SearchField(field, bar, Tag({}, "input")); }, Tag({}, "bar"), o);
+                SearchTopAppBar(bar, [&, bar] { SearchField(field, bar, Tag({}, "input")); }, Tag({}, "bar"), o);
             });
         });
         h.AdvanceTimeBy(300);
@@ -12258,7 +12279,7 @@ TEST(AppBarWithSearchPaintsAndHoldsItsWindowInsets) {
     }
 }
 
-TEST(AppBarWithSearchFlingUsesTheUpdatedDensity) {
+TEST(SearchTopAppBarFlingUsesTheUpdatedDensity) {
     rt::State<float> density{ 1 };
     const auto referenceDecay = std::make_shared<anim::SplineDecay>(2);
     std::shared_ptr<SearchBarScrollBehavior> behavior, reference;
@@ -12291,14 +12312,14 @@ TEST(AppBarWithSearchFlingUsesTheUpdatedDensity) {
     CHECK_NEAR(updated, run(reference), 0.001f);
 }
 
-TEST(AppBarWithSearchColorOverridesAreIndependent) {
+TEST(SearchTopAppBarColorOverridesAreIndependent) {
     Harness h;
     h.Run([] {
         MaterialTheme([] {
-            const auto defaults = SearchBarDefaults::appBarWithSearchColors();
+            const auto defaults = SearchBarDefaults::searchTopAppBarColors();
             auto search = defaults.searchBarColors;
             search.containerColor = Color::Blue();
-            const auto colors = SearchBarDefaults::appBarWithSearchColors(search, Color::Unspecified(), {}, {}, {}, Color::Transparent());
+            const auto colors = SearchBarDefaults::searchTopAppBarColors(search, Color::Unspecified(), {}, {}, {}, Color::Transparent());
             CHECK_EQ(colors.searchBarColors, search);
             CHECK_EQ(colors.SearchBarContainerColor(1), Color::Blue());
             CHECK_EQ(colors.appBarContainerColor, defaults.appBarContainerColor);
@@ -12309,7 +12330,32 @@ TEST(AppBarWithSearchColorOverridesAreIndependent) {
     });
 }
 
-TEST(AppBarWithSearchScrollStateRestores) {
+// The results drop down where the bar is, from the right too (its bounds are window coordinates).
+TEST(DockedSearchResultsOpenAtTheBarFromRightToLeft) {
+    for (const auto direction : { ui::LayoutDirection::Ltr, ui::LayoutDirection::Rtl }) {
+        PhoneHarness h;
+        h.owner.SetDirection(direction);
+        TextFieldState field;
+        std::shared_ptr<SearchBarState> bar;
+        h.Run([&] { MaterialTheme({}, [&] {
+            bar = RememberSearchBarWithGapState(SearchBarValue::Expanded);
+            const auto input = [&field, bar] { SearchField(field, bar); };
+            Box(FillMax({}, Axis::Both), AbsoluteAlignment::TopLeft(), false, [&, input] {
+                Box(Padding({}, PaddingValues{ ui::Dp(direction == ui::LayoutDirection::Ltr ? 24 : 0), ui::Dp(40), ui::Dp(direction == ui::LayoutDirection::Rtl ? 24 : 0), ui::Dp(0) }),
+                    AbsoluteAlignment::TopLeft(), false, [&, input] { SearchBar(bar, input, SizeMod(Tag({}, "bar"), ui::Dp(240), ui::Dp(56)), {}); });
+            });
+            ExpandedDockedSearchBarWithGap(bar, input, SizeMod(Tag({}, "open"), ui::Dp(240), ui::Dp(300)), {}, [] { Text("Content"); });
+        }); });
+        h.AdvanceTimeBy(1000);
+        const auto closed = BoundsDp(h, "bar"), open = BoundsDp(h, "open");
+        CHECK(closed && open);
+        if (!closed || !open) continue;
+        CHECK_NEAR(open->left, closed->left, 0.5);
+        CHECK_NEAR(open->top, closed->top, 0.5);
+    }
+}
+
+TEST(SearchTopAppBarScrollStateRestores) {
     auto saver = SearchBarScrollState::Saver();
     auto standalone = saver.restore(saver.save(std::make_shared<SearchBarScrollState>(-80, -20, -120)));
     CHECK(standalone && (*standalone)->ScrollOffsetLimit() == -80 && (*standalone)->ScrollOffset() == -20 && (*standalone)->ContentOffset() == -120);
@@ -12336,7 +12382,7 @@ TEST(AppBarWithSearchScrollStateRestores) {
     }
 }
 
-TEST(AppBarWithSearchPadsBelowTheParentsInsets) {
+TEST(SearchTopAppBarPadsBelowTheParentsInsets) {
     // The parent handles a 10 dp status bar; the bar's content padding adds 20 dp on top.
     PhoneHarness h;
     h.owner.Insets().Set(ui::InsetsType::StatusBars, { 0, 20, 0, 0 });
@@ -12344,9 +12390,9 @@ TEST(AppBarWithSearchPadsBelowTheParentsInsets) {
         auto bar = RememberSearchBarState();
         auto& field = RememberTextFieldState();
         Column(WindowInsetsPadding(FillMax({}, Axis::Both), WindowInsets::StatusBars()), [&, bar] {
-            AppBarWithSearchOptions o;
+            SearchTopAppBarOptions o;
             o.contentPadding = PaddingValues{ Dp(0), 20_dp, Dp(0), Dp(0) };
-            AppBarWithSearch(bar, [&, bar] { SearchField(field, bar); }, Tag({}, "SearchBar"), o);
+            SearchTopAppBar(bar, [&, bar] { SearchField(field, bar); }, Tag({}, "SearchBar"), o);
             Box(WindowInsetsPadding(Tag(Height(FillMax({}, Axis::Horizontal), 40_dp), "BoxTestTag"), WindowInsets::StatusBars()), Alignment::Center(), false,
                 [] { Text("Sibling Box"); });
         });
@@ -12359,14 +12405,14 @@ TEST(AppBarWithSearchPadsBelowTheParentsInsets) {
     CHECK(box && Near(box->Height(), 40) && Near(box->top, 20 + appBarHeight + 10));
 }
 
-TEST(AppBarWithSearchWidthLimits) {
+TEST(SearchTopAppBarWidthLimits) {
     for (bool fill : { false, true }) {
         // An 800 x 1800 dp window.
         Harness h(2, { 1600, 3600 });
         Themed(h, [&] {
             auto bar = RememberSearchBarState();
             auto& field = RememberTextFieldState();
-            AppBarWithSearch(bar, [&, bar] {
+            SearchTopAppBar(bar, [&, bar] {
                 SearchField(field, bar, Tag(fill ? FillMax({}, Axis::Horizontal) : Width({}, Dp(internal::SearchBarMinWidth.value - 100)), "Collapsed"));
             });
         });

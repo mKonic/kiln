@@ -63,8 +63,11 @@ namespace kiln::ui {
         bool clippingEnabled = true;
         bool usePlatformDefaultWidth = false;
         float scrimAlpha = NAN;
+        // The content covers the display, system bars included: a window of its own where popups
+        // otherwise share the app's, as what the system draws over that one would show through.
+        bool coversTheDisplay = false;
         bool operator==(const PopupProperties& o) const {
-            return focusable == o.focusable && dismissOnBackPress == o.dismissOnBackPress &&
+            return coversTheDisplay == o.coversTheDisplay && focusable == o.focusable && dismissOnBackPress == o.dismissOnBackPress &&
                    dismissOnClickOutside == o.dismissOnClickOutside && securePolicy == o.securePolicy &&
                    excludeFromSystemGesture == o.excludeFromSystemGesture && clippingEnabled == o.clippingEnabled &&
                    usePlatformDefaultWidth == o.usePlatformDefaultWidth &&
