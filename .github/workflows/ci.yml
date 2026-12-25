@@ -73,9 +73,10 @@ jobs:
         if: always()
         run: ccache -s; df -h . | tail -1
 
-      # Also after a failure: the next run then only builds what changed.
+      # Also after a failure: the next run then only builds what changed. Not after a run was
+      # stopped: a compiler that is stopped can leave a file there that is not whole.
       - uses: actions/cache/save@v5
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           path: .ccache
           key: ccache-${{ matrix.id }}-${{ github.run_id }}

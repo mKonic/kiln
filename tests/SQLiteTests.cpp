@@ -185,7 +185,7 @@ TEST(SQLiteObservedQueriesRunAgainWhenTheirTablesChange) {
         rt::Job w1 = rt::Launch(rt::Dispatcher::Main(), [](std::shared_ptr<Database> d) -> rt::Task<> {
             co_await d->Write([](Connection& c) { c.Execute("INSERT INTO note (title) VALUES (?)", "Milk"); });
         }(db));
-        PumpUntil([&] { return seen.size() == 2; });
+        PumpUntil([&] { return seen.size() == 2 && invalidated.size() == 1; });
         CHECK(seen.size() == 2 && seen[1] == std::vector<std::string>{ "Milk" });
         CHECK(invalidated.size() == 1 && invalidated[0] == std::set<std::string>{ "NOTE" });
 
