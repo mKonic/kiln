@@ -21,6 +21,10 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#ifdef __ANDROID__
+#include <malloc.h>
+#include <thread>
+#endif
 
 namespace kiln {
 
@@ -433,6 +437,18 @@ namespace kiln {
         if (m_Device) m_Device->WaitIdle();
     }
 
+#ifdef __ANDROID__
+    // Compiling the pipelines takes the driver tens of megabytes. It frees them, but the allocator
+    // keeps the pages for as long as the app runs. With the pipelines cached there is nothing to return.
+    static void ReturnFreedMemory() {
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::seconds(1));   // not while the app starts: it allocates too
+            constexpr std::size_t worthIt = 16 << 20;
+            if (mallinfo().fordblks >= worthIt) mallopt(M_PURGE, 0);
+        }).detach();
+    }
+#endif
+
     void App::SurfaceCreated(Surface& surface) {
         if (m_Device && m_SurfaceLost) {
             m_Device->OnSurfaceRecreated(surface);
@@ -460,6 +476,9 @@ namespace kiln {
             // The renderer built its pipelines: keep them for the next cold start (the driver's
             // shader compiler is most of a cold launch on Adreno).
             m_Device->SavePipelineCache();
+#ifdef __ANDROID__
+            ReturnFreedMemory();
+#endif
         }
         u32 w = 0, h = 0;
         surface.FramebufferSize(w, h);
