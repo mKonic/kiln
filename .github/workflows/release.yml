@@ -51,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: parts-${{ matrix.id }}
-          path: downloads/
+          path: downloads/*.tar.zst*
           compression-level: 0
 
   aar:
