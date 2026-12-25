@@ -1,10 +1,12 @@
 #include "Check.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/Back.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Popup.h"
+#include "kiln/ui/Back.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/ui/Locals.h"
 #include "kiln/ui/Semantics.h"
@@ -292,4 +294,36 @@ TEST(PopupWindowReachesPastItsOwnersWindowAndFollowsIt) {
     wm.origin = { 100, 2200 };
     h.owner.OnWindowMovedOnScreen();
     CHECK((wm.shown[0]->bounds == IntRect{ 100, 2000, 160, 2400 }));
+}
+
+// Back goes to the popup's window in Compose: one that does not dismiss on it still keeps it from
+// what is behind. A popup that does not take the focus leaves it alone.
+TEST(FocusablePopupHoldsBackItDoesNotDismissOn) {
+    Harness h;
+    int dismissals = 0, behind = 0;
+    rt::State<bool> focusable{ true }, dismissOnBack{ false };
+    h.Run([&] {
+        BackHandler(true, [&] { ++behind; });
+        PopupProperties p;
+        p.focusable = focusable.Get();
+        p.dismissOnBackPress = dismissOnBack.Get();
+        Popup(Alignment::TopStart(), {}, [&] { ++dismissals; }, p, [] { Box(SizeMod({}, Dp(50), Dp(50))); });
+    });
+    const auto back = [&] {
+        CHECK(BackDispatcher::Main().Completed());
+        h.Pump();
+    };
+    back();
+    CHECK_EQ(dismissals, 0);
+    CHECK_EQ(behind, 0);
+    dismissOnBack.Set(true);
+    h.Pump();
+    back();
+    CHECK_EQ(dismissals, 1);
+    CHECK_EQ(behind, 0);
+    focusable.Set(false);
+    h.Pump();
+    back();
+    CHECK_EQ(dismissals, 1);
+    CHECK_EQ(behind, 1);
 }

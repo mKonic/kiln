@@ -247,9 +247,10 @@ namespace kiln::foundation {
                 state->layer.direction = direction;
             }
 
-            // Back gestures dismiss a focusable popup (its window's OnBackInvoked overlay input).
-            BackHandler(properties.focusable && properties.dismissOnBackPress, [state] {
-                if (state->layer.onDismissRequest) state->layer.onDismissRequest();
+            // Back dismisses a focusable popup (its window's OnBackInvoked overlay input). One that
+            // is not dismissed holds it: Back goes to the focused window, not to the app behind.
+            BackHandler(properties.focusable, [state] {
+                if (state->layer.properties.dismissOnBackPress && state->layer.onDismissRequest) state->layer.onDismissRequest();
             });
 
             // updateParameters / positionProvider: after the caller's changes apply.
