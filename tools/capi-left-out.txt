@@ -39,7 +39,7 @@ and listen to it.
 
 Android's side, which kiln's own code (or a test) puts in place and calls. An app never does.
     core/jvm/*: *
-    core/App.h: HostServices
+    core/App.h: HostServices FrameTarget
     core/Assets.h: SetAssetReader
     core/Debug.h: Hooks SetHooks AppHooks
     core/Log.h: SetSink SetLoggableCheck
@@ -133,12 +133,13 @@ What kiln draws and measures with, below the functions apps draw with.
     core/text/Paragraph.h: IsEllipsis MatchFont FlattenSpanStyles BuildParagraphRequest ResolveLineHeightPx MeasureIntrinsics BulletSizePx LayoutText Placeholder ParagraphConstraints ParagraphInfo MultiParagraph TextLayoutInput
     core/text/Savers.h: AnnotatedStringSaver SpanStyleSaver ParagraphStyleSaver
     core/ui/Canvas.h: DrawIntoCanvas
-    core/ui/Draw.h: GlassClusters IntersectRoundedRects DrawTarget GlassProbe GlassPiece GlassOptics
+    core/ui/Draw.h: GlassClusters IntersectRoundedRects DrawTarget GlassProbe GlassPiece GlassOptics GlassLayers
     core/ui/MyersDiff.h: ExecuteDiff
     core/ui/PrefetchScheduler.h: AverageNanos PrefetchRequestScope PrefetchRequest PrefetchScheduler
     core/ui/Trackpad.h: TrackpadGestureTracker
     core/ui/VelocityTracker.h: VelocityTracker1D
     glass/glass/Glass.h: ProbeOf GlassOpticsFor
+    glass/glass/Materials.h: MaterialOf
 
 Zoom and exposure are fields of kiln_camera_state. kiln_take_image_events holds the callbacks;
 kiln_camera_extension_of returns NULL for a mode the device does not offer.
