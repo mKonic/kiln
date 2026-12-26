@@ -153,7 +153,7 @@ namespace {
         AtScreen m_Screen{};
         std::unique_ptr<App> m_App;
         std::map<std::uint32_t, ui::Offset> m_Fingers;
-        bool m_FrameRequested = true, m_KeyboardUp = false, m_Shift = false, m_Ctrl = false;
+        bool m_FrameRequested = true, m_KeyboardUp = false, m_Hidden = false, m_Shift = false, m_Ctrl = false;
         float m_KeyboardHeight = 0, m_KeyboardFrom = 0, m_KeyboardTo = 0;
         double m_KeyboardMoved = -1;
         ui::ImeOptions m_Ime;
@@ -427,11 +427,21 @@ namespace {
         m_App->HandleLifecycleEvent(lifecycle::Event::OnStart);
         m_App->HandleLifecycleEvent(lifecycle::Event::OnResume);
         at_app_on_state([](void* self, const char* state) {
-            App& app = *static_cast<Host*>(self)->m_App;
+            Host& host = *static_cast<Host*>(self);
+            App& app = *host.m_App;
             const std::string_view s = state;
-            if (s == "background") app.HandleLifecycleEvent(lifecycle::Event::OnPause), app.HandleLifecycleEvent(lifecycle::Event::OnStop), app.TrimMemory(20);
-            else if (s == "foreground") app.HandleLifecycleEvent(lifecycle::Event::OnStart), app.HandleLifecycleEvent(lifecycle::Event::OnResume), app.RequestFrame();
-            else if (s == "memory-warning") app.TrimMemory(40);
+            using lifecycle::Event;
+            if (s == "background" && !host.m_Hidden) {
+                host.m_Hidden = true;   // no frames until it is back: nobody sees them
+                app.HandleLifecycleEvent(Event::OnPause);
+                app.HandleLifecycleEvent(Event::OnStop);
+                app.TrimMemory(20);
+            } else if (s == "foreground" && host.m_Hidden) {
+                host.m_Hidden = false;
+                app.HandleLifecycleEvent(Event::OnStart);
+                app.HandleLifecycleEvent(Event::OnResume);
+                app.RequestFrame();
+            } else if (s == "memory-warning") app.TrimMemory(40);
         }, this);
 
         const bool times = std::getenv("KILN_FRAME_TIMES") || std::filesystem::exists(std::string(at_app_directory(AT_DIR_CONTAINER)) + "/frame-times");
@@ -439,7 +449,7 @@ namespace {
         double lastFrame = 0;
         for (;;) {
             m_App->RunIdle();
-            const bool wanted = m_FrameRequested || m_App->FramePending();
+            const bool wanted = !m_Hidden && (m_FrameRequested || m_App->FramePending());
             double wait = -1;
             if (wanted && target.Ready()) {
                 // Nothing was shown last time, so nothing holds the next one back: a display's interval does.
@@ -476,7 +486,7 @@ namespace {
                 renamed = false;
                 if (names.Update(m_App->GetOwner())) at_surface_commit(surface);
             }
-            if (!(m_FrameRequested || m_App->FramePending()) || !target.Ready()) continue;
+            if (m_Hidden || !(m_FrameRequested || m_App->FramePending()) || !target.Ready()) continue;
             const double now = Now();
             if (m_App->FrameUnchanged() && now < lastFrame + 1.0 / 60 - 0.0005) continue;
             lastFrame = now;
