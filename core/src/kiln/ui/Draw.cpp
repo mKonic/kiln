@@ -1974,7 +1974,30 @@ namespace kiln::ui {
         Rect Join(Rect a, Rect b) { return { std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom) }; }
         float Area(Rect r) { return std::max(r.Width(), 0.0f) * std::max(r.Height(), 0.0f); }
         // How far from a piece's edge its shadow (exp(-3 d^2)) can be seen, and its rim.
-        float GlassReach(const GlassOptics& o) { return 1.25f * std::max(o.shadowRadius, 0.0f) + std::abs(o.shadowOffset) + o.rimWidth + 1; }
+        float GlassReach(const GlassOptics& o) {
+            float reach = 1.25f * std::max(o.shadowRadius, 0.0f) + std::abs(o.shadowOffset) + o.rimWidth + 1;
+            if (o.material)
+                for (const auto& s : o.material->shadows)
+                    if (!s.inner) reach = std::max(reach, (std::hypot(s.x, s.y) + s.spread + 1.5f * s.blur) * o.dp + 1);
+            return reach;
+        }
+    }
+
+    float GlassLayers::Shown(float b) const {
+        for (const Fill& f : fills) {
+            float to = f.grey;
+            switch (f.blend) {
+                case Blend::Darken: to = std::min(b, f.grey); break;
+                case Blend::Multiply: to = b * f.grey; break;
+                case Blend::Lighten: to = std::max(b, f.grey); break;
+                case Blend::Screen: to = b + f.grey - b * f.grey; break;
+                case Blend::PlusDarker: to = std::max(b + f.grey - 1, 0.0f); break;
+                case Blend::PlusLighter: to = std::min(b + f.grey, 1.0f); break;
+                case Blend::Normal: case Blend::Luminosity: break;   // of a grey: the fill's
+            }
+            b += (to - b) * f.alpha;
+        }
+        return b;
     }
 
     std::vector<std::vector<GlassPiece>> GlassClusters(std::vector<GlassPiece> pieces, float merge) {
@@ -2081,6 +2104,19 @@ namespace kiln::ui {
         ApplyBlend(m_State.blend);
         ApplyTransform();
         constexpr std::size_t kRow = FilterTable::kCols * 4;
+        int materialRow = -1;
+        if (o.material) {
+            // A texel per fill (grey, alpha, blend mode), then two per shadow (the same and whether
+            // it is inside; offset, sigma, spread).
+            std::vector<float> u;
+            for (const auto& f : o.material->fills) u.insert(u.end(), { f.grey, f.alpha, float(f.blend), 0 });
+            for (const auto& s : o.material->shadows)
+                u.insert(u.end(), { s.grey, s.alpha, float(s.blend), s.inner ? 1.0f : 0.0f, s.x * o.dp, s.y * o.dp, s.blur * 0.5f * o.dp, s.spread * o.dp });
+            const std::size_t rows = (u.size() + kRow - 1) / kRow;
+            u.resize(rows * kRow, 0.0f);
+            materialRow = m_Target.filters->RowsForData(u.data(), int(rows));
+            if (materialRow < 0) return;
+        }
         const auto channel = [](Color c, int shift) { return float((c.argb >> shift) & 0xff) / 255.0f; };
         for (const auto& c : clusters) {
             std::vector<float> u((1 + c.size()) * kRow, 0.0f);
@@ -2088,8 +2124,9 @@ namespace kiln::ui {
                                    o.lensDepth, o.lensBend, o.dispersion, o.saturation,
                                    o.darkest, o.lightest, o.rimLight, o.edgeShade,
                                    o.lightX, o.lightY, o.shadowAlpha, o.shadowRadius,
-                                   o.shadowOffset, o.solidity, 0, 0,
-                                   channel(o.solid, 16), channel(o.solid, 8), channel(o.solid, 0), 1 };
+                                   o.shadowOffset, o.solidity, float(materialRow), o.smoothing,
+                                   channel(o.solid, 16), channel(o.solid, 8), channel(o.solid, 0),
+                                   o.material ? float(o.material->fills.size()) + float(o.material->shadows.size()) / 64.0f : 0.0f };
             std::copy(std::begin(head), std::end(head), u.begin());
             for (std::size_t i = 0; i < c.size(); ++i) {
                 const GlassPiece& p = c[i];

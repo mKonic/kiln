@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packs an app built with KILN_ATRIUM into a package Atrium installs.
-#   tools/atrium-package BUILD_DIR NAME ATRIUM_OS_DIR OUT.atp [ENTITLEMENT...]
+#   tools/atrium-package BUILD_DIR NAME ATRIUM_OS_DIR OUT.atp [ENTITLEMENT | VARIABLE=VALUE...]
 set -euo pipefail
 build=$1 name=$2 os=$3 out=$4; shift 4
 bundle=$(mktemp -d)/$name.app
@@ -9,7 +9,9 @@ mkdir -p "$bundle"
 "$os"/out/x86_64/toolchain/bin/x86_64-atrium-linux-gnu-strip -o "$bundle/$name" "$build/app/$name/$name"
 [ -d "$build/app/$name/assets" ] && cp -r "$build/app/$name/assets" "$bundle/"
 ents='"gpu"'
-for e in "$@"; do ents+=", \"$e\""; done
+for e in "$@"; do
+    if [[ $e == *=* ]]; then echo "$e" >> "$bundle/environment"; else ents+=", \"$e\""; fi
+done
 cat > "$bundle/Info.toml" <<TOML
 id = "dev.kiln.$name"
 name = "${name^}"

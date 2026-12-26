@@ -22,9 +22,15 @@ namespace kiln::glass {
     using ui::Dp;
     using ui::Modifier;
 
+    // Layered glass, as system interfaces draw it, by the size of what it is for: a control, a menu
+    // or a sheet; or the nearly clear glass over pictures. Light and dark differ.
+    enum class GlassMaterial : std::uint8_t { None, Small, Medium, Large, Clear };
+
     // What glass looks like, all of it in numbers: start from one of these and change what you
     // like, for the whole app (LocalGlassLook, GlassTheme) or one piece (GlassStyle::Look).
     struct GlassLook {
+        // Set, it decides everything here but the fringe and the solid colour.
+        GlassMaterial material = GlassMaterial::None;
         // The rounded edge, which bends what is behind it.
         Dp edge{ 16 };               // how wide, up to 0.4 of the piece's shorter side
         float bend = 0.32f;          // how far, as a part of that width: past a third the image folds over at the rim
@@ -52,6 +58,7 @@ namespace kiln::glass {
         static GlassLook Soft();
         // Blurred and evened out: black (dark: white) text on it is readable over anything.
         static GlassLook Frosted(bool dark = false);
+        static GlassLook Of(GlassMaterial material) { GlassLook l; l.material = material; return l; }
     };
 
     // One piece's look, colour and touch response.
@@ -71,8 +78,12 @@ namespace kiln::glass {
         bool operator==(const GlassStyle&) const = default;
     };
 
-    // The look of all glass without its own.
+    // The look of all glass without its own. On Atrium OS it is made of the system's materials.
+#ifdef KILN_ATRIUM
+    inline rt::Local<GlassLook> LocalGlassLook{ GlassLook::Of(GlassMaterial::Small) };
+#else
     inline rt::Local<GlassLook> LocalGlassLook{ GlassLook{} };
+#endif
     // From 0, the look as it is, through frosted at a half to 1, not see-through at all: a setting
     // for the app's users. With the system's high-contrast text on, glass is solid regardless.
     inline rt::Local<float> LocalGlassStrength{ 0.0f };

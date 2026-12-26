@@ -514,6 +514,10 @@ namespace {
 }
 
 int main() {
+    // What tools/atrium-package was told to set; an app starts in its bundle.
+    std::ifstream environment("environment");
+    for (std::string line; std::getline(environment, line);)
+        if (const auto eq = line.find('='); eq != line.npos) setenv(line.substr(0, eq).c_str(), line.c_str() + eq + 1, 1);
     Host host;
     return host.Run();
 }

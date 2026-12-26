@@ -8,6 +8,11 @@ use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Material { None, Small, Medium, Large, Clear }
+impl From<Material> for sys::kiln_glass_material { fn from(v: Material) -> Self { match v { Material::None => Self::KILN_GLASS_MATERIAL_NONE, Material::Small => Self::KILN_GLASS_MATERIAL_SMALL, Material::Medium => Self::KILN_GLASS_MATERIAL_MEDIUM, Material::Large => Self::KILN_GLASS_MATERIAL_LARGE, Material::Clear => Self::KILN_GLASS_MATERIAL_CLEAR } } }
+impl PartialEq<Material> for sys::kiln_glass_material { fn eq(&self, other: &Material) -> bool { *self == sys::kiln_glass_material::from(*other) } }
+impl From<sys::kiln_glass_material> for Material { fn from(v: sys::kiln_glass_material) -> Self { match v { sys::kiln_glass_material::KILN_GLASS_MATERIAL_SMALL => Material::Small, sys::kiln_glass_material::KILN_GLASS_MATERIAL_MEDIUM => Material::Medium, sys::kiln_glass_material::KILN_GLASS_MATERIAL_LARGE => Material::Large, sys::kiln_glass_material::KILN_GLASS_MATERIAL_CLEAR => Material::Clear, _ => Material::None } } }
 /// What a `*mut sys::kiln_glass_ink` can do.
 pub trait InkMethods: Copy {
     fn color(self) -> sys::kiln_color;
@@ -22,6 +27,7 @@ pub mod methods { pub use super::{InkMethods as _}; }
 #[track_caller] pub fn look_soft() -> sys::kiln_glass_look { let mut out: sys::kiln_glass_look = init(sys::kiln_glass_look_init); unsafe { sys::kiln_glass_look_soft(crate::here(), &mut out) }; out }
 #[track_caller] pub fn look_frosted_with(dark: bool) -> sys::kiln_glass_look { let mut out: sys::kiln_glass_look = init(sys::kiln_glass_look_init); unsafe { sys::kiln_glass_look_frosted(crate::here(), dark, &mut out) }; out }
 #[track_caller] pub fn look_frosted() -> sys::kiln_glass_look { let mut out: sys::kiln_glass_look = init(sys::kiln_glass_look_init); unsafe { sys::kiln_glass_look_frosted(crate::here(), false, &mut out) }; out }
+#[track_caller] pub fn look_of(material: impl Into<sys::kiln_glass_material>) -> sys::kiln_glass_look { let mut out: sys::kiln_glass_look = init(sys::kiln_glass_look_init); unsafe { sys::kiln_glass_look_of(crate::here(), material.into(), &mut out) }; out }
 #[track_caller] pub fn style_none() -> sys::kiln_glass_style { let mut out: sys::kiln_glass_style = init(sys::kiln_glass_style_init); unsafe { sys::kiln_glass_style_none(crate::here(), &mut out) }; out }
 #[track_caller] pub fn is_dark() -> bool { unsafe { sys::kiln_glass_is_dark(crate::here()) } }
 #[track_caller] pub fn theme(look: sys::kiln_glass_look, dark: Option<bool>, strength: impl Num, content: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_glass_theme(crate::here(), keep.put(look), dark.map_or(Default::default(), |value| sys::kiln_opt_bool { set: true, value }), strength.num(), content.into_callback()) } }

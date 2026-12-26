@@ -4,6 +4,7 @@
 #include <kiln/kiln_glass.h>
 
 #include "kiln/glass/Glass.h"
+#include "kiln/glass/Materials.h"
 #include "kiln/glass/Parts.h"
 
 #include <optional>
@@ -77,6 +78,7 @@ kiln::glass::GlassLook ToCpp(const kiln_glass_look* in) {
     kiln_glass_look c;
     kiln_glass_look_init(&c);
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.material = kiln::glass::GlassMaterial(c.material);
     v.edge = kiln::capi::ToDp(c.edge);
     v.bend = c.bend;
     v.fringe = c.fringe;
@@ -98,6 +100,7 @@ void FromCpp(const kiln::glass::GlassLook& v, kiln_glass_look* out, bool default
     if (!out) return;
     kiln_glass_look c{};
     c.size = sizeof(c);
+    c.material = kiln_glass_material(v.material);
     c.edge = (v.edge).value;
     c.bend = float(v.bend);
     c.fringe = float(v.fringe);
@@ -412,6 +415,14 @@ KILN_API void kiln_glass_look_frosted(kiln_key key, bool dark, kiln_glass_look* 
         auto&& a0 = dark;
         std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassLook::Frosted(a0))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassLook::Frosted(a0)); });
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_glass_look_of(kiln_key key, kiln_glass_material material, kiln_glass_look* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::glass::GlassMaterial(material);
+        std::optional<std::remove_cvref_t<decltype(kiln::glass::GlassLook::Of(a0))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::glass::GlassLook::Of(a0)); });
         FromCpp(std::move(*r), out);
     } KILN_CAPI_CATCH()
 }

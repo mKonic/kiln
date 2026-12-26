@@ -62,6 +62,21 @@ TEST(GlassStrengthGoesFromTheLookThroughFrostedToSolid) {
     CHECK(GlassOpticsFor(own, false, 0, true, 60, d).solidity == 1);   // high-contrast text
 }
 
+TEST(LayeredGlassReadsInItsInkAndTurnsSolid) {
+    const Density d{ 1, 1 };
+    for (const auto material : { GlassMaterial::Small, GlassMaterial::Medium, GlassMaterial::Large })
+        for (const bool dark : { false, true }) {
+            const auto o = GlassOpticsFor(GlassLook::Of(material), dark, 0, false, 60, d);
+            CHECK(o.material && o.material == GlassOpticsFor(GlassLook::Of(material), dark, 0, false, 60, d).material);
+            CHECK(o.rimLight == 0 && o.shadowAlpha == 0);   // its own layers do that
+            CHECK(o.material->Shown(1) >= o.material->Shown(0));
+            CHECK(GlassOpticsFor(GlassLook::Of(material), dark, 1, false, 60, d).solidity == 1);
+        }
+    const auto large = [&](bool dark) { return GlassOpticsFor(GlassLook::Of(GlassMaterial::Large), dark, 0, false, 60, d).material; };
+    CHECK(large(false)->Shown(0) > 0.6f && large(true)->Shown(1) < 0.4f);
+    CHECK(!GlassOpticsFor(GlassLook::Clear(), false, 0, false, 60, d).material);
+}
+
 TEST(GlassTakesItsLookFromTheThemeOrItsOwnStyle) {
     ComposeUiTest rule;
     GlassLook own;

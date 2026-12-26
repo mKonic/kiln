@@ -27,6 +27,7 @@ namespace kpp::glass_api {
     inline kiln_glass_look look_drop(kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_drop(key, &o); return o; }
     inline kiln_glass_look look_soft(kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_soft(key, &o); return o; }
     inline kiln_glass_look look_frosted(bool dark, kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_frosted(key, dark, &o); return o; }
+    inline kiln_glass_look look_of(kiln_glass_material material, kpp::Key key = {}) { kiln_glass_look o; kiln_glass_look_init(&o); kiln_glass_look_of(key, material, &o); return o; }
     inline kiln_glass_style style_none(kpp::Key key = {}) { kiln_glass_style o; kiln_glass_style_init(&o); kiln_glass_style_none(key, &o); return o; }
     inline bool is_dark(kpp::Key key = {}) { return kiln_glass_is_dark(key); }
     inline void theme(const kiln_glass_look* look, kpp::Maybe<kiln_opt_bool> dark, float strength, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_glass_theme(key, look, dark, strength, content.release()); }

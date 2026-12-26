@@ -58,6 +58,18 @@ namespace kiln::ui {
         std::shared_ptr<GlassProbe> probe;    // wants to know how bright it is behind the piece
         bool operator==(const GlassPiece&) const = default;
     };
+    // Greys laid over the blurred image, in order, then shadows inside and under the edge: how a
+    // design file describes glass. Lengths are dp.
+    struct GlassLayers {
+        enum class Blend : std::uint8_t { Normal, Darken, Multiply, Lighten, Screen, Luminosity, PlusDarker, PlusLighter };
+        struct Fill { Blend blend; float grey, alpha; };
+        struct Shadow { bool inner; float x, y, blur, spread, grey, alpha; Blend blend; };   // blur: twice the sigma
+        float blur, saturation, depth, distortion;   // the last two: parts of half the shorter side, and of that
+        std::vector<Fill> fills;
+        std::vector<Shadow> shadows;
+        // What a grey behind it becomes, shadows aside.
+        float Shown(float behind) const;
+    };
     // How glass bends, colours and lights what is behind it. Lengths are local pixels.
     struct GlassOptics {
         float blurSigma = 0;
@@ -71,6 +83,9 @@ namespace kiln::ui {
         float edgeShade = 0;                  // a thin dark line around the edge
         float shadowAlpha = 0, shadowRadius = 0, shadowOffset = 0;
         float merge = 0;                      // pieces closer than half of this flow together
+        const GlassLayers* material = nullptr;   // instead of the light, line and shadow above; lives as long as the program
+        float dp = 1;                         // its lengths' scale
+        float smoothing = 0;                  // of the corners: 0 circular, 1 the most gradual
         bool operator==(const GlassOptics&) const = default;
     };
     inline constexpr std::size_t kMaxGlassPieces = 16;   // that merge into one

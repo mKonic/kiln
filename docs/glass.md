@@ -38,6 +38,12 @@ GlassMenu(open.Get(), [&open] { open.Set(false); },
           });
 ```
 
+## Layered materials
+
+`GlassLook::Of(GlassMaterial::Small)` (`Medium`, `Large`, `Clear`) is glass as system interfaces
+layer it, for controls, menus and sheets, light or dark. It merges and lights up like any other.
+On Atrium OS it is the default.
+
 ## From C, kiln++ and Rust
 
 | Language | Where | Turned on with |

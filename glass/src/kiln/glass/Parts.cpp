@@ -97,7 +97,8 @@ namespace kiln::glass {
         GlassStyle PanelStyle(GlassStyle s) {
             if (!s.look) {
                 const auto look = Current().Read(LocalGlassPanelLook);
-                s.look = look ? *look : GlassLook::Frosted(IsGlassDark());
+                s.look = look ? *look : Current().Read(LocalGlassLook).material != GlassMaterial::None ? GlassLook::Of(GlassMaterial::Large)
+                                                                                                       : GlassLook::Frosted(IsGlassDark());
             }
             return s;
         }

@@ -1,4 +1,4 @@
-#include "kiln/glass/Glass.h"
+#include "kiln/glass/Materials.h"
 
 #include "kiln/animation/Animatable.h"
 #include "kiln/runtime/Task.h"
@@ -329,6 +329,21 @@ namespace kiln::glass {
         o.shadowRadius = d.ToPx(l.shadowRadius);
         o.shadowOffset = d.ToPx(l.shadowOffset);
         o.solid = l.solid;
+        if (const ui::GlassLayers* m = MaterialOf(l.material, dark)) {
+            const float t = std::min(s * 2, 1.0f);
+            const GlassLook to = GlassLook::Frosted(dark);
+            o.material = m;
+            o.dp = d.ToPx(Dp(1));
+            o.smoothing = 0.6f;
+            o.lensDepth = minSide / 2 * m->depth;
+            o.lensBend = o.lensDepth * m->distortion;
+            o.blurSigma = d.ToPx(Dp(std::max(m->blur / 2, to.blur.value * t)));
+            o.saturation = m->saturation;
+            o.darkest = Mix(0, to.darkest, t);
+            o.lightest = Mix(1, to.lightest, t);
+            o.rimLight = o.edgeShade = o.shadowAlpha = o.shadowRadius = o.shadowOffset = 0;
+            o.solid = to.solid;
+        }
         const float over = std::clamp((s - 0.6f) / 0.4f, 0.0f, 1.0f);
         o.solidity = over * over * (3 - 2 * over);
         if (highContrast) {
@@ -361,6 +376,7 @@ namespace kiln::glass {
         const GlassOptics o = GlassOpticsFor(look, IsGlassDark(), c ? c->Read(LocalGlassStrength) : 0, false, 1, ui::Density{});
         // Black where even the darkest it gets is light enough for it.
         if (o.solidity > 0.5f) return RelativeLuminance(o.solid) > 0.4f ? Color::Black() : Color::White();
+        if (o.material && o.darkest < 0.45f) return IsGlassDark() ? Color::White() : Color::Black();
         return o.darkest >= 0.45f ? Color::Black() : Color::White();
     }
 
@@ -368,10 +384,12 @@ namespace kiln::glass {
         std::weak_ptr<GlassInk> ink;
         std::weak_ptr<Probe> self;
         float darkest = 0, lightest = 1, solidity = 0, solid = 0;
+        const ui::GlassLayers* material = nullptr;
         bool asked = false, reading = false;
         rt::Job job;
 
         void Asked(const GlassOptics& o) override {
+            material = o.material;
             darkest = o.darkest;
             lightest = o.lightest;
             solidity = o.solidity;
@@ -390,7 +408,8 @@ namespace kiln::glass {
                 const auto ink = p ? p->ink.lock() : nullptr;
                 if (!ink) co_return;
                 if (const auto behind = p->Value()) {
-                    const float seen = Mix(p->darkest + *behind * (p->lightest - p->darkest), p->solid, p->solidity);
+                    const float shown = p->material ? p->material->Shown(*behind) : *behind;
+                    const float seen = Mix(p->darkest + shown * (p->lightest - p->darkest), p->solid, p->solidity);
                     // Around the middle it stays as it is, so that it does not flicker.
                     const bool white = ink->m_White.Peek();
                     if (white ? seen > 0.62f : seen < 0.52f) ink->m_White.Set(!white);

@@ -992,8 +992,12 @@ namespace {
             kiln::gallery::GlassLooks();
             return;
         }
-        if (section == "glass" || section == "glass-off") {
-            kiln::gallery::GlassDemo(section == "glass-off");
+        if (section == "glass-materials") {
+            kiln::gallery::GlassMaterials();
+            return;
+        }
+        if (section == "glass" || section == "glass-off" || section == "glass-layered") {
+            kiln::gallery::GlassDemo(section == "glass-off", section == "glass-layered");
             return;
         }
         if (section == "language") {

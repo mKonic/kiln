@@ -48,12 +48,12 @@ namespace kiln::gallery {
         void Label(const std::string& text, Color color, float size = 15) { BasicText(text, {}, { size, color }); }
     }
 
-    void GlassDemo(bool plain) {
+    void GlassDemo(bool plain, bool layered) {
         auto& scroll = RememberScrollState();
         auto& strength = RememberState(0.0f);
         auto& dark = RememberState(false);
         auto& drag = RememberState(Offset{});
-        GlassTheme(GlassLook::Clear(), dark.Get(), strength.Get(), [&] {
+        GlassTheme(layered ? GlassLook::Of(GlassMaterial::Small) : GlassLook::Clear(), dark.Get(), strength.Get(), [&] {
             Box(Background(FillMax(Modifier{}, Axis::Both), Color(dark.Get() ? 0xFF000000u : 0xFFF2F2F7u)), Alignment::TopStart(), false, [&] {
                 Column(VerticalScroll(FillMax(Modifier{}, Axis::Both), scroll), Arrangement::Top(), AlignmentH::Start(), [&] {
                     for (int i = 0; i < 24; ++i) Card(i);
@@ -125,6 +125,24 @@ namespace kiln::gallery {
             Look("Clear", 70, GlassLook::Clear());
             Look("Drop", 290, GlassLook::Drop());
             Look("Soft", 510, GlassLook::Soft());
+        });
+    }
+
+    void GlassMaterials() {
+        auto& scroll = RememberScrollState();
+        auto& dark = RememberState(false);
+        GlassTheme(GlassLook::Of(GlassMaterial::Small), dark.Get(), 0, [&] {
+            Box(Background(FillMax(Modifier{}, Axis::Both), Color(dark.Get() ? 0xFF000000u : 0xFFF2F2F7u)), Alignment::TopStart(), false, [&] {
+                Column(VerticalScroll(FillMax(Modifier{}, Axis::Both), scroll), Arrangement::Top(), AlignmentH::Start(), [&] {
+                    for (int i = 0; i < 24; ++i) Card(i);
+                });
+                Look("Small", 70, GlassLook::Of(GlassMaterial::Small));
+                Look("Medium", 240, GlassLook::Of(GlassMaterial::Medium));
+                Look("Large", 410, GlassLook::Of(GlassMaterial::Large));
+                Look("Clear", 580, GlassLook::Of(GlassMaterial::Clear));
+                Box(Padding(AlignInBox(Modifier{}, Alignment::BottomCenter()), 0_dp, 40_dp), Alignment::Center(), false,
+                    [&] { GlassButton([&dark] { dark.Set(!dark.Peek()); }, [] { GlassText("Light or dark"); }); });
+            });
         });
     }
 

@@ -88,6 +88,9 @@ file(GLOB_RECURSE KILN_GLASS_SOURCES CONFIGURE_DEPENDS glass/src/*.cpp)
 add_library(kiln_glass STATIC ${KILN_GLASS_SOURCES})
 target_include_directories(kiln_glass PUBLIC glass/src)
 target_link_libraries(kiln_glass PUBLIC kiln_foundation)
+if(KILN_ATRIUM)
+    target_compile_definitions(kiln_glass PUBLIC KILN_ATRIUM)   # its look by default
+endif()
 target_compile_options(kiln_glass PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
 # navigation3: header-only (templates over the key type).

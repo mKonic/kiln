@@ -27,6 +27,13 @@ typedef struct kiln_glass_sheet_options kiln_glass_sheet_options;
 typedef struct kiln_glass_tab kiln_glass_tab;
 
 /* Enums */
+typedef enum kiln_glass_material {
+    KILN_GLASS_MATERIAL_NONE = 0,
+    KILN_GLASS_MATERIAL_SMALL = 1,
+    KILN_GLASS_MATERIAL_MEDIUM = 2,
+    KILN_GLASS_MATERIAL_LARGE = 3,
+    KILN_GLASS_MATERIAL_CLEAR = 4,
+} kiln_glass_material;
 
 /* Lists handed to callbacks (valid during the call) */
 
@@ -37,6 +44,7 @@ typedef struct kiln_glass_tab kiln_glass_tab;
 /* Struct definitions */
 struct kiln_glass_look {
     size_t size;
+    kiln_glass_material material;
     float edge;
     float bend;
     float fringe;
@@ -111,6 +119,7 @@ KILN_API void kiln_glass_look_clear(kiln_key key, kiln_glass_look* out);
 KILN_API void kiln_glass_look_drop(kiln_key key, kiln_glass_look* out);
 KILN_API void kiln_glass_look_soft(kiln_key key, kiln_glass_look* out);
 KILN_API void kiln_glass_look_frosted(kiln_key key, bool dark, kiln_glass_look* out);
+KILN_API void kiln_glass_look_of(kiln_key key, kiln_glass_material material, kiln_glass_look* out);
 KILN_API void kiln_glass_style_none(kiln_key key, kiln_glass_style* out);
 KILN_API bool kiln_glass_is_dark(kiln_key key);
 KILN_API void kiln_glass_theme(kiln_key key, const kiln_glass_look* look, kiln_opt_bool dark, float strength, kiln_fn content);
