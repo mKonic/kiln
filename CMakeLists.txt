@@ -194,6 +194,15 @@ elseif(KILN_ATRIUM)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(HB REQUIRED IMPORTED_TARGET harfbuzz freetype2 libpng libjpeg)
     target_link_libraries(kiln_hostdev PUBLIC kiln_foundation PkgConfig::HB ${ATRIUM_SDK}/usr/lib/libatrium.so)
+    # All of kiln as one library of the system's, which every app shares (libkiln.so). It has `main`,
+    # and calls the app's kiln_main.
+    file(WRITE ${CMAKE_BINARY_DIR}/kiln_system.cpp "")
+    add_library(kiln_system SHARED ${CMAKE_BINARY_DIR}/kiln_system.cpp)
+    set_target_properties(kiln_system PROPERTIES OUTPUT_NAME kiln SOVERSION 0)
+    target_link_libraries(kiln_system PRIVATE
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_hostdev,kiln_core,kiln_streaming,kiln_foundation,kiln_material3,kiln_glass,kiln_navigation,kiln_constraintlayout,kiln_sqlite,kiln_paging,hearth>")
+    target_link_options(kiln_system INTERFACE -Wl,-rpath-link,${ATRIUM_SDK}/usr/lib)
+    target_link_options(kiln_system PRIVATE -Wl,-Bsymbolic-functions -Wl,--gc-sections -Wl,-z,pack-relative-relocs)
 else()
     file(GLOB KILN_HOSTDEV_SOURCES CONFIGURE_DEPENDS platform/hostdev/*.cpp)
     find_package(glfw3 REQUIRED)
