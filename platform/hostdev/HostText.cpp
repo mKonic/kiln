@@ -44,6 +44,8 @@ namespace kiln::hostdev {
             FT_Face ft = nullptr;
             hb_font_t* hb = nullptr;
             bool bitmapOnly = false;   // CBDT emoji: fixed strikes, scaled at draw time
+            int weight = 400;          // of a variable font, and the optical size it is set to
+            float optical = 0;
         };
 
         struct G { Face* face; unsigned id; float adv; float xoff, yoff; std::uint32_t cluster; };
@@ -405,6 +407,7 @@ namespace kiln::hostdev {
                 if (FT_New_Face(m_Lib, path.c_str(), 0, &f.ft) != 0) { f.ft = nullptr; return false; }
                 f.bitmapOnly = !FT_IS_SCALABLE(f.ft);
                 f.hb = hb_ft_font_create_referenced(f.ft);
+                if (m_System) hb_ft_font_set_load_flags(f.hb, FT_LOAD_NO_HINTING);   // the letters as designed
                 return true;
             }
 
@@ -439,7 +442,7 @@ namespace kiln::hostdev {
                 if (m_System && FT_HAS_MULTIPLE_MASTERS(m_Main.ft)) {   // one file for every weight
                     Face& face = m_Files[m_Family + (italic ? "-Italic" : "") + "@" + std::to_string(weight)];
                     if (!OpenNamed(face, italic ? m_Family + "-Italic" : m_Family)) return m_Main;
-                    SetWeight(face, weight);
+                    face.weight = weight;
                     return *(it->second = &face);
                 }
                 std::vector<std::pair<int, const char*>> names = { { 100, "Thin" }, { 200, "ExtraLight" }, { 300, "Light" }, { 400, "Regular" },
@@ -456,21 +459,29 @@ namespace kiln::hostdev {
                 return m_Main;
             }
 
-            void SetWeight(Face& f, int weight) {
+            // A variable font's weight, and its drawing for the size: large type has tighter, finer
+            // letters than small.
+            void SetAxes(Face& f, float optical) {
+                if (f.optical == optical) return;
+                f.optical = optical;
                 FT_MM_Var* var = nullptr;
                 if (FT_Get_MM_Var(f.ft, &var) != 0) return;
                 std::vector<FT_Fixed> at(var->num_axis);
-                for (FT_UInt i = 0; i < var->num_axis; ++i)
-                    at[i] = var->axis[i].tag == FT_MAKE_TAG('w', 'g', 'h', 't') ? std::clamp(FT_Fixed(weight) << 16, var->axis[i].minimum, var->axis[i].maximum)
-                                                                                : var->axis[i].def;
+                for (FT_UInt i = 0; i < var->num_axis; ++i) {
+                    const FT_Var_Axis& axis = var->axis[i];
+                    const float v = axis.tag == FT_MAKE_TAG('w', 'g', 'h', 't') ? float(f.weight) : axis.tag == FT_MAKE_TAG('o', 'p', 's', 'z') ? optical : float(axis.def) / 65536;
+                    at[i] = std::clamp(FT_Fixed(std::lround(v * 65536)), axis.minimum, axis.maximum);
+                }
                 FT_Set_Var_Design_Coordinates(f.ft, var->num_axis, at.data());
                 FT_Done_MM_Var(m_Lib, var);
-                hb_ft_font_changed(f.hb);
             }
 
             void SetSize(Face& f, float px) {
                 if (f.bitmapOnly) {
                     if (f.ft->num_fixed_sizes > 0) FT_Select_Size(f.ft, 0);
+                } else if (m_System && FT_HAS_MULTIPLE_MASTERS(f.ft)) {
+                    SetAxes(f, px / m_Density);
+                    FT_Set_Char_Size(f.ft, 0, FT_F26Dot6(std::lround(px * 64)), 72, 72);
                 } else {
                     FT_Set_Pixel_Sizes(f.ft, 0, unsigned(std::lround(px)));
                 }
@@ -565,7 +576,7 @@ namespace kiln::hostdev {
                         s.empty = true;
                         return m_Slots[key] = s;
                     }
-                } else if (FT_Load_Glyph(f.ft, id, FT_LOAD_DEFAULT | FT_LOAD_COLOR | FT_LOAD_RENDER) != 0 ||
+                } else if (FT_Load_Glyph(f.ft, id, (m_System ? FT_LOAD_NO_HINTING : FT_LOAD_DEFAULT) | FT_LOAD_COLOR | FT_LOAD_RENDER) != 0 ||
                     f.ft->glyph->bitmap.width == 0) {
                     s.empty = true;
                     return m_Slots[key] = s;

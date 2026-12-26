@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Packs an app built with KILN_ATRIUM into a package Atrium installs.
 #   tools/atrium-package BUILD_DIR NAME ATRIUM_OS_DIR OUT.atp [ENTITLEMENT | VARIABLE=VALUE...]
+# STATUS_BAR=light: light text in the status bar, for a dark app.
 set -euo pipefail
 build=$1 name=$2 os=$3 out=$4; shift 4
 bundle=$(mktemp -d)/$name.app
@@ -18,7 +19,7 @@ name = "${name^}"
 executable = "$name"
 symbol = "cube"
 color = "system/indigo"
-status_bar = "dark"
+status_bar = "${STATUS_BAR:-dark}"
 entitlements = [$ents]
 TOML
 "$os"/tools/make-app.py "$bundle" --version 1.0.0 -o "$out"

@@ -201,6 +201,7 @@ elseif(KILN_ATRIUM)
     set_target_properties(kiln_system PROPERTIES OUTPUT_NAME kiln SOVERSION 0)
     target_link_libraries(kiln_system PRIVATE
         "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_hostdev,kiln_core,kiln_streaming,kiln_foundation,kiln_material3,kiln_glass,kiln_navigation,kiln_constraintlayout,kiln_sqlite,kiln_paging,hearth>")
+    target_link_libraries(kiln_system INTERFACE ${ATRIUM_SDK}/usr/lib/libatrium.so)   # apps may call it too
     target_link_options(kiln_system INTERFACE -Wl,-rpath-link,${ATRIUM_SDK}/usr/lib)
     target_link_options(kiln_system PRIVATE -Wl,-Bsymbolic-functions -Wl,--gc-sections -Wl,-z,pack-relative-relocs)
 else()
