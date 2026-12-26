@@ -30,7 +30,9 @@ namespace kiln::hostdev {
         constexpr std::uint32_t kPageSize = 1024;
 
         struct Page {
-            std::vector<std::uint8_t> rgba = std::vector<std::uint8_t>(kPageSize * kPageSize * 4, 0);
+            // Zeroed by the system as it is first written, so that rows without glyphs take no memory.
+            struct Free { void operator()(std::uint8_t* p) const { std::free(p); } };
+            std::unique_ptr<std::uint8_t[], Free> rgba{ static_cast<std::uint8_t*>(std::calloc(kPageSize * kPageSize, 4)) };
             std::uint32_t shelfX = 0, shelfY = 0, shelfH = 0;
             std::uint32_t dirtyY0 = kPageSize, dirtyY1 = 0;
             bool created = false;
@@ -391,7 +393,7 @@ namespace kiln::hostdev {
                     Page& p = m_Pages[i];
                     if (!p.created) { sink.EnsurePage(i, kPageSize, kPageSize); p.created = true; }
                     if (p.dirtyY1 > p.dirtyY0) {
-                        sink.UploadPage(i, p.rgba.data() + std::size_t(p.dirtyY0) * kPageSize * 4, kPageSize * 4,
+                        sink.UploadPage(i, p.rgba.get() + std::size_t(p.dirtyY0) * kPageSize * 4, kPageSize * 4,
                                         0, p.dirtyY0, kPageSize, p.dirtyY1 - p.dirtyY0);
                         p.dirtyY0 = kPageSize; p.dirtyY1 = 0;
                     }
