@@ -152,6 +152,7 @@ namespace {
 
         AtScreen m_Screen{};
         std::unique_ptr<App> m_App;
+        AtSurface* m_Compositor = nullptr;
         std::map<std::uint32_t, ui::Offset> m_Fingers;
         bool m_FrameRequested = true, m_KeyboardUp = false, m_Hidden = false, m_Shift = false, m_Ctrl = false;
         float m_KeyboardHeight = 0, m_KeyboardFrom = 0, m_KeyboardTo = 0;
@@ -376,10 +377,13 @@ namespace {
                       : constant == 4 || constant == 9 || constant >= 21 ? AT_HAPTIC_SELECTION : AT_HAPTIC_IMPACT_LIGHT);
         });
 
-        // What the status bar and the home indicator take (appkit's App::safe_area): the SDK does not say.
+        owner.SetSystemBarsAppearanceHost([this](bool lightStatusBars, bool) {
+            at_surface_set_status_style(m_Compositor, lightStatusBars ? AT_STATUS_DARK_CONTENT : AT_STATUS_LIGHT_CONTENT);
+        });
+        const AtInsets safe = at_surface_safe_area(m_Compositor);
         auto& insets = owner.Insets();
         const auto px = [this](float points) { return int(std::lround(points * m_Screen.scale)); };
-        const ui::InsetsValue top{ 0, px(62), 0, 0 }, bottom{ 0, 0, 0, px(34) };
+        const ui::InsetsValue top{ px(safe.left), px(safe.top), px(safe.right), 0 }, bottom{ 0, 0, 0, px(safe.bottom) };
         for (const auto& [type, value] : { std::pair{ ui::InsetsType::StatusBars, top }, std::pair{ ui::InsetsType::NavigationBars, bottom } }) {
             insets.Set(type, value);
             insets.SetIgnoringVisibility(type, value);
@@ -399,6 +403,7 @@ namespace {
 
         AtSurface* surface = at_surface_connect(at_app_id(), &m_Screen);
         if (!surface) { std::fprintf(stderr, "kiln: no compositor\n"); return 1; }
+        m_Compositor = surface;
         const std::uint32_t layer = at_layer_create(surface, 0);
         at_layer_frame(surface, layer, { 0, 0, m_Screen.width, m_Screen.height });
         at_layer_touchable(surface, layer, true);
