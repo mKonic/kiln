@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Packs an app built with KILN_ATRIUM into a package Atrium installs.
+#   tools/atrium-package BUILD_DIR NAME ATRIUM_OS_DIR OUT.atp [ENTITLEMENT...]
+set -euo pipefail
+build=$1 name=$2 os=$3 out=$4; shift 4
+bundle=$(mktemp -d)/$name.app
+trap 'rm -rf "$(dirname "$bundle")"' EXIT
+mkdir -p "$bundle"
+"$os"/out/x86_64/toolchain/bin/x86_64-atrium-linux-gnu-strip -o "$bundle/$name" "$build/app/$name/$name"
+[ -d "$build/app/$name/assets" ] && cp -r "$build/app/$name/assets" "$bundle/"
+ents='"gpu"'
+for e in "$@"; do ents+=", \"$e\""; done
+cat > "$bundle/Info.toml" <<TOML
+id = "dev.kiln.$name"
+name = "${name^}"
+executable = "$name"
+symbol = "cube"
+color = "system/indigo"
+status_bar = "dark"
+entitlements = [$ents]
+TOML
+"$os"/tools/make-app.py "$bundle" --version 1.0.0 -o "$out"
+ls -l "$out"

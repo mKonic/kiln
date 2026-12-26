@@ -34,6 +34,20 @@ namespace kiln {
         ui::HostNestedScrollParent* nestedScrollParent = nullptr;   // the host view's parents (interop)
     };
 
+    // Where frames go on a host whose windows are not Vulkan surfaces (Atrium's compositor takes
+    // buffers): the frame is drawn into an image, and the target copies it out.
+    class FrameTarget {
+    public:
+        virtual ~FrameTarget() = default;
+        // What the device needs for it (DeviceDesc::optionalDeviceExtensions).
+        virtual std::vector<const char*> DeviceExtensions() const { return {}; }
+        // Before the first frame, and when the size changes; false when the device will not do.
+        virtual bool Resize(hearth::Device& device, std::uint32_t width, std::uint32_t height) = 0;
+        // At the end of the frame's commands: `frame` is BGRA8, premultiplied.
+        virtual void Record(hearth::Device& device, hearth::Texture& frame) = 0;
+        virtual void Submitted(hearth::Device& device) = 0;
+    };
+
     // The process-wide app object behind kiln_app. Hosts drive it: SurfaceCreated/Destroyed,
     // Frame, configuration. The M0 frame runs drawing and submission on the calling thread.
     class App final : public AtlasSink {
@@ -61,6 +75,8 @@ namespace kiln {
         // platform is still building the window; SurfaceCreated attaches the surface to them. Optional.
         void PrepareDevice();
         void SurfaceCreated(hearth::Surface& surface);
+        // Instead of a surface; `target` outlives the app object. SurfaceResized as usual. False: no device.
+        bool TargetCreated(FrameTarget& target, std::uint32_t width, std::uint32_t height);
         // Where the device keeps its pipeline cache between launches (Android: the app's cache
         // directory). Set before the first surface; SavePipelineCache writes it now.
         void SetPipelineCachePath(std::string path) { m_PipelineCachePath = std::move(path); }
@@ -231,6 +247,9 @@ namespace kiln {
         kiln_app_callbacks m_Callbacks{};
         std::unique_ptr<hearth::Device> m_Device;
         std::string m_PipelineCachePath;
+        FrameTarget* m_Target = nullptr;
+        hearth::Ref<hearth::RenderTarget> m_TargetImage;
+        bool ResizeTarget();
         std::unique_ptr<QuadRenderer> m_Quads;
         std::thread m_Preparing;                       // fills the two below; SurfaceCreated joins it
         std::unique_ptr<hearth::Device> m_PreparedDevice;

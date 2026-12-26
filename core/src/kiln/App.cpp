@@ -527,10 +527,48 @@ namespace kiln {
         RequestFrame();
     }
 
+    bool App::TargetCreated(FrameTarget& target, std::uint32_t width, std::uint32_t height) {
+        DeviceDesc desc = MainDeviceDesc(m_PipelineCachePath);
+        desc.expectedSwapchainFormat = Format::BGRA8_UNORM;   // the renderer's pipelines are made for it
+        desc.optionalDeviceExtensions = target.DeviceExtensions();
+        DeviceError error;
+        m_Device = CreateDevice(desc, &error);
+        if (!m_Device) {
+            HEARTH_ERROR("kiln: no Vulkan device: {} ({})", DeviceErrorName(error.code), error.message);
+            return false;
+        }
+        HEARTH_INFO("kiln: {} / {}", m_Device->Caps().deviceName, m_Device->Caps().driverInfo);
+        m_Target = &target;
+        m_Width = width;
+        m_Height = height;
+        if (!ResizeTarget()) return false;
+        m_Quads = std::make_unique<QuadRenderer>(*m_Device);
+        m_Device->SavePipelineCache();
+        m_Owner.OnRendererReady();
+        RequestFrame();
+        return true;
+    }
+
+    bool App::ResizeTarget() {
+        if (!m_Width || !m_Height) return true;
+        m_Device->WaitIdle();
+        if (m_TargetImage) m_TargetImage->Resize(m_Width, m_Height);
+        else {
+            RenderTargetDesc d;
+            d.width = m_Width;
+            d.height = m_Height;
+            d.colorFormats = { m_Device->SwapchainFormat() };
+            d.debugName = "kiln.frame";
+            m_TargetImage = m_Device->CreateRenderTarget(d);
+        }
+        return m_TargetImage && m_Target->Resize(*m_Device, m_Width, m_Height);
+    }
+
     void App::SurfaceResized(std::uint32_t width, std::uint32_t height) {
         m_ShowAnyway = true;
         m_Width = width;
         m_Height = height;
+        if (m_Target) ResizeTarget();
         if (m_Device && !m_SurfaceLost) m_Device->OnWindowResize(width, height);
         RequestFrame();
     }
@@ -856,9 +894,11 @@ namespace kiln {
         m_Quads->RenderLayers(*cmd);   // offscreen layers first, inner ones before outer
         RenderPassDesc pass;
         pass.clearColor = { m_Clear.r, m_Clear.g, m_Clear.b, m_Clear.a };
+        if (m_Target) pass.target = m_TargetImage.get();
         cmd->BeginRenderPass(pass);
         m_Quads->Flush(*cmd);
         cmd->EndRenderPass();
+        if (m_Target) m_Target->Record(*m_Device, *m_TargetImage->ColorTexture());
         for (auto& w : m_Windows) {
             if (!w->drawn) continue;
             if (!w->present->Ready()) { w->quads->ForgetShown(); continue; }
@@ -873,6 +913,7 @@ namespace kiln {
             cmd->EndRenderPass();
         }
         m_Device->EndFrame();
+        if (m_Target) m_Target->Submitted(*m_Device);
         m_MainPresented = true;
         m_Quads->MarkShown();
         m_ShownTextureChanges = textures;

@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_MULTIPLE_MASTERS_H
 #include FT_OUTLINE_H
 #include <hb-ft.h>
 #include <hb.h>
@@ -50,8 +51,9 @@ namespace kiln::hostdev {
             HostTextBackend(float density, float fontScale) : m_Density(density), m_FontScale(fontScale) {
                 FT_Init_FreeType(&m_Lib);
                 FindFonts();
+                if (m_System && OpenNamed(m_Main, "InterVariable")) m_Family = "InterVariable";   // Atrium's
                 for (const char* family : { "Roboto-", "NotoSans-", "OpenSans-", "Ubuntu-", "LiberationSans-", "DejaVuSans-" })
-                    if (OpenNamed(m_Main, std::string(family) + "Regular")) { m_Family = family; break; }
+                    if (m_Main.ft || OpenNamed(m_Main, std::string(family) + "Regular")) { if (m_Family.empty()) m_Family = family; break; }
                 if (!m_Main.ft && OpenNamed(m_Main, "DejaVuSans")) m_Family = "DejaVuSans-";
                 for (auto it = m_Installed.begin(); !m_Main.ft && it != m_Installed.end(); ++it)
                     if (it->first.ends_with("Sans-Regular") || it->first.ends_with("Sans")) Open(m_Main, it->second);
@@ -409,6 +411,8 @@ namespace kiln::hostdev {
                 const char* home = std::getenv("HOME");
                 const char* data = std::getenv("XDG_DATA_HOME");
                 std::vector<std::filesystem::path> folders{ "/usr/share/fonts", "/usr/local/share/fonts" };
+                std::error_code none;
+                if (m_System = std::filesystem::exists("/System/Library/Fonts", none); m_System) folders = { "/System/Library/Fonts" };
                 if (data && *data) folders.push_back(std::filesystem::path(data) / "fonts");
                 else if (home) folders.push_back(std::filesystem::path(home) / ".local/share/fonts");
                 for (const auto& folder : folders) {
@@ -430,6 +434,12 @@ namespace kiln::hostdev {
                 if (!isNew) return *it->second;
                 it->second = &m_Main;
                 if (weight == 400 && !italic) return m_Main;
+                if (m_System && FT_HAS_MULTIPLE_MASTERS(m_Main.ft)) {   // one file for every weight
+                    Face& face = m_Files[m_Family + (italic ? "-Italic" : "") + "@" + std::to_string(weight)];
+                    if (!OpenNamed(face, italic ? m_Family + "-Italic" : m_Family)) return m_Main;
+                    SetWeight(face, weight);
+                    return *(it->second = &face);
+                }
                 std::vector<std::pair<int, const char*>> names = { { 100, "Thin" }, { 200, "ExtraLight" }, { 300, "Light" }, { 400, "Regular" },
                     { 500, "Medium" }, { 600, "SemiBold" }, { 700, "Bold" }, { 800, "ExtraBold" }, { 900, "Black" } };
                 std::stable_sort(names.begin(), names.end(), [&](const auto& a, const auto& b) { return std::abs(a.first - weight) < std::abs(b.first - weight); });
@@ -442,6 +452,18 @@ namespace kiln::hostdev {
                     if (face->second.ft) return *(it->second = &face->second);
                 }
                 return m_Main;
+            }
+
+            void SetWeight(Face& f, int weight) {
+                FT_MM_Var* var = nullptr;
+                if (FT_Get_MM_Var(f.ft, &var) != 0) return;
+                std::vector<FT_Fixed> at(var->num_axis);
+                for (FT_UInt i = 0; i < var->num_axis; ++i)
+                    at[i] = var->axis[i].tag == FT_MAKE_TAG('w', 'g', 'h', 't') ? std::clamp(FT_Fixed(weight) << 16, var->axis[i].minimum, var->axis[i].maximum)
+                                                                                : var->axis[i].def;
+                FT_Set_Var_Design_Coordinates(f.ft, var->num_axis, at.data());
+                FT_Done_MM_Var(m_Lib, var);
+                hb_ft_font_changed(f.hb);
             }
 
             void SetSize(Face& f, float px) {
@@ -604,6 +626,7 @@ namespace kiln::hostdev {
             std::int64_t m_NextHandle = 0;
             FT_Library m_Lib = nullptr;
             Face m_Main, m_Emoji;
+            bool m_System = false;   // on Atrium: its own fonts only
             std::string m_Family;   // the start of its files' names
             std::map<std::string, std::string> m_Installed;
             std::map<std::string, Face> m_Files;   // the other weights, by file; ft null: not there
